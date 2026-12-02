@@ -516,6 +516,7 @@ body {
 
 .h-note { max-width: 940px; margin: 0 0 12px; color: var(--lc-ink-3); font-size: 12px; line-height: 1.55; }
 .h-note strong { color: var(--lc-ink-2); }
+.h-live { margin: 0; padding: 10px 14px 10px 30px; color: var(--lc-ink-2); font-size: 12px; line-height: 1.6; }
 
 .h-review {
   display: grid;
@@ -696,7 +697,8 @@ body {
     reads — the rail's density, how the statuses read at a glance, the terminal
     header, the menus, every dialog's wording, and the two open questions in
     scene K. Not drawn: the macOS notifications and Dock badge (LC-293w), custom
-    project icons (LC-292j), and scrollback search (⌘F — the xterm.js search
+    project icons (LC-292j), the Create Project form (today's form, unchanged,
+    opened from the rail's + instead of the footer), and scrollback search (⌘F — the xterm.js search
     bar, unchanged). Project names, ticket titles and terminal output are sample
     data, not copy.
   </p>
@@ -742,6 +744,7 @@ const COPY = {
 
     /* ---- the project column */
     { id: "column.settings", kind: "aria-label", where: "Gear beside the project name", text: "Project settings", status: "existing" },
+    { id: "column.nav.aria", kind: "aria-label", where: "The project column's nav landmark (Board and Terminals)", text: "{name}", status: "new", note: "The project's name. The rail is the Projects landmark; this one is the project's own." },
     { id: "nav.board", kind: "tab row", where: "Project column, first row", text: "Board", status: "new", note: "Names the tab, not the view: the Board/List switch stays in Board's own header." },
     { id: "nav.terminals", kind: "section heading", where: "Project column, above the terminal rows", text: "Terminals", status: "new" },
     { id: "nav.terminals.add", kind: "aria-label", where: "+ beside the Terminals heading", text: "New terminal", status: "new" },
@@ -775,7 +778,8 @@ const COPY = {
     { id: "term.header.splith", kind: "aria-label", where: "Header action", text: "Split horizontally", status: "new" },
     { id: "term.header.splith.title", kind: "title", where: "Header action", text: "Split Horizontally ⇧⌘D", status: "new" },
     { id: "term.header.close", kind: "aria-label", where: "Header action", text: "Close terminal", status: "new" },
-    { id: "term.header.close.title", kind: "title", where: "Header action", text: "Close Terminal ⌘W", status: "new" },
+    { id: "term.header.close.title", kind: "title", where: "Header action, a split terminal", text: "Close Terminal", status: "new", note: "No shortcut here: ⌘W closes the focused pane, which is not this whole terminal once it is split." },
+    { id: "term.header.close.title.single", kind: "title", where: "Header action, a terminal with one pane", text: "Close Terminal ⌘W", status: "new", note: "With one pane, ⌘W and this button do the same thing, so the shortcut is shown." },
     { id: "term.pane.aria", kind: "aria-label", where: "Each pane of a split terminal", text: "{name}, pane {n} of {total}", status: "new" },
     { id: "term.pane.aria.single", kind: "aria-label", where: "An unsplit terminal's only pane", text: "{name}", status: "new" },
 
@@ -789,14 +793,14 @@ const COPY = {
     { id: "menu.row.ticket", kind: "menu row", where: "Terminal row menu, ticket terminals only", text: "Open Ticket {key}", status: "new" },
     { id: "menu.row.restart", kind: "menu row", where: "Terminal row menu, exited terminals only", text: "Restart Shell", status: "new" },
     { id: "menu.row.close", kind: "menu row", where: "Terminal row menu", text: "Close Terminal", status: "new" },
-    { id: "menu.hint.close", kind: "menu hint", where: "Beside Close Terminal / Close Pane", text: "⌘W", status: "new" },
+    { id: "menu.hint.close", kind: "menu hint", where: "Beside Close Pane; beside Close Terminal only when it has one pane", text: "⌘W", status: "new", note: "⌘W closes the focused pane, so it is not advertised on Close Terminal for a split terminal." },
     { id: "menu.pane.aria", kind: "aria-label", where: "Right-click inside a pane", text: "Terminal pane actions", status: "new" },
     { id: "menu.pane.copy", kind: "menu row", where: "Pane menu", text: "Copy", status: "new" },
     { id: "menu.hint.copy", kind: "menu hint", where: "Beside Copy", text: "⌘C", status: "new" },
     { id: "menu.pane.paste", kind: "menu row", where: "Pane menu", text: "Paste", status: "new" },
     { id: "menu.hint.paste", kind: "menu hint", where: "Beside Paste", text: "⌘V", status: "new" },
     { id: "menu.pane.selectall", kind: "menu row", where: "Pane menu", text: "Select All", status: "new" },
-    { id: "menu.hint.selectall", kind: "menu hint", where: "Beside Select All", text: "⌘A", status: "new" },
+    { id: "menu.hint.selectall", kind: "menu hint", where: "Beside Select All", text: "⌘A", status: "new", note: "⌘A is on the app's list of keys it keeps (with ⌘C and ⌘V). ⌘ combinations never reach the shell, which reads ⌃ and ⌥." },
     { id: "menu.pane.clear", kind: "menu row", where: "Pane menu; palette when a terminal is focused", text: "Clear Terminal", status: "new", note: "⌘K is the palette here, so clearing has no shortcut of its own; ⌃L still works in the shell." },
     { id: "menu.pane.close", kind: "menu row", where: "Pane menu", text: "Close Pane", status: "new" },
     { id: "rename.aria", kind: "aria-label", where: "Inline rename field on a row or in the header", text: "Terminal name", status: "new" },
@@ -806,7 +810,6 @@ const COPY = {
     { id: "ticket.term.button", kind: "button", where: "Ticket panel header, before its other actions", text: "Terminal", status: "new" },
     { id: "ticket.term.button.aria", kind: "aria-label", where: "Ticket panel header", text: "Terminal for {key}", status: "new" },
     { id: "ticket.term.open", kind: "menu row", where: "Ticket's Terminal menu; card menu", text: "Open Terminal", status: "new", note: "Switches to the ticket's live terminal if it has one, so it is the same words both ways." },
-    { id: "ticket.term.open.hint", kind: "menu hint", where: "Beside Open Terminal, when the ticket has a live terminal", text: "open", status: "new" },
     { id: "ticket.term.agent", kind: "menu row", where: "Ticket's Terminal menu; card menu", text: "Start {agent} on {key}", status: "new", note: "The agent's name comes from the project's agent command." },
     { id: "ticket.term.new", kind: "menu row", where: "Ticket's Terminal menu, when one is already open", text: "New Terminal for {key}", status: "new" },
     { id: "ticket.term.footnote", kind: "menu hint", where: "Foot of the ticket's Terminal menu", text: "Opens in {root}", status: "new" },
@@ -815,6 +818,7 @@ const COPY = {
     { id: "ticket.agent.prompt", kind: "command", where: "What Start agent types into the new terminal", text: "Work on {key}. Read it with: longclaw ticket show {key}", status: "new", note: "The prompt is passed as the agent's first message. Wording is a decision: it is what the agent reads first." },
 
     /* ---- the palette */
+    { id: "palette.aria", kind: "aria-label", where: "The palette dialog", text: "Command palette", status: "existing" },
     { id: "palette.placeholder", kind: "placeholder", where: "Palette input", text: "Type a command…", status: "existing" },
     { id: "palette.group.tabs", kind: "group caption", where: "Palette root, the current project's tabs", text: "Tabs", status: "new" },
     { id: "palette.group.commands", kind: "group caption", where: "Palette root, under the tabs", text: "Commands", status: "new" },
@@ -823,6 +827,9 @@ const COPY = {
     { id: "palette.clear", kind: "palette row", where: "Palette root, while a terminal is focused", text: "Clear Terminal", status: "new" },
     { id: "palette.create", kind: "palette row", where: "Palette root", text: "Create ticket", status: "existing" },
     { id: "palette.goto", kind: "palette row", where: "Palette root", text: "Go to project…", status: "existing" },
+    { id: "palette.ticket.open", kind: "palette row", where: "Palette root, while a ticket is open", text: "Open Terminal for {key}", status: "new" },
+    { id: "palette.ticket.agent", kind: "palette row", where: "Palette root, while a ticket is open", text: "Start {agent} on {key}", status: "new" },
+    { id: "palette.group.ticket", kind: "group caption", where: "Palette root, while a ticket is open", text: "{key}", status: "new", note: "The open ticket's key heads its own group." },
     { id: "palette.tab.terminal", kind: "palette tag", where: "Beside a terminal in the Tabs group", text: "terminal", status: "new" },
 
     /* ---- closing and quitting */
@@ -863,6 +870,7 @@ const COPY = {
     { id: "preview.body", kind: "dialog body", where: "Hook preview", text: "These lines go into {file}. Everything else in it stays as it is, and a copy is saved first as {backup}.", status: "new" },
     { id: "preview.confirm", kind: "button", where: "Hook preview", text: "Add Hook", status: "new" },
     { id: "preview.done", kind: "toast", where: "After Add Hook", text: "Hook added. The old file is saved as {backup}.", status: "new" },
+    { id: "project.settings.terminals", kind: "section heading", where: "Project settings, a new section", text: "Terminals", status: "new" },
     { id: "project.agent.label", kind: "field label", where: "Project settings", text: "Agent command", status: "new" },
     { id: "project.agent.hint", kind: "field hint", where: "Under the field", text: "What Start agent on a ticket runs. LongClaw adds the ticket and a session id.", status: "new" },
 
@@ -955,10 +963,12 @@ const app = {
   split: "none",
   status: "needs",
   panel: "closed",
-  flow: 0,
+  flow: "0",
+  flowTicket: "fresh",
   menu: "row",
   close: "agent",
   query: "",
+  paletteOn: "terminal",
   agents: "notice",
   life: "crash-agent",
   gone: "unreachable",
@@ -1049,7 +1059,7 @@ function projectColumn(opts) {
         '<button tabindex="0" class="ghost settings-button" aria-label="' + T("column.settings") + '" aria-haspopup="menu" aria-expanded="false" title="' + T("column.settings") + '">' + G.gear + "</button></div>" +
         '<button tabindex="0" class="path-chip" title="' + D(p.path || "") + '"><span class="txt"><span class="head">' + D(p.head || "~/") + '</span><span class="tail">' + D(p.tail || p.name) + "</span></span></button>" +
       "</div></div><div class=\"identity-disk\"></div></header>" +
-    '<nav class="project-nav" aria-label="' + T("nav.terminals") + '">' +
+    '<nav class="project-nav" aria-label="' + T("column.nav.aria", { name: p.name }) + '">' +
       '<section class="project-section tab-section">' +
         '<div class="project-row' + (tab === "board" ? " selected" : "") + '"><button tabindex="' + (tab === "board" ? 0 : -1) + '" class="project-link tab-link' + (tab === "board" ? " selected" : "") + '"' + (tab === "board" ? ' aria-current="page"' : "") + '><span class="tab-glyph">' + G.board + '</span><span class="tab-name">' + T("nav.board") + "</span></button></div>" +
       "</section>" +
@@ -1076,7 +1086,7 @@ function boardTab(opts) {
     '<section class="board-column"><div class="board-column-head"><h3><span class="status-dot ' + dot + '" aria-hidden="true"></span>' + D(title) + "<span>· " + cards.length + "</span></h3></div>" +
       '<div class="board-stack" style="height:auto"><div class="board-sizer" style="height:auto;display:grid;gap:8px">' +
         cards.map(([k, title]) =>
-          '<button tabindex="-1" class="ticket-row' + (opts && opts.selectedCard === k ? " selected" : "") + '" style="position:static" data-act="' + (opts && opts.flow && k === "LC-291a" ? "flow-card" : "") + '">' +
+          '<button tabindex="-1" class="ticket-row' + (opts && opts.selectedCard === k ? " selected" : "") + '" style="position:static" data-act="' + (opts && opts.flow && k === opts.flowKey ? "flow-card" : "") + '">' +
             '<span class="card-top"><span class="ticket-key">' + D(k) + "</span></span><strong>" + D(title) + "</strong></button>").join("") +
       "</div></div></section>").join("");
   return contentHeader() + '<div class="board-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">' + cols + "</div>";
@@ -1127,7 +1137,7 @@ function output(kind, opts) {
 function pane(t, kind, n, total, focused, banner) {
   const label = total > 1 ? T("term.pane.aria", { name: t.name, n, total }) : T("term.pane.aria.single", { name: t.name });
   return '<div class="terminal-pane' + (focused ? " focused" : "") + '" role="group" aria-label="' + label + '">' +
-    (banner || "") + output(kind) + "</div>";
+    (banner || "") + output(kind, { key: t.ticket }) + "</div>";
 }
 
 function terminalTab(t, opts) {
@@ -1150,7 +1160,11 @@ function terminalTab(t, opts) {
       '<div class="toolbar-actions">' +
         '<button tabindex="0" class="icon-button" aria-label="' + T("term.header.splitv") + '" title="' + T("term.header.splitv.title") + '" aria-keyshortcuts="Meta+D">' + G.splitv + "</button>" +
         '<button tabindex="0" class="icon-button" aria-label="' + T("term.header.splith") + '" title="' + T("term.header.splith.title") + '" aria-keyshortcuts="Meta+Shift+D">' + G.splith + "</button>" +
-        '<button tabindex="0" class="icon-button" aria-label="' + T("term.header.close") + '" title="' + T("term.header.close.title") + '" aria-keyshortcuts="Meta+W">' + G.close + "</button>" +
+        /* ⌘W closes the focused pane, so it is this button's shortcut only
+           while the terminal has one pane. */
+        (split === "none"
+          ? '<button tabindex="0" class="icon-button" aria-label="' + T("term.header.close") + '" title="' + T("term.header.close.title.single") + '" aria-keyshortcuts="Meta+W">' + G.close + "</button>"
+          : '<button tabindex="0" class="icon-button" aria-label="' + T("term.header.close") + '" title="' + T("term.header.close.title") + '">' + G.close + "</button>") +
       "</div>" +
     "</header>" +
     (o.notice ? '<div class="terminal-notice" role="note"><span class="grow">' + T("notice.text") + '</span><button tabindex="0" class="secondary small" data-act="agents-setup">' + T("notice.setup") + '</button><button tabindex="0" class="ghost small" data-act="agents-dismiss">' + T("notice.dismiss") + "</button></div>" : "") +
@@ -1169,14 +1183,14 @@ function menu(label, items, pos) {
   "</div>";
 }
 
-function dialog(title, body, cancel, confirm, tone, wide) {
+function dialog(title, body, cancel, confirm, tone, wide, act) {
   return '<div class="modal-scrim" role="presentation"><div class="confirm-dialog' + (wide ? " wide" : "") + '" role="dialog" aria-modal="true" aria-labelledby="h-dlg"><h2 id="h-dlg">' + title + "</h2>" +
     '<div class="confirm-body">' + body + "</div>" +
-    '<div class="confirm-actions"><button tabindex="0" class="secondary" type="button">' + cancel + '</button><button tabindex="0" class="' + (tone || "danger") + '" type="button">' + confirm + "</button></div>" +
+    '<div class="confirm-actions"><button tabindex="0" class="secondary" type="button">' + cancel + '</button><button tabindex="0" class="' + (tone || "danger") + '" type="button"' + (act ? ' data-act="' + act + '"' : "") + ">" + confirm + "</button></div>" +
   "</div></div>";
 }
 
-function ticketPanel(key, title, menuOpen) {
+function ticketPanel(key, title, menuOpen, desc) {
   return '<aside class="ticket-panel" aria-label="' + D(key) + '">' +
     '<header class="panel-header"><span class="id-chip">' + D(key) + "</span>" +
       '<div class="panel-header-actions">' +
@@ -1184,7 +1198,7 @@ function ticketPanel(key, title, menuOpen) {
         '<button tabindex="0" class="ghost settings-close" aria-label="' + T("ticket.panel.close") + '" data-act="flow-close-panel">' + G.close + "</button>" +
       "</div></header>" +
     '<h2 class="panel-title">' + D(title) + "</h2>" +
-    '<div class="panel-section"><p class="h-note">' + D("A Slack-style two-column sidenav with Board and Terminals, rename, start from a ticket, and split panes. Terminals survive an app restart and update; agents resume.") + "</p></div>" +
+    '<div class="panel-section"><p class="h-note">' + D(desc || "A Slack-style two-column sidenav with Board and Terminals, rename, start from a ticket, and split panes. Terminals survive an app restart and update; agents resume.") + "</p></div>" +
   "</aside>";
 }
 
@@ -1210,7 +1224,10 @@ const SCENES = [
       "With Board selected, does the column still read as the project's own navigation, or does it look like a second project list?",
     ],
     controls: [{ key: "tab", label: "tab", options: [["board", "Board"], ["t1", "LC-291a terminal"], ["t2", "npm run dev"]] }],
-    render: () => windowFrame({ tab: app.tab, main: app.tab === "board" ? boardTab() : terminalTab(term(app.tab)) }),
+    render: () => windowFrame({ tab: app.tab, main: app.tab === "board" ? boardTab() : terminalTab(term(app.tab)) }) +
+      '<figure class="h-case" style="margin-top:14px"><figcaption>' + D("Read aloud, not drawn: the polite live region") + '</figcaption><ul class="h-live">' +
+        "<li>" + T("live.needs", { name: "LC-291a terminal", agent: "Claude Code" }) + "</li>" +
+        "<li>" + T("live.exited", { name: "cargo test", code: 101 }) + "</li></ul></figure>",
   },
   {
     id: "terminal",
@@ -1242,55 +1259,68 @@ const SCENES = [
   {
     id: "flow",
     label: "C · From a ticket",
-    notes: ["Clickable. Click the LC-291a card on the board, then the panel's <strong>Terminal</strong> button, then choose a row. <em>Open Terminal</em> starts a shell named after the ticket. <em>Start Claude Code on LC-291a</em> runs the project's agent command with a session id LongClaw picked, so resume works without hooks. The new terminal goes to the bottom of the list and is selected. Run the flow twice to see the menu offer <em>New Terminal for LC-291a</em> once one is open."],
+    notes: [
+      "Clickable, for two tickets. <strong>LC-289y has no terminal yet</strong>: click its card, then the panel's <strong>Terminal</strong> button, then a row. <em>Open Terminal</em> starts a shell named after the ticket, at the bottom of the list, and selects it. <em>Start Claude Code on LC-289y</em> runs the project's agent command with a session id LongClaw picked, so resume works without hooks.",
+      "<strong>LC-291a already has a live terminal</strong> (the first row). Its menu gains <em>New Terminal for LC-291a</em>, and <em>Open Terminal</em> switches to the existing row rather than making another: watch the list.",
+    ],
     ask: [
       "Is a <strong>Terminal</strong> button in the ticket panel's header the right weight, or should it be a quieter icon? Is it findable?",
       "Shell first and agent second: is that the right order, or do you start agents far more often than shells?",
-      "The agent's first message reads: “Work on LC-291a. Read it with: longclaw ticket show LC-291a”. Is that what you'd want an agent to read first?",
+      "For a ticket that already has a terminal, is it clear from the menu that <em>Open Terminal</em> goes to the existing one?",
+      "The agent's first message reads: “Work on LC-289y. Read it with: longclaw ticket show LC-289y”. Is that what you'd want an agent to read first?",
     ],
-    controls: [{ key: "flow", label: "step", options: [["0", "1 · board"], ["1", "2 · panel"], ["2", "3 · menu"], ["3", "4 · shell"], ["4", "4 · agent"]] }],
+    get controls() {
+      const steps = [["0", "1 · board"], ["1", "2 · panel"], ["2", "3 · menu"], ["3", "4 · Open Terminal"], ["4", "5 · Start agent"]];
+      if (app.flowTicket === "live") steps.push(["5", "6 · New Terminal for…"]);
+      return [
+        { key: "flowTicket", label: "ticket", options: [["fresh", "LC-289y · no terminal yet"], ["live", "LC-291a · has one"]] },
+        { key: "flow", label: "step", options: steps },
+      ];
+    },
     render: () => {
-      const step = Number(app.flow);
-      const key = "LC-291a";
-      const title = DATA.columns[1][2][0][1];
-      const hasTerm = step >= 3;
-      const newT = { id: "tn", name: fill(ROW["term.name.ticket"].text, { key, title }), ticket: key, state: step === 4 ? "working" : "idle", agent: step === 4, out: step === 4 ? "agentstart" : "new" };
-      const terms = DATA.terminals.slice(1).concat(hasTerm ? [newT] : []);
+      const live = app.flowTicket === "live";
+      const step = Math.min(Number(app.flow), live ? 5 : 4);
+      const key = live ? "LC-291a" : "LC-289y";
+      const title = live ? DATA.columns[1][2][0][1] : DATA.columns[0][2][0][1];
+      const desc = live ? null : "On a fresh Apple Silicon Mac, install the command from the intro dialog and check that /usr/local/bin is created with an administrator prompt.";
+      const named = fill(ROW["term.name.ticket"].text, { key, title });
+      /* What each step leaves behind: a shell (4), an agent (5), or for a
+         ticket that has one already, a second shell (6). Open Terminal on a
+         ticket with a live terminal adds nothing — it selects t1. */
+      const added = step === 3 && !live ? { id: "tn", name: named, ticket: key, state: "idle", out: "new" }
+        : step === 4 ? { id: "tn", name: named, ticket: key, state: "working", agent: true, out: "agentstart" }
+        : step === 5 ? { id: "tn", name: named, ticket: key, state: "idle", out: "new" }
+        : null;
+      const terms = DATA.terminals.concat(added ? [added] : []);
+      const selected = step < 3 ? "board" : step === 3 && live ? "t1" : "tn";
       let main, overlay = "";
       if (step < 3) {
-        main = boardTab({ flow: true, selectedCard: step >= 1 ? key : null });
-        if (step >= 1) overlay = ticketPanel(key, title, step === 2);
-        if (step === 2) overlay += menu(T("ticket.term.button.aria", { key }), [
-          { label: T("ticket.term.open"), act: "flow-open" },
-          { label: T("ticket.term.agent", { key }), act: "flow-agent" },
-          "-",
-          { caption: T("ticket.term.footnote") },
-        ], [52, app.width - 330]);
+        main = boardTab({ flow: true, flowKey: key, selectedCard: step >= 1 ? key : null });
+        if (step >= 1) overlay = ticketPanel(key, title, step === 2, desc);
+        if (step === 2) overlay += menu(T("ticket.term.button.aria", { key }),
+          (live
+            ? [{ label: T("ticket.term.open"), act: "flow-open" }, { label: T("ticket.term.new", { key }), act: "flow-new" }, { label: T("ticket.term.agent", { key }), act: "flow-agent" }]
+            : [{ label: T("ticket.term.open"), act: "flow-open" }, { label: T("ticket.term.agent", { key }), act: "flow-agent" }]
+          ).concat(["-", { caption: T("ticket.term.footnote") }]),
+          [52, app.width - 330]);
       } else {
-        main = terminalTab(newT, { kind: newT.out });
-        overlay = ticketPanel(key, title, false);
+        const t = terms.find((x) => x.id === selected);
+        main = terminalTab(t, { kind: t.id === "tn" ? t.out : undefined, key });
+        overlay = ticketPanel(key, title, false, desc);
       }
-      return windowFrame({ tab: hasTerm ? "tn" : "board", terminals: terms, main, overlay }) +
-        '<p class="h-note" style="margin-top:12px">' + D("Second time round, the menu reads:") + "</p>" +
-        '<div style="position:relative;height:150px;transform:translateZ(0)">' + menu(T("ticket.term.button.aria", { key }), [
-          { label: T("ticket.term.open"), hint: T("ticket.term.open.hint") },
-          { label: T("ticket.term.new", { key }) },
-          { label: T("ticket.term.agent", { key }) },
-          "-",
-          { caption: T("ticket.term.footnote") },
-        ], [0, 0]) + "</div>";
+      return windowFrame({ tab: selected, terminals: terms, main, overlay });
     },
   },
   {
     id: "menus",
     label: "D · Menus and renaming",
-    notes: ["The terminal row's right-click menu (⇧F10 or the context-menu key from the keyboard), the pane's own right-click menu, the + tile's menu, and an inline rename. Rename works from the menu, by double-clicking the row or the header name, or with Return on a focused row. Return saves, Esc cancels, and emptying the field brings back the automatic name. Esc belongs to the app here, because focus is in the sidebar, not the shell."],
+    notes: ["The terminal row's right-click menu (⇧F10 or the context-menu key from the keyboard), the pane's own right-click menu, the + tile's menu, a board card's right-click menu (a new menu: today a card has none), and an inline rename. ⌘W is shown beside <em>Close Terminal</em> only while the terminal has one pane, because ⌘W closes the focused pane. Rename works from the menu, by double-clicking the row or the header name, or with Return on a focused row. Return saves, Esc cancels, and emptying the field brings back the automatic name. Esc belongs to the app here, because focus is in the sidebar, not the shell."],
     ask: [
       "Row menu: is the order right? Rename first, splits, the ticket, then a rule and Close.",
       "The pane menu has no Rename and no Open Ticket. Should it? It is what you reach when your hands are in the terminal.",
       "Is inline rename in the row enough, or do you expect the header name to be where you rename?",
     ],
-    controls: [{ key: "menu", label: "showing", options: [["row", "row menu"], ["exited", "row menu · exited"], ["pane", "pane menu"], ["plus", "+ tile menu"], ["rename", "renaming"]] }],
+    controls: [{ key: "menu", label: "showing", options: [["row", "row menu"], ["exited", "row menu · exited"], ["pane", "pane menu"], ["plus", "+ tile menu"], ["card", "card menu"], ["rename", "renaming"]] }],
     render: () => {
       let overlay = "", renaming = null, tab = "t1", main = terminalTab(term("t1"));
       if (app.menu === "row" || app.menu === "exited") {
@@ -1318,6 +1348,18 @@ const SCENES = [
         ], [200, 520]);
       } else if (app.menu === "plus") {
         overlay = menu(T("rail.add.aria"), [{ label: T("rail.add.create") }, { label: T("rail.add.open") }], [262, 60]);
+      } else if (app.menu === "card") {
+        /* LC-291a has a live terminal (t1), so its card offers the reuse rows. */
+        const key = "LC-291a";
+        tab = "board";
+        main = boardTab({ selectedCard: key });
+        overlay = menu(T("card.menu.aria", { key }), [
+          { label: T("ticket.term.open") },
+          { label: T("ticket.term.new", { key }) },
+          { label: T("ticket.term.agent", { key }) },
+          "-",
+          { caption: T("ticket.term.footnote") },
+        ], [170, 560]);
       } else {
         renaming = "t4"; tab = "t4"; main = terminalTab(term("t4"));
       }
@@ -1358,6 +1400,8 @@ const SCENES = [
             '<li><span class="term-mark working" aria-hidden="true"></span>' + D("longclaw · LC-288d") + " — <code>" + D("claude") + "</code></li>" +
             '<li><span class="term-mark running" aria-hidden="true"></span>' + D("longclaw") + " — <code>" + D("npm run dev") + "</code></li>" +
             '<li><span class="term-mark needs" aria-hidden="true"></span>' + D("aibytes · AB-12") + " — <code>" + D("codex") + "</code></li>" +
+            /* The list stops at four; the rest are counted, not listed. */
+            '<li class="h-note">' + T("quitstop.more", { count: 3 }) + "</li>" +
           "</ul>" +
           '<p class="h-note" style="margin-top:10px">' + T("quitstop.note") + "</p>",
           T("close.cancel"), T("quitstop.confirm"));
@@ -1377,18 +1421,24 @@ const SCENES = [
   {
     id: "palette",
     label: "F · The palette",
-    notes: ["⌘K from anywhere, including a focused terminal. The root lists the current project's tabs first (Board, then each terminal by name, with its status mark), then commands. <em>New Terminal</em> is enabled, and <em>Clear Terminal</em> appears while a terminal is focused. Typing filters both groups."],
+    notes: ["⌘K from anywhere, including a focused terminal. The root lists the current project's tabs first (Board, then each terminal by name, with its status mark), then commands. <em>New Terminal</em> is enabled, and <em>Clear Terminal</em> appears while a terminal is focused. Typing filters every group. With a ticket open on Board, a group named for the ticket comes first, offering its terminal actions."],
     ask: [
       "Tabs above commands: right, or should commands stay first and tabs come only when you type?",
       "Is the status mark beside a terminal in the palette useful, or noise?",
     ],
-    controls: [{ key: "query", label: "typed", options: [["", "nothing"], ["dev", "“dev”"], ["term", "“term”"]] }],
+    controls: [
+      { key: "query", label: "typed", options: [["", "nothing"], ["dev", "“dev”"], ["term", "“term”"]] },
+      { key: "paletteOn", label: "behind it", options: [["terminal", "a terminal"], ["ticket", "Board, LC-289y open"]] },
+    ],
     render: () => {
       const q = app.query;
+      const onTicket = app.paletteOn === "ticket";
+      const tkey = "LC-289y";
+      const ticketRows = onTicket ? [{ label: T("palette.ticket.open", { key: tkey }), glyph: G.term, tag: "" }, { label: T("palette.ticket.agent", { key: tkey }), glyph: G.term, tag: "" }] : [];
       const tabRows = [{ label: T("nav.board"), glyph: G.board, tag: "" }].concat(DATA.terminals.map((t) => ({ label: D(t.name), glyph: G.term, tag: T("palette.tab.terminal"), mark: mark(t) })));
       const cmdRows = [
         { label: T("palette.newterm"), tag: T("palette.newterm.tag") },
-        { label: T("palette.clear"), tag: "" },
+        onTicket ? null : { label: T("palette.clear"), tag: "" },
         { label: T("palette.create"), tag: "C" },
         { label: T("palette.goto"), tag: "" },
       ];
@@ -1397,17 +1447,20 @@ const SCENES = [
         (r.glyph ? '<span class="tab-glyph" style="display:inline-grid;margin-right:8px;color:var(--lc-ink-3)">' + r.glyph + "</span>" : "") +
         '<span class="palette-label">' + r.label + "</span>" + (r.mark ? " " + r.mark : "") +
         (r.tag ? '<small class="palette-tag">· ' + r.tag + "</small>" : "") + "</button>";
-      const tabs = tabRows.filter(match), cmds = cmdRows.filter(match);
+      const tix = ticketRows.filter(match), tabs = tabRows.filter(match), cmds = cmdRows.filter((r) => r && match(r));
       let first = true;
       const take = (r) => { const html = row(r, first); first = false; return html; };
-      const overlay = '<div class="h-palette"><section class="command-palette" role="dialog" aria-label="Command palette">' +
+      const overlay = '<div class="h-palette"><section class="command-palette" role="dialog" aria-label="' + T("palette.aria") + '">' +
         '<div class="palette-input-row"><span class="palette-input-glyph" aria-hidden="true">⌕</span>' +
           '<input value="' + D(q) + '" placeholder="' + T("palette.placeholder") + '" role="combobox" aria-expanded="true">' +
           '<kbd class="kbd-chip palette-esc">esc</kbd></div>' +
         '<div role="listbox">' +
+          (tix.length ? '<p class="palette-group">' + T("palette.group.ticket", { key: tkey }) + "</p>" + tix.map(take).join("") : "") +
           (tabs.length ? '<p class="palette-group">' + T("palette.group.tabs") + "</p>" + tabs.map(take).join("") : "") +
           (cmds.length ? '<p class="palette-group">' + T("palette.group.commands") + "</p>" + cmds.map(take).join("") : "") +
         "</div></section></div>";
+      if (onTicket)
+        return windowFrame({ tab: "board", main: boardTab({ selectedCard: tkey }), overlay: ticketPanel(tkey, DATA.columns[0][2][0][1], false, "On a fresh Apple Silicon Mac, install the command from the intro dialog.") + overlay });
       return windowFrame({ tab: "t2", main: terminalTab(term("t2")), overlay });
     },
   },
@@ -1416,28 +1469,35 @@ const SCENES = [
     label: "G · Agent setup",
     notes: [
       "The hooks are opt-in. The first time Claude Code or Codex runs in a terminal without them, a single notice appears under the terminal's header, never in the output. <em>Set Up…</em> shows exactly what will be written and where, and keeps a backup. <em>Not Now</em> dismisses it for good, and Settings → Agents is the way back.",
-      "Settings → Agents is app-wide, because <code>~/.claude</code> is per user, not per project. The per-project <em>Agent command</em> field (what Start agent runs) lives in Project settings and is drawn at the foot of the settings case.",
+      "Settings → Agents is app-wide, because <code>~/.claude</code> is per user, not per project. It lists the agents LongClaw can hook, Claude Code and Codex, and says when one is not installed. The per-project <em>Agent command</em> (what Start agent runs) is a different screen, Project settings, drawn as its own case.",
     ],
     ask: [
       "Is the notice clear about what it offers, and is “Not Now” honest when it means never again?",
       "Does the preview give enough to trust a write into <code>~/.claude/settings.json</code>?",
       "The no-hooks paragraph in Settings: does it make the trade-off plain, or is it too long to be read?",
     ],
-    controls: [{ key: "agents", label: "step", options: [["notice", "notice"], ["preview", "preview"], ["settings", "settings"], ["settings-on", "settings · on"]] }],
+    controls: [{ key: "agents", label: "step", options: [["notice", "notice"], ["preview", "preview"], ["added", "hook added"], ["settings", "Settings → Agents"], ["settings-on", "… both on"], ["settings-missing", "… Codex missing"], ["project", "Project settings"]] }],
     render: () => {
-      if (app.agents === "settings" || app.agents === "settings-on") {
+      if (app.agents === "project") {
+        /* Project settings, not the app's: the command is per project. */
+        return '<figure class="h-case"><figcaption>' + T("column.settings") + " · " + D("longclaw") + '</figcaption><div class="h-settings"><h2>' + T("project.settings.terminals") + "</h2>" +
+          '<div class="agent-row"><div><label class="field-label" for="h-agentcmd">' + T("project.agent.label") + '</label><input id="h-agentcmd" class="input" name="agent-command" value="claude" style="width:100%;margin-top:6px"><p>' + T("project.agent.hint") + "</p></div></div>" +
+        "</div></figure>";
+      }
+      if (app.agents.indexOf("settings") === 0) {
         const on = app.agents === "settings-on";
+        const missing = app.agents === "settings-missing";
         const sw = (agent, checked, disabled) => '<button tabindex="0" class="switch" role="switch" aria-checked="' + checked + '" aria-label="' + T("settings.agents.switch.aria", { agent }) + '"' + (disabled ? " disabled" : "") + "></button>";
-        return '<div class="h-settings"><h2>' + T("settings.agents.title") + "</h2><p>" + T("settings.agents.intro") + "</p>" +
-          '<div class="agent-row"><strong>' + T("settings.agents.claude") + "</strong>" + sw("Claude Code", on) +
+        return '<figure class="h-case"><figcaption>' + T("settings.agents.nav") + '</figcaption><div class="h-settings"><h2>' + T("settings.agents.title") + "</h2><p>" + T("settings.agents.intro") + "</p>" +
+          '<div class="agent-row"><strong>' + T("settings.agents.claude") + "</strong>" + sw(ROW["settings.agents.claude"].text, on) +
             "<p>" + T("settings.agents.does") + "<br>" + fill(T("settings.agents.file"), { file: "<code>~/.claude/settings.json</code>" }) + "</p></div>" +
-          '<div class="agent-row"><strong>' + T("settings.agents.codex") + "</strong>" + sw("Codex", on) +
-            "<p>" + T("settings.agents.does") + "<br>" + fill(T("settings.agents.file"), { file: "<code>~/.codex/hooks.json</code>" }) +
-            (on ? "<br>" + T("settings.agents.codex.review") : "") + "</p></div>" +
-          '<div class="agent-row"><strong>' + D("Gemini CLI") + "</strong>" + sw("Gemini CLI", false, true) + "<p>" + T("settings.agents.missing") + "</p></div>" +
+          '<div class="agent-row"><strong>' + T("settings.agents.codex") + "</strong>" + sw(ROW["settings.agents.codex"].text, on && !missing, missing) +
+            (missing
+              ? "<p>" + T("settings.agents.missing") + "</p></div>"
+              : "<p>" + T("settings.agents.does") + "<br>" + fill(T("settings.agents.file"), { file: "<code>~/.codex/hooks.json</code>" }) +
+                (on ? "<br>" + T("settings.agents.codex.review") : "") + "</p></div>") +
           '<p class="note">' + T("settings.agents.without") + "</p>" +
-          '<div class="agent-row" style="margin-top:14px"><div><label class="field-label" for="h-agentcmd">' + T("project.agent.label") + '</label><input id="h-agentcmd" class="input" name="agent-command" value="claude" style="width:100%;margin-top:6px"><p>' + T("project.agent.hint") + "</p></div></div>" +
-        "</div>";
+        "</div></figure>";
       }
       const t = lcTerm({ state: "running", command: "claude" });
       let overlay = "";
@@ -1445,7 +1505,15 @@ const SCENES = [
         overlay = dialog(T("preview.title"),
           "<p>" + fill(T("preview.body"), { file: "<code>~/.claude/settings.json</code>", backup: "<code>settings.json.longclaw-backup</code>" }) + "</p>" +
           '<pre class="hook-preview">' + D('"hooks": {\n  "SessionStart": [{ "hooks": [{ "type": "command",\n    "command": "/Applications/LongClaw.app/Contents/MacOS/longclaw terminal agent-event --agent claude" }] }],\n  "SessionEnd":   [ … same command … ],\n  "UserPromptSubmit": [ … ], "Stop": [ … ], "Notification": [ … ]\n}') + "</pre>",
-          T("close.cancel"), T("preview.confirm"), "primary", true);
+          T("close.cancel"), T("preview.confirm"), "primary", true, "agents-add");
+      }
+      if (app.agents === "added") {
+        /* The notice is gone, the hook reports, and the app's own toast
+           (`WriteFeedback.tsx`'s stack) says what was written where. */
+        const hooked = lcTerm({ state: "needs" });
+        overlay = '<div class="toast-stack" role="status" aria-live="polite"><div class="toast"><span class="toast-message">' +
+          fill(T("preview.done"), { backup: "<code>settings.json.longclaw-backup</code>" }) + "</span></div></div>";
+        return windowFrame({ tab: "t1", terminals: [hooked].concat(DATA.terminals.slice(1)), main: terminalTab(hooked), overlay });
       }
       return windowFrame({ tab: "t1", terminals: [t].concat(DATA.terminals.slice(1)), main: terminalTab(t, { notice: true }), overlay });
     },
@@ -1673,8 +1741,10 @@ document.addEventListener("click", (event) => {
   else if (d.act === "flow-term-btn") app.flow = app.flow === "2" ? "1" : "2";
   else if (d.act === "flow-open") app.flow = "3";
   else if (d.act === "flow-agent") app.flow = "4";
+  else if (d.act === "flow-new") app.flow = "5";
   else if (d.act === "flow-close-panel") app.flow = "0";
   else if (d.act === "agents-setup") app.agents = "preview";
+  else if (d.act === "agents-add") app.agents = "added";
   else if (d.act === "agents-dismiss") app.agents = "settings";
   else if (!d.act) return;
   render();

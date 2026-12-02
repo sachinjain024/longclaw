@@ -11,7 +11,7 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-02T15:37:17.637Z
+updated_at: 2026-12-02T16:02:41.296Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -98,7 +98,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 - **When a terminal pane has focus, every key goes to the shell except this fixed list:**
   - ⌘K, ⌘T, ⌘W, ⌘D, ⌘⇧D, ⌘1–9;
   - ⌘⇧[ / ⌘⇧], ⌃Tab / ⌃⇧Tab;
-  - ⌘Q, ⌘⌥Q, ⌘C / ⌘V;
+  - ⌘Q, ⌘⌥Q, ⌘C / ⌘V / ⌘A;
   - ⌘+ / ⌘− / ⌘0;
   - ⌘⌥ + arrow keys, ⌘F (search scrollback).
 - **Every Ctrl+letter goes to the shell.** The Ctrl-as-⌘ rule in `keyContext.ts` is off inside a terminal.
@@ -860,4 +860,18 @@ changes:
 ### Claude Code updated this ticket
 
 Prototype for review: docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html — 11 scenes (in place, terminal tab, from a ticket, menus and renaming, closing and quitting, palette, agent setup, restart/crash/update, projects that move or go away, edges, open questions), a 145-row copy deck, and a Feedback scene. Walked in light and dark at 1180 and 760; 176 renders with no console errors and nothing overflowing its frame.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_35f12239
+kind: update
+occurred_at: 2026-12-02T16:02:41.296Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
