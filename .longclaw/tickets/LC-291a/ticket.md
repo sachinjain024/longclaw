@@ -11,10 +11,12 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-02T14:15:21.340Z
+updated_at: 2026-12-02T15:37:17.637Z
 ---
 
-Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A spec (`docs/specs/LC-291a-terminals.md`) and a UX prototype with its copy deck come before any UI code, as `AGENTS.md` requires.
+Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
+
+**Prototype:** `docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html`. Open it in a browser. It has 11 scenes, a copy deck and a Feedback scene that turns review notes into one Markdown block for this ticket.
 
 ## Delivery
 
@@ -254,8 +256,8 @@ The PR that ships terminals lifts the "no terminals" rule (`website-content-brie
 
 ## Checklist
 
-- [ ] 0.1 Spec at docs/specs/LC-291a-terminals.md, recorded with ticket reference <!-- longclaw:item=ck_02955e0f -->
-- [ ] 0.2 UX prototype with copy deck (lc-build-prototype): rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, agent notice <!-- longclaw:item=ck_877a1053 -->
+- [ ] 0.1 UX prototype with copy deck (lc-build-prototype), the complete flow: rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, agent notice; host spike (slice 2) runs alongside <!-- longclaw:item=ck_877a1053 -->
+- [ ] 0.2 Spec at docs/specs/LC-291a-terminals.md, written after the prototype review: decisions, review changes, spike results, settled copy deck; recorded with ticket reference <!-- longclaw:item=ck_02955e0f -->
 - [ ] 0.3 terminals build flag: Vite define + optional Cargo feature, off in release, on in npm run dev <!-- longclaw:item=ck_9c293f08 -->
 - [ ] 1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, menu, ⚠, tooltip, roving focus (flagged) <!-- longclaw:item=ck_f1f96e69 -->
 - [ ] 1.2 Sidebar: + tile replaces footer pair; create form opens in the options column; Starred removed (flagged) <!-- longclaw:item=ck_1b07f2d3 -->
@@ -787,4 +789,75 @@ changes:
 
 ### Claude Code updated this ticket
 
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a2f69b25
+kind: update
+occurred_at: 2026-12-02T15:25:23.505Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_02955e0f.moved
+    from: "1"
+    to: "2"
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_36907111
+kind: update
+occurred_at: 2026-12-02T15:25:23.530Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_877a1053.text
+    from: "0.2 UX prototype with copy deck (lc-build-prototype): rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, agent notice"
+    to: "0.1 UX prototype with copy deck (lc-build-prototype), the complete flow: rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, agent notice; host spike (slice 2) runs alongside"
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6acb9d46
+kind: update
+occurred_at: 2026-12-02T15:25:23.558Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_02955e0f.text
+    from: 0.1 Spec at docs/specs/LC-291a-terminals.md, recorded with ticket reference
+    to: "0.2 Spec at docs/specs/LC-291a-terminals.md, written after the prototype review: decisions, review changes, spike results, settled copy deck; recorded with ticket reference"
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_cd1dcf0f
+kind: update
+occurred_at: 2026-12-02T15:37:17.637Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+
+### Claude Code updated this ticket
+
+Prototype for review: docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html — 11 scenes (in place, terminal tab, from a ticket, menus and renaming, closing and quitting, palette, agent setup, restart/crash/update, projects that move or go away, edges, open questions), a 145-row copy deck, and a Feedback scene. Walked in light and dark at 1180 and 760; 176 renders with no console errors and nothing overflowing its frame.
 <!-- /longclaw:event -->
