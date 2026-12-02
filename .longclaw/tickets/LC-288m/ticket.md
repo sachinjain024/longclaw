@@ -93,3 +93,17 @@ changes:
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a4baa67d
+kind: comment
+occurred_at: 2026-12-02T12:05:22.942Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Correction to the cause above: that was jsdom's behaviour, not the app's. In the 0.4.0 build with that fix, Enter in the define row *reloaded the page*. Traced in WebKit: the define row was a `<form>` nested in quick create's `<form>`, and WebKit stops a nested form's `submit` at the outer form, so it never reached React's root listener. No `onSubmit` ran, nothing prevented the default, and the webview navigated, losing the draft. That is also what the reporter saw on 0.3.1. Fixed by making the define row no form at all: Enter on the field (prevented, so it is not implicit submission of the modal) and a `type=button` **Add label**. `npm run probe:labels` drives the gesture in WebKit for both create surfaces and both commits: 10/20 checks failed before, 20/20 pass after.
+<!-- /longclaw:event -->

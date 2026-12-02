@@ -209,6 +209,7 @@ npm run perf:list                     # the same, for the list surface
 npm run probe:header                  # the content header's geometry, mid-write
 npm run probe:drag                    # where a dragged ticket actually lands
 npm run probe:checklist               # whether the add-row is still on screen
+npm run probe:labels                  # whether defining a label keeps the draft
 npm run probe:update                  # whether a real bundle survives a failed update
 npm run matrix                        # theme × appearance visual regression
 npm run a11y:audit                    # accessibility Part A, keyboard-only, in WebKit

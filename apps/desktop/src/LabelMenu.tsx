@@ -132,33 +132,37 @@ function DefineRow(props: {
     );
   }
 
+  function commit() {
+    if (state.kind !== "ok") return;
+    void (async () => {
+      const written = await props.onDefine({
+        slug: state.slug,
+        name: definition.name.trim(),
+        color: definition.color,
+      });
+      // Refused: what was typed stays, because the surface has already said
+      // why and the fix is an edit rather than a retype.
+      if (!written) return;
+      // Emptied and still open. Defining one label on an empty project is
+      // rarely defining one, and the row that just worked is where the next
+      // name goes.
+      definition.reset();
+      field.current?.focus();
+    })();
+  }
+
   return (
-    <form
+    // Not a `<form>` (LC-288m). Quick create's modal is one, and the menu is
+    // not portalled, so this row would be a form inside a form — and WebKit
+    // stops a nested form's `submit` at the outer form, before it reaches
+    // React's root listener. No `onSubmit` here ever ran, nothing prevented the
+    // default, and the webview *navigated*: the page reloaded and took the
+    // draft with it. jsdom bubbles the event on, which is why a test there
+    // passed; `probe:labels` drives the real gesture in WebKit.
+    <div
       className="menu-define"
-      onSubmit={(event) => {
-        event.preventDefault();
-        // This row's submit and nobody else's. Quick create's modal is itself
-        // a `<form>`, and the menu is not portalled, so an unstopped submit
-        // bubbled up to it and *created the ticket* — without the label, and
-        // closing the modal on a draft still being written (LC-288m).
-        event.stopPropagation();
-        if (state.kind !== "ok") return;
-        void (async () => {
-          const written = await props.onDefine({
-            slug: state.slug,
-            name: definition.name.trim(),
-            color: definition.color,
-          });
-          // Refused: what was typed stays, because the surface has already
-          // said why and the fix is an edit rather than a retype.
-          if (!written) return;
-          // Emptied and still open. Defining one label on an empty project is
-          // rarely defining one, and the row that just worked is where the
-          // next name goes.
-          definition.reset();
-          field.current?.focus();
-        })();
-      }}
+      role="group"
+      aria-label="New label"
       onKeyDown={(event) => {
         // `Menu.onKeyDown` returns early for anything from a field, so the
         // ladder's next rung is this row's to spend (`keyboard-focus-map.md`).
@@ -185,6 +189,15 @@ function DefineRow(props: {
           placeholder="Label name"
           autoComplete="off"
           onChange={(event) => definition.setName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.metaKey || event.ctrlKey) return;
+            // Prevented, so `↵` here is not implicit submission of the form
+            // this row sits in: in quick create that is the modal, and its
+            // submit creates the ticket.
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.nativeEvent.isComposing) commit();
+          }}
         />
         <LabelColors
           label="New label color"
@@ -195,14 +208,17 @@ function DefineRow(props: {
       <DerivedKey state={state} />
       <button
         tabIndex={0}
-        type="submit"
+        // `button`, never `submit`: inside quick create the form it would
+        // submit is the modal's.
+        type="button"
         className="secondary small menu-define-commit"
         // Nothing to write, or nothing writable. The line above says which.
         disabled={state.kind !== "ok"}
+        onClick={commit}
       >
         Add label
       </button>
-    </form>
+    </div>
   );
 }
 

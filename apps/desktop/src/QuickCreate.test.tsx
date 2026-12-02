@@ -233,9 +233,18 @@ describe("quick create is title, description, status, priority and labels", () =
       );
     });
 
-    // LC-288m: the define row is a form inside quick create's form, and its
-    // submit bubbled up to quick create's own — so adding a label created the
-    // ticket and closed the modal on a draft that was still being written.
+    // LC-288m: the define row was a form inside quick create's form. WebKit
+    // stops a nested form's submit at the outer form, so React never saw it and
+    // the webview navigated, losing the draft. jsdom cannot show that half —
+    // `probe:labels` does — so this holds the other: the row is not a form, and
+    // committing it never submits the modal's.
+    it("draws the define row as no form of its own (LC-288m)", () => {
+      render(quickCreate());
+      openDefine();
+      const field = screen.getByLabelText("New label name") as HTMLInputElement;
+      expect(field.form?.className).toBe("quick-create-modal");
+    });
+
     it.each([
       [
         "Add label",
@@ -246,7 +255,9 @@ describe("quick create is title, description, status, priority and labels", () =
         "Enter",
         () => {
           const field = screen.getByLabelText("New label name");
-          fireEvent.submit((field as HTMLInputElement).form!);
+          // Not prevented, `↵` here would be implicit submission of the modal.
+          const notPrevented = fireEvent.keyDown(field, { key: "Enter" });
+          expect(notPrevented).toBe(false);
         },
       ],
     ])(
