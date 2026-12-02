@@ -233,6 +233,62 @@ describe("quick create is title, description, status, priority and labels", () =
       );
     });
 
+    // LC-288m: the define row was a form inside quick create's form. WebKit
+    // stops a nested form's submit at the outer form, so React never saw it and
+    // the webview navigated, losing the draft. jsdom cannot show that half —
+    // `probe:labels` does — so this holds the other: the row is not a form, and
+    // committing it never submits the modal's.
+    it("draws the define row as no form of its own (LC-288m)", () => {
+      render(quickCreate());
+      openDefine();
+      const field = screen.getByLabelText("New label name") as HTMLInputElement;
+      expect(field.form?.className).toBe("quick-create-modal");
+    });
+
+    it.each([
+      [
+        "Add label",
+        () =>
+          fireEvent.click(screen.getByRole("button", { name: "Add label" })),
+      ],
+      [
+        "Enter",
+        () => {
+          const field = screen.getByLabelText("New label name");
+          // Not prevented, `↵` here would be implicit submission of the modal.
+          const notPrevented = fireEvent.keyDown(field, { key: "Enter" });
+          expect(notPrevented).toBe(false);
+        },
+      ],
+    ])(
+      "keeps the draft open when a label is added with %s (LC-288m)",
+      async (_how, commit) => {
+        const onDefineLabel = vi.fn().mockResolvedValue(true);
+        const onCreate = vi.fn();
+        render(quickCreate({ onDefineLabel, onCreate }));
+
+        fireEvent.change(screen.getByLabelText("Title"), {
+          target: { value: "Half-written" },
+        });
+        openDefine();
+        fireEvent.change(screen.getByLabelText("New label name"), {
+          target: { value: "Reliability" },
+        });
+        commit();
+
+        await waitFor(() => expect(onDefineLabel).toHaveBeenCalledTimes(1));
+        await waitFor(() =>
+          expect(
+            (screen.getByLabelText("New label name") as HTMLInputElement).value,
+          ).toBe(""),
+        );
+        expect(onCreate).not.toHaveBeenCalled();
+        expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(
+          "Half-written",
+        );
+      },
+    );
+
     it("keeps what was typed when the write is refused", async () => {
       const onDefineLabel = vi.fn().mockResolvedValue(false);
       render(quickCreate({ onDefineLabel }));

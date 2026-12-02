@@ -522,6 +522,30 @@ export async function invoke<T>(
         ),
       )) as T;
     }
+    // The create surfaces' define row (LC-236e), which `probe:labels` drives
+    // (LC-288m). A project write, answered with the whole project the way
+    // `add_project_label` answers, so the app redraws from the registry's reply.
+    if (command === "add_project_label") {
+      return (await writing(() => {
+        const project = projects.find((one) => one.id === args?.projectId);
+        if (!project) throw new Error(`Unknown project id: ${args?.projectId}`);
+        const slug = args?.slug as string;
+        if (project.labels[slug]) {
+          throw Object.assign(new Error(`The ${slug} label already exists`), {
+            code: "conflict",
+            recoverable: true,
+          });
+        }
+        project.labels = {
+          ...project.labels,
+          [slug]: {
+            name: args?.name as string,
+            color: (args?.color as string) ?? "blue",
+          },
+        };
+        return { ...project };
+      })) as T;
+    }
     if (command === "create_ticket") {
       return (await writing(() =>
         createTicket(args?.request as CreateTicketRequest),
