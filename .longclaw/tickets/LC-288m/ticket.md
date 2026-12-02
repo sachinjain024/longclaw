@@ -3,13 +3,13 @@ format: longclaw.ticket/v1
 id: 0b1db676-5271-42b9-b398-c03938ec1e97
 key: LC-288m
 title: Adding a new label while creating a ticket dismisses the draft
-status: in_progress
+status: done
 priority: p2
 labels:
   - frontend
 type: bug
 created_at: 2026-11-18T14:06:39.428Z
-updated_at: 2026-12-02T12:34:31.825Z
+updated_at: 2026-12-02T12:57:16.012Z
 ---
 
 Reported in GitHub issue #92 (https://github.com/sachinjain024/longclaw/issues/92) against 0.3.1 on macOS 27.0.1: while composing a new ticket, creating a new label from the label picker — typing a name under _+ add_ and pressing Enter or choosing _Add label_ — makes the in-progress ticket disappear from the creation surface. Expected: the label is created and selected, and create stays open with the title and description intact. Whether the draft is discarded, saved or recoverable is not yet confirmed, and the reporter has not independently reproduced it.
@@ -23,7 +23,7 @@ To decide: reproduce in the app, then make adding a label from create keep the d
 
 - [x] Reproduce: adding a label from quick create submits the modal's own form and creates the ticket <!-- longclaw:item=ck_f6d22361 -->
 - [x] Fix: the define row is no <form> (Enter on the field, Add label is type=button), pinned in jsdom and in WebKit by probe:labels <!-- longclaw:item=ck_7d93e29e -->
-- [ ] After the PR is merged, edit the comment on GitHub issue #92 so its link points at .longclaw/tickets/LC-288m/ticket.md on main rather than the lc-288m branch <!-- longclaw:item=ck_9cb05ca6 -->
+- [x] After the PR is merged, edit the comment on GitHub issue #92 so its link points at .longclaw/tickets/LC-288m/ticket.md on main rather than the lc-288m branch <!-- longclaw:item=ck_9cb05ca6 -->
 ## Activity
 
 <!-- longclaw:event
@@ -122,4 +122,25 @@ changes:
     to: "Fix: the define row is no <form> (Enter on the field, Add label is type=button), pinned in jsdom and in WebKit by probe:labels"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7094bb68
+kind: update
+occurred_at: 2026-12-02T12:57:16.012Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: in_progress
+    to: done
+  - field: checklist.ck_9cb05ca6.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Merged in #108 (1e59d22). The comment on GitHub issue #92 now links this ticket on main, and #92 is closed.
 <!-- /longclaw:event -->
