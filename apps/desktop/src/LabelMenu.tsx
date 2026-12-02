@@ -62,8 +62,8 @@ export interface LabelDefinition {
 /**
  * The define row, in the popover's footer.
  *
- * Two shapes: a collapsed row that reads `New label`, and the form it opens
- * into. It starts open on a project that defines nothing, because a popover
+ * Two shapes: a collapsed row that reads `New label`, and the fields it opens
+ * into — a group, never a `<form>` (LC-288m, below). It starts open on a project that defines nothing, because a popover
  * whose only content is a collapsed invitation is a popover that still says
  * nothing, which is the complaint LC-236e opens with.
  *

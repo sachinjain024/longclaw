@@ -302,6 +302,18 @@ rather than passing on it**; a run that skipped every height fails. Run it when
 you touch either add-row, `addRow.ts`, or the panel's scroll container, and quote
 the run.
 
+`probe:labels` asks the same of the labels menu's define row: not whether
+`onCreate` stayed quiet in jsdom but whether **the page survived the gesture**.
+The row once sat as a `<form>` inside quick create's `<form>`, and WebKit stops a
+nested form's `submit` at the outer one, before React's root listener — so no
+handler ran, nothing prevented the default, and the webview navigated away with
+the draft (LC-288m). jsdom bubbles the event on, and the first fix for it was
+green there and changed nothing in the app. The probe types a title, defines a
+label with `Enter` and with **Add label**, in both create surfaces, and reads back
+that the page did not reload, no ticket was created, the surface is still open
+with its title, and the label is ticked. Run it when you touch `LabelMenu.tsx`,
+the define row, or either create surface's `<form>`, and quote the run.
+
 **The design docs are cited by line number, and `citation-guard` holds those
 lines still.** `screen-specs.md` closes by asking that edits occupy exactly the
 lines they replace, because ~400 source comments name lines in it and its three

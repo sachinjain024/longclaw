@@ -9,7 +9,7 @@ labels:
   - frontend
 type: bug
 created_at: 2026-11-18T14:06:39.428Z
-updated_at: 2026-11-18T15:36:44.850Z
+updated_at: 2026-12-02T12:34:31.825Z
 ---
 
 Reported in GitHub issue #92 (https://github.com/sachinjain024/longclaw/issues/92) against 0.3.1 on macOS 27.0.1: while composing a new ticket, creating a new label from the label picker — typing a name under _+ add_ and pressing Enter or choosing _Add label_ — makes the in-progress ticket disappear from the creation surface. Expected: the label is created and selected, and create stays open with the title and description intact. Whether the draft is discarded, saved or recoverable is not yet confirmed, and the reporter has not independently reproduced it.
@@ -22,7 +22,7 @@ To decide: reproduce in the app, then make adding a label from create keep the d
 ## Checklist
 
 - [x] Reproduce: adding a label from quick create submits the modal's own form and creates the ticket <!-- longclaw:item=ck_f6d22361 -->
-- [x] Fix: the define row's submit stops at its own form, with a test for Enter and Add label <!-- longclaw:item=ck_7d93e29e -->
+- [x] Fix: the define row is no <form> (Enter on the field, Add label is type=button), pinned in jsdom and in WebKit by probe:labels <!-- longclaw:item=ck_7d93e29e -->
 - [ ] After the PR is merged, edit the comment on GitHub issue #92 so its link points at .longclaw/tickets/LC-288m/ticket.md on main rather than the lc-288m branch <!-- longclaw:item=ck_9cb05ca6 -->
 ## Activity
 
@@ -106,4 +106,20 @@ actor:
 ### Claude Code commented
 
 Correction to the cause above: that was jsdom's behaviour, not the app's. In the 0.4.0 build with that fix, Enter in the define row *reloaded the page*. Traced in WebKit: the define row was a `<form>` nested in quick create's `<form>`, and WebKit stops a nested form's `submit` at the outer form, so it never reached React's root listener. No `onSubmit` ran, nothing prevented the default, and the webview navigated, losing the draft. That is also what the reporter saw on 0.3.1. Fixed by making the define row no form at all: Enter on the field (prevented, so it is not implicit submission of the modal) and a `type=button` **Add label**. `npm run probe:labels` drives the gesture in WebKit for both create surfaces and both commits: 10/20 checks failed before, 20/20 pass after.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4dc338d0
+kind: update
+occurred_at: 2026-12-02T12:34:31.825Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_7d93e29e.text
+    from: "Fix: the define row's submit stops at its own form, with a test for Enter and Add label"
+    to: "Fix: the define row is no <form> (Enter on the field, Add label is type=button), pinned in jsdom and in WebKit by probe:labels"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
