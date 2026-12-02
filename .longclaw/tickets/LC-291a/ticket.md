@@ -11,7 +11,7 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-02T12:56:41.891Z
+updated_at: 2026-12-02T13:03:41.438Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket captures the intended UX and the decisions taken so far. A spec (`/to-spec`) and a prototype (`lc-build-prototype`) follow.
@@ -38,6 +38,10 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 - **Split direction:** iTerm2's convention. ⌘D gives side-by-side panes and ⌘⇧D stacked ones.
 - **Restart:** terminals survive an app restart. The shells keep running. A command such as `npm run dev` is still running when the app comes back, and the app reattaches to it.
 - **Agents resume:** if a terminal was running an agent (Claude Code, Codex, …) and its shell did not survive (machine reboot, the host process died), the terminal reopens by resuming that agent session, e.g. `claude --resume <id>` / `codex resume <id>`, rather than coming back as a bare shell.
+- **Quit:** ⌘Q quits the app and leaves the terminals running. A separate **Quit and Stop All Terminals** command, offered in the UI, also stops the terminal host and every shell in it.
+- **Logout and shutdown:** the terminal host and its shells may be killed. Nothing has to survive a logout, and the host must not hold up logout or a volume unmount. After the next launch, terminals that were running agents resume them (above), and the rest come back as fresh shells in their saved place.
+- **App updates:** terminals survive an app update the same way they survive a restart. Shells keep running through it and the updated app reattaches.
+- **Back where you were:** after a restart or update, the app reopens on the screen and state you left: the same project, the same surface (Board or a terminal), the same terminal focused, its split layout and pane sizes, its scrollback repainted, and the sidenav as it was.
 - **Working directory:** a terminal opens in the project root, the directory that holds `.longclaw/`.
 - **Palette:** the ⌘K `New terminal` row (LC-20) is enabled and works.
 - **New terminal shortcut:** ⌘T. It is unbound in the app and in `keyboard-focus-map.md` today, and it is what terminal apps use for a new terminal.
@@ -46,10 +50,9 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 ## Open questions for the spec
 
 - **The terminal host.** A shell can only outlive the app if something other than the app holds its PTY. That means a separate terminal-host process, owned by launchd rather than the app, which the app reconnects to over a Unix socket (token-protected, versioned by protocol). The spec decides:
-  - What Quit means: does it leave the host running, and does a separate _Quit and stop terminals_ exist?
-  - What happens on logout or shutdown. A host that outlives logout can keep a volume from unmounting.
-  - How an app update meets a host from an older version. Restarting it loses the shells; keeping it means running two hosts. Hosts left behind by old versions must not pile up.
-  - How a reconnecting app repaints each terminal's screen (scrollback replay) and finds terminals it was not displaying.
+  - **Updates without losing shells.** The updated app has to reach a host started by the older version. Either the host protocol stays backward compatible, with the new app talking to the old host until no shell is left in it, or the old host hands its PTYs (file descriptors over the socket) to the new one. Running hosts from older versions must not pile up, and an agent must never be resumed while its original is still running in an older host.
+  - How a reconnecting app repaints each terminal's screen (scrollback replay) and finds every terminal it is not displaying, including ones in a project the window is not showing.
+  - What _Quit and Stop All Terminals_ asks first when an agent or a command is still running in one of them.
 - **Capturing the agent session.** An agent's session id has to be recorded per terminal while the agent runs: for example from Claude Code's `SessionStart` hook and Codex's equivalent, reported back to the app. Choose how that report reaches the app. A loopback HTTP endpoint is a network listener, which `audit:network` has to account for. A Unix socket is not.
   - The resume record is retired when the agent ends cleanly (`SessionEnd`), so only a live session is resumed.
   - Resuming only reopens the conversation and sends the agent nothing.
@@ -72,6 +75,9 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 - [ ] Changelog entry, blog post and landing-page changes <!-- longclaw:item=ck_9ea32f0a -->
 - [ ] Terminal host process that outlives the app; app reattaches on launch <!-- longclaw:item=ck_f8d000d9 -->
 - [ ] Record agent session ids per terminal and resume them when the shell is lost <!-- longclaw:item=ck_20e4ad1c -->
+- [ ] Quit and Stop All Terminals command in the UI <!-- longclaw:item=ck_dcf4a97c -->
+- [ ] Terminals survive an app update; old hosts do not pile up <!-- longclaw:item=ck_89be20d4 -->
+- [ ] Restore the previous screen and state after a restart or update <!-- longclaw:item=ck_7ba2326b -->
 
 ## Activity
 
@@ -142,6 +148,28 @@ changes:
     to: Terminal host process that outlives the app; app reattaches on launch
   - field: checklist.ck_20e4ad1c.added
     to: Record agent session ids per terminal and resume them when the shell is lost
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c30a0c0f
+kind: update
+occurred_at: 2026-12-02T13:03:41.438Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_dcf4a97c.added
+    to: Quit and Stop All Terminals command in the UI
+  - field: checklist.ck_89be20d4.added
+    to: Terminals survive an app update; old hosts do not pile up
+  - field: checklist.ck_7ba2326b.added
+    to: Restore the previous screen and state after a restart or update
 -->
 
 ### Claude Code updated this ticket
