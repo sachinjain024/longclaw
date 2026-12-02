@@ -11,7 +11,7 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-02T12:50:26.910Z
+updated_at: 2026-12-02T12:56:41.891Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket captures the intended UX and the decisions taken so far. A spec (`/to-spec`) and a prototype (`lc-build-prototype`) follow.
@@ -36,7 +36,8 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 ## Decided (2026-12-02)
 
 - **Split direction:** iTerm2's convention. ⌘D gives side-by-side panes and ⌘⇧D stacked ones.
-- **Restart:** terminals survive an app restart.
+- **Restart:** terminals survive an app restart. The shells keep running. A command such as `npm run dev` is still running when the app comes back, and the app reattaches to it.
+- **Agents resume:** if a terminal was running an agent (Claude Code, Codex, …) and its shell did not survive (machine reboot, the host process died), the terminal reopens by resuming that agent session, e.g. `claude --resume <id>` / `codex resume <id>`, rather than coming back as a bare shell.
 - **Working directory:** a terminal opens in the project root, the directory that holds `.longclaw/`.
 - **Palette:** the ⌘K `New terminal` row (LC-20) is enabled and works.
 - **New terminal shortcut:** ⌘T. It is unbound in the app and in `keyboard-focus-map.md` today, and it is what terminal apps use for a new terminal.
@@ -44,7 +45,15 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 
 ## Open questions for the spec
 
-- **What "survive a restart" restores.** A shell process cannot outlive the app unless a background process holds the PTYs. Choose between restoring the terminals' names, split layout, working directory, ticket link and scrollback around a fresh shell, or keeping shells alive in a helper. Also decide where that state lives: `.longclaw/` or app state only.
+- **The terminal host.** A shell can only outlive the app if something other than the app holds its PTY. That means a separate terminal-host process, owned by launchd rather than the app, which the app reconnects to over a Unix socket (token-protected, versioned by protocol). The spec decides:
+  - What Quit means: does it leave the host running, and does a separate _Quit and stop terminals_ exist?
+  - What happens on logout or shutdown. A host that outlives logout can keep a volume from unmounting.
+  - How an app update meets a host from an older version. Restarting it loses the shells; keeping it means running two hosts. Hosts left behind by old versions must not pile up.
+  - How a reconnecting app repaints each terminal's screen (scrollback replay) and finds terminals it was not displaying.
+- **Capturing the agent session.** An agent's session id has to be recorded per terminal while the agent runs: for example from Claude Code's `SessionStart` hook and Codex's equivalent, reported back to the app. Choose how that report reaches the app. A loopback HTTP endpoint is a network listener, which `audit:network` has to account for. A Unix socket is not.
+  - The resume record is retired when the agent ends cleanly (`SessionEnd`), so only a live session is resumed.
+  - Resuming only reopens the conversation and sends the agent nothing.
+- **Where the state lives:** terminal names, layout, ticket links and resume records go in app state, not `.longclaw/`. Shells and agent session ids are per-machine.
 - The shell and environment a terminal starts with, e.g. `LONGCLAW_TICKET` when it was started from a ticket.
 - Where "start a terminal from a ticket" is offered: ticket panel, board card context menu, palette.
 - How it fits the keyboard contract (`keyboard-focus-map.md`), `a11y:audit`, `probe:header`, and `audit:network` (a PTY backend must not add any network peer).
@@ -61,6 +70,8 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 - [ ] Keyboard map, a11y:audit, probe:header and audit:network updated and run <!-- longclaw:item=ck_6afc926a -->
 - [ ] Lift the no-terminals copy rule: content brief §6, README, What is not here <!-- longclaw:item=ck_dd242c82 -->
 - [ ] Changelog entry, blog post and landing-page changes <!-- longclaw:item=ck_9ea32f0a -->
+- [ ] Terminal host process that outlives the app; app reattaches on launch <!-- longclaw:item=ck_f8d000d9 -->
+- [ ] Record agent session ids per terminal and resume them when the shell is lost <!-- longclaw:item=ck_20e4ad1c -->
 
 ## Activity
 
@@ -111,6 +122,26 @@ changes:
     to: "Lift the no-terminals copy rule: content brief §6, README, What is not here"
   - field: checklist.ck_9ea32f0a.added
     to: Changelog entry, blog post and landing-page changes
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_252f88bd
+kind: update
+occurred_at: 2026-12-02T12:56:41.891Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_f8d000d9.added
+    to: Terminal host process that outlives the app; app reattaches on launch
+  - field: checklist.ck_20e4ad1c.added
+    to: Record agent session ids per terminal and resume them when the shell is lost
 -->
 
 ### Claude Code updated this ticket
