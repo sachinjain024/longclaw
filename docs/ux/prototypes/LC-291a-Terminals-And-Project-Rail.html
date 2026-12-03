@@ -1985,6 +1985,7 @@ function render() {
   DATA.projects[0].theme = app.theme;
   renderDriver();
   renderStage();
+  writeHash();
   dropCrowdedGlyphs();
   if (app.scene === "cards") measureCards();
 }
@@ -2034,6 +2035,42 @@ document.addEventListener("keydown", (event) => {
   render();
 });
 
+/* The view lives in the URL hash — scene, appearance, theme, width and the
+   scene's own controls — so a refresh, or a link pasted into a review, opens
+   on the same view. replaceState, so stepping through scenes does not fill
+   the browser's history; a value the hash names that the page does not offer
+   is ignored rather than trusted. */
+const controlsOf = (scene) => (scene && scene.controls) || [];
+function writeHash() {
+  const q = new URLSearchParams();
+  q.set("scene", app.scene);
+  q.set("appearance", app.appearance);
+  q.set("theme", app.theme);
+  q.set("width", String(app.width));
+  controlsOf(sceneOf(app.scene)).forEach((c) => q.set(c.key, String(app[c.key])));
+  const hash = "#" + q.toString();
+  if (location.hash !== hash) history.replaceState(null, "", hash);
+}
+function readHash() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  const scene = sceneOf(q.get("scene"));
+  if (!scene) return;
+  app.scene = scene.id;
+  if (q.get("appearance") === "light" || q.get("appearance") === "dark") app.appearance = q.get("appearance");
+  if (THEMES.includes(q.get("theme"))) app.theme = q.get("theme");
+  const width = Number(q.get("width"));
+  if (WIDTHS.some(([w]) => w === width)) app.width = width;
+  /* One control at a time, re-reading the list each time: a scene's options
+     can depend on an earlier control (scene C's steps on its ticket). */
+  controlsOf(scene).map((c) => c.key).forEach((key) => {
+    const c = controlsOf(scene).find((x) => x.key === key);
+    const v = q.get(key);
+    if (c && v !== null && c.options.some(([o]) => String(o) === v)) app[key] = typeof app[key] === "number" ? Number(v) : v;
+  });
+}
+window.addEventListener("hashchange", () => { readHash(); render(); });
+
+readHash();
 render();
 </script>
 </body>

@@ -127,6 +127,9 @@ The template already has these parts working; fill in every `TODO(prototype)`:
 - **The driver bar:** scene, appearance, the five accent themes, window width,
   and per-scene controls.
 - **Keyboard:** `←` and `→` move between scenes.
+- **The URL:** the hash holds the scene, appearance, theme, width and the
+  scene's controls, so a refresh or a pasted link opens the same view. A new
+  scene control needs nothing extra: anything in `controls` is carried.
 - **The review panel:** each scene's asks and a feedback box.
 - **The copy deck:** a rewrite box on every row.
 - **The Feedback scene:** gathers all notes into Markdown to paste into the ticket.
