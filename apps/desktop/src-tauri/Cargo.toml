@@ -11,6 +11,12 @@ license = "MPL-2.0"
 # CLI is asked for by name (`--bin longclaw`).
 default-run = "longclaw-desktop"
 
+# The terminal host (LC-291a) is its own binary, so it is its own package. It
+# is not a dependency of the app: a release build does not compile it, and the
+# `terminals` feature is what will bundle it.
+[workspace]
+members = ["terminal-host"]
+
 [lib]
 name = "longclaw_desktop_lib"
 crate-type = ["lib", "cdylib", "staticlib"]

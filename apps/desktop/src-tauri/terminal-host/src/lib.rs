@@ -1,0 +1,15 @@
+//! LongClaw's terminal host (LC-291a).
+//!
+//! A standalone process that holds the shells, so that quitting, restarting
+//! or updating the app leaves them running. It keeps a screen model per
+//! terminal and repaints an attaching client from it. It knows nothing of
+//! names, layout or tabs: those stay in the app.
+//!
+//! This is the host spike (checklist 2.1): one process, its socket protocol,
+//! PTYs and snapshots. The one-host claim, the lock and the peer check (2.2),
+//! the handover between builds (2.3) and launchd (2.4) come next.
+
+pub mod host;
+pub mod protocol;
+pub mod pty;
+pub mod snapshot;
