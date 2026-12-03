@@ -1340,3 +1340,17 @@ changes:
 
 Prototype review: scene I (Projects that move or go away) approved. Removing a project stays in Settings; its dialog reads 'Project files and tickets live in the directory. You can open the project anytime later.' and, with terminals, 'The following active terminals will get closed:'.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_65c044d3
+kind: comment
+occurred_at: 2026-12-03T11:18:28.986Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Prototype review: scene H (Restart, crash, update) approved.
+<!-- /longclaw:event -->

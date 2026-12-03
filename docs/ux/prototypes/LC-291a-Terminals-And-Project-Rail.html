@@ -1719,7 +1719,7 @@ const SCENES = [
   },
   {
     id: "life",
-    label: "H · Restart, crash, update",
+    label: "H · Restart, crash, update", approved: true,
     notes: [
       "<strong>Restart and update, the normal case, draws nothing new</strong>: the app reopens on the same project, tab, focused terminal and splits, with the screen repainted from the host's snapshot. The only visible moment is a brief <em>reconnecting</em> state if reattaching is slow.",
       "The other cases are banners on the pane they concern. A host crash (launchd restarts the host, but the shells are gone) offers a resume, not an automatic one. A Mac restart or logout resumes agents automatically and says so. A failed update handover leaves the old host running and says so once, in the project column.",
