@@ -37,6 +37,23 @@ The row reads `Rename`, never `Rename…`; `Check for updates`, never
   `Reconnecting to your terminals…`. Those are notes, not actions.
 - A placeholder such as `Type a command…` is not an action either, and keeps its dots.
 
+## No em dash
+
+**No em dash (`—`) in interface text or in headlines**, and no `--` standing in
+for one. Use a full stop, a colon, a comma or parentheses. Where two parts of a
+name sit side by side, use a middle dot: a terminal's automatic name is
+`longclaw · npm run dev`, as a ticket's terminal is `LC-291a · title`. Settled
+in LC-291a's review.
+
+## Warnings stay generic
+
+**A close warning says what closing will do, not what is running.** The
+close warning reads `A process is still running here. Closing stops it.` for
+an agent, a command, a background job and a pane alike. It does not name the
+process. One sentence covers every case, and it cannot be wrong about which
+process is running. Quit and Stop is the exception: it stops every terminal at
+once, so its list shows what will stop. Settled in LC-291a's review, scene E.
+
 ## Where else copy is ruled on
 
 - `AGENTS.md`, § UX prototypes: the copy deck's five rules (one object, ids,

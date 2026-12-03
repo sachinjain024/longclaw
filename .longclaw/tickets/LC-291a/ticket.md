@@ -11,7 +11,7 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T08:04:30.571Z
+updated_at: 2026-12-03T10:36:18.488Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -82,7 +82,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - **The height stays arithmetic, and simpler.** The properties row is gone, so `--lc-size-board-card-properties` and its acknowledged pair go with it: a card is 108px, plus 24px when it has both a status and labels, plus 28px while acknowledged. `cardStrides` decides it from the ticket's data (properties, checklist, labels), never by measuring, and `card-height-guard` learns the new rows. A card with properties and no labels is now today's plain height.
   - Measured in the prototype's scene L on every card kind, with three-label and long-label worst cases. The terminal count measured there before it was dropped is recorded in the scene's notes.
 - **Naming:**
-  - **Automatic name:** cwd and command (`longclaw — npm run dev`), following the shell's title.
+  - **Automatic name:** cwd and command (`longclaw · npm run dev`), following the shell's title.
   - **Rename:** double-click the row, _Rename_ in its menu, or Enter on the focused row. It is an inline field: Enter saves, Esc cancels, and an empty name restores the automatic one. A user-given name sticks.
 - **The sidebar list:**
   - Drag to reorder. New terminals go to the bottom.
@@ -117,7 +117,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 - **Option+key types the macOS character.** An "Option sends Esc+" setting can come later.
 - **⌘W:**
   - It closes the focused pane, and closing the last pane closes the terminal.
-  - If nothing is running, it closes at once. Otherwise a warning names what is running (_Claude Code is running_, _npm run dev_) and offers _Close_ or _Cancel_.
+  - If nothing is running, it closes at once. Otherwise a warning says, in one generic sentence whatever it is (an agent, a command, a background job, or a pane's process), _A process is still running here. Closing stops it._ and offers _Close_ or _Cancel_ (settled in review of scene E).
   - On Board it does nothing (beep).
 - **Window and quit:**
   - _Close Window_ loses its ⌘W shortcut and gets none. The menu item and the red button stay, and both quit the app.
@@ -1174,4 +1174,20 @@ actor:
 ### Claude Code commented
 
 Copy: rename happens in place, and no action label ends in an ellipsis. Recorded in docs/design/copy-guidelines.md; the deck's Create Project, Open Folder, Set Up and Restart Terminals lose their dots.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_64d79132
+kind: update
+occurred_at: 2026-12-03T10:36:18.488Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+Prototype review: scene D (Menus and renaming) approved. Scene E: the close warning is one generic sentence for every case, 'A process is still running here. Closing stops it.' No em dash in interface copy; automatic names use a middle dot. Both recorded in docs/design/copy-guidelines.md; LC-294y brings the shipped app in line.
 <!-- /longclaw:event -->

@@ -849,7 +849,7 @@ const COPY = {
     { id: "live.exited", kind: "live region", where: "Polite announcement when a shell exits", text: "{name}: the shell exited with code {code}", status: "new" },
 
     /* ---- the terminal tab */
-    { id: "term.name.auto", kind: "name pattern", where: "A terminal's automatic name", text: "{dir} — {command}", status: "new", note: "From the shell's title; e.g. longclaw — npm run dev. A name you give it sticks." },
+    { id: "term.name.auto", kind: "name pattern", where: "A terminal's automatic name", text: "{dir} · {command}", status: "new", note: "From the shell's title; e.g. longclaw · npm run dev. A name you give it sticks." },
     { id: "term.name.ticket", kind: "name pattern", where: "A terminal started from a ticket", text: "{key} · {title}", status: "new" },
     { id: "term.name.ticket.n", kind: "name pattern", where: "A ticket's second and later terminals", text: "{key} · {title} {n}", status: "new", note: "Added in review: the next free number, so names stay apart. Rename it as any other." },
     { id: "term.header.name.title", kind: "title", where: "The terminal's name in its header", text: "Double-click to rename", status: "new" },
@@ -915,9 +915,7 @@ const COPY = {
     /* ---- closing and quitting */
     { id: "close.title", kind: "dialog title", where: "⌘W on a terminal with something running", text: "Close “{name}”?", status: "new" },
     { id: "close.title.pane", kind: "dialog title", where: "⌘W on one pane of a split", text: "Close this pane?", status: "new" },
-    { id: "close.body.agent", kind: "dialog body", where: "Close warning, an agent is running", text: "{agent} is still running here. Closing stops it.", status: "new" },
-    { id: "close.body.command", kind: "dialog body", where: "Close warning, a command is running", text: "{command} is still running here. Closing stops it.", status: "new" },
-    { id: "close.body.background", kind: "dialog body", where: "Close warning, only a background job", text: "{command} is running in the background here. Closing stops it.", status: "new", note: "A background job is invisible at the prompt, so it is named as one." },
+    { id: "close.body", kind: "dialog body", where: "Close warning: a terminal or a pane with anything running in it", text: "A process is still running here. Closing stops it.", status: "new", note: "Changed in review of scene E: one body for an agent, a command, a background job and a pane. It does not name what is running." },
     { id: "close.confirm", kind: "button", where: "Close warning", text: "Close", status: "new" },
     { id: "close.confirm.pane", kind: "button", where: "Close warning for a pane", text: "Close Pane", status: "new" },
     { id: "close.cancel", kind: "button", where: "Every dialog here", text: "Cancel", status: "existing" },
@@ -994,10 +992,10 @@ const DATA = {
   ],
   terminals: [
     { id: "t1", name: "LC-291a · Terminals: Slack-style two-column sidenav", ticket: "LC-291a", state: "needs", agent: "claude", out: "claude" },
-    { id: "t2", name: "longclaw — npm run dev", state: "running", command: "npm run dev", out: "vite" },
+    { id: "t2", name: "longclaw · npm run dev", state: "running", command: "npm run dev", out: "vite" },
     { id: "t3", name: "LC-288d · Website copy for 0.4.0", ticket: "LC-288d", state: "done", agent: "codex", out: "codex" },
     { id: "t4", name: "release notes", state: "idle", out: "shell" },
-    { id: "t5", name: "longclaw — cargo test", state: "exited", code: 1, out: "cargo" },
+    { id: "t5", name: "longclaw · cargo test", state: "exited", code: 1, out: "cargo" },
     { id: "t6", name: "LC-291a · Terminals: Slack-style two-column sidenav 2", ticket: "LC-291a", state: "idle", out: "git" },
   ],
   /* Agents by the foreground process's name. Product names, not copy. */
@@ -1024,7 +1022,7 @@ const DATA = {
   columns: [
     ["Todo", "status-todo", [
       ["LC-289y", "Test the admin-prompt CLI install on a fresh M2 MacBook", { due: ["today", "Today"], priority: "p2", labels: ["platform"] }],
-      ["LC-162", "Command palette — add an Open folder command", { priority: "none" }],
+      ["LC-162", "Command palette: add an Open folder command", { priority: "none" }],
       ["LC-301k", "Board drops a card dragged onto a collapsed column", { second: { estimate: "3", type: "bug" }, labels: ["frontend"], due: ["beyond", "20 Dec"] }],
     ]],
     ["In progress", "status-in-progress", [
@@ -1087,7 +1085,7 @@ const app = {
   flow: "0",
   flowTicket: "fresh",
   menu: "row",
-  close: "agent",
+  close: "terminal",
   query: "",
   paletteOn: "terminal",
   agents: "notice",
@@ -1166,7 +1164,7 @@ function nameWithNumber(name) {
 function tabRow(t, selected, opts) {
   const aria = T("term.row.aria", { name: t.name, status: statusWords(t) });
   if (opts && opts.renaming === t.id)
-    return '<div class="project-row"><input class="input row-edit-field" name="rename" aria-label="' + T("rename.aria") + '" value="' + D(t.name) + '" placeholder="' + T("rename.placeholder", { auto: "longclaw — zsh" }) + '"></div>';
+    return '<div class="project-row"><input class="input row-edit-field" name="rename" aria-label="' + T("rename.aria") + '" value="' + D(t.name) + '" placeholder="' + T("rename.placeholder", { auto: "longclaw · zsh" }) + '"></div>';
   return '<div class="project-row' + (selected ? " selected" : "") + '">' +
     '<button tabindex="' + (selected ? 0 : -1) + '" class="project-link tab-link' + (selected ? " selected" : "") + (t.state === "exited" ? " exited" : "") + (t.state === "stopped" ? " stopped" : "") + (t.state === "needs" ? " needs" : "") + '"' +
       ' aria-label="' + aria + '" title="' + (t.state === "idle" ? D(t.name) : statusWords(t)) + '"' + (selected ? ' aria-current="page"' : "") + ">" +
@@ -1485,7 +1483,7 @@ const SCENES = [
     ask: [],
     controls: [
       { key: "split", label: "split", options: [["none", "none"], ["v", "⌘D side by side"], ["h", "⇧⌘D stacked"], ["vh", "both"]] },
-      { key: "agent", label: "agent", options: [["claude", "Claude Code"], ["codex", "Codex"], ["grok", "Grok (no hooks)"], ["none", "none — a shell"]] },
+      { key: "agent", label: "agent", options: [["claude", "Claude Code"], ["codex", "Codex"], ["grok", "Grok (no hooks)"], ["none", "none, a shell"]] },
       { key: "status", label: "status", options: [["needs", "needs you"], ["working", "working"], ["done", "done"], ["running", "command"], ["idle", "idle"], ["exited", "exited"]] },
       { key: "panel", label: "ticket panel", options: [["closed", "closed"], ["open", "open (at 760: via Board or ⌘K)"]] },
     ],
@@ -1556,7 +1554,7 @@ const SCENES = [
   },
   {
     id: "menus",
-    label: "D · Menus and renaming",
+    label: "D · Menus and renaming", approved: true,
     notes: ["The terminal row's right-click menu (⇧F10 or the context-menu key from the keyboard), the pane's own right-click menu, the + tile's menu, a board card's right-click menu (a new menu: today a card has none), and an inline rename. ⌘W is shown beside <em>Close Terminal</em> only while the terminal has one pane, because ⌘W closes the focused pane. Rename works from the menu, by double-clicking the row or the header name, or with Return on a focused row. Return saves, Esc cancels, and emptying the field brings back the automatic name. Esc belongs to the app here, because focus is in the sidebar, not the shell."],
     ask: [
       "Row menu: is the order right? Rename first, splits, the ticket, then a rule and Close.",
@@ -1607,15 +1605,15 @@ const SCENES = [
     id: "close",
     label: "E · Closing and quitting",
     notes: [
-      "⌘W closes the focused pane, or the terminal if the pane is its last. With nothing running it closes at once, so there is no dialog to draw. With something running, the warning names it. On Board ⌘W does nothing. ⌘Q quits without asking, because terminals keep running. ⌥⌘Q (<em>Quit and Stop All Terminals</em>) asks first and lists everything that would stop.",
+      "⌘W closes the focused pane, or the terminal if the pane is its last. With nothing running it closes at once, so there is no dialog to draw. With something running, the warning says so in the same words whatever it is: an agent, a command, a background job. On Board ⌘W does nothing. ⌘Q quits without asking, because terminals keep running. ⌥⌘Q (<em>Quit and Stop All Terminals</em>) asks first and lists everything that would stop.",
       "The last case draws the native menu rows. They are not HTML; the drawing is here so their copy can be reviewed. Rows tinted are new or changed.",
     ],
     ask: [
-      "Do the three bodies (agent, command, background job) say enough for you to decide in one read?",
+      "Changed in review: one generic body for every case. Is <em>A process is still running here</em> enough to decide on, without naming the process?",
       "Is <em>Close</em> the right confirm, or should it say what it does (<em>Stop and Close</em>)?",
       "The Quit and Stop dialog points to ⌘Q as the way to keep terminals. Is that the right place to teach it?",
     ],
-    controls: [{ key: "close", label: "case", options: [["agent", "agent running"], ["command", "command running"], ["background", "background job"], ["pane", "one pane"], ["quitstop", "Quit and Stop"], ["native", "app menu"]] }],
+    controls: [{ key: "close", label: "case", options: [["terminal", "a terminal"], ["pane", "one pane"], ["quitstop", "Quit and Stop"], ["native", "app menu"]] }],
     render: () => {
       if (app.close === "native") {
         return '<div class="h-rail">' +
@@ -1633,25 +1631,21 @@ const SCENES = [
         overlay = dialog(T("quitstop.title"),
           "<p>" + T("quitstop.body") + "</p>" +
           '<ul class="running-list">' +
-            '<li>' + mark({ state: "needs" }) + '' + D("longclaw · LC-291a") + " — <code>" + D("claude") + "</code></li>" +
-            '<li>' + mark({ state: "working" }) + '' + D("longclaw · LC-288d") + " — <code>" + D("codex") + "</code></li>" +
-            '<li>' + mark({ state: "running" }) + '' + D("longclaw") + " — <code>" + D("npm run dev") + "</code></li>" +
-            '<li>' + mark({ state: "needs" }) + '' + D("aibytes · AB-12") + " — <code>" + D("codex") + "</code></li>" +
+            '<li>' + mark({ state: "needs" }) + '' + D("longclaw · LC-291a") + " · <code>" + D("claude") + "</code></li>" +
+            '<li>' + mark({ state: "working" }) + '' + D("longclaw · LC-288d") + " · <code>" + D("codex") + "</code></li>" +
+            '<li>' + mark({ state: "running" }) + '' + D("longclaw") + " · <code>" + D("npm run dev") + "</code></li>" +
+            '<li>' + mark({ state: "needs" }) + '' + D("aibytes · AB-12") + " · <code>" + D("codex") + "</code></li>" +
             /* The list stops at four; the rest are counted, not listed. */
             '<li class="h-note">' + T("quitstop.more", { count: 3 }) + "</li>" +
           "</ul>" +
           '<p class="h-note" style="margin-top:10px">' + T("quitstop.note") + "</p>",
           T("close.cancel"), T("quitstop.confirm"));
       } else if (app.close === "pane") {
-        overlay = dialog(T("close.title.pane"), "<p>" + T("close.body.command", { command: "npm run dev" }) + "</p>", T("close.cancel"), T("close.confirm.pane"));
+        overlay = dialog(T("close.title.pane"), "<p>" + T("close.body") + "</p>", T("close.cancel"), T("close.confirm.pane"));
       } else {
-        const body = app.close === "agent" ? T("close.body.agent")
-          : app.close === "command" ? T("close.body.command", { command: "npm run dev" })
-          : T("close.body.background", { command: "npm run dev &" });
-        const name = app.close === "agent" ? t1.name : term("t2").name;
-        overlay = dialog(T("close.title", { name }), "<p>" + body + "</p>", T("close.cancel"), T("close.confirm"));
+        overlay = dialog(T("close.title", { name: t1.name }), "<p>" + T("close.body") + "</p>", T("close.cancel"), T("close.confirm"));
       }
-      const tab = app.close === "agent" ? "t1" : "t2";
+      const tab = app.close === "pane" ? "t2" : "t1";
       return windowFrame({ tab, main: terminalTab(term(tab), { split: app.close === "pane" ? "v" : "none" }), overlay });
     },
   },
@@ -1791,11 +1785,11 @@ const SCENES = [
       if (app.gone === "remove") {
         const overlay = dialog(T("remove.title", { name: "longclaw" }),
           "<p>" + T("remove.body") + "</p><p>" + T("remove.terminals", { count: 5 }) + "</p>" +
-          '<ul class="running-list"><li>' + mark({ state: "needs" }) + '' + D("LC-291a") + " — <code>" + D("claude") + '</code></li><li>' + mark({ state: "working" }) + '' + D("LC-288d") + " — <code>" + D("codex") + '</code></li><li>' + mark({ state: "running" }) + '<code>' + D("npm run dev") + "</code></li></ul>",
+          '<ul class="running-list"><li>' + mark({ state: "needs" }) + '' + D("LC-291a") + " · <code>" + D("claude") + '</code></li><li>' + mark({ state: "working" }) + '' + D("LC-288d") + " · <code>" + D("codex") + '</code></li><li>' + mark({ state: "running" }) + '<code>' + D("npm run dev") + "</code></li></ul>",
           T("close.cancel"), T("remove.confirm"));
         return windowFrame({ tab: "board", main: boardTab(), overlay });
       }
-      const terms = [{ id: "g1", name: "infra-notes — terraform plan", state: "running", command: "terraform plan", out: "shell" }, { id: "g2", name: "infra-notes — zsh", state: app.gone === "waiting" ? "waiting" : "exited", code: 0, out: "ended" }];
+      const terms = [{ id: "g1", name: "infra-notes · terraform plan", state: "running", command: "terraform plan", out: "shell" }, { id: "g2", name: "infra-notes · zsh", state: app.gone === "waiting" ? "waiting" : "exited", code: 0, out: "ended" }];
       const t = app.gone === "waiting" ? terms[1] : terms[0];
       const b = app.gone === "waiting" ? '<div class="term-banner" role="status"><span class="grow">' + T("gone.wait") + '</span><button tabindex="0" class="secondary small">' + T("gone.locate") + "</button></div>" : "";
       return windowFrame({ activeProject: active, project: proj, unreachable: true, tab: t.id, terminals: terms, main: terminalTab(t, { banner: b, kind: app.gone === "waiting" ? "ended" : "blank" }) });
@@ -1819,7 +1813,7 @@ const SCENES = [
       const themes = ["plum", "clay", "slate", "indigo", "graphite"];
       const many = "abcdefghijklmn".split("").map((c, i) => ({ id: "m" + i, name: c + "-project", theme: themes[i % 5], needs: i === 3 ? 2 : i === 9 ? 1 : 0 }));
       many[0] = DATA.projects[0];
-      const terms = Array.from({ length: 24 }, (_, i) => ({ id: "x" + i, name: "longclaw — task " + (i + 1), state: ["idle", "running", "working", "idle", "needs"][i % 5], command: "npm test", out: "shell" }));
+      const terms = Array.from({ length: 24 }, (_, i) => ({ id: "x" + i, name: "longclaw · task " + (i + 1), state: ["idle", "running", "working", "idle", "needs"][i % 5], command: "npm test", out: "shell" }));
       return windowFrame({ projects: many, tab: "x2", terminals: terms, main: terminalTab(terms[2]) });
     },
   },
@@ -1858,7 +1852,7 @@ const SCENES = [
     controls: [{ key: "placement", label: "card", options: [["rows", "new rows (proposed)"], ["c", "today's card"]] }],
     render: () => {
       const V = [
-        ["Plain", "LC-162", "Command palette — add an Open folder command", {}],
+        ["Plain", "LC-162", "Command palette: add an Open folder command", {}],
         ["Long key, two-line title", "LC-1234x", "Board drops a card dragged onto a collapsed column after a filter is cleared", {}],
         ["Due, no priority (dash)", "LC-301k", "Changelog entry for 0.3.2", { due: ["beyond", "20 Dec"], priority: "none" }],
         ["Due today, P2", "LC-289y", "Test the admin-prompt CLI install on a fresh M2 MacBook", { due: ["today", "Today"], priority: "p2" }],
