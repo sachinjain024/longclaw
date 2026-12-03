@@ -11,7 +11,7 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T10:36:18.488Z
+updated_at: 2026-12-03T11:03:00.352Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -224,18 +224,20 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 - **A `TerminalStore`** in Application Support, keyed by project id: names, order, layout and sizes, ticket links, last tab per project.
 - **The host's own folder:** snapshots, resume records and logs. Only the host writes it.
 
-## Agent integration (opt-in)
+## Agent integration (automatic)
 
-- **Where:** an app-wide **Agents** section in Settings, with one switch per installed agent: _Resume after a restart and show when it needs you_.
-- **How you find it:** the first time an agent is seen in a terminal without hooks, the terminal header shows a single notice, never again once dismissed: _LongClaw can resume Claude Code after a restart and show when it needs you._ with _Set up…_ / _Not now_.
-- **What _Set up…_ does:**
-  - It previews the exact lines and the file before writing.
-  - It merges into `~/.claude/settings.json` / `~/.codex/hooks.json`, keeping everything else, and writes a backup first.
-  - For Codex it says that Codex will ask to review the new hooks.
-- **Turning it off** removes only LongClaw's lines, identified by the absolute `longclaw` path.
-- **Without the hooks:**
+Settled in review of scene G: LongClaw does not ask.
+
+- **The hooks go in automatically.** When LongClaw finds Claude Code or Codex installed, it merges its hook into that agent's own settings (`~/.claude/settings.json`, `~/.codex/hooks.json`). There is no notice, no preview and no prompt.
+  - It keeps everything else in the file, including other tools' hooks, and saves a backup before the first write.
+  - It puts the hook back if it goes missing, and rewrites the path if the app moves.
+  - The hook exits at once, silently, outside a LongClaw terminal, so it costs an agent nothing anywhere else.
+  - Codex shows its own prompt to review a new hook the first time it starts after the hook is added. LongClaw cannot skip it, and Settings says so.
+- **The documentation explains it.** The terminals docs page (8.2) explains what the hook is, which file it goes in, and what it powers: notifications, the terminal's status (needs you, working, done) and resuming agents after a logout or reboot. It also covers how to turn it off.
+- **Settings → Agents is where to turn it off.** It is app-wide, with one switch per installed agent, on by default: _Resume after a restart and show when it needs you._ Turning a switch off removes only LongClaw's lines, identified by the absolute `longclaw` path, and LongClaw does not add them back.
+- **Without the hooks** (switched off):
   - Agents come back as a shell after a restart or reboot; LongClaw never picks a session id.
-  - Statuses show only _Command running_.
+  - Statuses show only that the agent is running.
 
   Settings says so.
 
@@ -289,12 +291,12 @@ The PR that ships terminals lifts the "no terminals" rule (`website-content-brie
 - [ ] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals <!-- longclaw:item=ck_b5c96ca0 -->
 - [ ] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers <!-- longclaw:item=ck_401f4b87 -->
 - [ ] 6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only <!-- longclaw:item=ck_269e6b8f -->
-- [ ] 6.2 Agents: Settings → Agents switches; one-time notice; preview, merge and backup of ~/.claude and ~/.codex hooks; clean removal <!-- longclaw:item=ck_05b350be -->
+- [ ] 6.2 Agents: install the Claude Code and Codex hooks automatically (merge, backup, repair, path follows the app); Settings → Agents switches to turn them off; clean removal <!-- longclaw:item=ck_05b350be -->
 - [ ] 6.3 Agents: automatic resume after logout/reboot; probe:terminal agent-resume case <!-- longclaw:item=ck_9129f9d1 -->
 - [ ] 7.1 Updates: frozen hello handshake; handover wired into the update flow; failed-handover message <!-- longclaw:item=ck_7ad8c2a6 -->
 - [ ] 7.2 Updates: probe:terminal handover against the previous released host; audit:network shows no host peer <!-- longclaw:item=ck_de32316a -->
 - [ ] 8.1 Launch: lift the no-terminals rule (content brief §6, README, What is not here) <!-- longclaw:item=ck_48bf65b2 -->
-- [ ] 8.2 Launch: changelog entry, blog post, landing-page changes <!-- longclaw:item=ck_8518265c -->
+- [ ] 8.2 Launch: changelog entry, blog post, landing-page changes, and the terminals docs page explaining the agent hooks <!-- longclaw:item=ck_8518265c -->
 - [ ] 8.3 Launch: flip the flag defaults and delete the flag; perf:terminal numbers quoted <!-- longclaw:item=ck_c199e6ab -->
 
 ## Activity
@@ -1218,4 +1220,39 @@ actor:
 ### Claude Code commented
 
 Prototype review: scene F (The palette) approved.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7ab78d62
+kind: update
+occurred_at: 2026-12-03T11:03:00.321Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_05b350be.text
+    from: "6.2 Agents: Settings → Agents switches; one-time notice; preview, merge and backup of ~/.claude and ~/.codex hooks; clean removal"
+    to: "6.2 Agents: install the Claude Code and Codex hooks automatically (merge, backup, repair, path follows the app); Settings → Agents switches to turn them off; clean removal"
+-->
+### Claude Code updated this ticket
+
+Review of scene G: the agent hooks install automatically, with no notice and no preview. The docs explain them; Settings → Agents turns them off.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b9f0678b
+kind: update
+occurred_at: 2026-12-03T11:03:00.352Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_8518265c.text
+    from: "8.2 Launch: changelog entry, blog post, landing-page changes"
+    to: "8.2 Launch: changelog entry, blog post, landing-page changes, and the terminals docs page explaining the agent hooks"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->

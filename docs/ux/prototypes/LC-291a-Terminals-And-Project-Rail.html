@@ -399,20 +399,6 @@
 .term-banner.info { border-color: var(--lc-line); color: var(--lc-ink-2); background: var(--lc-surface); }
 .term-banner .grow { flex: 1 1 200px; }
 
-/* The one-time agent notice: a row under the terminal header, never inside
-   the output. */
-.terminal-notice {
-  display: flex;
-  align-items: center;
-  gap: var(--lc-space-3);
-  border: 1px solid var(--lc-line);
-  border-radius: var(--lc-radius-control);
-  padding: 8px 10px;
-  color: var(--lc-ink-2);
-  background: var(--lc-surface);
-  font-size: var(--lc-type-small-size);
-}
-.terminal-notice .grow { flex: 1; }
 .app-notice {
   display: flex;
   align-items: center;
@@ -445,17 +431,6 @@
 /* The preview is the widest thing a confirm dialog has carried: the body may
    shrink below its content, and the code scrolls inside its own box. */
 .confirm-dialog .confirm-body { min-width: 0; }
-.hook-preview {
-  overflow: auto;
-  max-width: 100%;
-  margin: var(--lc-space-2) 0 0;
-  border-radius: var(--lc-radius-control);
-  padding: 10px 12px;
-  color: var(--lc-tile-ink);
-  background: var(--lc-tile);
-  font: 400 11.5px / 1.5 var(--lc-font-mono);
-  white-space: pre;
-}
 
 /* The palette's group caption — the root's new *Tabs* group. */
 .palette-group {
@@ -930,24 +905,17 @@ const COPY = {
     { id: "menu.file.closewindow", kind: "menu row", where: "File / Window menu (native)", text: "Close Window", status: "changed", note: "Loses its ⌘W shortcut and gets none." },
 
     /* ---- agent integration */
-    { id: "notice.text", kind: "note", where: "Once, under a terminal's header, the first time an agent runs without hooks", text: "LongClaw can resume {agent} after a restart and show when it needs you.", status: "new" },
-    { id: "notice.setup", kind: "button", where: "Agent notice", text: "Set Up", status: "new" },
-    { id: "notice.dismiss", kind: "button", where: "Agent notice", text: "Not Now", status: "new", note: "Dismisses for good; Settings → Agents is the way back." },
     { id: "settings.agents.nav", kind: "nav row", where: "Settings navigation", text: "Agents", status: "new" },
     { id: "settings.agents.title", kind: "heading", where: "Settings → Agents", text: "Agents", status: "new" },
-    { id: "settings.agents.intro", kind: "note", where: "Under the heading", text: "LongClaw can add a small hook to an agent's own settings, so it knows which session runs in which terminal. Nothing leaves your Mac.", status: "new" },
+    { id: "settings.agents.intro", kind: "note", where: "Under the heading", text: "LongClaw adds a small hook to each agent's own settings, so it knows which session runs in which terminal and when an agent needs you. Nothing leaves your Mac.", status: "new", note: "Changed in review of scene G: the hooks go in automatically, with no notice and no preview. This page is where to turn one off." },
     { id: "settings.agents.claude", kind: "field label", where: "First row", text: "Claude Code", status: "new" },
     { id: "settings.agents.codex", kind: "field label", where: "Second row", text: "Codex", status: "new" },
     { id: "settings.agents.does", kind: "note", where: "Under each agent's name", text: "Resume after a restart and show when it needs you.", status: "new" },
-    { id: "settings.agents.file", kind: "note", where: "Under each agent's name", text: "Adds a hook to {file}.", status: "new" },
-    { id: "settings.agents.codex.review", kind: "note", where: "Codex row, when on", text: "Codex asks you to review the new hook the next time it starts.", status: "new" },
+    { id: "settings.agents.file", kind: "note", where: "Under each agent's name", text: "Its hook is in {file}.", status: "changed", note: "Was Adds a hook to {file}: the hook is already there." },
+    { id: "settings.agents.codex.review", kind: "note", where: "Codex row, when on", text: "Codex asks you to review LongClaw's hook the first time it starts after the hook is added.", status: "new", note: "Codex's own prompt; LongClaw cannot skip it." },
     { id: "settings.agents.missing", kind: "note", where: "An agent that is not installed", text: "Not installed.", status: "new" },
     { id: "settings.agents.switch.aria", kind: "aria-label", where: "Each switch", text: "Resume {agent} and show its status", status: "new" },
     { id: "settings.agents.without", kind: "note", where: "Foot of the section", text: "Without the hook, an agent comes back as a plain shell after a restart, and its terminal only shows that it is running.", status: "new", note: "Changed in review: no agent is started by LongClaw any more, so none resumes without the hook." },
-    { id: "preview.title", kind: "dialog title", where: "Set Up, or turning a switch on", text: "Add LongClaw's hook to {agent}?", status: "new" },
-    { id: "preview.body", kind: "dialog body", where: "Hook preview", text: "These lines go into {file}. Everything else in it stays as it is, and a copy is saved first as {backup}.", status: "new" },
-    { id: "preview.confirm", kind: "button", where: "Hook preview", text: "Add Hook", status: "new" },
-    { id: "preview.done", kind: "toast", where: "After Add Hook", text: "Hook added. The old file is saved as {backup}.", status: "new" },
 
     /* ---- restart, crash, update */
     { id: "life.reconnecting", kind: "note", where: "Terminal pane while the app reattaches after launch", text: "Reconnecting to your terminals…", status: "new" },
@@ -1088,7 +1056,7 @@ const app = {
   close: "terminal",
   query: "",
   paletteOn: "terminal",
-  agents: "notice",
+  agents: "settings",
   life: "crash-agent",
   gone: "unreachable",
   edge: "names",
@@ -1392,7 +1360,6 @@ function terminalTab(t, opts) {
           : '<button tabindex="0" class="icon-button" aria-label="' + T("term.header.close") + '" title="' + T("term.header.close.title") + '">' + G.close + "</button>") +
       "</div>" +
     "</header>" +
-    (o.notice ? '<div class="terminal-notice" role="note"><span class="grow">' + T("notice.text") + '</span><button tabindex="0" class="secondary small" data-act="agents-setup">' + T("notice.setup") + '</button><button tabindex="0" class="ghost small" data-act="agents-dismiss">' + T("notice.dismiss") + "</button></div>" : "") +
     '<div class="' + cls + '">' + panes + "</div>" +
   "</div>";
 }
@@ -1698,50 +1665,28 @@ const SCENES = [
   },
   {
     id: "agents",
-    label: "G · Agent setup",
+    label: "G · Agents",
     notes: [
-      "The hooks are opt-in. The first time Claude Code or Codex runs in a terminal without them, a single notice appears under the terminal's header, never in the output. <em>Set Up</em> shows exactly what will be written and where, and keeps a backup. <em>Not Now</em> dismisses it for good, and Settings → Agents is the way back.",
-      "Settings → Agents is app-wide, because <code>~/.claude</code> is per user, not per project. It lists the agents LongClaw can hook, Claude Code and Codex, and says when one is not installed. There is no per-project agent command any more: LongClaw never starts an agent, you do.",
+      "<strong>Changed in review: the hooks go in automatically.</strong> No notice, no preview, no question. When LongClaw finds Claude Code or Codex installed, it merges its hook into that agent's own settings (<code>~/.claude/settings.json</code>, <code>~/.codex/hooks.json</code>), keeping everything else and saving a backup first, and puts it back if it goes missing or the app moves. The hook does nothing outside a LongClaw terminal. The documentation explains what it is for: notifications, the terminal's status, and resuming agents after a restart.",
+      "Settings → Agents is app-wide, because <code>~/.claude</code> is per user, not per project. Each agent LongClaw hooks has a switch, on by default; turning one off removes only LongClaw's lines. There is no per-project agent command: LongClaw never starts an agent, you do.",
     ],
     ask: [
-      "Is the notice clear about what it offers, and is “Not Now” honest when it means never again?",
-      "Does the preview give enough to trust a write into <code>~/.claude/settings.json</code>?",
-      "The no-hooks paragraph in Settings: does it make the trade-off plain, or is it too long to be read?",
+      "Is the intro enough to explain a hook you never agreed to, or should it link to the documentation?",
+      "Turning a switch off is the only way to refuse the hook. Is Settings → Agents findable enough for that?",
     ],
-    controls: [{ key: "agents", label: "step", options: [["notice", "notice"], ["preview", "preview"], ["added", "hook added"], ["settings", "Settings → Agents"], ["settings-on", "… both on"], ["settings-missing", "… Codex missing"]] }],
+    controls: [{ key: "agents", label: "step", options: [["settings", "both on"], ["settings-off", "Codex off"], ["settings-missing", "Codex not installed"]] }],
     render: () => {
-      if (app.agents.indexOf("settings") === 0) {
-        const on = app.agents === "settings-on";
-        const missing = app.agents === "settings-missing";
-        const sw = (agent, checked, disabled) => '<button tabindex="0" class="switch" role="switch" aria-checked="' + checked + '" aria-label="' + T("settings.agents.switch.aria", { agent }) + '"' + (disabled ? " disabled" : "") + "></button>";
-        return '<figure class="h-case"><figcaption>' + T("settings.agents.nav") + '</figcaption><div class="h-settings"><h2>' + T("settings.agents.title") + "</h2><p>" + T("settings.agents.intro") + "</p>" +
-          '<div class="agent-row"><strong>' + T("settings.agents.claude") + "</strong>" + sw(ROW["settings.agents.claude"].text, on) +
-            "<p>" + T("settings.agents.does") + "<br>" + fill(T("settings.agents.file"), { file: "<code>~/.claude/settings.json</code>" }) + "</p></div>" +
-          '<div class="agent-row"><strong>' + T("settings.agents.codex") + "</strong>" + sw(ROW["settings.agents.codex"].text, on && !missing, missing) +
-            (missing
-              ? "<p>" + T("settings.agents.missing") + "</p></div>"
-              : "<p>" + T("settings.agents.does") + "<br>" + fill(T("settings.agents.file"), { file: "<code>~/.codex/hooks.json</code>" }) +
-                (on ? "<br>" + T("settings.agents.codex.review") : "") + "</p></div>") +
-          '<p class="note">' + T("settings.agents.without") + "</p>" +
-        "</div></figure>";
-      }
-      const t = lcTerm({ state: "running", command: "claude" });
-      let overlay = "";
-      if (app.agents === "preview") {
-        overlay = dialog(T("preview.title"),
-          "<p>" + fill(T("preview.body"), { file: "<code>~/.claude/settings.json</code>", backup: "<code>settings.json.longclaw-backup</code>" }) + "</p>" +
-          '<pre class="hook-preview">' + D('"hooks": {\n  "SessionStart": [{ "hooks": [{ "type": "command",\n    "command": "/Applications/LongClaw.app/Contents/MacOS/longclaw terminal agent-event --agent claude" }] }],\n  "SessionEnd":   [ … same command … ],\n  "UserPromptSubmit": [ … ], "Stop": [ … ], "Notification": [ … ]\n}') + "</pre>",
-          T("close.cancel"), T("preview.confirm"), "primary", true, "agents-add");
-      }
-      if (app.agents === "added") {
-        /* The notice is gone, the hook reports, and the app's own toast
-           (`WriteFeedback.tsx`'s stack) says what was written where. */
-        const hooked = lcTerm({ state: "needs" });
-        overlay = '<div class="toast-stack" role="status" aria-live="polite"><div class="toast"><span class="toast-message">' +
-          fill(T("preview.done"), { backup: "<code>settings.json.longclaw-backup</code>" }) + "</span></div></div>";
-        return windowFrame({ tab: "t1", terminals: [hooked].concat(DATA.terminals.slice(1)), main: terminalTab(hooked), overlay });
-      }
-      return windowFrame({ tab: "t1", terminals: [t].concat(DATA.terminals.slice(1)), main: terminalTab(t, { notice: true }), overlay });
+      const off = app.agents === "settings-off";
+      const missing = app.agents === "settings-missing";
+      const sw = (agent, checked, disabled) => '<button tabindex="0" class="switch" role="switch" aria-checked="' + checked + '" aria-label="' + T("settings.agents.switch.aria", { agent }) + '"' + (disabled ? " disabled" : "") + "></button>";
+      return '<figure class="h-case"><figcaption>' + T("settings.agents.nav") + '</figcaption><div class="h-settings"><h2>' + T("settings.agents.title") + "</h2><p>" + T("settings.agents.intro") + "</p>" +
+        '<div class="agent-row"><strong>' + T("settings.agents.claude") + "</strong>" + sw(ROW["settings.agents.claude"].text, true) +
+          "<p>" + T("settings.agents.does") + "<br>" + fill(T("settings.agents.file"), { file: "<code>~/.claude/settings.json</code>" }) + "</p></div>" +
+        '<div class="agent-row"><strong>' + T("settings.agents.codex") + "</strong>" + sw(ROW["settings.agents.codex"].text, !off && !missing, missing) +
+          (missing ? "<p>" + T("settings.agents.missing") + "</p></div>"
+            : "<p>" + T("settings.agents.does") + (off ? "" : "<br>" + fill(T("settings.agents.file"), { file: "<code>~/.codex/hooks.json</code>" }) + "<br>" + T("settings.agents.codex.review")) + "</p></div>") +
+        '<p class="note">' + T("settings.agents.without") + "</p>" +
+      "</div></figure>";
     },
   },
   {
@@ -2044,9 +1989,6 @@ document.addEventListener("click", (event) => {
   else if (d.act === "flow-new") app.flow = "3";
   else if (d.act === "flow-open") app.flow = "4";
   else if (d.act === "flow-close-panel") app.flow = "0";
-  else if (d.act === "agents-setup") app.agents = "preview";
-  else if (d.act === "agents-add") app.agents = "added";
-  else if (d.act === "agents-dismiss") app.agents = "settings";
   else if (!d.act) return;
   render();
 });
