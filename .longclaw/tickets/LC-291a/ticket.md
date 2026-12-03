@@ -11,7 +11,7 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T06:34:56.764Z
+updated_at: 2026-12-03T06:57:19.314Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -73,10 +73,14 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - **LongClaw never starts an agent.** You type `claude`, `codex` or anything else yourself. There is no _Start agent_ and no per-project agent command.
   - **Picking an open terminal switches to it.** Either way, on a window wide enough the ticket panel docks to its right: sidebar, terminal, ticket.
   - **A ticket's terminals are its open ones.** An exited terminal counts until it is closed.
-- **The board says where work is happening.** A card or list row whose ticket has open terminals shows, at the far right of its label footer, the terminal glyph, the count and the most pressing mark among them: needs you, then done, then an agent working. The words (`2 terminals, Claude Code needs your input`) are its tooltip and screen-reader text.
-  - **It costs no height.** Every card already reserves the footer row, so the count leaves the top line to the key, the date and the priority. The acknowledged line an agent's write adds (two minutes, `ACKNOWLEDGEMENT_WINDOW_MS`, or until the ticket is opened) stays below the footer, as today.
-  - **The count never gives way; a label does.** Beside the count, label chips shorten with an ellipsis (`LabelChip` wraps its name so it can). The footer's label limits are unchanged.
-  - Measured in the prototype's scene L on every card kind, with a long-label worst case. On the top line, in words, the count was cut off beside a due date and a priority, and as a bare count it fit only by dropping the glyph on the fullest line.
+- **The board says where work is happening.** A card or list row whose ticket has open terminals shows the terminal glyph, the count and the most pressing mark among them: needs you, then done, then an agent working. The words (`2 terminals, Claude Code needs your input`) are its tooltip and screen-reader text.
+- **The card's lower rows, rebuilt to make room** (settled in review of scene L):
+  - **Row 1, status:** the checklist fraction and a **pie** filled to its share, in place of the 44px meter (12px, exact rather than stepped; a whole checklist is a full disc; it takes the acknowledgement colour as the meter did). Then the terminal count. Later status marks are added here, left to right.
+  - **Row 2, labels:** the labels alone, up to three, each shortening with an ellipsis rather than wrapping (`LabelChip` wraps its name so it can).
+  - Then the acknowledged line an agent's write adds, under its rule: two minutes (`ACKNOWLEDGEMENT_WINDOW_MS`), or until the ticket is opened.
+  - **A row is drawn only when it has something in it.** A card with labels but no checklist or terminal puts its labels where row 1 would be. A card with neither keeps today's empty 20px row. So a card is 24px taller than today only when it has both a status and labels.
+  - **The height stays arithmetic.** `cardStrides` adds 24px when both rows are present, decided from the ticket's data (checklist, open terminals, labels), never measured. `card-height-guard` learns the new row. The properties row (estimate and type) is unchanged, above the status row.
+  - Measured in the prototype's scene L on every card kind, with three-label and long-label worst cases. Earlier placements are recorded there: on the top line, in words, the count was cut off beside a due date and a priority.
 - **Naming:**
   - **Automatic name:** cwd and command (`longclaw — npm run dev`), following the shell's title.
   - **Rename:** double-click the row, _Rename_ in its menu, or Enter on the focused row. It is an inline field: Enter saves, Esc cancels, and an empty name restores the automatic one. A user-given name sticks.
@@ -277,7 +281,7 @@ The PR that ships terminals lifts the "no terminals" rule (`website-content-brie
 - [ ] 3.4 Terminals: tabs (⌃Tab, ⌘⇧[ ], ⌘K Tabs group), one-row terminal header, ticket panel beside a terminal; probe:header <!-- longclaw:item=ck_e48bef39 -->
 - [ ] 3.5 Terminals: keyboard ownership (fixed app list, Ctrl and Esc to the shell, Option types characters) <!-- longclaw:item=ck_e1482749 -->
 - [ ] 3.6 Terminals: ⌘W pane/terminal close with running warning; Board not closable; Close Window loses ⌘W; ⌘⌥Q Quit and Stop All Terminals <!-- longclaw:item=ck_00d0318c -->
-- [ ] 3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); a card's terminal count and mark <!-- longclaw:item=ck_03c4e070 -->
+- [ ] 3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (checklist pie, terminal count) and labels row <!-- longclaw:item=ck_03c4e070 -->
 - [ ] 3.8 Terminals: row statuses (needs you, working, running, exited) and the rail's needs-you badge <!-- longclaw:item=ck_6497018b -->
 - [ ] 3.9 Terminals: removing a project stops its terminals; unreachable project keeps live shells, blocks new ones <!-- longclaw:item=ck_6d4b7394 -->
 - [ ] 4.1 Restart: reattach on launch, restore project, tab, focus, splits and sizes, scrollback; TerminalStore <!-- longclaw:item=ck_1912329a -->
@@ -1019,6 +1023,36 @@ actor:
   name: Claude Code
 changes:
   - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4c3239bf
+kind: update
+occurred_at: 2026-12-03T06:57:19.266Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8784a553
+kind: update
+occurred_at: 2026-12-03T06:57:19.314Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_03c4e070.text
+    from: "3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); a card's terminal count and mark"
+    to: "3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (checklist pie, terminal count) and labels row"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
