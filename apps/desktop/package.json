@@ -7,9 +7,9 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "tauri dev",
+    "dev": "LONGCLAW_TERMINALS=1 tauri dev --features terminals",
     "dev:web": "vite",
-    "dev:fixture": "LONGCLAW_DEV_PROJECT=$PWD/../../fixtures/representative-project tauri dev",
+    "dev:fixture": "LONGCLAW_DEV_PROJECT=$PWD/../../fixtures/representative-project LONGCLAW_TERMINALS=1 tauri dev --features terminals",
     "build": "tsc --noEmit && vite build",
     "build:app": "tauri build",
     "check": "npm run tokens:check && npm run a11y:tab-order && npm run fields:check && npm run states:check && npm run trust-line:check && npm run row-editor:check && npm run create-surface:check && npm run panel-width:check && npm run glyphs:check && npm run citations:check && npm run ticket-keys:check && npm run card-height:check && npm run cli-demo:check && npm run release:audit && npm run release:manifest-check && npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",

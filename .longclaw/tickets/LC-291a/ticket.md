@@ -8,7 +8,7 @@ priority: none
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T12:21:57.890Z
+updated_at: 2026-12-03T12:58:19.608Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -464,7 +464,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 
 - [x] 0.1 UX prototype with copy deck (lc-build-prototype): rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, Settings → Agents, every board card; all twelve scenes approved on PR #113 <!-- longclaw:item=ck_877a1053 -->
 - [x] 0.2 Spec at docs/specs/LC-291a-terminals.md, written after the prototype review: decisions and review changes, pointing at the copy deck on this ticket; the agent facts left unconfirmed are settled by the host spike (2.1); recorded with ticket reference <!-- longclaw:item=ck_02955e0f -->
-- [ ] 0.3 terminals build flag: Vite define + optional Cargo feature, off in release, on in npm run dev <!-- longclaw:item=ck_9c293f08 -->
+- [x] 0.3 terminals build flag: Vite define + optional Cargo feature, off in release, on in npm run dev <!-- longclaw:item=ck_9c293f08 -->
 - [ ] 1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, no right-click menu (Rename moves to Settings), ⚠, tooltip, roving focus (flagged) <!-- longclaw:item=ck_f1f96e69 -->
 - [ ] 1.2 Sidebar: + tile replaces footer pair; create form opens in the options column; Starred removed (flagged) <!-- longclaw:item=ck_1b07f2d3 -->
 - [ ] 1.3 Sidebar: options column with identity header, Board and an empty Terminals section; a11y:audit rows <!-- longclaw:item=ck_265f0c1f -->
@@ -1716,4 +1716,22 @@ changes:
     to: "1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, no right-click menu (Rename moves to Settings), ⚠, tooltip, roving focus (flagged)"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4479bb7b
+kind: update
+occurred_at: 2026-12-03T12:58:19.608Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_9c293f08.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+0.3 done on branch lc-291a-terminals-flag: Cargo feature `terminals`, Vite define `__LONGCLAW_TERMINALS__` read through src/features.ts, both on in `npm run dev` via LONGCLAW_TERMINALS=1 and --features terminals; release:audit fails if any release path turns it on (self-test: 1 accepted, 4 rejected).
 <!-- /longclaw:event -->

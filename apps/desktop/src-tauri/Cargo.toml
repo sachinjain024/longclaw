@@ -32,6 +32,12 @@ tauri-build = { version = "2", features = [] }
 # Exposes `bundle_replace::probe`, which lets `npm run probe:update` refuse the
 # swap on a real built bundle (LC-267r). Never enabled by a build.
 update-probe = []
+# Terminals (LC-291a), built in slices behind this flag until launch. It gates
+# the terminal host binary, its commands and its dependencies, so a release
+# build compiles all of them out. `npm run dev` turns it on; launch makes it
+# the default and then deletes it. `release:audit` fails if a release build
+# would enable it.
+terminals = []
 
 [dependencies]
 chrono = { version = "0.4", features = ["serde"] }

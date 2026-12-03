@@ -134,6 +134,42 @@ function privilegedFindings(sources) {
  * breadth costs nothing while the one sanctioned arrival is the one that has
  * them.
  */
+/**
+ * The release path must not turn on LC-291a's `terminals` flag.
+ *
+ * Terminals land on `main` in slices behind a build-time flag: a Cargo feature
+ * for the host and a Vite define for the page, both switched on by
+ * `npm run dev`. A release that turned either on would ship unfinished
+ * terminals, and the terminal host launches processes, which nothing else in
+ * the shipped app may. So the claim is held on everything that makes a
+ * release: the Cargo feature is not a default, and nothing that builds one
+ * passes the feature or sets `LONGCLAW_TERMINALS`. Launch flips the defaults
+ * and deletes this rule with the flag.
+ *
+ * `sources` is `{ what, text }`: the Cargo manifest's `default` feature list
+ * and each release command or script, as text.
+ */
+function terminalsFlagFindings({ defaultFeatures, sources }) {
+  const findings = [];
+  if (defaultFeatures.includes("terminals")) {
+    findings.push(
+      "Cargo makes `terminals` a default feature: a release build would compile terminals in (LC-291a)",
+    );
+  }
+  for (const { what, text } of sources) {
+    if (
+      /LONGCLAW_TERMINALS|--features[ =][^\n]*\bterminals\b|--all-features/.test(
+        text,
+      )
+    ) {
+      findings.push(
+        `${what} turns on the terminals flag: only \`npm run dev\` may (LC-291a)`,
+      );
+    }
+  }
+  return findings;
+}
+
 /** The one arrival ADR 0014 sanctions. Almost everything below rides under it. */
 const SANCTIONED_ROOT = "tauri-plugin-updater";
 
@@ -404,6 +440,47 @@ if (SELF_TEST) {
     },
   ];
 
+  const release = (text) => [{ what: "build:app", text }];
+  const terminalsCases = [
+    {
+      what: "a release built with the flag off",
+      flags: { defaultFeatures: [], sources: release("tauri build") },
+      red: false,
+    },
+    {
+      what: "terminals made a default Cargo feature",
+      flags: {
+        defaultFeatures: ["terminals"],
+        sources: release("tauri build"),
+      },
+      red: true,
+    },
+    {
+      what: "a release command passing the Cargo feature",
+      flags: {
+        defaultFeatures: [],
+        sources: release("tauri build --features terminals"),
+      },
+      red: true,
+    },
+    {
+      what: "a release command setting the page's flag",
+      flags: {
+        defaultFeatures: [],
+        sources: release("LONGCLAW_TERMINALS=1 tauri build"),
+      },
+      red: true,
+    },
+    {
+      what: "a release command passing every feature",
+      flags: {
+        defaultFeatures: [],
+        sources: release("tauri build --all-features"),
+      },
+      red: true,
+    },
+  ];
+
   const wrong = cases
     .filter(
       (probe) => networkArrivalFindings(probe.rows).length > 0 !== probe.red,
@@ -416,6 +493,11 @@ if (SELF_TEST) {
     .concat(
       privilegedCases.filter(
         (probe) => privilegedFindings(probe.sources).length > 0 !== probe.red,
+      ),
+    )
+    .concat(
+      terminalsCases.filter(
+        (probe) => terminalsFlagFindings(probe.flags).length > 0 !== probe.red,
       ),
     );
   if (wrong.length > 0) {
@@ -431,7 +513,7 @@ if (SELF_TEST) {
     process.exit(1);
   }
   console.log(
-    `release-audit --self-test: the allowlist accepts ${cases.filter((probe) => !probe.red).length} narrow graphs and rejects ${cases.filter((probe) => probe.red).length} broad ones; the frozen set accepts ${frozenCases.filter((probe) => !probe.red).length} and rejects ${frozenCases.filter((probe) => probe.red).length}; the privileged rule accepts ${privilegedCases.filter((probe) => !probe.red).length} and rejects ${privilegedCases.filter((probe) => probe.red).length}`,
+    `release-audit --self-test: the allowlist accepts ${cases.filter((probe) => !probe.red).length} narrow graphs and rejects ${cases.filter((probe) => probe.red).length} broad ones; the frozen set accepts ${frozenCases.filter((probe) => !probe.red).length} and rejects ${frozenCases.filter((probe) => probe.red).length}; the privileged rule accepts ${privilegedCases.filter((probe) => !probe.red).length} and rejects ${privilegedCases.filter((probe) => probe.red).length}; the terminals flag accepts ${terminalsCases.filter((probe) => !probe.red).length} release and rejects ${terminalsCases.filter((probe) => probe.red).length}`,
   );
   process.exit(0);
 }
@@ -970,6 +1052,42 @@ for (const file of shippedRustFiles) {
   }
 }
 
+/* LC-291a: nothing that makes a release turns terminals on. The CI workflow is
+   read whole because it builds the bundle (`build:app`), and a flag set there
+   would reach it without touching a script. */
+const featuresSection = /^\[features\]\s*\n([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(
+  cargoToml,
+)?.[1];
+const defaultFeatures = [
+  ...(
+    /^default\s*=\s*\[([^\]]*)\]/m.exec(featuresSection ?? "")?.[1] ?? ""
+  ).matchAll(/"([^"]+)"/g),
+].map((match) => match[1]);
+terminalsFlagFindings({
+  defaultFeatures,
+  sources: [
+    ...["build", "build:app", "release:macos"].map((name) => ({
+      what: `the \`${name}\` script`,
+      text: packageJson.scripts[name] ?? "",
+    })),
+    {
+      what: "tauri.conf.json's beforeBuildCommand",
+      text: tauriConfig.build.beforeBuildCommand ?? "",
+    },
+    {
+      what: "scripts/release-macos.mjs",
+      text: readFileSync(join(appRoot, "scripts/release-macos.mjs"), "utf8"),
+    },
+    {
+      what: ".github/workflows/ci.yml",
+      text: readFileSync(
+        join(appRoot, "../../.github/workflows/ci.yml"),
+        "utf8",
+      ),
+    },
+  ],
+}).forEach(fail);
+
 report({
   name: "release-audit",
   findings,
@@ -977,5 +1095,5 @@ report({
   remedy:
     "release boundary violation(s) — the v0 boundary is docs/acceptance/release-candidate.md:",
   clean:
-    "narrow Tauri capabilities, every network-capable crate arriving under the sanctioned updater dependency or the one client the app declares beside it, that client declared with no feature the updater did not already ask for, the frozen set of network-capable crates unchanged, update endpoints and the star count's two constants on sanctioned hosts only and naming the repository the frontend does, no telemetry dependency, and no network, process or update-path call anywhere else in shipped source",
+    "narrow Tauri capabilities, every network-capable crate arriving under the sanctioned updater dependency or the one client the app declares beside it, that client declared with no feature the updater did not already ask for, the frozen set of network-capable crates unchanged, update endpoints and the star count's two constants on sanctioned hosts only and naming the repository the frontend does, no telemetry dependency, no network, process or update-path call anywhere else in shipped source, and no release path that turns the terminals flag on",
 });
