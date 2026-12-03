@@ -1,0 +1,664 @@
+---
+title: "Terminals: a project rail, Board and terminals as tabs, and terminals that outlive the app"
+product: LongClaw
+status: proposed
+ticket: LC-291a
+---
+
+# Terminals: a project rail, Board and terminals as tabs, and terminals that outlive the app
+
+This is the spec for [LC-291a](../../.longclaw/tickets/LC-291a/ticket.md), written on
+2026-12-03. It draws on three sources:
+
+- the decisions recorded in the ticket, from the grilling session of 2026-12-02;
+- the prototype review on PR #113, where all twelve scenes were approved;
+- the ticket's settled _Review decisions_ and _Copy deck_.
+
+The ticket is the build order: its checklist slices are numbered, and each one
+lands on `main` in its own PR behind the `terminals` flag. This spec is what the
+slices build. The words on screen are the ticket's copy deck, and they follow
+[`docs/design/copy-guidelines.md`](../design/copy-guidelines.md).
+
+## Problem Statement
+
+People run LongClaw beside a terminal, often several terminals. They work a
+ticket on the board, then switch to iTerm2 or Terminal to run `npm run dev` or to
+start Claude Code or Codex on that ticket, then switch back to see what changed.
+This causes four problems:
+
+- **Nothing connects a terminal to the ticket it is for.** Which window was
+  working on LC-288d, and is that agent waiting for an answer? You find out by
+  hunting through windows.
+- **An agent that needs you is silent.** An agent stops to ask for permission or
+  input, and nothing in LongClaw says so. The work stalls until you happen to
+  look.
+- **Quitting, restarting or updating loses the session.** Close the terminal
+  app, restart the Mac or install an update, and running commands die. Agents
+  lose their conversations, and you rebuild the layout by hand.
+- **The project list is in the way.** The sidebar's project list, Starred
+  section and footer buttons take the space that a project's own work (its
+  board and its terminals) would need. Switching projects means scrolling a
+  list.
+
+Today the only sign that terminals were planned is a disabled _New terminal_ row
+in the ⌘K palette.
+
+## Solution
+
+LongClaw gets terminals of its own, scoped to a project and tied to tickets.
+
+- **A two-column sidebar.** A narrow **rail** of square project tiles, each in
+  its project's own theme colour, replaces the project list. Beside it, the
+  **project column** holds the project's name, then **Board**, then its
+  **Terminals**. A tile carries a count when that project's agents need you.
+- **Board and terminals are tabs.** The main area shows one at a time and
+  switching loses nothing. There is no tab bar: the sidebar is the tab list.
+- **Terminals open in the project root.** They come from ⌘T, the + on the
+  Terminals heading, or a ticket's **Terminal** menu. A terminal started from a
+  ticket is named for it (`LC-291a · title`), and the ticket panel docks beside
+  it so the work and the ticket sit side by side.
+- **The sidebar shows what each terminal is doing.** A running agent's own mark
+  leads the row. A filled bell, with the row outlined and washed, means an agent
+  needs you. A green check in a ring means it is done. A turning dotted circle
+  means it is working.
+- **Terminals outlive the app.** A small background process, the **terminal
+  host**, holds the shells. ⌘Q, a restart and an update leave everything running.
+  The app reopens exactly where you left off, with the screen repainted. After a
+  logout or reboot, agents that report their session resume their conversation.
+- **LongClaw knows what an agent is doing** through a small hook it adds
+  automatically to each supported agent's own settings: Claude Code, Codex, Grok
+  and Gemini CLI, with Antigravity for status only. The documentation explains
+  the hook, and Settings → Agents turns it off.
+- **Splits follow iTerm2.** ⌘D splits side by side and ⇧⌘D stacked, inside one
+  terminal.
+
+The board itself shows no terminals. Terminal state belongs to one machine,
+and a project's board will one day be shared by a team. The card's lower rows
+are rebuilt in the same work: the type as an icon, points as `3pt`, and the
+checklist as a small pie.
+
+## User Stories
+
+### The rail and the project column
+
+1. As someone with several projects, I want every project as a tile in a narrow
+   rail, so that switching projects is one click and never a scroll through a
+   list.
+2. As someone with several projects, I want each tile coloured from its
+   project's own theme, so that I recognise a project by its colour before I
+   read its initial.
+3. As a keyboard user, I want ⌘1–9 to count positions in the rail, so that the
+   shortcut I already use still reaches the same projects.
+4. As someone arranging my projects, I want to drag tiles to reorder them, so
+   that the rail is in the order I think in.
+5. As a keyboard user, I want the rail to be one Tab stop with arrow keys between
+   tiles, so that I can move through many projects without many Tab presses.
+6. As a screen-reader user, I want each tile to announce its project's name, its
+   shortcut and how many agents are waiting for me, so that the rail is not a
+   column of unnamed squares.
+7. As someone juggling agents across projects, I want a tile to show how many of
+   its agents need me, so that I know another project is waiting without opening
+   it.
+8. As someone in a project, I want the current project's tile to carry its count
+   too, so that the rail is one consistent signal rather than "other projects
+   only".
+9. As someone creating a project, I want the + tile at the bottom of the rail to
+   offer _Create Project_ and _Open Folder_, so that adding a project is where
+   the projects are.
+10. As someone whose project folder has moved, I want its tile to keep the
+    unreachable state, so that I can see the problem from the rail.
+11. As someone who used Starred, I want the rail's single ordered list to replace
+    it, so that there is one way to arrange projects instead of two.
+
+### Tabs
+
+12. As someone working in a project, I want Board and each terminal to behave as
+    tabs in the sidebar, so that the main area shows the one thing I am doing.
+13. As a keyboard user, I want ⌃Tab / ⌃⇧Tab and ⇧⌘] / ⇧⌘[ to cycle the tabs and
+    wrap round, so that I move between Board and terminals without the mouse.
+14. As someone with many terminals, I want ⌘K to list the project's tabs in a
+    _Tabs_ group, searchable by name, so that I can jump to one by typing.
+15. As someone switching away from Board, I want it to keep its filter, scroll and
+    open ticket, so that coming back costs nothing.
+16. As someone switching between terminals, I want each to keep its focused pane
+    and scroll, so that I return to exactly where I was.
+17. As someone switching projects, I want each project to remember its last tab,
+    so that a project reopens on what I was doing in it.
+18. As someone who wants no surprises, I want Board to be permanent and not
+    closable, so that I cannot lose the project's main view by accident.
+
+### Creating and naming terminals
+
+19. As a developer, I want ⌘T to open a terminal in the current project and select
+    it, so that a shell is one keystroke away.
+20. As someone using the mouse, I want a + on the Terminals heading, the same shape
+    as a board column's +, so that opening a terminal is findable and consistent.
+21. As a developer, I want a terminal to open in the project root (the folder that
+    holds `.longclaw/`), so that I start where the project's files are.
+22. As a palette user, I want the palette's _New terminal_ row enabled, so that
+    the command that has been disabled since v0 finally works.
+23. As a developer, I want a terminal named automatically from its folder and
+    command (`longclaw · npm run dev`), following the shell's title, so that I can
+    tell terminals apart without naming them.
+24. As someone organising my terminals, I want to rename one inline by
+    double-clicking, pressing Return on it, or choosing _Rename_, so that renaming
+    is quick and never opens a dialog.
+25. As someone renaming, I want Return to save, Esc to cancel and an empty name to
+    restore the automatic one, so that a rename can always be undone.
+26. As someone who named a terminal, I want my name to stick, so that the shell's
+    title does not overwrite it.
+27. As someone with many terminals, I want to drag them to reorder, with new ones
+    going to the bottom, so that the list stays in my order.
+
+### Starting from a ticket
+
+28. As someone working a ticket, I want its **Terminal** button to open one menu
+    listing _New Terminal_ and then the ticket's open terminals, so that starting
+    and returning to work on a ticket use the same control.
+29. As someone working a ticket, I want _New Terminal_ to open a plain shell named
+    `KEY · title`, so that the terminal says which ticket it is for.
+30. As someone running two things for one ticket, I want the second terminal named
+    `KEY · title 2`, then `3`, so that names never collide and I can rename them.
+31. As someone reading a long name, I want the number kept clear of the ellipsis in
+    the row, the header and the menu, so that `… 2` and `… 3` stay distinguishable.
+32. As an agent user, I want the ticket terminal to carry `LONGCLAW_TICKET` and
+    `LONGCLAW_PROJECT_ROOT`, so that the agent I start there knows its ticket.
+33. As an agent user, I want LongClaw never to start an agent for me, so that I
+    choose the agent and its flags by typing them myself.
+34. As someone opening a ticket's terminal, I want the ticket panel docked to its
+    right (sidebar, terminal, ticket), so that I read the ticket while the work
+    runs.
+35. As someone on the board, I want a card's right-click menu, a list row's menu
+    and ⌘K (with a ticket open) to offer the same terminal menu, so that every
+    route to a ticket's terminals looks alike.
+36. As someone tidying up, I want an exited terminal to count as the ticket's until
+    I close it, so that I can read what it printed before it goes.
+
+### The terminal tab
+
+37. As a developer, I want a terminal to fill the main area with a one-row header
+    (name, ticket chip, status mark, split and close buttons), so that the shell
+    gets the space.
+38. As someone who has never used iTerm2, I want Split Vertically, Split
+    Horizontally and Close as icon buttons in the header, so that I can see that
+    splitting exists.
+39. As a developer, I want ⌘D to split side by side and ⇧⌘D to split stacked,
+    inside one terminal, so that splits work the way iTerm2 taught me.
+40. As a keyboard user, I want ⌥⌘ + arrow keys to move between panes, so that I
+    never reach for the mouse inside a split.
+41. As someone reading a ticket while a terminal runs, I want the ticket chip in
+    the header to dock the ticket panel beside the terminal, never over it, so
+    that nothing in the terminal is hidden.
+42. As someone on a narrow window, I want the chip hidden below the 60-column
+    floor, so that I am never offered a layout that cannot fit.
+43. As someone on a narrow window, I want opening the ticket from Board or ⌘K to
+    change the tab while the terminal keeps running, so that I lose neither.
+44. As a developer, I want right-click in a pane to offer Copy, Paste, Select All,
+    Clear terminal and the splits, so that the common actions are where my
+    pointer is.
+45. As a developer, I want _Clear terminal_ in the palette and the pane menu (⌘K
+    stays the palette), so that clearing does not steal the palette's key.
+46. As a developer, I want ⌘-click on a link to open it through the same
+    allow-list as attachments, so that a stray click never opens something.
+47. As a developer, I want ⌘F to search the scrollback, so that I can find earlier
+    output.
+
+### Keys inside a terminal
+
+48. As a shell user, I want every key to go to the shell except a short fixed list
+    of app shortcuts, so that my shell's own bindings work.
+49. As a shell user, I want every ⌃+letter to go to the shell, so that ⌃C, ⌃R and
+    ⌃A behave as they do in any terminal.
+50. As a shell user, I want Esc to go to the shell and never close app UI from
+    inside a terminal, so that vim and agent prompts get their Esc.
+51. As someone typing accents, I want ⌥+key to type the macOS character, so that my
+    keyboard layout works.
+
+### Statuses
+
+52. As an agent user, I want a terminal row to lead with the running agent's own
+    mark (Claude Code, Codex, Grok…), falling back to the terminal glyph, so that I
+    see what is running in each terminal.
+53. As an agent user, I want a filled bell after the name, and the row outlined and
+    washed in the human accent, when an agent needs me, so that I find it down a
+    long list by eye.
+54. As an agent user, I want a green check in a ring when an agent's turn is done,
+    until I prompt it again, so that I know the result is ready to read.
+55. As an agent user, I want a dotted circle that turns while an agent works, so
+    that I can tell working from waiting.
+56. As a developer running a command, I want no mark beside it, so that marks mean
+    "an agent wants something" and nothing else.
+57. As a screen-reader user, I want every mark's meaning in words in its tooltip
+    and accessible name, so that a mark is never the only signal.
+58. As someone whose shell exited, I want the row dimmed with `exited N`, and
+    Return to start a new shell, so that a dead shell is obvious and one key from
+    working again.
+
+### Closing and quitting
+
+59. As someone closing a pane, I want ⌘W to close the focused pane, and the
+    terminal with its last pane, so that ⌘W means "close the thing I am in".
+60. As someone closing something busy, I want one plain warning, _A process is
+    still running here. Closing stops it._, so that I decide in one read whatever
+    is running.
+61. As someone closing an idle shell, I want it to close at once, so that I am not
+    asked about nothing.
+62. As someone on Board, I want ⌘W to do nothing, so that I cannot close the window
+    with a reflex.
+63. As someone quitting, I want ⌘Q to quit without asking and leave my terminals
+    running, so that quitting never costs me a session.
+64. As someone who wants everything stopped, I want _Quit and Stop All Terminals_
+    (⌥⌘Q) to list what will stop and ask first, so that stopping everything is
+    deliberate.
+65. As someone at the Quit and Stop warning, I want it to say _Use ⌘Q to only quit
+    the app. The processes keep running and will be here when you open the app
+    again._, so that I learn the safer choice where I need it.
+
+### Surviving restarts, updates and crashes
+
+66. As a developer, I want my shells to keep running when I quit and reopen
+    LongClaw, so that `npm run dev` never notices.
+67. As a developer, I want the app to reopen exactly where I left off (project,
+    tab, focused terminal, splits and sizes, repainted screen), so that a restart
+    is invisible.
+68. As someone installing an update, I want my shells to survive it and the new
+    app to reattach, so that updating is never a reason to delay.
+69. As an agent user after a logout or reboot, I want agents that report their
+    session to resume their conversation in place automatically, so that a reboot
+    does not lose the thread.
+70. As a developer after a reboot, I want other terminals back as fresh shells in
+    their saved places, so that my layout survives even when processes cannot.
+71. As someone logging out, I want terminals never to hold up the logout or an
+    unmount, so that LongClaw never blocks the Mac.
+72. As someone whose terminal host crashed, I want each affected terminal to say
+    so and offer _Resume <agent>_ or _Restart Shell_, with _Show Log_, so that I
+    choose what happens and can see why.
+73. As someone after an update that could not hand the terminals over, I want to
+    be told once that they run on the previous version, so that nothing is killed
+    to finish an update.
+74. As someone who cares about privacy, I want crash logs kept locally and never
+    uploaded, so that nothing leaves my Mac.
+
+### Projects that move or go away
+
+75. As someone whose project folder is unreachable, I want its live shells to keep
+    running and stay visible, so that a moved folder does not kill work.
+76. As someone in an unreachable project, I want new terminals refused, with the
+    reason on the disabled +, so that a terminal never opens somewhere unexpected.
+77. As someone in an unreachable project, I want a shell that has ended to show
+    _This shell has ended, and its project's folder can't be found._ with _Close
+    Terminal_, so that a dead shell is closed rather than left waiting.
+78. As someone removing a project, I want the dialog to say _Project files and
+    tickets live in the directory. You can open the project anytime later._ and
+    list the active terminals that will close, so that I know what removing stops.
+79. As someone removing a project, I want its terminal state and resume records
+    deleted and its files untouched, so that removal is clean and safe.
+
+### Agents and their hooks
+
+80. As an agent user, I want LongClaw to add its hook to my agents' settings
+    automatically, so that the bell, the check and resume work without setup.
+81. As an agent user, I want the hook merged in, keeping everything else in the
+    file including other tools' hooks, with a backup first, so that LongClaw never
+    damages my settings.
+82. As an agent user, I want the hook checked and repaired on every launch and when
+    the file changes, so that an edit, an agent update or a moved app never
+    silently breaks it.
+83. As an agent user with a broken settings file, I want LongClaw to leave a file it
+    cannot parse alone and tell me in Settings, so that it never makes a bad file
+    worse.
+84. As someone who does not want the hook, I want a switch per agent in Settings →
+    Agents that removes only LongClaw's lines and stays off, so that refusing is
+    easy and permanent.
+85. As an agent user, I want the hook to do nothing outside a LongClaw terminal, so
+    that it costs my agent nothing anywhere else.
+86. As a Codex user, I want Settings to warn me that Codex asks to review a new
+    hook, so that the prompt is not a surprise.
+87. As an Antigravity user, I want to be told it reports working and done but
+    cannot resume yet, so that I know what to expect.
+88. As a Cursor user, I want Cursor listed as not hookable yet, so that its missing
+    statuses are explained rather than broken.
+89. As a curious user, I want the documentation to explain what the hook is, where
+    it lives and what it powers, so that a change to my settings is never a
+    mystery.
+
+### The board card
+
+90. As someone reading the board, I want no terminal marks on cards, so that a
+    shared board never shows one person's machine as the project's truth.
+91. As someone scanning cards, I want the type as an icon in its own colour, with
+    its name as the tooltip, so that type reads at a glance in little space.
+92. As someone estimating in points, I want points written `3pt`, so that the number
+    is not mistaken for something else.
+93. As someone tracking a checklist, I want a small pie filled to the share beside
+    the fraction, and no pie at 100%, so that progress takes 12px instead of a
+    meter's 44.
+94. As someone with labelled tickets, I want labels on their own row, up to three,
+    shortening rather than wrapping, so that labels never crowd the status.
+95. As someone scanning the board, I want a card only as tall as its contents need,
+    in fixed steps, so that the board stays even and fast.
+
+### Accessibility, appearance and trust
+
+96. As a keyboard-only user, I want every new control (rail, tabs, terminal list,
+    menus, dialogs) reachable and operable without a pointer, so that terminals do
+    not break the keyboard contract.
+97. As someone using a theme, I want the terminal palette to follow the project's
+    theme and appearance, so that terminals match the app.
+98. As someone who checks what software does, I want no network traffic from the
+    terminal host and no loopback HTTP, so that terminals add nothing to the
+    network audit.
+99. As someone with a release build before launch, I want the feature compiled out
+    entirely, so that nothing half-built ships.
+
+## Implementation Decisions
+
+### Delivery
+
+- **One ticket, sliced.** The ticket's checklist is the order. Each slice merges
+  to `main` in its own PR, and no sub-tickets are filed.
+- **A build-time `terminals` flag.** The frontend has a Vite define. On the
+  Rust side, an optional Cargo feature gates the terminal host binary, its
+  commands and its dependencies. Release builds compile it all out, and
+  `npm run dev` turns it on. Shipping is flipping the defaults and deleting the
+  flag.
+- **The new sidebar is behind the same flag.** Release builds keep today's
+  sidebar, Starred included, until launch, so both sidebars live in the code
+  until then.
+- **Nothing is announced before the last slice.** The website's no-oversell rule
+  holds until then.
+
+### Modules
+
+- **The terminal host (new).** It is a standalone Rust binary in the existing
+  Cargo workspace. It:
+  - spawns login shells and holds their PTYs;
+  - keeps a screen model per pane (`alacritty_terminal`);
+  - reports the foreground process, its working folder and title;
+  - answers terminal queries while no app is attached;
+  - stores agent session records;
+  - hands its PTYs over to a newer host.
+
+  Terminal UI, layout and names do not live here; they stay in the app.
+
+- **The host client (new, in the app's Rust side).** It connects to the host's
+  socket, launches or adopts the host, and turns each pane into a Tauri `Channel`
+  stream for the webview. The webview never opens a socket.
+- **The `TerminalStore` (new, in the app's Rust side).** It keeps the per-machine
+  terminal state in Application Support, keyed by project id: names, order,
+  layout and sizes, ticket links, and the last tab per project. Nothing goes in
+  `.longclaw/`.
+- **The agent hook installer (new, in the app's Rust side).** It has one adapter
+  per agent: the settings file, the key the hook goes under, and how the agent's
+  events map to _working_, _done_, _needs you_ and a session id. Install, the
+  launch check, repair on file change and removal are shared by all adapters.
+- **A `longclaw terminal agent-event` CLI command (new).** It is the hook's
+  command. It reads the hook JSON on stdin and the terminal's id and socket from
+  its environment, writes one message to the host, and exits 0 silently outside
+  a LongClaw terminal.
+- **Frontend.** The new pieces are:
+  - the rail;
+  - the project column with Board and Terminals;
+  - the tab model and its keys;
+  - the terminal tab: an xterm.js view with the WebGL, fit, search, Unicode 11
+    and web-links add-ons, bundled so the CSP is unchanged;
+  - the terminal header, the menus, inline rename;
+  - the ⌘W and Quit and Stop dialogs;
+  - the docked ticket panel;
+  - Settings → Agents;
+  - the rebuilt card rows.
+
+  Frontend state stays a thin cache over Rust (ADR 0006).
+
+- **Design tokens.** Each theme × appearance gets a 16-colour terminal palette as
+  tokens, and the terminal uses `--lc-font-mono`. The card's properties-row
+  heights are removed from the tokens.
+
+### The host
+
+- **One host per user, launched by launchd.** It is registered as a per-user
+  LaunchAgent through `SMAppService.agent` (macOS 13+), so it is not the app's
+  child and dies at logout. _Quit and Stop All Terminals_ unregisters it. After
+  a crash, launchd restarts it with throttling.
+- **Exactly one host.** The host holds a locked file and one well-known Unix
+  socket in a `0700` directory, and checks the peer uid on every connection. It
+  claims the socket like this:
+  1. bind a private name;
+  2. exclusive-link it into place;
+  3. on `EEXIST`, prove the incumbent dead by connecting;
+  4. re-check the entry, then rename into place.
+
+  It never unlinks and relinks, and never deletes the endpoint on shutdown.
+
+- **"Can't tell" is never "dead".** Only a refused or missing connection proves a
+  host is gone. A timeout or `EPERM` proves nothing. An unreachable host whose
+  lock is held means _reconnecting_, never _resume_.
+- **Repaint by snapshot.** On reattach the host sends:
+  - the current screen, including the alternate screen;
+  - the cursor and modes;
+  - the last N lines of scrollback;
+  - then the live stream.
+
+  Raw byte replay is rejected, because it draws garbage when the saved bytes
+  start after a switch to the alternate screen.
+
+- **Updates hand the PTYs over.**
+  - The handshake (`hello`, with `protocolVersion` and `handoff`) never changes
+    shape. When the protocol matches, the new app attaches.
+  - When the host is older, the new host starts in receive mode. The old host
+    sends each PTY master fd over `SCM_RIGHTS`, each followed by length-prefixed
+    JSON: the snapshot, the shell's pid and start time, and its records. A
+    zero-fd end marker closes the stream.
+  - The new host acknowledges each session. The old host then releases the lock
+    and exits, and the new one claims the socket.
+  - Adopted shells are tracked by `kqueue` process-exit events plus EOF on the
+    master.
+  - A process's start time is verified before it is ever signalled, so a
+    recycled PID is never killed.
+  - If the handover fails, the old host and its shells keep running, and the app
+    says so once. A shell is never killed to finish an update.
+- **No loopback HTTP anywhere.** Only Unix sockets.
+
+### The shell and its environment
+
+- **Which shell.** The account's login shell from the user database (not
+  `$SHELL`), started as a login shell so the user's profile builds `PATH`.
+- **The environment:**
+  - `TERM=xterm-256color`, `COLORTERM=truecolor`, `TERM_PROGRAM=LongClaw`,
+    `TERM_PROGRAM_VERSION`;
+  - `LANG` from the macOS locale, falling back to `en_US.UTF-8`;
+  - `LONGCLAW_PROJECT_ROOT` and `LONGCLAW_TERMINAL_ID`;
+  - `LONGCLAW_TERMINAL_SOCKET`;
+  - `LONGCLAW_TICKET`, on ticket terminals.
+- **`PATH`.** The bundle's `longclaw` folder is appended, so an installed copy
+  still wins.
+- **No edits to shell rc files.** The working folder comes from the foreground
+  process's info and the name from the title escape sequence.
+
+### Status
+
+- **Agent marks.** A known agent is recognised from the foreground process's name,
+  so its mark shows even without a hook.
+- **Agent states come only from hook events:**
+  - `SessionStart` records a session and `SessionEnd` retires it;
+  - a prompt submitted means _working_;
+  - a turn complete means _done_;
+  - a notification means _needs you_.
+
+  The host stores these records, written atomically, so they survive the app
+  being closed and a reboot.
+
+- **Resume after a reboot.** A resume happens only when the host reports the PTY
+  gone with a live record. It runs the agent's resume command in the saved
+  working folder and sends the agent nothing. After a crash, resume is offered,
+  not automatic.
+- **Commands get no agent state.** A running command shows no mark. An exited
+  shell shows `exited N`.
+
+### Agents
+
+- **The hooks install automatically**, with no notice and no prompt, for every
+  installed agent that has an adapter:
+
+  | Agent                   | Reports                                             | Resumed after a reboot               |
+  | ----------------------- | --------------------------------------------------- | ------------------------------------ |
+  | Claude Code             | working, done, needs you, session                   | yes                                  |
+  | Codex                   | working, done, needs you, session                   | yes                                  |
+  | Grok                    | working, done, needs you, session                   | once its resume command is confirmed |
+  | Gemini CLI              | working, done; needs you and session once confirmed | once its resume command is confirmed |
+  | Antigravity             | working, done                                       | no                                   |
+  | Cursor (`cursor-agent`) | only that it is running; no hook until confirmed    | no                                   |
+
+- **Merge, never replace.** The installer:
+  - keeps everything else in the file, including other tools' hooks;
+  - saves a backup before each write;
+  - leaves an entry that is already correct untouched.
+- **Checked and repaired** on every launch and whenever the file changes while the
+  app is open. A check:
+  - restores a missing or edited hook;
+  - removes duplicates;
+  - rewrites a path that points at an old copy of the app.
+
+  A file that is not valid JSON is never rewritten. A switch that is off is never
+  undone. Only the app edits agents' settings, never the host.
+
+- **LongClaw's entries are found by the absolute path of its `longclaw` command.**
+
+### Layout and interaction
+
+- **Docking.** The ticket panel docks beside a terminal at 340px, and the PTY is
+  resized to the columns left. Below a 60-column floor the ticket chip is hidden,
+  and a docked panel closes when the window narrows past the floor.
+- **Keys.** These are recorded in the design docs' keyboard and focus map, in the
+  section on terminals, the rail and tabs:
+  - **In a pane, only these app keys are kept:** ⌘K, ⌘T, ⌘W, ⌘D, ⇧⌘D, ⌘1–9,
+    ⇧⌘[ / ⇧⌘], ⌃Tab / ⌃⇧Tab, ⌘Q, ⌥⌘Q, ⌘C / ⌘V / ⌘A, ⌘+ / ⌘− / ⌘0,
+    ⌥⌘ + arrows and ⌘F. Every other key goes to the shell.
+  - The Ctrl-as-⌘ rule is off inside a terminal.
+  - _Close Window_ loses ⌘W.
+- **Scrollback.** 10,000 lines per pane in the app.
+- **The card.** The properties row is removed. Under the title, row 1 holds the
+  type icon, then the points, then the checklist fraction and pie. Row 2 holds the
+  labels. Then comes the acknowledged line. Each row is drawn only when it has
+  content. The card's height stays arithmetic from the ticket's data, never
+  measured: 108px, plus 24px with both a status and labels, plus 28px while
+  acknowledged.
+- **Removing a project** stops its shells and deletes its terminal state and
+  resume records. Files are never touched.
+
+### IPC (ADR 0007)
+
+- **Commands** cover request and response: create, close, rename, split, resize
+  and input; the `TerminalStore`; and the hook installer's state.
+- **A per-pane `Channel`** carries the output stream: a snapshot frame, then data
+  frames, then an exit frame. The global project-event topic is never used for
+  output.
+- **Errors** cross as the closed tagged shape (ADR 0010).
+
+## Testing Decisions
+
+A good test here drives a real boundary and checks what a user or another
+process would see. It does not check how a module arrived at the answer. Three
+seams were agreed for this work.
+
+1. **The host's socket protocol (new; the main seam).** Integration tests start a
+   real host process and talk to it only through its Unix socket, as the app
+   will. They cover:
+   - start a shell, write input, resize, and read the stream;
+   - reattach, getting a snapshot then the live stream;
+   - the exited and stopped rules;
+   - agent events and resume records;
+   - the handover between two hosts, with the shell surviving;
+   - the one-host claim, including that an unreachable host is never treated as
+     dead.
+
+   Plain unit tests sit underneath for the claim, the handover framing and end
+   marker, the start-time check before signalling, the "running" rule and the
+   snapshot round trip (vim, alternate screen). All of these run in
+   `test:rust` with the feature on in `verify`.
+
+2. **The app's IPC boundary (exists already).** Every new command result, error and
+   stream frame is added to the shared JSON fixture. Rust asserts the fixture
+   and the frontend replays it, as ADR 0007 set up for the architecture probe's
+   stream. All UI behaviour is tested above this line, against a stub terminal
+   service in vitest and in WebKit, the same way `a11y:audit` and the probes
+   already drive the real `App` over stubs. That covers:
+   - the rail, tabs and their keys;
+   - the terminal list, inline rename, the menus;
+   - the ⌘W and Quit and Stop dialogs;
+   - the docked panel and the card rows.
+3. **Agent hooks, as two small surfaces over files.**
+   - The `longclaw terminal agent-event` command is tested like the existing CLI
+     commands: hook JSON on stdin must produce one message at a stub socket, and
+     nothing outside a LongClaw terminal.
+   - The installer is tested on fixture settings files in a temporary home
+     folder: merge alongside other tools' hooks, backup, repair of a missing,
+     edited or duplicated entry and of a stale path, a file that is not valid JSON
+     left alone, and a switch turned off staying off.
+
+There is deliberately no seam between the app and xterm.js. The renderer is a
+library, and it is checked in a real WebKit by the gates below.
+
+**Gates, new and extended:**
+
+- **`probe:terminal` (new, run locally, each run quoted in the PR).** Its cases:
+  - restart reattach: same PID, the counter kept going, the screen matches;
+  - a handover between two host builds;
+  - agent resume through a fake agent, never while the original is alive;
+  - the ⌘W rule for an idle shell, a foreground job and a background job.
+
+  Its `--self-test` closes each PTY before sending and must see the shell
+  lost.
+
+- **`perf:terminal` (new).** Throughput, and reattaching 20 terminals.
+- **`a11y:audit`.** New rows for the rail, tabs, terminal list, menus and dialogs,
+  keyboard-only.
+- **`probe:header`.** The terminal header stays one row at every window width.
+- **`npm run matrix`.** The terminal palettes across theme × appearance.
+- **`audit:network`.** The host adds no peer.
+- **`card-height-guard`.** It learns the new card rows. `perf:board` and
+  `perf:list` are quoted when the card changes.
+- **`tab-order-guard`.** It holds for every new button.
+
+**Prior art.**
+
+- The Rust integration tests that drive the engine end to end, including the
+  agent round trip.
+- The CLI tests.
+- The `bundle_replace` and update probes. Like `probe:terminal`, they work on
+  real processes and real files, refuse to report on what they can't drive, and
+  carry a `--self-test` inversion.
+- `probe:drag`, `probe:checklist` and `a11y:audit` for driving the real UI over
+  stubs in WebKit.
+
+## Out of Scope
+
+- macOS notifications and a Dock badge for agents that need you (LC-293w).
+- Custom project icons and colours in the rail (LC-292j).
+- Terminal marks on board cards and list rows: decided against, not deferred.
+- Starting an agent from LongClaw, and per-project agent commands.
+- Prompt marks and other shell integration that edits rc files: a later, opt-in
+  feature.
+- An "Option sends Esc+" setting.
+- An "unread output" state.
+- Hooks for Cursor's terminal agent until it is confirmed to run them. Resume for
+  Antigravity until it can resume a chosen session.
+- A rail menu for removing a project: removal stays in Settings.
+- Windows, Linux, Intel and remote terminals. Sharing terminal state with a team.
+- Bringing the shipped app's copy in line with the copy guidelines (LC-294y).
+
+## Further Notes
+
+- **Prototype.** `docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html`
+  draws every state in twelve approved scenes and stays until the last slice.
+  Checklist item 8.4 deletes it once this spec and every slice have landed.
+- **Copy.** The settled copy deck is in the ticket, under _Copy deck_. A string
+  changed during the build goes through the deck and
+  `docs/design/copy-guidelines.md` first.
+- **What the spike checks first.** The host spike (checklist 2.1) confirms each
+  agent's hook events and resume command against its documentation before the
+  adapters are built. In particular it settles Grok's and Gemini CLI's resume
+  commands, and Gemini CLI's needs-you and session events.
+- **Launch.** The last slice lifts the "no terminals" rule on the website, in the
+  README and in the release notes, and adds the changelog entry, a blog post, the
+  landing-page changes and a terminals docs page that explains the agent hooks.

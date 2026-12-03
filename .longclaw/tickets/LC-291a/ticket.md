@@ -6,12 +6,9 @@ title: "Terminals: Slack-style two-column sidenav with Board and Terminals, rena
 status: in_progress
 priority: none
 labels:
-  - product
-  - frontend
-  - platform
-  - post-mvp
+  - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T11:24:10.049Z
+updated_at: 2026-12-03T11:38:50.281Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -466,7 +463,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 ## Checklist
 
 - [ ] 0.1 UX prototype with copy deck (lc-build-prototype), the complete flow: rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, agent notice; host spike (slice 2) runs alongside <!-- longclaw:item=ck_877a1053 -->
-- [ ] 0.2 Spec at docs/specs/LC-291a-terminals.md, written after the prototype review: decisions, review changes, spike results, settled copy deck; recorded with ticket reference <!-- longclaw:item=ck_02955e0f -->
+- [x] 0.2 Spec at docs/specs/LC-291a-terminals.md, written after the prototype review: decisions, review changes, spike results, settled copy deck; recorded with ticket reference <!-- longclaw:item=ck_02955e0f -->
 - [ ] 0.3 terminals build flag: Vite define + optional Cargo feature, off in release, on in npm run dev <!-- longclaw:item=ck_9c293f08 -->
 - [ ] 1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, menu, ⚠, tooltip, roving focus (flagged) <!-- longclaw:item=ck_f1f96e69 -->
 - [ ] 1.2 Sidebar: + tile replaces footer pair; create form opens in the options column; Starred removed (flagged) <!-- longclaw:item=ck_1b07f2d3 -->
@@ -497,6 +494,20 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 - [ ] 8.2 Launch: changelog entry, blog post, landing-page changes, and the terminals docs page explaining the agent hooks <!-- longclaw:item=ck_8518265c -->
 - [ ] 8.3 Launch: flip the flag defaults and delete the flag; perf:terminal numbers quoted <!-- longclaw:item=ck_c199e6ab -->
 - [ ] 8.4 Close the review, last on the PR once the spec and every slice have landed: delete docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html and move its README entry to the past prototypes, naming the last commit that holds the file <!-- longclaw:item=ck_6ac0b6f8 -->
+
+## Ticket References
+
+<!-- longclaw:reference
+id: ref_c5092c77
+path: docs/specs/LC-291a-terminals.md
+added_at: 2026-12-03T11:38:50.029Z
+added_by:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+[LC-291a-terminals.md](../../../docs/specs/LC-291a-terminals.md)
+<!-- /longclaw:reference -->
 
 ## Activity
 
@@ -1599,4 +1610,40 @@ changes:
     to: "8.4 Close the review, last on the PR once the spec and every slice have landed: delete docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html and move its README entry to the past prototypes, naming the last commit that holds the file"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8aeec574
+kind: update
+occurred_at: 2026-12-03T11:38:50.029Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: references.ref_c5092c77.added
+    to: LC-291a-terminals.md
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1cc91ac0
+kind: update
+occurred_at: 2026-12-03T11:38:50.281Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: labels
+    from: product, frontend, platform, post-mvp
+    to: ready-for-agent
+  - field: checklist.ck_02955e0f.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Spec written: docs/specs/LC-291a-terminals.md (recorded as a reference), synthesised from the ticket, the approved prototype review and the copy deck. Testing seams agreed: the host's socket protocol, the app's IPC boundary with the shared fixture, and the agent-event command plus the hook installer over fixture files.
 <!-- /longclaw:event -->
