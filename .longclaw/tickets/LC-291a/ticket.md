@@ -8,7 +8,7 @@ priority: none
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T12:12:07.311Z
+updated_at: 2026-12-03T12:21:57.890Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -462,10 +462,10 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 
 ## Checklist
 
-- [ ] 0.1 UX prototype with copy deck (lc-build-prototype), the complete flow: rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, agent notice; host spike (slice 2) runs alongside <!-- longclaw:item=ck_877a1053 -->
+- [x] 0.1 UX prototype with copy deck (lc-build-prototype): rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, Settings → Agents, every board card; all twelve scenes approved on PR #113 <!-- longclaw:item=ck_877a1053 -->
 - [x] 0.2 Spec at docs/specs/LC-291a-terminals.md, written after the prototype review: decisions and review changes, pointing at the copy deck on this ticket; the agent facts left unconfirmed are settled by the host spike (2.1); recorded with ticket reference <!-- longclaw:item=ck_02955e0f -->
 - [ ] 0.3 terminals build flag: Vite define + optional Cargo feature, off in release, on in npm run dev <!-- longclaw:item=ck_9c293f08 -->
-- [ ] 1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, menu, ⚠, tooltip, roving focus (flagged) <!-- longclaw:item=ck_f1f96e69 -->
+- [ ] 1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, no right-click menu (Rename moves to Settings), ⚠, tooltip, roving focus (flagged) <!-- longclaw:item=ck_f1f96e69 -->
 - [ ] 1.2 Sidebar: + tile replaces footer pair; create form opens in the options column; Starred removed (flagged) <!-- longclaw:item=ck_1b07f2d3 -->
 - [ ] 1.3 Sidebar: options column with identity header, Board and an empty Terminals section; a11y:audit rows <!-- longclaw:item=ck_265f0c1f -->
 - [ ] 2.1 Host spike: longclaw-terminal-host crate, one PTY, alacritty_terminal screen model, snapshot on reattach <!-- longclaw:item=ck_8fea5f4c -->
@@ -1681,4 +1681,39 @@ changes:
 ### Claude Code updated this ticket
 
 Decided on the spec review's point 3: a rail tile has no right-click menu. Rename and Remove from app live in the project's Settings; Star goes with Starred.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9751f3a0
+kind: update
+occurred_at: 2026-12-03T12:21:57.860Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_877a1053.text
+    from: "0.1 UX prototype with copy deck (lc-build-prototype), the complete flow: rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, agent notice; host spike (slice 2) runs alongside"
+    to: "0.1 UX prototype with copy deck (lc-build-prototype): rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, Settings → Agents, every board card; all twelve scenes approved on PR #113"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6583140f
+kind: update
+occurred_at: 2026-12-03T12:21:57.890Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_877a1053.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_f1f96e69.text
+    from: "1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, menu, ⚠, tooltip, roving focus (flagged)"
+    to: "1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, no right-click menu (Rename moves to Settings), ⚠, tooltip, roving focus (flagged)"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
