@@ -605,6 +605,9 @@ body {
   color: var(--lc-accent-human-text);
   background: var(--lc-accent-human-soft);
 }
+/* A scene the reviewer has approved carries a check before its name, and the
+   bar's tag counts them, so a review can be walked scene by scene. */
+.h-bar .h-approved { margin-right: 4px; vertical-align: -2px; color: var(--lc-accent-agent); }
 .h-bar .h-count {
   margin-left: 4px;
   border-radius: var(--lc-radius-full);
@@ -1888,6 +1891,7 @@ const SCENES = [
   {
     id: "cards",
     label: "L · Every card",
+    approved: true,
     notes: [
       "Every kind of board card the app draws, at its real width (250px: a 258px column less its insets) and its real fixed height, with no terminal, one, and two. The board places cards by four fixed heights, so a new mark cannot add a row; it has to fit in a line that is already there. Each card is measured after it is drawn: <em>fits</em>, or what it clips.",
       "<strong>Changed in review: type, points, checklist, terminals.</strong> The type is an icon in the type's own colour — a bug, a star for a feature, a check for a task, a wrench for a chore, an arrow for an improvement, a page for docs, and a diamond for any type a project names itself — with its name as the tooltip. Points read <em>3pt</em>. A finished checklist shows 31/31 with no pie. Every mark in the row is fixed-width now, so nothing shortens; the fullest row is measured below. The strip under the matrix shows every type icon.",
@@ -2050,10 +2054,11 @@ function pressed(on) { return ' aria-pressed="' + on + '"'; }
 
 function renderDriver() {
   const scene = sceneOf(app.scene);
-  const bar = ['<span class="h-tag">scene</span>'];
+  const approved = SCENES.filter((s) => s.approved).length;
+  const bar = ['<span class="h-tag">scene' + (approved ? " · " + approved + " of " + SCENES.length + " approved" : "") + "</span>"];
   ALL.forEach((s) => {
     const count = s.id === "feedback" && filled().length ? '<span class="h-count">' + filled().length + "</span>" : "";
-    bar.push('<button tabindex="0" data-scene="' + s.id + '"' + pressed(app.scene === s.id) + ">" + s.label + count + "</button>");
+    bar.push('<button tabindex="0" data-scene="' + s.id + '"' + pressed(app.scene === s.id) + ">" + (s.approved ? '<svg class="h-approved" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Approved"><title>Approved</title><circle cx="8" cy="8" r="6.25"/><path d="M5.4 8.2l1.8 1.8 3.4-3.6"/></svg>' : "") + s.label + count + "</button>");
   });
   bar.push('<span class="h-break"></span><span class="h-tag">appearance</span>');
   ["light", "dark"].forEach((a) => bar.push('<button tabindex="0" data-appearance="' + a + '"' + pressed(app.appearance === a) + ">" + a + "</button>"));

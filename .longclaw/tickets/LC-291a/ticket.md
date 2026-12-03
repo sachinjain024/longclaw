@@ -1086,3 +1086,17 @@ changes:
 
 Review of scene L: the status row reads type icon, points as 3pt, checklist, terminals; a finished checklist has no pie.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_047616d3
+kind: comment
+occurred_at: 2026-12-03T08:01:35.912Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Prototype review: scene L (Every card) approved — status row of type icon, points as 3pt, checklist (no pie when finished), terminals; labels on their own row.
+<!-- /longclaw:event -->

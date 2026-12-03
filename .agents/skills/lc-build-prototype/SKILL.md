@@ -131,6 +131,8 @@ The template already has these parts working; fill in every `TODO(prototype)`:
   scene's controls, so a refresh or a pasted link opens the same view. A new
   scene control needs nothing extra: anything in `controls` is carried.
 - **The review panel:** each scene's asks and a feedback box.
+- **Approval:** a scene with `approved: true` shows a check in the driver bar,
+  and the bar counts the approved scenes. See [REVIEW.md](REVIEW.md).
 - **The copy deck:** a rewrite box on every row.
 - **The Feedback scene:** gathers all notes into Markdown to paste into the ticket.
 
