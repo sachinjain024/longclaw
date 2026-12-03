@@ -1735,3 +1735,25 @@ changes:
 
 0.3 done on branch lc-291a-terminals-flag: Cargo feature `terminals`, Vite define `__LONGCLAW_TERMINALS__` read through src/features.ts, both on in `npm run dev` via LONGCLAW_TERMINALS=1 and --features terminals; release:audit fails if any release path turns it on (self-test: 1 accepted, 4 rejected).
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2ea2db76
+kind: comment
+occurred_at: 2026-12-03T16:18:12.602Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Host spike 2.1, code half, on branch lc-291a-host-spike: `apps/desktop/src-tauri/terminal-host`, a workspace member the app reaches only through the `terminals` feature.
+
+What it settled:
+- **Wire format.** Frames are `u32 header length | JSON header | u32 payload length | payload`. Headers are typed, tagged enums (`hello`, `create`, `attach`, `detach`, `input`, `resize`, `list` in; `hello`, `created`, `snapshot`, `output`, `exit`, `terminals`, `error` out). Errors use ADR 0010's shape. Documented in `protocol.rs`.
+- **PTY.** The host opens it itself (libc `openpty`), not through `alacritty_terminal::tty`, which reads `$SHELL` first and ties the shell to a `Child`. `alacritty_terminal` is the screen model only.
+- **Snapshot.** Rendered from the model: main screen and scrollback, the alternate screen over it, cursor, pen, modes. It can't carry the scroll region, tab stops, saved cursor or charset, which the model keeps private; a resize on attach redraws them. It is bounded to the frame limit by halving the history.
+- **Exit.** The exit follows the PTY closing. A job cannot hold the PTY past the shell, even after leaving its session: macOS revokes the terminal when the session leader exits. A test holds this.
+
+Still open before 2.1 is ticked: the spec's agent check (each agent's hook events and resume command against its documentation), as its own documentation PR.
+<!-- /longclaw:event -->
