@@ -818,8 +818,8 @@ const COPY = {
     { id: "rail.tile.title", kind: "title", where: "A project tile's tooltip", text: "{name}", status: "new" },
     { id: "rail.tile.unreachable", kind: "aria-label", where: "An unreachable project's tile (it shows ⚠)", text: "{name}, unreachable", status: "changed", note: "Today the row says Unreachable in words beside the ⚠; a tile has no room, so it moves into the name." },
     { id: "rail.add.aria", kind: "aria-label", where: "The + tile at the foot of the rail", text: "Add a project", status: "new" },
-    { id: "rail.add.create", kind: "menu row", where: "+ tile menu", text: "Create Project…", status: "moved", note: "Was the footer's secondary button, Create project." },
-    { id: "rail.add.open", kind: "menu row", where: "+ tile menu", text: "Open Folder…", status: "moved", note: "Was the footer's ghost button, Open folder." },
+    { id: "rail.add.create", kind: "menu row", where: "+ tile menu", text: "Create Project", status: "moved", note: "Was the footer's secondary button, Create project. No ellipsis (docs/design/copy-guidelines.md)." },
+    { id: "rail.add.open", kind: "menu row", where: "+ tile menu", text: "Open Folder", status: "moved", note: "Was the footer's ghost button, Open folder. No ellipsis (docs/design/copy-guidelines.md)." },
 
     /* ---- the project column */
     { id: "column.settings", kind: "aria-label", where: "Gear beside the project name", text: "Project settings", status: "existing" },
@@ -866,7 +866,7 @@ const COPY = {
 
     /* ---- menus */
     { id: "menu.row.aria", kind: "aria-label", where: "A terminal row's context menu", text: "{name} actions", status: "new" },
-    { id: "menu.row.rename", kind: "menu row", where: "Terminal row menu", text: "Rename", status: "new" },
+    { id: "menu.row.rename", kind: "menu row", where: "Terminal row menu", text: "Rename", status: "new", note: "Renames in place, in the row; no ellipsis and no dialog (docs/design/copy-guidelines.md)." },
     { id: "menu.row.splitv", kind: "menu row", where: "Terminal row menu, pane menu", text: "Split Vertically", status: "new" },
     { id: "menu.hint.splitv", kind: "menu hint", where: "Beside Split Vertically", text: "⌘D", status: "new" },
     { id: "menu.row.splith", kind: "menu row", where: "Terminal row menu, pane menu", text: "Split Horizontally", status: "new" },
@@ -933,7 +933,7 @@ const COPY = {
 
     /* ---- agent integration */
     { id: "notice.text", kind: "note", where: "Once, under a terminal's header, the first time an agent runs without hooks", text: "LongClaw can resume {agent} after a restart and show when it needs you.", status: "new" },
-    { id: "notice.setup", kind: "button", where: "Agent notice", text: "Set Up…", status: "new" },
+    { id: "notice.setup", kind: "button", where: "Agent notice", text: "Set Up", status: "new" },
     { id: "notice.dismiss", kind: "button", where: "Agent notice", text: "Not Now", status: "new", note: "Dismisses for good; Settings → Agents is the way back." },
     { id: "settings.agents.nav", kind: "nav row", where: "Settings navigation", text: "Agents", status: "new" },
     { id: "settings.agents.title", kind: "heading", where: "Settings → Agents", text: "Agents", status: "new" },
@@ -946,7 +946,7 @@ const COPY = {
     { id: "settings.agents.missing", kind: "note", where: "An agent that is not installed", text: "Not installed.", status: "new" },
     { id: "settings.agents.switch.aria", kind: "aria-label", where: "Each switch", text: "Resume {agent} and show its status", status: "new" },
     { id: "settings.agents.without", kind: "note", where: "Foot of the section", text: "Without the hook, an agent comes back as a plain shell after a restart, and its terminal only shows that it is running.", status: "new", note: "Changed in review: no agent is started by LongClaw any more, so none resumes without the hook." },
-    { id: "preview.title", kind: "dialog title", where: "Set Up… or turning a switch on", text: "Add LongClaw's hook to {agent}?", status: "new" },
+    { id: "preview.title", kind: "dialog title", where: "Set Up, or turning a switch on", text: "Add LongClaw's hook to {agent}?", status: "new" },
     { id: "preview.body", kind: "dialog body", where: "Hook preview", text: "These lines go into {file}. Everything else in it stays as it is, and a copy is saved first as {backup}.", status: "new" },
     { id: "preview.confirm", kind: "button", where: "Hook preview", text: "Add Hook", status: "new" },
     { id: "preview.done", kind: "toast", where: "After Add Hook", text: "Hook added. The old file is saved as {backup}.", status: "new" },
@@ -961,7 +961,7 @@ const COPY = {
     { id: "life.reboot.shell", kind: "banner", where: "A terminal after a logout or restart of the Mac", text: "Your Mac restarted, so this is a new shell. The output above is from before.", status: "new" },
     { id: "life.banner.dismiss", kind: "aria-label", where: "Banner close", text: "Dismiss", status: "new" },
     { id: "life.handover", kind: "banner", where: "Under the project column after an update whose handover failed", text: "Your terminals are still running on the previous version.", status: "new" },
-    { id: "life.handover.action", kind: "button", where: "Handover banner", text: "Restart Terminals…", status: "new", note: "Opens the Quit and Stop list for what would stop." },
+    { id: "life.handover.action", kind: "button", where: "Handover banner", text: "Restart Terminals", status: "new", note: "Opens the Quit and Stop list for what would stop. No ellipsis (docs/design/copy-guidelines.md)." },
 
     /* ---- projects that move or go away */
     { id: "gone.newterm", kind: "refusal", where: "Disabled + beside Terminals, unreachable project", text: "Locate the project's folder to open a terminal", status: "new" },
@@ -1706,7 +1706,7 @@ const SCENES = [
     id: "agents",
     label: "G · Agent setup",
     notes: [
-      "The hooks are opt-in. The first time Claude Code or Codex runs in a terminal without them, a single notice appears under the terminal's header, never in the output. <em>Set Up…</em> shows exactly what will be written and where, and keeps a backup. <em>Not Now</em> dismisses it for good, and Settings → Agents is the way back.",
+      "The hooks are opt-in. The first time Claude Code or Codex runs in a terminal without them, a single notice appears under the terminal's header, never in the output. <em>Set Up</em> shows exactly what will be written and where, and keeps a backup. <em>Not Now</em> dismisses it for good, and Settings → Agents is the way back.",
       "Settings → Agents is app-wide, because <code>~/.claude</code> is per user, not per project. It lists the agents LongClaw can hook, Claude Code and Codex, and says when one is not installed. There is no per-project agent command any more: LongClaw never starts an agent, you do.",
     ],
     ask: [

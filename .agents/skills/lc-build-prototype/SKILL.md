@@ -107,7 +107,9 @@ ask.
 Put every string the scenes show, plus every `aria-label`, `title`, live region,
 toast and CLI line, into `COPY.rows` with an id, kind, where, status
 (`new`, `changed`, `moved` or `existing`) and, where the wording is a decision,
-a note. Add the existing neighbours a new string sits beside, for tone.
+a note. Add the existing neighbours a new string sits beside, for tone. Write
+every string to `docs/design/copy-guidelines.md`. When a review settles a new
+copy rule, add it there as well as applying it to the deck.
 
 **Done when:** every string in the scenes is read through `T(id)` and none is
 typed into the markup. Check this by searching the scene functions for quoted

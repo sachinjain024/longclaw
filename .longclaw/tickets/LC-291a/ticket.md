@@ -1161,3 +1161,17 @@ actor:
 
 Prototype review: scene C (From a ticket) approved — the Terminal menu (New Terminal, then the ticket's open terminals), numbered names, and the docked three-pane view.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6e6177ac
+kind: comment
+occurred_at: 2026-12-03T10:24:15.717Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Copy: rename happens in place, and no action label ends in an ellipsis. Recorded in docs/design/copy-guidelines.md; the deck's Create Project, Open Folder, Set Up and Restart Terminals lose their dots.
+<!-- /longclaw:event -->

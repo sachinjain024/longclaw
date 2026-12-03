@@ -136,7 +136,9 @@ copy_: one column, one voice, without hunting through five scenes for the three
 sentences that disagree with each other. Copy is the half of a design that gets
 reviewed last and shipped hardest to change.
 
-Five rules make the deck worth having:
+The deck is reviewed against
+[`docs/design/copy-guidelines.md`](docs/design/copy-guidelines.md); a copy rule a
+review settles goes there. Five rules make the deck worth having:
 
 - **The scenes read the deck, not the other way round.** Put the strings in one
   object and render both the scenes and the deck from it. A deck typed out
