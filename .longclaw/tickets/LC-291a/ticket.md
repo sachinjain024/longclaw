@@ -11,7 +11,7 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T11:12:05.647Z
+updated_at: 2026-12-03T11:17:51.391Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -136,7 +136,8 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 ## Projects that move or go away
 
 - **Removing a project:**
-  - The dialog says it has terminals and lists what is running.
+  - Still from the project's Settings only (**Remove from app**); the rail has no menu for it (settled in review of scene I).
+  - The dialog's body changes for every removal: _Project files and tickets live in the directory. You can open the project anytime later._ With terminals it adds _The following active terminals will get closed:_ and lists them.
   - Confirming stops its shells and deletes its terminal state and resume records.
   - Files are never touched.
 - **An unreachable project:**
@@ -1322,4 +1323,20 @@ changes:
 ### Claude Code updated this ticket
 
 Review of scene I: a shell that ends while its project is unreachable is a dead shell, closed with Close Terminal, not one waiting for Locate.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9d217fe4
+kind: update
+occurred_at: 2026-12-03T11:17:51.391Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+Prototype review: scene I (Projects that move or go away) approved. Removing a project stays in Settings; its dialog reads 'Project files and tickets live in the directory. You can open the project anytime later.' and, with terminals, 'The following active terminals will get closed:'.
 <!-- /longclaw:event -->

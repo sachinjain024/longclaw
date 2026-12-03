@@ -941,8 +941,8 @@ const COPY = {
     { id: "gone.close", kind: "button", where: "Dead-shell banner", text: "Close Terminal", status: "new" },
     { id: "gone.locate", kind: "button", where: "Unreachable banner", text: "Locate…", status: "existing" },
     { id: "remove.title", kind: "dialog title", where: "Removing a project that has terminals", text: "Remove “{name}” from LongClaw?", status: "existing" },
-    { id: "remove.body", kind: "dialog body", where: "Remove project (ConfirmDialog.tsx, RemoveProjectConfirm)", text: "The folder {path} and every ticket file in it stay on disk, untouched. You can open it again anytime.", status: "existing" },
-    { id: "remove.terminals", kind: "dialog body", where: "Remove project, when it has terminals", text: "Its {count} terminals close, and these stop:", status: "new" },
+    { id: "remove.body", kind: "dialog body", where: "Remove project (ConfirmDialog.tsx, RemoveProjectConfirm)", text: "Project files and tickets live in the directory. You can open the project anytime later.", status: "changed", note: "Changed in review of scene I. Was: The folder {path} and every ticket file in it stay on disk, untouched. You can open it again anytime. The dialog shows this with or without terminals." },
+    { id: "remove.terminals", kind: "dialog body", where: "Remove project, when it has terminals", text: "The following active terminals will get closed:", status: "new", note: "Changed in review of scene I. Was: Its {count} terminals close, and these stop:" },
     { id: "remove.confirm", kind: "button", where: "Remove project", text: "Remove from app", status: "existing" },
 
     /* ---- neighbours in the content header, for tone */
@@ -1745,7 +1745,7 @@ const SCENES = [
   },
   {
     id: "gone",
-    label: "I · Projects that move or go away",
+    label: "I · Projects that move or go away", approved: true,
     notes: ["An unreachable project keeps its live shells running and visible, because a shell holds its directory open. New terminals are refused, with the reason on the disabled + (as a tooltip and as its accessible name). <strong>Changed in review:</strong> a terminal whose shell has ended (it exited, or the Mac restarted) is a dead shell. It never starts somewhere else and does not wait for the folder: its banner says so and offers <em>Close Terminal</em>. Removing a project with terminals says what will stop."],
     ask: [
       "Is a disabled + with a tooltip enough to explain why you can't open a terminal, or does the column need a line of text?",
@@ -1757,7 +1757,7 @@ const SCENES = [
       const active = "in";
       if (app.gone === "remove") {
         const overlay = dialog(T("remove.title", { name: "longclaw" }),
-          "<p>" + fill(T("remove.body"), { path: "<code>" + D("~/personal/repo/longclaw") + "</code>" }) + "</p><p>" + T("remove.terminals", { count: 5 }) + "</p>" +
+          "<p>" + T("remove.body") + "</p><p>" + T("remove.terminals") + "</p>" +
           '<ul class="running-list"><li>' + mark({ state: "needs" }) + '' + D("LC-291a") + " · <code>" + D("claude") + '</code></li><li>' + mark({ state: "working" }) + '' + D("LC-288d") + " · <code>" + D("codex") + '</code></li><li>' + mark({ state: "running" }) + '<code>' + D("npm run dev") + "</code></li></ul>",
           T("close.cancel"), T("remove.confirm"));
         return windowFrame({ tab: "board", main: boardTab(), overlay });
