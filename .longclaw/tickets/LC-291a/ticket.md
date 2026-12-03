@@ -11,7 +11,7 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T07:44:53.059Z
+updated_at: 2026-12-03T07:58:25.066Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -75,7 +75,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - **A ticket's terminals are its open ones.** An exited terminal counts until it is closed.
 - **The board says where work is happening.** A card or list row whose ticket has open terminals shows the terminal glyph, the count and the most pressing mark among them: needs you, then done, then an agent working. The words (`2 terminals, Claude Code needs your input`) are its tooltip and screen-reader text.
 - **The card's lower rows, rebuilt to make room** (settled in review of scene L):
-  - **Row 1, status:** the estimate and the type (the old properties row, merged in), then the checklist fraction and a **pie** filled to its share in place of the 44px meter (12px, exact rather than stepped; a whole checklist is a full disc; it takes the acknowledgement colour as the meter did), then the terminal count. Later status marks are added here, left to right. In the row's 224px a typical set takes about 160; on the fullest (a written-out estimate, a long type, a checklist and twelve terminals) the **type's name shortens** and everything else stays whole.
+  - **Row 1, status:** in this order, the **type as an icon** in the type's own label colour (a bug, a star for a feature, a check for a task, a wrench for a chore, an arrow for an improvement, a page for docs, and a diamond for any type a project names itself; its name is the tooltip and is read out as `Type: {name}`), the **points** as `3pt` (a t-shirt size or a duration as written), the checklist fraction with a **pie** filled to its share in place of the 44px meter (12px, exact rather than stepped, in the acknowledgement colour as the meter was; a **finished checklist has no pie**, and `31/31` stands alone), then the terminal count. Later status marks are added here, left to right. Every mark in the row has a fixed width, so nothing shortens: the fullest (a project's own type, 13pt, 12/31 and twelve terminals) fits the row's 224px.
   - **Row 2, labels:** the labels alone, up to three, each shortening with an ellipsis rather than wrapping (`LabelChip` wraps its name so it can).
   - Then the acknowledged line an agent's write adds, under its rule: two minutes (`ACKNOWLEDGEMENT_WINDOW_MS`), or until the ticket is opened.
   - **A row is drawn only when it has something in it.** A card with labels but no checklist or terminal puts its labels where row 1 would be. A card with neither keeps today's empty 20px row. So a card is 24px taller than today only when it has both a status and labels.
@@ -1069,4 +1069,20 @@ changes:
   - field: description
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_026654c4
+kind: update
+occurred_at: 2026-12-03T07:58:25.066Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+Review of scene L: the status row reads type icon, points as 3pt, checklist, terminals; a finished checklist has no pie.
 <!-- /longclaw:event -->
