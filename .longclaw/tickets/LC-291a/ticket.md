@@ -11,7 +11,7 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T11:07:03.764Z
+updated_at: 2026-12-03T11:12:05.647Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -143,7 +143,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - Live shells keep running and stay visible.
   - New terminals are disabled: _Locate the project's folder to open a terminal_.
   - After _Locate…_, existing shells stay where they are and new ones use the new root.
-  - A shell or agent that has to restart while the project is unreachable waits: _Locate the project's folder to restart this terminal_.
+  - **A shell that ends while the project is unreachable is dead** (settled in review of scene I). It never restarts somewhere else and does not wait for the folder. Its banner reads _This shell has ended, and its project's folder can't be found._ with _Close Terminal_, and its header drops _Press Return to start a new one_. The same holds after a logout or reboot.
 
 ## Shell and environment
 
@@ -207,7 +207,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 
 ### Agent session ids
 
-- **The hook command:** `<absolute path>/longclaw terminal agent-event --agent claude|codex`.
+- **The hook command:** `<absolute path>/longclaw terminal agent-event --agent claude|codex|grok|gemini|antigravity`.
   - It reads the hook JSON on stdin (`session_id`, `cwd`, `source`, `hook_event_name`) and `LONGCLAW_TERMINAL_ID` / `LONGCLAW_TERMINAL_SOCKET` from the environment, and writes one message to the **host's** Unix socket.
   - Outside a LongClaw terminal it exits 0 silently.
 - **The host stores it, not the app,** because agents start and stop while the app is closed. Records are written to disk atomically, so they survive a logout or reboot.
@@ -228,7 +228,20 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 
 Settled in review of scene G: LongClaw does not ask.
 
-- **The hooks go in automatically.** When LongClaw finds Claude Code or Codex installed, it merges its hook into that agent's own settings (`~/.claude/settings.json`, `~/.codex/hooks.json`). There is no notice, no preview and no prompt.
+- **One adapter per agent:** the file, the key the hook goes under, and how the agent's events map to _working_, _done_, _needs you_ and a session id. The install, the launch check, repair and the Settings switch are shared.
+
+  | Agent | Command | File | Reports | Resumed after a reboot |
+  | --- | --- | --- | --- | --- |
+  | Claude Code | `claude` | `~/.claude/settings.json` | working, done, needs you, session | yes (`claude --resume <id>`) |
+  | Codex | `codex` | `~/.codex/hooks.json` | working, done, needs you, session | yes (`codex resume <id>`) |
+  | Grok | `grok` | `~/.grok/hooks/longclaw.json` (its own file) | working, done, needs you, session | yes, once its resume command is confirmed |
+  | Gemini CLI | `gemini` | `~/.gemini/settings.json` | working, done; needs you and session once confirmed | yes, once its resume command is confirmed |
+  | Antigravity | `agy` | `~/.gemini/config/hooks.json`, under its own key | working, done | no: there is no needs-you event, and `agy --continue` resumes only the most recent conversation |
+  | Cursor | `cursor-agent` | none yet | only that it is running | no |
+
+  Cursor's terminal agent gets no hook until it is confirmed to run them. Settings lists it without a switch. The host spike (2.1) checks each agent's events and resume command against its documentation before 6.2 builds its adapter.
+
+- **The hooks go in automatically.** When LongClaw finds an agent it has an adapter for, it merges its hook into that agent's own settings file (the table below). There is no notice, no preview and no prompt.
   - It keeps everything else in the file, including other tools' hooks, and saves a backup before the first write.
   - **Checked on every launch, and while the app runs.** The hooks can change while LongClaw is closed, by hand, by another tool or by the agent's own update. So on every launch, and whenever the file changes while the app is open (a file watcher), LongClaw reads each agent's settings and repairs its own entries. It restores a hook that is missing or edited, removes duplicates, and rewrites a path that points at an old copy of the app. Each repair saves a backup first, and an entry that is already right is not rewritten.
   - **A file that is not valid JSON is never rewritten.** LongClaw leaves it alone, and Settings → Agents says so: _LongClaw can't read {file}, so it has left it alone. Once the file is fixed, LongClaw adds its hook again._ The next check after the file is fixed adds the hook.
@@ -250,21 +263,6 @@ Settled in review of scene G: LongClaw does not ask.
   - the endpoint claim, including "can't tell is alive";
   - handover framing and its end marker;
   - the start-time check before signalling;
-  - the "running" rule;
-  - the snapshot round trip (vim, alternate screen).
-- **`probe:terminal`,** run locally, with each run quoted in the PR:
-  - restart reattach (same PID, the counter kept going, the screen matches);
-  - handover between two host builds (shell survives, one host, the old one exited);
-  - agent resume via a fake agent (never while the original is alive);
-  - the ⌘W rule (idle, foreground job, background job);
-  - `--self-test` closes each PTY before sending and must see the shell lost.
-- **Existing gates extended:**
-  - `a11y:audit` rows for the rail, tabs, terminal list, menus and the ⌘W dialog;
-  - `npm run matrix` for the palettes;
-  - **`perf:terminal`** for throughput and reattaching 20 terminals;
-  - `audit:network`: the host adds no peer.
-
-## Copy
 
 ## Checklist
 
@@ -292,7 +290,7 @@ Settled in review of scene G: LongClaw does not ask.
 - [ ] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals <!-- longclaw:item=ck_b5c96ca0 -->
 - [ ] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers <!-- longclaw:item=ck_401f4b87 -->
 - [ ] 6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only <!-- longclaw:item=ck_269e6b8f -->
-- [ ] 6.2 Agents: install the Claude Code and Codex hooks automatically; verify and repair them on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches to turn them off; clean removal <!-- longclaw:item=ck_05b350be -->
+- [ ] 6.2 Agents: one hook adapter per agent (Claude Code, Codex, Grok, Gemini CLI; Antigravity status only); install automatically; verify and repair on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches; clean removal <!-- longclaw:item=ck_05b350be -->
 - [ ] 6.3 Agents: automatic resume after logout/reboot; probe:terminal agent-resume case <!-- longclaw:item=ck_9129f9d1 -->
 - [ ] 7.1 Updates: frozen hello handshake; handover wired into the update flow; failed-handover message <!-- longclaw:item=ck_7ad8c2a6 -->
 - [ ] 7.2 Updates: probe:terminal handover against the previous released host; audit:network shows no host peer <!-- longclaw:item=ck_de32316a -->
@@ -1289,4 +1287,39 @@ changes:
   - field: description
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e745189a
+kind: update
+occurred_at: 2026-12-03T11:10:58.179Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_05b350be.text
+    from: "6.2 Agents: install the Claude Code and Codex hooks automatically; verify and repair them on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches to turn them off; clean removal"
+    to: "6.2 Agents: one hook adapter per agent (Claude Code, Codex, Grok, Gemini CLI; Antigravity status only); install automatically; verify and repair on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches; clean removal"
+-->
+### Claude Code updated this ticket
+
+Prototype review: scene G (Agents) approved, with hooks for Claude Code, Codex, Grok and Gemini CLI, Antigravity for status only, and Cursor unhooked until confirmed. Scene J (Edges) approved.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ea21595b
+kind: update
+occurred_at: 2026-12-03T11:12:05.647Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+Review of scene I: a shell that ends while its project is unreachable is a dead shell, closed with Close Terminal, not one waiting for Locate.
 <!-- /longclaw:event -->

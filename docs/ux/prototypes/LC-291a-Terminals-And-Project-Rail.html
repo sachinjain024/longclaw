@@ -814,11 +814,10 @@ const COPY = {
     { id: "status.running", kind: "status", where: "Row tooltip, header mark tooltip, aria", text: "{command} is running", status: "new", note: "The foreground process's name; a known agent's own name instead (Grok, not grok). Also what an agent shows without hooks. Tooltip and read out only: a command running shows no mark." },
     { id: "status.idle", kind: "status", where: "Read out only: the header mark's hidden text", text: "Idle", status: "new", note: "Rows and the header show nothing for an idle shell." },
     { id: "status.exited", kind: "status", where: "Row, right edge", text: "exited {code}", status: "new" },
+    { id: "status.exited.dead", kind: "status", where: "Terminal header, aria: a shell that ended in a project that can't be found", text: "The shell exited with code {code}.", status: "new", note: "No Return to start a new one: there is no folder to start it in (scene I)." },
     { id: "status.exited.long", kind: "status", where: "Terminal header, aria", text: "The shell exited with code {code}. Press Return to start a new one.", status: "new" },
     { id: "status.stopped", kind: "status", where: "Row, right edge, after the terminal host crashed", text: "stopped", status: "new", note: "Not exited: the shell did not end itself, so no exit code." },
     { id: "status.stopped.long", kind: "status", where: "Terminal header, aria, after a host crash", text: "The shell stopped unexpectedly", status: "new" },
-    { id: "status.waiting", kind: "status", where: "Row, right edge, unreachable project", text: "waiting", status: "new" },
-    { id: "status.waiting.long", kind: "status", where: "Terminal header, aria, unreachable project", text: "Waiting for the project's folder", status: "new" },
     { id: "term.row.aria", kind: "aria-label", where: "A terminal row", text: "{name}, {status}", status: "new" },
     { id: "live.needs", kind: "live region", where: "Polite announcement when an agent stops for input", text: "{name}: {agent} needs your input", status: "new" },
     { id: "live.exited", kind: "live region", where: "Polite announcement when a shell exits", text: "{name}: the shell exited with code {code}", status: "new" },
@@ -908,9 +907,15 @@ const COPY = {
     { id: "settings.agents.nav", kind: "nav row", where: "Settings navigation", text: "Agents", status: "new" },
     { id: "settings.agents.title", kind: "heading", where: "Settings → Agents", text: "Agents", status: "new" },
     { id: "settings.agents.intro", kind: "note", where: "Under the heading", text: "LongClaw adds a small hook to each agent's own settings, so it knows which session runs in which terminal and when an agent needs you. Nothing leaves your Mac.", status: "new", note: "Changed in review of scene G: the hooks go in automatically, with no notice and no preview. This page is where to turn one off." },
-    { id: "settings.agents.claude", kind: "field label", where: "First row", text: "Claude Code", status: "new" },
-    { id: "settings.agents.codex", kind: "field label", where: "Second row", text: "Codex", status: "new" },
+    { id: "settings.agents.claude", kind: "field label", where: "An agent row", text: "Claude Code", status: "new" },
+    { id: "settings.agents.codex", kind: "field label", where: "An agent row", text: "Codex", status: "new" },
+    { id: "settings.agents.grok", kind: "field label", where: "An agent row", text: "Grok", status: "new" },
+    { id: "settings.agents.gemini", kind: "field label", where: "An agent row", text: "Gemini CLI", status: "new" },
+    { id: "settings.agents.antigravity", kind: "field label", where: "An agent row", text: "Antigravity", status: "new" },
+    { id: "settings.agents.cursor", kind: "field label", where: "An agent row, with no switch", text: "Cursor", status: "new" },
     { id: "settings.agents.does", kind: "note", where: "Under each agent's name", text: "Resume after a restart and show when it needs you.", status: "new" },
+    { id: "settings.agents.does.status", kind: "note", where: "Under an agent that reports its status but cannot be resumed (Antigravity)", text: "Shows when it is working and when it is done. LongClaw can't resume it after a restart yet.", status: "new", note: "Added in review of scene G: Antigravity has no needs-you event, and resumes only its most recent conversation." },
+    { id: "settings.agents.nohook", kind: "note", where: "Under an agent LongClaw cannot hook (Cursor)", text: "LongClaw can't add a hook to it yet. Its terminal shows that it is running.", status: "new" },
     { id: "settings.agents.file", kind: "note", where: "Under each agent's name", text: "Its hook is in {file}.", status: "changed", note: "Was Adds a hook to {file}: the hook is already there." },
     { id: "settings.agents.codex.review", kind: "note", where: "Codex row, when on", text: "Codex asks you to review LongClaw's hook the first time it starts after the hook is added.", status: "new", note: "Codex's own prompt; LongClaw cannot skip it." },
     { id: "settings.agents.unreadable", kind: "note", where: "An agent whose settings file is not valid JSON", text: "LongClaw can't read {file}, so it has left it alone. Once the file is fixed, LongClaw adds its hook again.", status: "new", note: "Added in review of scene G: the hooks are checked on every launch, and a file LongClaw cannot parse is never rewritten." },
@@ -932,7 +937,8 @@ const COPY = {
 
     /* ---- projects that move or go away */
     { id: "gone.newterm", kind: "refusal", where: "Disabled + beside Terminals, unreachable project", text: "Locate the project's folder to open a terminal", status: "new" },
-    { id: "gone.wait", kind: "banner", where: "A terminal that has to restart while its project is unreachable", text: "Locate the project's folder to restart this terminal.", status: "new" },
+    { id: "gone.dead", kind: "banner", where: "A terminal whose shell ended while its project is unreachable", text: "This shell has ended, and its project's folder can't be found.", status: "new", note: "Changed in review of scene I: a dead shell, closed, rather than one waiting for Locate." },
+    { id: "gone.close", kind: "button", where: "Dead-shell banner", text: "Close Terminal", status: "new" },
     { id: "gone.locate", kind: "button", where: "Unreachable banner", text: "Locate…", status: "existing" },
     { id: "remove.title", kind: "dialog title", where: "Removing a project that has terminals", text: "Remove “{name}” from LongClaw?", status: "existing" },
     { id: "remove.body", kind: "dialog body", where: "Remove project", text: "Its folder and files stay where they are.", status: "existing" },
@@ -968,7 +974,7 @@ const DATA = {
     { id: "t6", name: "LC-291a · Terminals: Slack-style two-column sidenav 2", ticket: "LC-291a", state: "idle", out: "git" },
   ],
   /* Agents by the foreground process's name. Product names, not copy. */
-  agents: { claude: "Claude Code", codex: "Codex", grok: "Grok" },
+  agents: { claude: "Claude Code", codex: "Codex", grok: "Grok", gemini: "Gemini CLI", agy: "Antigravity", "cursor-agent": "Cursor" },
   labels: {
     product: { name: "product", color: "purple" },
     frontend: { name: "frontend", color: "blue" },
@@ -1037,6 +1043,9 @@ const G = {
   claude: SVG('<path d="M8 2.5v3.5M8 10v3.5M2.5 8H6M10 8h3.5M4.1 4.1l2.5 2.5M9.4 9.4l2.5 2.5M4.1 11.9l2.5-2.5M9.4 6.6l2.5-2.5"/>'),
   codex: SVG('<path d="M8 1.8l5.4 3.1v6.2L8 14.2l-5.4-3.1V4.9z"/><path d="M6 6.6L7.6 8 6 9.4M8.6 9.6h1.6"/>'),
   grok: SVG('<circle cx="8" cy="8" r="5.5"/><path d="M4.4 11.6l7.2-7.2"/>'),
+  gemini: SVG('<path d="M8 2c.6 3.2 2.8 5.4 6 6-3.2.6-5.4 2.8-6 6-.6-3.2-2.8-5.4-6-6 3.2-.6 5.4-2.8 6-6z"/>'),
+  agy: SVG('<path d="M3 13L8 3l5 10M5.2 9h5.6"/>'),
+  "cursor-agent": SVG('<path d="M8 1.8l5.4 3.1v6.2L8 14.2l-5.4-3.1V4.9z"/><path d="M5 5.5l6 2.5-6 2.5z"/>'),
 };
 
 /* ----------------------------------------------------------------- the state */
@@ -1110,9 +1119,8 @@ function statusWords(t) {
   if (t.state === "working") return T("status.working", { agent: agentName(t) });
   if (t.state === "done") return T("status.done", { agent: agentName(t) });
   if (t.state === "running") return T("status.running", { command: t.command });
-  if (t.state === "exited") return T("status.exited.long", { code: t.code });
+  if (t.state === "exited") return T(t.dead ? "status.exited.dead" : "status.exited.long", { code: t.code });
   if (t.state === "stopped") return T("status.stopped.long");
-  if (t.state === "waiting") return T("status.waiting.long");
   return T("status.idle");
 }
 function mark(t) {
@@ -1141,7 +1149,6 @@ function tabRow(t, selected, opts) {
       mark(t) +
       (t.state === "exited" ? '<span class="tab-exit">' + T("status.exited", { code: t.code }) + "</span>" : "") +
       (t.state === "stopped" ? '<span class="tab-exit">' + T("status.stopped") + "</span>" : "") +
-      (t.state === "waiting" ? '<span class="tab-exit">' + T("status.waiting") + "</span>" : "") +
     "</button></div>";
 }
 
@@ -1293,7 +1300,10 @@ function output(kind, opts) {
         '<span class="t-acc">•</span> Updated apps/website/src/content/changelog/0.4.0.md\n' +
         '<span class="t-ok">✓</span> Done. The 0.4.0 entry lists terminals and the project rail.\n\n<span class="t-acc">›</span> ';
     case "grok":
-      return '<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> grok\n\n' +
+    case "gemini":
+    case "agy":
+    case "cursor-agent":
+      return '<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> ' + kind + '\n\n' +
         '<span class="t-acc">●</span> Reading .longclaw/tickets/LC-291a/ticket.md\n' +
         '<span class="t-dim">  Thinking…</span>\n';
     case "vite":
@@ -1348,7 +1358,7 @@ function terminalTab(t, opts) {
       /* No status words in the header (review of scene B): the mark, with the
          words in its tooltip and read out. A shell that has ended keeps its
          words, because they say what Return does next. */
-      (["exited", "stopped", "waiting"].includes(t.state)
+      (["exited", "stopped"].includes(t.state)
         ? '<span class="term-state"><span>' + statusWords(t) + "</span></span>"
         : '<span class="term-state" title="' + statusWords(t) + '">' + mark(t) + '<span class="visually-hidden">' + statusWords(t) + "</span></span>") +
       '<div class="toolbar-actions">' +
@@ -1443,7 +1453,7 @@ const SCENES = [
     notes: [
       "A terminal fills the main area. Its one-row header has the running agent's mark (or the terminal glyph), the name (double-click to rename), the ticket chip on ticket terminals, the status in words, and Split Vertically, Split Horizontally and Close. The status in the header is only its mark — the words are its tooltip and what a screen reader hears (settled in review). Splits are panes inside one terminal: one row in the column, one stop on ⌃Tab. Unfocused panes dim, iTerm2-style.",
       "<strong>Changed in review.</strong> The ticket panel no longer overlays a terminal. The chip docks it beside the terminal, which gives up the width and is resized to the columns left, so nothing is hidden behind the panel. Below a 60-column floor (the 760px window) the window holds only the sidebar and the terminal, so the chip is not drawn. Opening the ticket from Board or ⌘K changes the tab; the terminal keeps running and is one click away in the sidebar. A panel docked when the window narrows past the floor closes.",
-      "<strong>Changed in review.</strong> The row and the header lead with the running agent's mark — Claude Code, Codex, Grok — and fall back to the terminal glyph. The marks here are stand-ins drawn in ink; the shipped marks are an asset question. The agent is known from the foreground process's name, so any agent on the list gets its mark; only the agents with hooks (Claude Code, Codex) get <em>needs you</em> and <em>done</em>. Grok, without hooks, shows the in-progress circle while it runs.",
+      "<strong>Changed in review.</strong> The row and the header lead with the running agent's mark — Claude Code, Codex, Grok — and fall back to the terminal glyph. The marks here are stand-ins drawn in ink; the shipped marks are an asset question. The agent is known from the foreground process's name, so any agent on the list gets its mark; only the agents with hooks (Claude Code, Codex, Grok, Gemini CLI) get <em>needs you</em> and <em>done</em>; Antigravity gets <em>done</em> but has no needs-you event (scene G). Cursor's terminal agent, without hooks, shows the still circle while it runs.",
       "<strong>Changed in review.</strong> The status after the name: a bell when the agent needs you, a green check in a ring when its turn is done (until you prompt it again), a dotted circle while an agent runs — turning while it works. A command like <code>npm run dev</code> shows no mark: its row is just the terminal glyph and the name.",
       "<strong>Settled in review.</strong> The bell alone is enough in the header. A row whose agent needs you is also outlined and washed in the human accent, so it is found by eye down the list — enough, and not louder than the selected tab. The bell is filled.",
       "<strong>Settled in review.</strong> The focused pane's dim-plus-edge signal stays. The docked panel at 340px is the right split. Every project tile in the rail counts its agents that need you — the current project's too, so the 1 on <em>longclaw</em> is the bell below it.",
@@ -1451,7 +1461,7 @@ const SCENES = [
     ask: [],
     controls: [
       { key: "split", label: "split", options: [["none", "none"], ["v", "⌘D side by side"], ["h", "⇧⌘D stacked"], ["vh", "both"]] },
-      { key: "agent", label: "agent", options: [["claude", "Claude Code"], ["codex", "Codex"], ["grok", "Grok (no hooks)"], ["none", "none, a shell"]] },
+      { key: "agent", label: "agent", options: [["claude", "Claude Code"], ["codex", "Codex"], ["grok", "Grok"], ["gemini", "Gemini CLI"], ["agy", "Antigravity (no needs you)"], ["cursor-agent", "Cursor (no hooks)"], ["none", "none, a shell"]] },
       { key: "status", label: "status", options: [["needs", "needs you"], ["working", "working"], ["done", "done"], ["running", "command"], ["idle", "idle"], ["exited", "exited"]] },
       { key: "panel", label: "ticket panel", options: [["closed", "closed"], ["open", "open (at 760: via Board or ⌘K)"]] },
     ],
@@ -1459,8 +1469,9 @@ const SCENES = [
       const ag = app.agent === "none" ? null : app.agent;
       const agentState = ["needs", "working", "done"].includes(app.status);
       /* A shell has no agent states, and an agent without hooks has only the
-         foreground process's: both read as a command running. */
-      const state = agentState && (!ag || ag === "grok") ? "running" : app.status;
+         foreground process's: both read as a command running. Antigravity
+         reports working and done, but has no needs-you event. */
+      const state = agentState && (!ag || ag === "cursor-agent") ? "running" : ag === "agy" && app.status === "needs" ? "working" : app.status;
       const command = ag ? DATA.agents[ag] : "npm run dev";
       const out = state === "exited" ? "cargo" : state === "idle" ? "shell" : ag ? (ag === "claude" ? "claude" : ag) : "vite";
       const t = lcTerm({ state, command, code: 1, agent: ag, out });
@@ -1666,27 +1677,42 @@ const SCENES = [
   },
   {
     id: "agents",
-    label: "G · Agents",
+    label: "G · Agents", approved: true,
     notes: [
-      "<strong>Changed in review: the hooks go in automatically.</strong> No notice, no preview, no question. When LongClaw finds Claude Code or Codex installed, it merges its hook into that agent's own settings (<code>~/.claude/settings.json</code>, <code>~/.codex/hooks.json</code>), keeping everything else and saving a backup first, and checks it on every launch and whenever that file changes while the app is open: a hook that is missing, edited, duplicated or pointing at an old copy of the app is put back as it should be. A file that is not valid JSON is never rewritten; Settings says so. A switch turned off is never undone. The hook does nothing outside a LongClaw terminal. The documentation explains what it is for: notifications, the terminal's status, and resuming agents after a restart.",
+      "<strong>Changed in review: the hooks go in automatically.</strong> No notice, no preview, no question. When LongClaw finds an agent it has a hook for installed, it merges its hook into that agent's own settings file, keeping everything else and saving a backup first, and checks it on every launch and whenever that file changes while the app is open: a hook that is missing, edited, duplicated or pointing at an old copy of the app is put back as it should be. A file that is not valid JSON is never rewritten; Settings says so. A switch turned off is never undone. The hook does nothing outside a LongClaw terminal. The documentation explains what it is for: notifications, the terminal's status, and resuming agents after a restart.",
+      "<strong>Changed in review: five agents, one adapter each.</strong> Claude Code, Codex, Grok and Gemini CLI report working, done, needs you and their session, so they resume after a reboot. Antigravity reports working and done only: it has no needs-you event, and <code>agy</code> resumes only its most recent conversation, so it is not resumed. Cursor's terminal agent is listed without a switch until its hooks are confirmed; it shows only that it is running. Each adapter is a file, a key and an event map, so the launch check, repair and switch work the same for all of them.",
       "Settings → Agents is app-wide, because <code>~/.claude</code> is per user, not per project. Each agent LongClaw hooks has a switch, on by default; turning one off removes only LongClaw's lines. There is no per-project agent command: LongClaw never starts an agent, you do.",
     ],
     ask: [
       "Is the intro enough to explain a hook you never agreed to, or should it link to the documentation?",
       "Turning a switch off is the only way to refuse the hook. Is Settings → Agents findable enough for that?",
     ],
-    controls: [{ key: "agents", label: "step", options: [["settings", "both on"], ["settings-off", "Codex off"], ["settings-missing", "Codex not installed"], ["settings-unreadable", "Claude settings unreadable"]] }],
+    controls: [{ key: "agents", label: "step", options: [["settings", "all on"], ["settings-off", "Codex off"], ["settings-missing", "Codex not installed"], ["settings-unreadable", "Claude settings unreadable"]] }],
     render: () => {
       const off = app.agents === "settings-off";
       const missing = app.agents === "settings-missing";
       const unreadable = app.agents === "settings-unreadable";
       const sw = (agent, checked, disabled) => '<button tabindex="0" class="switch" role="switch" aria-checked="' + checked + '" aria-label="' + T("settings.agents.switch.aria", { agent }) + '"' + (disabled ? " disabled" : "") + "></button>";
-      return '<figure class="h-case"><figcaption>' + T("settings.agents.nav") + '</figcaption><div class="h-settings"><h2>' + T("settings.agents.title") + "</h2><p>" + T("settings.agents.intro") + "</p>" +
-        '<div class="agent-row"><strong>' + T("settings.agents.claude") + "</strong>" + sw(ROW["settings.agents.claude"].text, true) +
-          "<p>" + T("settings.agents.does") + "<br>" + fill(T(unreadable ? "settings.agents.unreadable" : "settings.agents.file"), { file: "<code>~/.claude/settings.json</code>" }) + "</p></div>" +
-        '<div class="agent-row"><strong>' + T("settings.agents.codex") + "</strong>" + sw(ROW["settings.agents.codex"].text, !off && !missing, missing) +
-          (missing ? "<p>" + T("settings.agents.missing") + "</p></div>"
-            : "<p>" + T("settings.agents.does") + (off ? "" : "<br>" + fill(T("settings.agents.file"), { file: "<code>~/.codex/hooks.json</code>" }) + "<br>" + T("settings.agents.codex.review")) + "</p></div>") +
+      /* One adapter per agent: which file, and what its events can tell. */
+      const AGENTS = [
+        { id: "claude", file: "~/.claude/settings.json" },
+        { id: "codex", file: "~/.codex/hooks.json", extra: "settings.agents.codex.review" },
+        { id: "grok", file: "~/.grok/hooks/longclaw.json" },
+        { id: "gemini", file: "~/.gemini/settings.json" },
+        { id: "antigravity", file: "~/.gemini/config/hooks.json", does: "settings.agents.does.status" },
+        { id: "cursor" },
+      ];
+      const rows = AGENTS.map((a) => {
+        const name = T("settings.agents." + a.id);
+        if (!a.file) return '<div class="agent-row"><strong>' + name + "</strong><p>" + T("settings.agents.nohook") + "</p></div>";
+        const isMissing = missing && a.id === "codex";
+        const isOff = off && a.id === "codex";
+        const isBad = unreadable && a.id === "claude";
+        const lines = isMissing ? [T("settings.agents.missing")]
+          : [T(a.does || "settings.agents.does")].concat(isOff ? [] : [fill(T(isBad ? "settings.agents.unreadable" : "settings.agents.file"), { file: "<code>" + a.file + "</code>" })], !isOff && a.extra ? [T(a.extra)] : []);
+        return '<div class="agent-row"><strong>' + name + "</strong>" + sw(ROW["settings.agents." + a.id].text, !isOff && !isMissing, isMissing) + "<p>" + lines.join("<br>") + "</p></div>";
+      }).join("");
+      return '<figure class="h-case"><figcaption>' + T("settings.agents.nav") + '</figcaption><div class="h-settings"><h2>' + T("settings.agents.title") + "</h2><p>" + T("settings.agents.intro") + "</p>" + rows +
         '<p class="note">' + T("settings.agents.without") + "</p>" +
       "</div></figure>";
     },
@@ -1720,12 +1746,12 @@ const SCENES = [
   {
     id: "gone",
     label: "I · Projects that move or go away",
-    notes: ["An unreachable project keeps its live shells running and visible, because a shell holds its directory open. New terminals are refused, with the reason on the disabled + (as a tooltip and as its accessible name). A terminal that has to start again (it exited, or the Mac restarted) waits for <em>Locate…</em> rather than starting somewhere else. Removing a project with terminals says what will stop."],
+    notes: ["An unreachable project keeps its live shells running and visible, because a shell holds its directory open. New terminals are refused, with the reason on the disabled + (as a tooltip and as its accessible name). <strong>Changed in review:</strong> a terminal whose shell has ended (it exited, or the Mac restarted) is a dead shell. It never starts somewhere else and does not wait for the folder: its banner says so and offers <em>Close Terminal</em>. Removing a project with terminals says what will stop."],
     ask: [
       "Is a disabled + with a tooltip enough to explain why you can't open a terminal, or does the column need a line of text?",
       "Removing a project: should the dialog's confirm say <em>Remove and Stop</em> when terminals will stop?",
     ],
-    controls: [{ key: "gone", label: "case", options: [["unreachable", "unreachable · live shell"], ["waiting", "unreachable · waiting"], ["remove", "remove project"]] }],
+    controls: [{ key: "gone", label: "case", options: [["unreachable", "unreachable · live shell"], ["dead", "unreachable · shell ended"], ["remove", "remove project"]] }],
     render: () => {
       const proj = DATA.projects[4];
       const active = "in";
@@ -1736,15 +1762,15 @@ const SCENES = [
           T("close.cancel"), T("remove.confirm"));
         return windowFrame({ tab: "board", main: boardTab(), overlay });
       }
-      const terms = [{ id: "g1", name: "infra-notes · terraform plan", state: "running", command: "terraform plan", out: "shell" }, { id: "g2", name: "infra-notes · zsh", state: app.gone === "waiting" ? "waiting" : "exited", code: 0, out: "ended" }];
-      const t = app.gone === "waiting" ? terms[1] : terms[0];
-      const b = app.gone === "waiting" ? '<div class="term-banner" role="status"><span class="grow">' + T("gone.wait") + '</span><button tabindex="0" class="secondary small">' + T("gone.locate") + "</button></div>" : "";
-      return windowFrame({ activeProject: active, project: proj, unreachable: true, tab: t.id, terminals: terms, main: terminalTab(t, { banner: b, kind: app.gone === "waiting" ? "ended" : "blank" }) });
+      const terms = [{ id: "g1", name: "infra-notes · terraform plan", state: "running", command: "terraform plan", out: "shell" }, { id: "g2", name: "infra-notes · zsh", state: "exited", code: 0, dead: true, out: "ended" }];
+      const t = app.gone === "dead" ? terms[1] : terms[0];
+      const b = app.gone === "dead" ? '<div class="term-banner" role="status"><span class="grow">' + T("gone.dead") + '</span><button tabindex="0" class="secondary small">' + T("gone.close") + "</button></div>" : "";
+      return windowFrame({ activeProject: active, project: proj, unreachable: true, tab: t.id, terminals: terms, main: terminalTab(t, { banner: b, kind: app.gone === "dead" ? "ended" : "blank" }) });
     },
   },
   {
     id: "edges",
-    label: "J · Edges",
+    label: "J · Edges", approved: true,
     notes: ["Long names ellipsize in the row and the header. Many projects scroll the rail and many terminals scroll the column, so neither pushes the + out of reach. An empty Terminals section shows a quiet line and a button. Try 760px: the rail and the column take 288px, which leaves about 58 columns of terminal."],
     ask: [
       "At 760px, is a 464px terminal usable, or should the column collapse to the rail below some width?",
