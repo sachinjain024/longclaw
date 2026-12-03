@@ -11,7 +11,7 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T11:20:17.117Z
+updated_at: 2026-12-03T11:24:10.049Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -265,6 +265,203 @@ Settled in review of scene G: LongClaw does not ask.
 - **Host unit tests,** run by `test:rust` with the feature on in `verify`:
   - the endpoint claim, including "can't tell is alive";
   - handover framing and its end marker;
+  - the start-time check before signalling;
+  - the "running" rule;
+  - the snapshot round trip (vim, alternate screen).
+- **`probe:terminal`,** run locally, with each run quoted in the PR:
+  - restart reattach (same PID, the counter kept going, the screen matches);
+  - handover between two host builds (shell survives, one host, the old one exited);
+  - agent resume via a fake agent (never while the original is alive);
+  - the ⌘W rule (idle, foreground job, background job);
+  - `--self-test` closes each PTY before sending and must see the shell lost.
+- **Existing gates extended:**
+  - `a11y:audit` rows for the rail, tabs, terminal list, menus and the ⌘W dialog;
+  - `npm run matrix` for the palettes;
+  - **`perf:terminal`** for throughput and reattaching 20 terminals;
+  - `audit:network`: the host adds no peer.
+
+## Copy
+
+The PR that ships terminals lifts the "no terminals" rule (`website-content-brief.md` §6, the README, release notes' _What is not here_). The same slice adds the changelog entry, a blog post and the landing-page changes. Every string goes through the prototype's copy deck first, and the settled deck is written into this ticket.
+
+## Review decisions
+
+The prototype review ran on PR #113 and settled on 2026-12-03 with all twelve scenes approved. One line per scene:
+
+- **A · In place.** The two-column sidebar: a rail of theme-coloured project tiles, then the project column with Board and Terminals as tabs. Every terminal status is drawn in place, as proposed.
+- **B · The terminal tab.**
+  - The ticket panel docks beside a terminal at 340px and never overlays it. Below the 60-column floor (the 760px window) the ticket chip is hidden; opening the ticket from Board or ⌘K changes the tab, and the terminal keeps running.
+  - The running agent's mark leads the row, the header and the palette entry, with the terminal glyph as the fallback.
+  - Marks: needs you is a filled bell, and the row is outlined and washed in the human accent. Done is a green check in a ring. A working agent is a dotted circle that turns. A shell command has no mark.
+  - The header shows no status words; the mark carries them as its tooltip and screen-reader text. Rail tiles count the agents that need you, the current project's tile included.
+- **C · From a ticket.** The ticket's **Terminal** button opens one menu: _New Terminal_, a rule, then the ticket's open terminals. The card menu and ⌘K follow the same shape. LongClaw never starts an agent. New terminals are named `KEY · title`, then `KEY · title 2`, `3`. Opening either kind gives the three-pane view.
+- **D · Menus and renaming.** The row menu is Rename, the two splits, Open Ticket (on ticket terminals), a rule and Close Terminal. It has no agent-specific rows. Rename is inline, and no action label ends in an ellipsis (`docs/design/copy-guidelines.md`).
+- **E · Closing and quitting.** One generic close warning for every case: _A process is still running here. Closing stops it._ The Quit and Stop note reads _Use ⌘Q to only quit the app. The processes keep running and will be here when you open the app again._
+- **F · The palette.** Approved as proposed.
+- **G · Agents.**
+  - The hooks install automatically, with no notice and no preview. They are verified and repaired on every launch and whenever an agent's settings file changes, and the documentation explains them.
+  - Settings → Agents is only where to turn a hook off.
+  - There is one adapter per agent: Claude Code, Codex, Grok and Gemini CLI. Antigravity gets status only, and Cursor gets no hook until its support is confirmed.
+- **H · Restart, crash, update.** Approved as proposed.
+- **I · Projects that move or go away.**
+  - A shell that ends while its project is unreachable is dead, and its banner offers _Close Terminal_ rather than waiting for Locate.
+  - Removing a project stays in Settings. The dialog reads _Project files and tickets live in the directory. You can open the project anytime later._ and, with terminals, _The following active terminals will get closed:_.
+- **J · Edges.** Approved as proposed.
+- **K · Open questions.** Variant A for both: the + on the Terminals heading, and split and close as icon buttons in the terminal header.
+- **L · Every card.**
+  - The board shows no terminals, because terminal state is local to one machine and a team project's board could not show it truthfully.
+  - The card's status row reads type icon, points as `3pt`, then the checklist fraction with a pie. A finished checklist has no pie.
+  - Labels have their own row, and the agent line follows.
+
+## Copy deck
+
+The settled deck from the prototype's `COPY.rows`, 143 strings, including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
+
+| id | kind | where | text | status |
+| --- | --- | --- | --- | --- |
+| `rail.aria` | aria-label | The rail's nav landmark | Projects | existing |
+| `rail.tile.aria` | aria-label | A project tile | {name}, ⌘{n} | new |
+| `rail.tile.aria.needs` | aria-label | A project tile whose agents need you | {name}, ⌘{n}, {count} waiting for you | new |
+| `rail.tile.title` | title | A project tile's tooltip | {name} | new |
+| `rail.tile.unreachable` | aria-label | An unreachable project's tile (it shows ⚠) | {name}, unreachable | changed |
+| `rail.add.aria` | aria-label | The + tile at the foot of the rail | Add a project | new |
+| `rail.add.create` | menu row | + tile menu | Create Project | moved |
+| `rail.add.open` | menu row | + tile menu | Open Folder | moved |
+| `column.settings` | aria-label | Gear beside the project name | Project settings | existing |
+| `column.nav.aria` | aria-label | The project column's nav landmark (Board and Terminals) | {name} | new |
+| `nav.board` | tab row | Project column, first row | Board | new |
+| `nav.terminals` | section heading | Project column, above the terminal rows | Terminals | new |
+| `nav.terminals.add` | aria-label | + beside the Terminals heading | New terminal | new |
+| `nav.terminals.add.title` | title | + beside the Terminals heading | New Terminal ⌘T | new |
+| `nav.terminals.newrow` | tab row | Variant B: the last row of the Terminals list | New terminal | new |
+| `nav.terminals.empty` | empty state | Terminals section with none open | No terminals yet. | new |
+| `nav.terminals.empty.button` | button | Under the empty state | New Terminal | new |
+| `status.needs` | status | Row tooltip, header mark tooltip, aria | {agent} needs your input | new |
+| `status.working` | status | Row tooltip, header mark tooltip, aria | {agent} is working | new |
+| `status.done` | status | Row tooltip, header mark tooltip, aria | {agent} is done | new |
+| `status.running` | status | Row tooltip, header mark tooltip, aria | {command} is running | new |
+| `status.idle` | status | Read out only: the header mark's hidden text | Idle | new |
+| `status.exited` | status | Row, right edge | exited {code} | new |
+| `status.exited.dead` | status | Terminal header, aria: a shell that ended in a project that can't be found | The shell exited with code {code}. | new |
+| `status.exited.long` | status | Terminal header, aria | The shell exited with code {code}. Press Return to start a new one. | new |
+| `status.stopped` | status | Row, right edge, after the terminal host crashed | stopped | new |
+| `status.stopped.long` | status | Terminal header, aria, after a host crash | The shell stopped unexpectedly | new |
+| `term.row.aria` | aria-label | A terminal row | {name}, {status} | new |
+| `live.needs` | live region | Polite announcement when an agent stops for input | {name}: {agent} needs your input | new |
+| `live.exited` | live region | Polite announcement when a shell exits | {name}: the shell exited with code {code} | new |
+| `term.name.auto` | name pattern | A terminal's automatic name | {dir} · {command} | new |
+| `term.name.ticket` | name pattern | A terminal started from a ticket | {key} · {title} | new |
+| `term.name.ticket.n` | name pattern | A ticket's second and later terminals | {key} · {title} {n} | new |
+| `term.header.name.title` | title | The terminal's name in its header | Double-click to rename | new |
+| `term.header.ticket.aria` | aria-label | The ticket chip in a ticket terminal's header | Open ticket {key} | new |
+| `term.header.splitv` | aria-label | Header action | Split vertically | new |
+| `term.header.splitv.title` | title | Header action | Split Vertically ⌘D | new |
+| `term.header.splith` | aria-label | Header action | Split horizontally | new |
+| `term.header.splith.title` | title | Header action | Split Horizontally ⇧⌘D | new |
+| `term.header.close` | aria-label | Header action | Close terminal | new |
+| `term.header.close.title` | title | Header action, a split terminal | Close Terminal | new |
+| `term.header.close.title.single` | title | Header action, a terminal with one pane | Close Terminal ⌘W | new |
+| `term.pane.aria` | aria-label | Each pane of a split terminal | {name}, pane {n} of {total} | new |
+| `term.pane.aria.single` | aria-label | An unsplit terminal's only pane | {name} | new |
+| `menu.row.aria` | aria-label | A terminal row's context menu | {name} actions | new |
+| `menu.row.rename` | menu row | Terminal row menu | Rename | new |
+| `menu.row.splitv` | menu row | Terminal row menu, pane menu | Split Vertically | new |
+| `menu.hint.splitv` | menu hint | Beside Split Vertically | ⌘D | new |
+| `menu.row.splith` | menu row | Terminal row menu, pane menu | Split Horizontally | new |
+| `menu.hint.splith` | menu hint | Beside Split Horizontally | ⇧⌘D | new |
+| `menu.row.ticket` | menu row | Terminal row menu, ticket terminals only | Open Ticket {key} | new |
+| `menu.row.restart` | menu row | Terminal row menu, exited terminals only | Restart Shell | new |
+| `menu.row.close` | menu row | Terminal row menu | Close Terminal | new |
+| `menu.hint.close` | menu hint | Beside Close Pane; beside Close Terminal only when it has one pane | ⌘W | new |
+| `menu.pane.aria` | aria-label | Right-click inside a pane | Terminal pane actions | new |
+| `menu.pane.copy` | menu row | Pane menu | Copy | new |
+| `menu.hint.copy` | menu hint | Beside Copy | ⌘C | new |
+| `menu.pane.paste` | menu row | Pane menu | Paste | new |
+| `menu.hint.paste` | menu hint | Beside Paste | ⌘V | new |
+| `menu.pane.selectall` | menu row | Pane menu | Select All | new |
+| `menu.hint.selectall` | menu hint | Beside Select All | ⌘A | new |
+| `menu.pane.clear` | menu row | Pane menu; palette when a terminal is focused | Clear Terminal | new |
+| `menu.pane.close` | menu row | Pane menu | Close Pane | new |
+| `rename.aria` | aria-label | Inline rename field on a row or in the header | Terminal name | new |
+| `rename.placeholder` | placeholder | Inline rename field, when emptied | {auto} | new |
+| `ticket.term.button` | button | Ticket panel header, before its other actions | Terminal | new |
+| `ticket.term.button.aria` | aria-label | Ticket panel header | Terminal for {key} | new |
+| `ticket.term.menu.new` | menu row | Ticket's Terminal menu and a card's menu, always first | New Terminal | new |
+| `ticket.term.new` | palette row | Palette root, while a ticket is open | New Terminal for {key} | new |
+| `ticket.term.attached.aria` | aria-label | An open terminal listed in a ticket's menu | {name}, {status} | new |
+| `card.type.aria` | aria-label | A card's type icon; its name is also the tooltip | Type: {name} | new |
+| `card.estimate.points` | card value | A card's estimate, on a points system | {n}pt | changed |
+| `ticket.term.footnote` | menu hint | Foot of the ticket's Terminal menu | Opens in {root} | new |
+| `card.menu.aria` | aria-label | Right-click on a board card or list row | {key} actions | new |
+| `ticket.panel.close` | aria-label | Ticket panel close | Close ticket | existing |
+| `palette.aria` | aria-label | The palette dialog | Command palette | existing |
+| `palette.placeholder` | placeholder | Palette input | Type a command… | existing |
+| `palette.group.tabs` | group caption | Palette root, the current project's tabs | Tabs | new |
+| `palette.group.commands` | group caption | Palette root, under the tabs | Commands | new |
+| `palette.newterm` | palette row | Palette root | New Terminal | changed |
+| `palette.newterm.tag` | palette tag | Beside New Terminal | ⌘T | new |
+| `palette.clear` | palette row | Palette root, while a terminal is focused | Clear Terminal | new |
+| `palette.create` | palette row | Palette root | Create ticket | existing |
+| `palette.goto` | palette row | Palette root | Go to project… | existing |
+| `palette.group.ticket` | group caption | Palette root, while a ticket is open | {key} | new |
+| `palette.tab.terminal` | palette tag | Beside a terminal in the Tabs group | terminal | new |
+| `close.title` | dialog title | ⌘W on a terminal with something running | Close “{name}”? | new |
+| `close.title.pane` | dialog title | ⌘W on one pane of a split | Close this pane? | new |
+| `close.body` | dialog body | Close warning: a terminal or a pane with anything running in it | A process is still running here. Closing stops it. | new |
+| `close.confirm` | button | Close warning | Close | new |
+| `close.confirm.pane` | button | Close warning for a pane | Close Pane | new |
+| `close.cancel` | button | Every dialog here | Cancel | existing |
+| `quitstop.title` | dialog title | ⌥⌘Q with anything running | Quit and stop all terminals? | new |
+| `quitstop.body` | dialog body | Quit and Stop warning | These are still running, and quitting this way stops them: | new |
+| `quitstop.note` | note | Under the list | Use ⌘Q to only quit the app. The processes keep running and will be here when you open the app again. | new |
+| `quitstop.confirm` | button | Quit and Stop warning | Quit and Stop | new |
+| `quitstop.more` | note | Last line of a long list | and {count} more | new |
+| `menu.app.quit` | menu row | App menu (native) | Quit LongClaw | existing |
+| `menu.app.quitstop` | menu row | App menu (native), under Quit | Quit and Stop All Terminals | new |
+| `menu.file.newterm` | menu row | File menu (native) | New Terminal | new |
+| `menu.file.closewindow` | menu row | File / Window menu (native) | Close Window | changed |
+| `settings.agents.nav` | nav row | Settings navigation | Agents | new |
+| `settings.agents.title` | heading | Settings → Agents | Agents | new |
+| `settings.agents.intro` | note | Under the heading | LongClaw adds a small hook to each agent's own settings, so it knows which session runs in which terminal and when an agent needs you. Nothing leaves your Mac. | new |
+| `settings.agents.claude` | field label | An agent row | Claude Code | new |
+| `settings.agents.codex` | field label | An agent row | Codex | new |
+| `settings.agents.grok` | field label | An agent row | Grok | new |
+| `settings.agents.gemini` | field label | An agent row | Gemini CLI | new |
+| `settings.agents.antigravity` | field label | An agent row | Antigravity | new |
+| `settings.agents.cursor` | field label | An agent row, with no switch | Cursor | new |
+| `settings.agents.does` | note | Under each agent's name | Resume after a restart and show when it needs you. | new |
+| `settings.agents.does.status` | note | Under an agent that reports its status but cannot be resumed (Antigravity) | Shows when it is working and when it is done. LongClaw can't resume it after a restart yet. | new |
+| `settings.agents.nohook` | note | Under an agent LongClaw cannot hook (Cursor) | LongClaw can't add a hook to it yet. Its terminal shows that it is running. | new |
+| `settings.agents.file` | note | Under each agent's name | Its hook is in {file}. | changed |
+| `settings.agents.codex.review` | note | Codex row, when on | Codex asks you to review LongClaw's hook the first time it starts after the hook is added. | new |
+| `settings.agents.unreadable` | note | An agent whose settings file is not valid JSON | LongClaw can't read {file}, so it has left it alone. Once the file is fixed, LongClaw adds its hook again. | new |
+| `settings.agents.missing` | note | An agent that is not installed | Not installed. | new |
+| `settings.agents.switch.aria` | aria-label | Each switch | Resume {agent} and show its status | new |
+| `settings.agents.without` | note | Foot of the section | Without the hook, an agent comes back as a plain shell after a restart, and its terminal only shows that it is running. | new |
+| `life.reconnecting` | note | Terminal pane while the app reattaches after launch | Reconnecting to your terminals… | new |
+| `life.crash` | banner | Top of each pane whose shell died with the terminal host | This terminal's shell stopped unexpectedly. | new |
+| `life.crash.resume` | button | Crash banner, agent terminals | Resume {agent} | new |
+| `life.crash.restart` | button | Crash banner | Restart Shell | new |
+| `life.crash.log` | button | Crash banner | Show Log | new |
+| `life.reboot.agent` | banner | A terminal after a logout or restart of the Mac, agent resumed | Your Mac restarted. {agent} was resumed where it left off. | new |
+| `life.reboot.shell` | banner | A terminal after a logout or restart of the Mac | Your Mac restarted, so this is a new shell. The output above is from before. | new |
+| `life.banner.dismiss` | aria-label | Banner close | Dismiss | new |
+| `life.handover` | banner | Under the project column after an update whose handover failed | Your terminals are still running on the previous version. | new |
+| `life.handover.action` | button | Handover banner | Restart Terminals | new |
+| `gone.newterm` | refusal | Disabled + beside Terminals, unreachable project | Locate the project's folder to open a terminal | new |
+| `gone.dead` | banner | A terminal whose shell ended while its project is unreachable | This shell has ended, and its project's folder can't be found. | new |
+| `gone.close` | button | Dead-shell banner | Close Terminal | new |
+| `gone.locate` | button | Unreachable banner | Locate… | existing |
+| `remove.title` | dialog title | Removing a project that has terminals | Remove “{name}” from LongClaw? | existing |
+| `remove.body` | dialog body | Remove project (ConfirmDialog.tsx, RemoveProjectConfirm) | Project files and tickets live in the directory. You can open the project anytime later. | changed |
+| `remove.terminals` | dialog body | Remove project, when it has terminals | The following active terminals will get closed: | new |
+| `remove.confirm` | button | Remove project | Remove from app | existing |
+| `header.filter` | placeholder | Board header | Filter tickets | existing |
+| `header.order` | field label | Board header | Order | existing |
+| `header.order.value` | button | Board header | Priority | existing |
+| `header.board` | button | Board header view switch | Board | existing |
+| `header.list` | button | Board header view switch | List | existing |
+| `header.new` | button | Board header | New ticket | existing |
 
 ## Checklist
 
@@ -299,6 +496,7 @@ Settled in review of scene G: LongClaw does not ask.
 - [ ] 8.1 Launch: lift the no-terminals rule (content brief §6, README, What is not here) <!-- longclaw:item=ck_48bf65b2 -->
 - [ ] 8.2 Launch: changelog entry, blog post, landing-page changes, and the terminals docs page explaining the agent hooks <!-- longclaw:item=ck_8518265c -->
 - [ ] 8.3 Launch: flip the flag defaults and delete the flag; perf:terminal numbers quoted <!-- longclaw:item=ck_c199e6ab -->
+- [ ] 8.4 Close the review, last on the PR once the spec and every slice have landed: delete docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html and move its README entry to the past prototypes, naming the last commit that holds the file <!-- longclaw:item=ck_6ac0b6f8 -->
 
 ## Activity
 
@@ -1370,4 +1568,35 @@ changes:
 ### Claude Code updated this ticket
 
 Prototype review: scene K (Open questions) approved with variant A for both: the + on the Terminals heading, and split and close as icon buttons in the terminal header. All 12 scenes are approved.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b8ae9709
+kind: update
+occurred_at: 2026-12-03T11:24:01.878Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+Prototype review closed: Review decisions and the settled Copy deck (143 rows) are in this ticket. Also restores the Testing and Copy sections, which earlier edits in this review had cut off the end of the description.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6c2f34bb
+kind: update
+occurred_at: 2026-12-03T11:24:10.049Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6ac0b6f8.added
+    to: "8.4 Close the review, last on the PR once the spec and every slice have landed: delete docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html and move its README entry to the past prototypes, naming the last commit that holds the file"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->

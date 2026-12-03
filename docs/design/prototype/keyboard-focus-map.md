@@ -295,3 +295,43 @@ and copy are in `.longclaw/tickets/LC-206/ticket.md`.
   Undo is the pointer path.
 - The image **viewer** closes on `Esc` and returns focus to the image (or the
   row's ⋮) that opened it.
+
+## Terminals, the rail and tabs (LC-291a)
+
+Settled in LC-291a's prototype review (2026-12-03), and not built yet: it lands
+behind the `terminals` flag, slice by slice. The decisions and copy are in
+`.longclaw/tickets/LC-291a/ticket.md` (§ Keyboard, § Tabs, § Review decisions).
+This section is appended so that no cited line above it moves.
+
+- **Inside a terminal pane every key goes to the shell** except ⌘K, ⌘T, ⌘W,
+  ⌘D, ⇧⌘D, ⌘1–9, ⇧⌘[ / ⇧⌘], ⌃Tab / ⌃⇧Tab, ⌘Q, ⌥⌘Q, ⌘C / ⌘V / ⌘A, ⌘+ / ⌘− /
+  ⌘0, ⌥⌘ + arrows and ⌘F (scrollback search). Every ⌃+letter goes to the
+  shell, so the Ctrl-as-⌘ rule is off there. `Esc` goes to the shell and never
+  closes or clears app UI from inside a terminal. ⌥+key types the macOS
+  character.
+- **⌘T** opens a terminal in the current project and selects it; so does the
+  **+** on the Terminals heading (scene K, variant A), a Tab stop with an
+  explicit `tabIndex`.
+- **Tabs:** Board, then the project's terminals in sidebar order. ⌃Tab / ⌃⇧Tab
+  and ⇧⌘] / ⇧⌘[ cycle them, wrapping; ⌘K lists them in a _Tabs_ group. Board
+  cannot be closed.
+- **⌘D** splits the focused pane side by side, **⇧⌘D** stacked; ⌥⌘ + arrows
+  move focus between panes. The header's Split Vertically, Split Horizontally
+  and Close icon buttons do the same and are Tab stops.
+- **⌘W** closes the focused pane, and the terminal with its last pane. With a
+  process running it asks first (_Close_ / _Cancel_, focus on Cancel). On Board
+  it does nothing. _Close Window_ has no shortcut.
+- **⌘Q** quits without asking and leaves the terminals running; **⌥⌘Q**
+  (_Quit and Stop All Terminals_) asks first, listing what will stop.
+- **A terminal row** opens its menu on right-click, `⇧F10` or the context-menu
+  key: Rename, Split Vertically, Split Horizontally, Open Ticket (ticket
+  terminals), Close Terminal. `Return` on a focused row, a double-click on the
+  row or on the header name, or _Rename_ starts an inline rename: `Return`
+  saves, `Esc` cancels (focus is in the sidebar, so `Esc` is the app's),
+  emptying the field restores the automatic name, and focus returns to the row.
+- **The ticket's Terminal button** opens one menu (_New Terminal_, a rule, the
+  ticket's open terminals) with the app's menu keys; the card's menu and ⌘K
+  follow the same shape. Choosing a terminal focuses its pane, with the ticket
+  panel docked beside it where the window allows.
+- **A dead shell in an unreachable project** has one control, _Close
+  Terminal_, in its banner.
