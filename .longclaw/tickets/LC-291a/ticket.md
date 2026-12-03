@@ -11,7 +11,7 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T05:39:54.639Z
+updated_at: 2026-12-03T06:04:39.332Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -68,10 +68,12 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - The palette's **New terminal** row is enabled.
   - A terminal opens in the **project root**, the folder holding `.longclaw/`.
 - **Starting one from a ticket:**
-  - Offered from the ticket panel header, the card and row right-click menu, and the palette while a ticket is open.
-  - **Default: a plain shell.** Its name is `KEY · title`, and it gets `LONGCLAW_TICKET` and `LONGCLAW_PROJECT_ROOT`.
-  - A separate, explicit **Start agent on ticket** runs the project's agent command with a session id LongClaw chose, e.g. `claude --session-id <uuid> "Work on LC-291a. Read it with: longclaw ticket show LC-291a"`. It is never started implicitly.
-  - If the ticket already has a live terminal, _Open terminal_ switches to it. _New terminal for KEY_ is in the menu.
+  - **One menu:** the ticket panel's **Terminal** button, a card's right-click menu and a list row's open the same menu. _New Terminal_ comes first, then a rule, then the ticket's open terminals by name with their marks. With a ticket open, the palette lists _New Terminal for KEY_ and the same terminals.
+  - **_New Terminal_ always opens a new plain shell** in the project root, with `LONGCLAW_TICKET` and `LONGCLAW_PROJECT_ROOT` set. The first is named `KEY · title`; later ones take the next free number (`KEY · title 2`, `3`, …) and can be renamed like any other. Rows, the header and the menu keep the number clear of the ellipsis.
+  - **LongClaw never starts an agent.** You type `claude`, `codex` or anything else yourself. There is no _Start agent_ and no per-project agent command.
+  - **Picking an open terminal switches to it.** Either way, on a window wide enough the ticket panel docks to its right: sidebar, terminal, ticket.
+  - **A ticket's terminals are its open ones.** An exited terminal counts until it is closed.
+- **The board says where work is happening.** A card or list row whose ticket has open terminals shows `N terminals` and the most pressing mark among them: needs you, then done, then an agent working.
 - **Naming:**
   - **Automatic name:** cwd and command (`longclaw — npm run dev`), following the shell's title.
   - **Rename:** double-click the row, _Rename_ in its menu, or Enter on the focused row. It is an inline field: Enter saves, Esc cancels, and an empty name restores the automatic one. A user-given name sticks.
@@ -214,7 +216,6 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 - **Nothing goes in `.longclaw/`.**
 - **A `TerminalStore`** in Application Support, keyed by project id: names, order, layout and sizes, ticket links, last tab per project.
 - **The host's own folder:** snapshots, resume records and logs. Only the host writes it.
-- **The agent command** (default `claude`): a per-project setting in the preferences store, edited in Project Settings.
 
 ## Agent integration (opt-in)
 
@@ -226,8 +227,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - For Codex it says that Codex will ask to review the new hooks.
 - **Turning it off** removes only LongClaw's lines, identified by the absolute `longclaw` path.
 - **Without the hooks:**
-  - Agents started from a ticket still resume (LongClaw picked the session id).
-  - Agents started by hand come back as a shell after a reboot.
+  - Agents come back as a shell after a restart or reboot; LongClaw never picks a session id.
   - Statuses show only _Command running_.
 
   Settings says so.
@@ -274,7 +274,7 @@ The PR that ships terminals lifts the "no terminals" rule (`website-content-brie
 - [ ] 3.4 Terminals: tabs (⌃Tab, ⌘⇧[ ], ⌘K Tabs group), one-row terminal header, ticket panel beside a terminal; probe:header <!-- longclaw:item=ck_e48bef39 -->
 - [ ] 3.5 Terminals: keyboard ownership (fixed app list, Ctrl and Esc to the shell, Option types characters) <!-- longclaw:item=ck_e1482749 -->
 - [ ] 3.6 Terminals: ⌘W pane/terminal close with running warning; Board not closable; Close Window loses ⌘W; ⌘⌥Q Quit and Stop All Terminals <!-- longclaw:item=ck_00d0318c -->
-- [ ] 3.7 Terminals: start from a ticket (shell default, Start agent with --session-id, reuse live terminal); per-project agent command <!-- longclaw:item=ck_03c4e070 -->
+- [ ] 3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); a card's terminal count and mark <!-- longclaw:item=ck_03c4e070 -->
 - [ ] 3.8 Terminals: row statuses (needs you, working, running, exited) and the rail's needs-you badge <!-- longclaw:item=ck_6497018b -->
 - [ ] 3.9 Terminals: removing a project stops its terminals; unreachable project keeps live shells, blocks new ones <!-- longclaw:item=ck_6d4b7394 -->
 - [ ] 4.1 Restart: reattach on launch, restore project, tab, focus, splits and sizes, scrollback; TerminalStore <!-- longclaw:item=ck_1912329a -->
@@ -944,6 +944,36 @@ actor:
   name: Claude Code
 changes:
   - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2e741adf
+kind: update
+occurred_at: 2026-12-03T06:04:39.308Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_96eb47c4
+kind: update
+occurred_at: 2026-12-03T06:04:39.332Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_03c4e070.text
+    from: "3.7 Terminals: start from a ticket (shell default, Start agent with --session-id, reuse live terminal); per-project agent command"
+    to: "3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); a card's terminal count and mark"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

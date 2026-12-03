@@ -207,6 +207,29 @@
    fill still wins the background when it is the open tab. */
 .tab-link.needs { border-color: var(--lc-accent-human-soft); background: var(--lc-accent-human-wash); }
 .tab-link.needs .tab-name { color: var(--lc-ink); }
+/* The card's terminal count sits at the right of its top line, in the key's
+   quiet mono, so a board scanned for activity finds it without it competing
+   with the title (review of scene C). */
+.card-terms {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--lc-ink-3);
+  font: 400 11px var(--lc-font-mono);
+}
+.card-terms svg { width: 12px; height: 12px; }
+/* A ticket's open terminals in its menu: the row's own glyph, name and mark. */
+/* A terminal name is long; the menu stays a menu's width and the name gives way. */
+.menu-popover:has(.menu-term) { width: 300px; }
+.menu-popover:has(.menu-term) .menu-label { overflow: hidden; min-width: 0; }
+.menu-row .menu-term { display: inline-flex; max-width: 100%; align-items: center; gap: 6px; min-width: 0; }
+.terminal-header h2.term-name { display: flex; align-items: baseline; gap: 6px; }
+.terminal-header h2.term-name .tab-name { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+.terminal-header .menu-term-n,
+.tab-link .menu-term-n,
+.menu-row .menu-term-n { flex: none; color: var(--lc-ink-3); font: 400 11px var(--lc-font-mono); }
+.menu-row .menu-term .tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term-mark.done { color: var(--lc-accent-agent); }
 .term-mark.working, .term-mark.running { color: var(--lc-ink-3); }
 .term-mark.working svg { animation: lc-term-working 4s linear infinite; }
@@ -797,6 +820,7 @@ const COPY = {
     /* ---- the terminal tab */
     { id: "term.name.auto", kind: "name pattern", where: "A terminal's automatic name", text: "{dir} — {command}", status: "new", note: "From the shell's title; e.g. longclaw — npm run dev. A name you give it sticks." },
     { id: "term.name.ticket", kind: "name pattern", where: "A terminal started from a ticket", text: "{key} · {title}", status: "new" },
+    { id: "term.name.ticket.n", kind: "name pattern", where: "A ticket's second and later terminals", text: "{key} · {title} {n}", status: "new", note: "Added in review: the next free number, so names stay apart. Rename it as any other." },
     { id: "term.header.name.title", kind: "title", where: "The terminal's name in its header", text: "Double-click to rename", status: "new" },
     { id: "term.header.ticket.aria", kind: "aria-label", where: "The ticket chip in a ticket terminal's header", text: "Open ticket {key}", status: "new", note: "The chip is not drawn below the docking floor (the 760px window)." },
     { id: "term.header.splitv", kind: "aria-label", where: "Header action", text: "Split vertically", status: "new" },
@@ -835,13 +859,14 @@ const COPY = {
     /* ---- from a ticket */
     { id: "ticket.term.button", kind: "button", where: "Ticket panel header, before its other actions", text: "Terminal", status: "new" },
     { id: "ticket.term.button.aria", kind: "aria-label", where: "Ticket panel header", text: "Terminal for {key}", status: "new" },
-    { id: "ticket.term.open", kind: "menu row", where: "Ticket's Terminal menu; card menu", text: "Open Terminal", status: "new", note: "Switches to the ticket's live terminal if it has one, so it is the same words both ways." },
-    { id: "ticket.term.agent", kind: "menu row", where: "Ticket's Terminal menu; card menu", text: "Start {agent} on {key}", status: "new", note: "The agent's name comes from the project's agent command." },
-    { id: "ticket.term.new", kind: "menu row", where: "Ticket's Terminal menu, when one is already open", text: "New Terminal for {key}", status: "new" },
+    { id: "ticket.term.menu.new", kind: "menu row", where: "Ticket's Terminal menu and a card's menu, always first", text: "New Terminal", status: "new", note: "Changed in review: the menu is New Terminal, a rule, then the ticket's open terminals by name. Start agent and Open Terminal are gone; you type claude yourself." },
+    { id: "ticket.term.new", kind: "palette row", where: "Palette root, while a ticket is open", text: "New Terminal for {key}", status: "new", note: "The palette's row carries the key, because it is read away from the ticket." },
+    { id: "ticket.term.attached.aria", kind: "aria-label", where: "An open terminal listed in a ticket's menu", text: "{name}, {status}", status: "new" },
+    { id: "card.terms.one", kind: "card indicator", where: "A board card whose ticket has one open terminal", text: "1 terminal", status: "new", note: "Added in review: the board says where work is happening." },
+    { id: "card.terms.many", kind: "card indicator", where: "A board card whose ticket has more than one open terminal", text: "{count} terminals", status: "new" },
     { id: "ticket.term.footnote", kind: "menu hint", where: "Foot of the ticket's Terminal menu", text: "Opens in {root}", status: "new" },
     { id: "card.menu.aria", kind: "aria-label", where: "Right-click on a board card or list row", text: "{key} actions", status: "new" },
     { id: "ticket.panel.close", kind: "aria-label", where: "Ticket panel close", text: "Close ticket", status: "existing" },
-    { id: "ticket.agent.prompt", kind: "command", where: "What Start agent types into the new terminal", text: "Work on {key}. Read it with: longclaw ticket show {key}", status: "new", note: "The prompt is passed as the agent's first message. Wording is a decision: it is what the agent reads first." },
 
     /* ---- the palette */
     { id: "palette.aria", kind: "aria-label", where: "The palette dialog", text: "Command palette", status: "existing" },
@@ -853,8 +878,6 @@ const COPY = {
     { id: "palette.clear", kind: "palette row", where: "Palette root, while a terminal is focused", text: "Clear Terminal", status: "new" },
     { id: "palette.create", kind: "palette row", where: "Palette root", text: "Create ticket", status: "existing" },
     { id: "palette.goto", kind: "palette row", where: "Palette root", text: "Go to project…", status: "existing" },
-    { id: "palette.ticket.open", kind: "palette row", where: "Palette root, while a ticket is open", text: "Open Terminal for {key}", status: "new" },
-    { id: "palette.ticket.agent", kind: "palette row", where: "Palette root, while a ticket is open", text: "Start {agent} on {key}", status: "new" },
     { id: "palette.group.ticket", kind: "group caption", where: "Palette root, while a ticket is open", text: "{key}", status: "new", note: "The open ticket's key heads its own group." },
     { id: "palette.tab.terminal", kind: "palette tag", where: "Beside a terminal in the Tabs group", text: "terminal", status: "new" },
 
@@ -891,14 +914,11 @@ const COPY = {
     { id: "settings.agents.codex.review", kind: "note", where: "Codex row, when on", text: "Codex asks you to review the new hook the next time it starts.", status: "new" },
     { id: "settings.agents.missing", kind: "note", where: "An agent that is not installed", text: "Not installed.", status: "new" },
     { id: "settings.agents.switch.aria", kind: "aria-label", where: "Each switch", text: "Resume {agent} and show its status", status: "new" },
-    { id: "settings.agents.without", kind: "note", where: "Foot of the section", text: "Without the hook, an agent you started yourself comes back as a plain shell after a restart, and its terminal only shows that a command is running. Agents started from a ticket resume either way.", status: "new" },
+    { id: "settings.agents.without", kind: "note", where: "Foot of the section", text: "Without the hook, an agent comes back as a plain shell after a restart, and its terminal only shows that it is running.", status: "new", note: "Changed in review: no agent is started by LongClaw any more, so none resumes without the hook." },
     { id: "preview.title", kind: "dialog title", where: "Set Up… or turning a switch on", text: "Add LongClaw's hook to {agent}?", status: "new" },
     { id: "preview.body", kind: "dialog body", where: "Hook preview", text: "These lines go into {file}. Everything else in it stays as it is, and a copy is saved first as {backup}.", status: "new" },
     { id: "preview.confirm", kind: "button", where: "Hook preview", text: "Add Hook", status: "new" },
     { id: "preview.done", kind: "toast", where: "After Add Hook", text: "Hook added. The old file is saved as {backup}.", status: "new" },
-    { id: "project.settings.terminals", kind: "section heading", where: "Project settings, a new section", text: "Terminals", status: "new" },
-    { id: "project.agent.label", kind: "field label", where: "Project settings", text: "Agent command", status: "new" },
-    { id: "project.agent.hint", kind: "field hint", where: "Under the field", text: "What Start agent on a ticket runs. LongClaw adds the ticket and a session id.", status: "new" },
 
     /* ---- restart, crash, update */
     { id: "life.reconnecting", kind: "note", where: "Terminal pane while the app reattaches after launch", text: "Reconnecting to your terminals…", status: "new" },
@@ -947,6 +967,7 @@ const DATA = {
     { id: "t3", name: "LC-288d · Website copy for 0.4.0", ticket: "LC-288d", state: "done", agent: "codex", out: "codex" },
     { id: "t4", name: "release notes", state: "idle", out: "shell" },
     { id: "t5", name: "longclaw — cargo test", state: "exited", code: 1, out: "cargo" },
+    { id: "t6", name: "LC-291a · Terminals: Slack-style two-column sidenav 2", ticket: "LC-291a", state: "idle", out: "git" },
   ],
   /* Agents by the foreground process's name. Product names, not copy. */
   agents: { claude: "Claude Code", codex: "Codex", grok: "Grok" },
@@ -1074,6 +1095,12 @@ function mark(t) {
   return "";
 }
 
+/* A ticket's later terminals differ only by a trailing number, which an
+   ellipsis would eat; it is kept clear of it, in rows as in the ticket's menu. */
+function nameWithNumber(name) {
+  const m = name.match(/^(.*) (\d+)$/);
+  return m ? '<span class="tab-name">' + D(m[1]) + '</span><span class="menu-term-n">' + D(m[2]) + "</span>" : '<span class="tab-name">' + D(name) + "</span>";
+}
 function tabRow(t, selected, opts) {
   const aria = T("term.row.aria", { name: t.name, status: statusWords(t) });
   if (opts && opts.renaming === t.id)
@@ -1081,8 +1108,7 @@ function tabRow(t, selected, opts) {
   return '<div class="project-row' + (selected ? " selected" : "") + '">' +
     '<button tabindex="' + (selected ? 0 : -1) + '" class="project-link tab-link' + (selected ? " selected" : "") + (t.state === "exited" ? " exited" : "") + (t.state === "stopped" ? " stopped" : "") + (t.state === "needs" ? " needs" : "") + '"' +
       ' aria-label="' + aria + '" title="' + (t.state === "idle" ? D(t.name) : statusWords(t)) + '"' + (selected ? ' aria-current="page"' : "") + ">" +
-      glyph(t) +
-      '<span class="tab-name">' + D(t.name) + "</span>" +
+      glyph(t) + nameWithNumber(t.name) +
       mark(t) +
       (t.state === "exited" ? '<span class="tab-exit">' + T("status.exited", { code: t.code }) + "</span>" : "") +
       (t.state === "stopped" ? '<span class="tab-exit">' + T("status.stopped") + "</span>" : "") +
@@ -1133,13 +1159,23 @@ function contentHeader() {
   "</div></header>";
 }
 
+/* A card says where work is happening: its open terminals, counted, and the
+   most pressing mark among them (review of scene C). */
+const RANK = { needs: 3, done: 2, working: 1 };
+function cardTerms(key, terms) {
+  const mine = (terms || DATA.terminals).filter((t) => t.ticket === key);
+  if (!mine.length) return "";
+  const top = mine.slice().sort((a, b) => (RANK[b.state] || 0) - (RANK[a.state] || 0))[0];
+  const words = mine.length === 1 ? T("card.terms.one") : T("card.terms.many", { count: mine.length });
+  return '<span class="card-terms">' + G.term + "<span>" + words + "</span>" + (RANK[top.state] ? mark(top) + '<span class="visually-hidden">' + statusWords(top) + "</span>" : "") + "</span>";
+}
 function boardTab(opts) {
   const cols = DATA.columns.map(([title, dot, cards]) =>
     '<section class="board-column"><div class="board-column-head"><h3><span class="status-dot ' + dot + '" aria-hidden="true"></span>' + D(title) + "<span>· " + cards.length + "</span></h3></div>" +
       '<div class="board-stack" style="height:auto"><div class="board-sizer" style="height:auto;display:grid;gap:8px">' +
         cards.map(([k, title]) =>
           '<button tabindex="-1" class="ticket-row' + (opts && opts.selectedCard === k ? " selected" : "") + '" style="position:static" data-act="' + (opts && opts.flow && k === opts.flowKey ? "flow-card" : "") + '">' +
-            '<span class="card-top"><span class="ticket-key">' + D(k) + "</span></span><strong>" + D(title) + "</strong></button>").join("") +
+            '<span class="card-top"><span class="ticket-key">' + D(k) + "</span>" + cardTerms(k, opts && opts.terminals) + "</span><strong>" + D(title) + "</strong></button>").join("") +
       "</div></div></section>").join("");
   return contentHeader() + '<div class="board-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">' + cols + "</div>";
 }
@@ -1149,7 +1185,7 @@ function output(kind, opts) {
   const o = opts || {};
   switch (kind) {
     case "claude":
-      return '<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> claude --session-id 7f3c…\n\n' +
+      return '<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> claude\n\n' +
         '<span class="t-acc">●</span> Read <span class="t-dim">.longclaw/tickets/LC-291a/ticket.md</span>\n' +
         '<span class="t-acc">●</span> I\'ll start with slice 2.1, the terminal host crate.\n' +
         '  <span class="t-ok">+</span> apps/desktop/src-tauri/terminal-host/Cargo.toml\n' +
@@ -1183,8 +1219,6 @@ function output(kind, opts) {
       return '<span class="t-dim">~/infra-notes</span> <span class="t-acc">❯</span> terraform fmt -check\n<span class="t-dim">~/infra-notes</span> <span class="t-acc">❯</span> exit\n\n<span class="t-dim">[Process exited with code 0]</span>\n';
     case "new":
       return '<span class="t-dim">Last login: Wed Dec  2 11:20:04 on ttys004</span>\n<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> <span class="t-cursor"> </span>';
-    case "agentstart":
-      return '<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> claude --session-id 9d04… "' + T("ticket.agent.prompt", { key: o.key || "LC-291a" }) + '"\n\n<span class="t-acc">●</span> Reading the ticket…';
     default:
       return '<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> <span class="t-cursor"> </span>';
   }
@@ -1211,7 +1245,7 @@ function terminalTab(t, opts) {
   const chip = t.ticket && app.width >= 900 ? '<button tabindex="0" class="id-chip" aria-label="' + T("term.header.ticket.aria", { key: t.ticket }) + '">' + D(t.ticket) + "</button>" : "";
   const name = o.renaming
     ? '<input class="input row-edit-field" name="rename-header" aria-label="' + T("rename.aria") + '" value="' + D(t.name) + '">'
-    : '<h2 title="' + T("term.header.name.title") + '">' + D(t.name) + "</h2>";
+    : '<h2 class="term-name" title="' + T("term.header.name.title") + '">' + nameWithNumber(t.name) + "</h2>";
   return '<div class="terminal-tab">' +
     '<header class="terminal-header' + (o.bare ? " bare" : "") + '">' +
       glyph(t) + name + chip +
@@ -1236,12 +1270,27 @@ function terminalTab(t, opts) {
   "</div>";
 }
 
+function ticketMenu(key, terms, actPrefix) {
+  const mine = terms.filter((t) => t.ticket === key);
+  return [{ label: T("ticket.term.menu.new"), act: actPrefix ? actPrefix + "new" : "" }]
+    .concat(mine.length ? ["-"] : [])
+    .concat(mine.map((t) => {
+      /* Inside the ticket's own menu the key says nothing, and the trailing
+         number is what tells two terminals apart, so the key goes and the
+         number is kept clear of the ellipsis. A renamed terminal shows as named. */
+      const bare = t.name.indexOf(key + " · ") === 0 ? t.name.slice(key.length + 3) : t.name;
+      const m = bare.match(/^(.*) (\d+)$/);
+      const nameHtml = m ? '<span class="tab-name">' + D(m[1]) + '</span><span class="menu-term-n">' + D(m[2]) + "</span>" : '<span class="tab-name">' + D(bare) + "</span>";
+      return { label: '<span class="menu-term">' + glyph(t) + nameHtml + mark(t) + "</span>", aria: T("ticket.term.attached.aria", { name: t.name, status: statusWords(t) }), act: actPrefix ? actPrefix + "open" : "" };
+    }))
+    .concat(["-", { caption: T("ticket.term.footnote") }]);
+}
 function menu(label, items, pos) {
   return '<div class="menu-popover menu-hinted" role="menu" aria-label="' + label + '" style="top:' + pos[0] + "px;left:" + pos[1] + 'px">' +
     items.map((it, i) => {
       if (it === "-") return '<hr class="menu-rule">';
       if (it.caption) return '<p class="menu-footnote">' + it.caption + "</p>";
-      return '<button type="button" tabindex="' + (i === 0 ? 0 : -1) + '" class="menu-row' + (it.danger ? " danger" : "") + '" role="menuitem"' + (it.act ? ' data-act="' + it.act + '"' : "") + ">" +
+      return '<button type="button" tabindex="' + (i === 0 ? 0 : -1) + '" class="menu-row' + (it.danger ? " danger" : "") + '" role="menuitem"' + (it.act ? ' data-act="' + it.act + '"' : "") + (it.aria ? ' aria-label="' + it.aria + '"' : "") + ">" +
         '<span class="menu-label">' + it.label + "</span>" + (it.hint ? '<span class="menu-hint">' + it.hint + "</span>" : "") + "</button>";
     }).join("") +
   "</div>";
@@ -1281,7 +1330,7 @@ const SCENES = [
   {
     id: "place",
     label: "A · In place",
-    notes: ["The whole window, in the longclaw project, with five terminals in every row state. The rail's tiles each wear their own project's theme. <em>aibytes</em> has one agent waiting, and <em>infra-notes</em> is unreachable. Switch the tab to see Board and a terminal in the same window."],
+    notes: ["The whole window, in the longclaw project, with six terminals in every row state (LC-291a has two). The rail's tiles each wear their own project's theme. <em>aibytes</em> has one agent waiting, and <em>infra-notes</em> is unreachable. On Board, the cards for LC-291a and LC-288d count their terminals. Switch the tab to see Board and a terminal in the same window."],
     ask: [
       "Does the rail read as <em>projects</em> at a glance, with five tiles in five themes, or as decoration? Is 36px enough to tell <em>longclaw</em> from <em>lists</em> (both L) without hovering?",
       "Can you tell the row states apart without the colour: needs you (bell), done (check), an agent running (dotted circle), exited (words)? With the agent's mark leading the row, does the row say which agent it is before you read the name?",
@@ -1336,49 +1385,41 @@ const SCENES = [
     id: "flow",
     label: "C · From a ticket",
     notes: [
-      "Clickable, for two tickets. <strong>LC-289y has no terminal yet</strong>: click its card, then the panel's <strong>Terminal</strong> button, then a row. <em>Open Terminal</em> starts a shell named after the ticket, at the bottom of the list, and selects it. <em>Start Claude Code on LC-289y</em> runs the project's agent command with a session id LongClaw picked, so resume works without hooks.",
-      "<strong>LC-291a already has a live terminal</strong> (the first row). Its menu gains <em>New Terminal for LC-291a</em>, and <em>Open Terminal</em> switches to the existing row rather than making another: watch the list.",
+      "<strong>Changed in review.</strong> The panel's <strong>Terminal</strong> button opens one menu: <em>New Terminal</em> first, a rule, then the ticket's open terminals by name with their marks. New Terminal opens a shell in the project root named after the ticket; you type <code>claude</code> (or anything) yourself. Every New Terminal adds a row to this menu, named with the next free number.",
+      "Either choice switches to the terminal, and on a window wide enough the ticket panel docks to its right: sidebar, terminal, ticket. At 760px the panel closes.",
+      "Clickable, for two tickets. <strong>LC-289y</strong> has no terminal yet, so its menu is New Terminal alone. <strong>LC-291a</strong> has two — Claude Code waiting on you, and a second shell — and its card on the board says so.",
     ],
     ask: [
       "Is a <strong>Terminal</strong> button in the ticket panel's header the right weight, or should it be a quieter icon? Is it findable?",
-      "Shell first and agent second: is that the right order, or do you start agents far more often than shells?",
-      "For a ticket that already has a terminal, is it clear from the menu that <em>Open Terminal</em> goes to the existing one?",
-      "The agent's first message reads: “Work on LC-289y. Read it with: longclaw ticket show LC-289y”. Is that what you'd want an agent to read first?",
+      "Do the ticket's terminals in the menu need anything beyond the name and mark — when each was opened, say?",
+      "Is <em>2 terminals</em> plus the most pressing mark the right thing for a card to say, or is the mark enough without the count?",
     ],
     get controls() {
-      const steps = [["0", "1 · board"], ["1", "2 · panel"], ["2", "3 · menu"], ["3", "4 · Open Terminal"], ["4", "5 · Start agent"]];
-      if (app.flowTicket === "live") steps.push(["5", "6 · New Terminal for…"]);
+      const steps = [["0", "1 · board"], ["1", "2 · panel"], ["2", "3 · menu"], ["3", "4 · New Terminal"]];
+      if (app.flowTicket === "live") steps.push(["4", "5 · an open terminal"]);
       return [
-        { key: "flowTicket", label: "ticket", options: [["fresh", "LC-289y · no terminal yet"], ["live", "LC-291a · has one"]] },
+        { key: "flowTicket", label: "ticket", options: [["fresh", "LC-289y · none yet"], ["live", "LC-291a · has two"]] },
         { key: "flow", label: "step", options: steps },
       ];
     },
     render: () => {
       const live = app.flowTicket === "live";
-      const step = Math.min(Number(app.flow), live ? 5 : 4);
+      const step = Math.min(Number(app.flow), live ? 4 : 3);
       const key = live ? "LC-291a" : "LC-289y";
       const title = live ? DATA.columns[1][2][0][1] : DATA.columns[0][2][0][1];
       const desc = live ? null : "On a fresh Apple Silicon Mac, install the command from the intro dialog and check that /usr/local/bin is created with an administrator prompt.";
-      const named = fill(ROW["term.name.ticket"].text, { key, title });
-      /* What each step leaves behind: a shell (4), an agent (5), or for a
-         ticket that has one already, a second shell (6). Open Terminal on a
-         ticket with a live terminal adds nothing — it selects t1. */
-      const added = step === 3 && !live ? { id: "tn", name: named, ticket: key, state: "idle", out: "new" }
-        : step === 4 ? { id: "tn", name: named, ticket: key, state: "working", agent: "claude", out: "agentstart" }
-        : step === 5 ? { id: "tn", name: named, ticket: key, state: "idle", out: "new" }
-        : null;
+      const longTitle = live ? "Terminals: Slack-style two-column sidenav" : title;
+      const count = DATA.terminals.filter((t) => t.ticket === key).length;
+      /* The first terminal takes the ticket's name; later ones the next free number. */
+      const named = count ? fill(ROW["term.name.ticket.n"].text, { key, title: longTitle, n: count + 1 }) : fill(ROW["term.name.ticket"].text, { key, title: longTitle });
+      const added = step === 3 ? { id: "tn", name: named, ticket: key, state: "idle", out: "new" } : null;
       const terms = DATA.terminals.concat(added ? [added] : []);
-      const selected = step < 3 ? "board" : step === 3 && live ? "t1" : "tn";
+      const selected = step < 3 ? "board" : step === 3 ? "tn" : "t1";
       let main, overlay = "";
       if (step < 3) {
         main = boardTab({ flow: true, flowKey: key, selectedCard: step >= 1 ? key : null });
         if (step >= 1) overlay = ticketPanel(key, title, step === 2, desc);
-        if (step === 2) overlay += menu(T("ticket.term.button.aria", { key }),
-          (live
-            ? [{ label: T("ticket.term.open"), act: "flow-open" }, { label: T("ticket.term.new", { key }), act: "flow-new" }, { label: T("ticket.term.agent", { key }), act: "flow-agent" }]
-            : [{ label: T("ticket.term.open"), act: "flow-open" }, { label: T("ticket.term.agent", { key }), act: "flow-agent" }]
-          ).concat(["-", { caption: T("ticket.term.footnote") }]),
-          [52, app.width - 330]);
+        if (step === 2) overlay += menu(T("ticket.term.button.aria", { key }), ticketMenu(key, terms, "flow-"), [52, app.width - 340]);
       } else {
         const t = terms.find((x) => x.id === selected);
         main = terminalTab(t, { kind: t.id === "tn" ? t.out : undefined, key });
@@ -1425,17 +1466,11 @@ const SCENES = [
       } else if (app.menu === "plus") {
         overlay = menu(T("rail.add.aria"), [{ label: T("rail.add.create") }, { label: T("rail.add.open") }], [262, 60]);
       } else if (app.menu === "card") {
-        /* LC-291a has a live terminal (t1), so its card offers the reuse rows. */
+        /* The same menu as the panel's Terminal button: LC-291a has two. */
         const key = "LC-291a";
         tab = "board";
         main = boardTab({ selectedCard: key });
-        overlay = menu(T("card.menu.aria", { key }), [
-          { label: T("ticket.term.open") },
-          { label: T("ticket.term.new", { key }) },
-          { label: T("ticket.term.agent", { key }) },
-          "-",
-          { caption: T("ticket.term.footnote") },
-        ], [170, Math.min(560, app.width - 260)]);
+        overlay = menu(T("card.menu.aria", { key }), ticketMenu(key, DATA.terminals), [170, Math.min(560, app.width - 320)]);
       } else {
         renaming = "t4"; tab = "t4"; main = terminalTab(term("t4"));
       }
@@ -1510,7 +1545,7 @@ const SCENES = [
       const q = app.query;
       const onTicket = app.paletteOn === "ticket";
       const tkey = "LC-289y";
-      const ticketRows = onTicket ? [{ label: T("palette.ticket.open", { key: tkey }), glyph: G.term, tag: "" }, { label: T("palette.ticket.agent", { key: tkey }), glyph: G.term, tag: "" }] : [];
+      const ticketRows = onTicket ? [{ label: T("ticket.term.new", { key: tkey }), glyph: G.plus, tag: "" }].concat(DATA.terminals.filter((t) => t.ticket === tkey).map((t) => ({ label: D(t.name), glyphHtml: glyph(t), tag: "", mark: mark(t) }))) : [];
       const tabRows = [{ label: T("nav.board"), glyph: G.board, tag: "" }].concat(DATA.terminals.map((t) => ({ label: D(t.name), glyphHtml: glyph(t), tag: T("palette.tab.terminal"), mark: mark(t) })));
       const cmdRows = [
         { label: T("palette.newterm"), tag: T("palette.newterm.tag") },
@@ -1546,21 +1581,15 @@ const SCENES = [
     label: "G · Agent setup",
     notes: [
       "The hooks are opt-in. The first time Claude Code or Codex runs in a terminal without them, a single notice appears under the terminal's header, never in the output. <em>Set Up…</em> shows exactly what will be written and where, and keeps a backup. <em>Not Now</em> dismisses it for good, and Settings → Agents is the way back.",
-      "Settings → Agents is app-wide, because <code>~/.claude</code> is per user, not per project. It lists the agents LongClaw can hook, Claude Code and Codex, and says when one is not installed. The per-project <em>Agent command</em> (what Start agent runs) is a different screen, Project settings, drawn as its own case.",
+      "Settings → Agents is app-wide, because <code>~/.claude</code> is per user, not per project. It lists the agents LongClaw can hook, Claude Code and Codex, and says when one is not installed. There is no per-project agent command any more: LongClaw never starts an agent, you do.",
     ],
     ask: [
       "Is the notice clear about what it offers, and is “Not Now” honest when it means never again?",
       "Does the preview give enough to trust a write into <code>~/.claude/settings.json</code>?",
       "The no-hooks paragraph in Settings: does it make the trade-off plain, or is it too long to be read?",
     ],
-    controls: [{ key: "agents", label: "step", options: [["notice", "notice"], ["preview", "preview"], ["added", "hook added"], ["settings", "Settings → Agents"], ["settings-on", "… both on"], ["settings-missing", "… Codex missing"], ["project", "Project settings"]] }],
+    controls: [{ key: "agents", label: "step", options: [["notice", "notice"], ["preview", "preview"], ["added", "hook added"], ["settings", "Settings → Agents"], ["settings-on", "… both on"], ["settings-missing", "… Codex missing"]] }],
     render: () => {
-      if (app.agents === "project") {
-        /* Project settings, not the app's: the command is per project. */
-        return '<figure class="h-case"><figcaption>' + T("column.settings") + " · " + D("longclaw") + '</figcaption><div class="h-settings"><h2>' + T("project.settings.terminals") + "</h2>" +
-          '<div class="agent-row"><div><label class="field-label" for="h-agentcmd">' + T("project.agent.label") + '</label><input id="h-agentcmd" class="input" name="agent-command" value="claude" style="width:100%;margin-top:6px"><p>' + T("project.agent.hint") + "</p></div></div>" +
-        "</div></figure>";
-      }
       if (app.agents.indexOf("settings") === 0) {
         const on = app.agents === "settings-on";
         const missing = app.agents === "settings-missing";
@@ -1816,9 +1845,8 @@ document.addEventListener("click", (event) => {
   /* The flow's stubbed actions. No network, no disk. */
   else if (d.act === "flow-card") app.flow = "1";
   else if (d.act === "flow-term-btn") app.flow = app.flow === "2" ? "1" : "2";
-  else if (d.act === "flow-open") app.flow = "3";
-  else if (d.act === "flow-agent") app.flow = "4";
-  else if (d.act === "flow-new") app.flow = "5";
+  else if (d.act === "flow-new") app.flow = "3";
+  else if (d.act === "flow-open") app.flow = "4";
   else if (d.act === "flow-close-panel") app.flow = "0";
   else if (d.act === "agents-setup") app.agents = "preview";
   else if (d.act === "agents-add") app.agents = "added";
