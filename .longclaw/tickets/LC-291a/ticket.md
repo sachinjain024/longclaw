@@ -11,7 +11,7 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T04:58:34.049Z
+updated_at: 2026-12-03T05:16:23.620Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -37,7 +37,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - The name appears in a tooltip and an `aria-label`, and the rail uses roving focus.
   - A **+** tile at the bottom opens _Create project_ / _Open folder…_, replacing the footer pair. The create form opens in the options column.
   - Custom project icons and colours are a separate follow-up ticket.
-  - Rail badge: the **count of a project's agents that need you**. Nothing else badges the rail.
+  - Rail badge: the **count of a project's agents that need you**, on every tile including the current project's. Nothing else badges the rail.
 - **The project options column** has the identity header as today (name, gear, path, disk line), then **Board**, then **Terminals**.
 
 ## Tabs
@@ -56,7 +56,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 - **A terminal tab's one-row header** shows:
   - its name, which you can double-click to rename;
   - the ticket chip (`LC-291a`, which opens the panel) on a ticket terminal;
-  - its status in words;
+  - its status mark only, with the words as its tooltip and its screen-reader text; an exited or stopped shell keeps its words, because they say what Return does;
   - Split Vertically, Split Horizontally and Close on the right.
 
   `probe:header` covers it.
@@ -89,7 +89,8 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 - **Statuses after the name**, always also in words in the tooltip and `aria-label`:
   - **Agent needs you:** a bell, in the human accent.
   - **Agent done:** a green dot, until the next prompt.
-  - **In progress:** a dotted circle. It turns while an agent works and stays still for a running command.
+  - **Agent running:** a dotted circle. It turns while the agent works, and stays still for an agent without hooks.
+  - **Command running:** no mark. The row is the terminal glyph and the name.
   - **Idle shell:** nothing.
   - **Exited:** the row dims and shows `exited N`. Enter restarts the shell.
   - macOS notifications and a Dock badge are a separate follow-up ticket. There is no "unread output" state.
@@ -881,6 +882,20 @@ changes:
 id: evt_5a87928d
 kind: update
 occurred_at: 2026-12-03T04:58:34.049Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1f1c25de
+kind: update
+occurred_at: 2026-12-03T05:16:23.620Z
 actor:
   type: agent
   id: claude-code

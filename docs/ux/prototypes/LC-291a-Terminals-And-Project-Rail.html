@@ -192,8 +192,9 @@
    Shapes differ as well as colours, so the state survives greyscale
    (review of scene B):
    needs you = a bell in the human accent · done = a solid agent-green dot ·
-   in progress = a dotted circle (it turns slowly while an agent works; a
-   running command's stays still) · exited = the exit code in words. */
+   in progress = a dotted circle, for an agent only (turning while it works,
+   still for an agent without hooks) · a running command = no mark ·
+   exited = the exit code in words. */
 .term-mark {
   display: inline-grid;
   flex: none;
@@ -772,11 +773,11 @@ const COPY = {
     { id: "nav.terminals.empty.button", kind: "button", where: "Under the empty state", text: "New Terminal", status: "new" },
 
     /* ---- statuses */
-    { id: "status.needs", kind: "status", where: "Row tooltip, terminal header, aria", text: "{agent} needs your input", status: "new", note: "Changed in review: the bell. From the agent's Notification hook (a permission prompt, a question) only." },
-    { id: "status.working", kind: "status", where: "Row tooltip, terminal header, aria", text: "{agent} is working", status: "new", note: "Changed in review: the dotted circle, turning." },
-    { id: "status.done", kind: "status", where: "Row tooltip, terminal header, aria", text: "{agent} is done", status: "new", note: "Added in review: the green dot. From the Stop hook (Codex: its turn-complete notify); it stays until the next prompt." },
-    { id: "status.running", kind: "status", where: "Row tooltip, terminal header, aria", text: "{command} is running", status: "new", note: "The foreground process's name; a known agent's own name instead (Grok, not grok). Also what an agent shows without hooks." },
-    { id: "status.idle", kind: "status", where: "Terminal header only", text: "Idle", status: "new", note: "Rows show nothing for an idle shell." },
+    { id: "status.needs", kind: "status", where: "Row tooltip, header mark tooltip, aria", text: "{agent} needs your input", status: "new", note: "Changed in review: the bell, and no longer shown in the header — its mark's tooltip. From the agent's Notification hook (a permission prompt, a question) only." },
+    { id: "status.working", kind: "status", where: "Row tooltip, header mark tooltip, aria", text: "{agent} is working", status: "new", note: "Changed in review: the dotted circle, turning." },
+    { id: "status.done", kind: "status", where: "Row tooltip, header mark tooltip, aria", text: "{agent} is done", status: "new", note: "Added in review: the green dot. From the Stop hook (Codex: its turn-complete notify); it stays until the next prompt." },
+    { id: "status.running", kind: "status", where: "Row tooltip, header mark tooltip, aria", text: "{command} is running", status: "new", note: "The foreground process's name; a known agent's own name instead (Grok, not grok). Also what an agent shows without hooks. Tooltip and read out only: a command running shows no mark." },
+    { id: "status.idle", kind: "status", where: "Read out only: the header mark's hidden text", text: "Idle", status: "new", note: "Rows and the header show nothing for an idle shell." },
     { id: "status.exited", kind: "status", where: "Row, right edge", text: "exited {code}", status: "new" },
     { id: "status.exited.long", kind: "status", where: "Terminal header, aria", text: "The shell exited with code {code}. Press Return to start a new one.", status: "new" },
     { id: "status.stopped", kind: "status", where: "Row, right edge, after the terminal host crashed", text: "stopped", status: "new", note: "Not exited: the shell did not end itself, so no exit code." },
@@ -1026,9 +1027,13 @@ function railTile(p, i, activeId) {
 }
 
 function rail(opts) {
-  const projects = opts.projects || DATA.projects;
+  const active = opts.activeProject || "lc";
+  /* The current project's tile counts too (review of scene B): its count is
+     its own terminals that need you, so it moves as the rows below do. */
+  const needs = (opts.terminals || DATA.terminals).filter((t) => t.state === "needs").length;
+  const projects = (opts.projects || DATA.projects).map((p) => (p.id === active && !opts.projects ? Object.assign({}, p, { needs }) : p));
   return '<nav class="project-rail" aria-label="' + T("rail.aria") + '">' +
-    '<div class="rail-list">' + projects.map((p, i) => railTile(p, i, opts.activeProject || "lc")).join("") + "</div>" +
+    '<div class="rail-list">' + projects.map((p, i) => railTile(p, i, active)).join("") + "</div>" +
     '<hr class="rail-rule">' +
     '<div class="rail-item"><button tabindex="-1" class="rail-tile rail-add" aria-label="' + T("rail.add.aria") + '" title="' + T("rail.add.aria") + '" aria-haspopup="menu" aria-expanded="' + (opts.addOpen ? "true" : "false") + '">' +
       '<span class="project-tile" aria-hidden="true">' + G.plus + "</span></button></div>" +
@@ -1054,7 +1059,9 @@ function statusWords(t) {
 function mark(t) {
   if (t.state === "needs") return '<span class="term-mark needs" aria-hidden="true">' + G.bell + "</span>";
   if (t.state === "done") return '<span class="term-mark done" aria-hidden="true"></span>';
-  if (t.state === "working" || t.state === "running") return '<span class="term-mark ' + t.state + '" aria-hidden="true">' + G.progress + "</span>";
+  /* A command running in a shell shows no mark (review of scene B): the
+     dotted circle is for an agent, the one thing worth watching. */
+  if (t.state === "working" || (t.state === "running" && t.agent)) return '<span class="term-mark ' + t.state + '" aria-hidden="true">' + G.progress + "</span>";
   return "";
 }
 
@@ -1196,7 +1203,12 @@ function terminalTab(t, opts) {
   return '<div class="terminal-tab">' +
     '<header class="terminal-header' + (o.bare ? " bare" : "") + '">' +
       glyph(t) + name + chip +
-      '<span class="term-state">' + mark(t) + "<span>" + statusWords(t) + "</span></span>" +
+      /* No status words in the header (review of scene B): the mark, with the
+         words in its tooltip and read out. A shell that has ended keeps its
+         words, because they say what Return does next. */
+      (["exited", "stopped", "waiting"].includes(t.state)
+        ? '<span class="term-state"><span>' + statusWords(t) + "</span></span>"
+        : '<span class="term-state" title="' + statusWords(t) + '">' + mark(t) + '<span class="visually-hidden">' + statusWords(t) + "</span></span>") +
       '<div class="toolbar-actions">' +
         '<button tabindex="0" class="icon-button" aria-label="' + T("term.header.splitv") + '" title="' + T("term.header.splitv.title") + '" aria-keyshortcuts="Meta+D">' + G.splitv + "</button>" +
         '<button tabindex="0" class="icon-button" aria-label="' + T("term.header.splith") + '" title="' + T("term.header.splith.title") + '" aria-keyshortcuts="Meta+Shift+D">' + G.splith + "</button>" +
@@ -1260,7 +1272,7 @@ const SCENES = [
     notes: ["The whole window, in the longclaw project, with five terminals in every row state. The rail's tiles each wear their own project's theme. <em>aibytes</em> has one agent waiting, and <em>infra-notes</em> is unreachable. Switch the tab to see Board and a terminal in the same window."],
     ask: [
       "Does the rail read as <em>projects</em> at a glance, with five tiles in five themes, or as decoration? Is 36px enough to tell <em>longclaw</em> from <em>lists</em> (both L) without hovering?",
-      "Can you tell the row states apart without the colour: needs you (bell), done (dot), in progress (dotted circle), exited (words)? With the agent's mark leading the row, does the row say which agent it is before you read the name?",
+      "Can you tell the row states apart without the colour: needs you (bell), done (dot), an agent running (dotted circle), exited (words)? With the agent's mark leading the row, does the row say which agent it is before you read the name?",
       "With Board selected, does the column still read as the project's own navigation, or does it look like a second project list?",
     ],
     controls: [{ key: "tab", label: "tab", options: [["board", "Board"], ["t1", "LC-291a terminal"], ["t2", "npm run dev"]] }],
@@ -1273,16 +1285,15 @@ const SCENES = [
     id: "terminal",
     label: "B · The terminal tab",
     notes: [
-      "A terminal fills the main area. Its one-row header has the running agent's mark (or the terminal glyph), the name (double-click to rename), the ticket chip on ticket terminals, the status in words, and Split Vertically, Split Horizontally and Close. Splits are panes inside one terminal: one row in the column, one stop on ⌃Tab. Unfocused panes dim, iTerm2-style.",
+      "A terminal fills the main area. Its one-row header has the running agent's mark (or the terminal glyph), the name (double-click to rename), the ticket chip on ticket terminals, the status in words, and Split Vertically, Split Horizontally and Close. The status in the header is only its mark — the words are its tooltip and what a screen reader hears (settled in review). Splits are panes inside one terminal: one row in the column, one stop on ⌃Tab. Unfocused panes dim, iTerm2-style.",
       "<strong>Changed in review.</strong> The ticket panel no longer overlays a terminal. The chip docks it beside the terminal, which gives up the width and is resized to the columns left, so nothing is hidden behind the panel. Below a 60-column floor (the 760px window) it does not dock: the chip switches to Board and opens the ticket there, as today.",
       "<strong>Changed in review.</strong> The row and the header lead with the running agent's mark — Claude Code, Codex, Grok — and fall back to the terminal glyph. The marks here are stand-ins drawn in ink; the shipped marks are an asset question. The agent is known from the foreground process's name, so any agent on the list gets its mark; only the agents with hooks (Claude Code, Codex) get <em>needs you</em> and <em>done</em>. Grok, without hooks, shows the in-progress circle while it runs.",
-      "<strong>Changed in review.</strong> The status after the name: a bell when the agent needs you, a green dot when its turn is done (until you prompt it again), a dotted circle while something is in progress — turning while an agent works, still for a command like <code>npm run dev</code>.",
+      "<strong>Changed in review.</strong> The status after the name: a bell when the agent needs you, a green dot when its turn is done (until you prompt it again), a dotted circle while an agent runs — turning while it works. A command like <code>npm run dev</code> shows no mark: its row is just the terminal glyph and the name.",
+      "<strong>Settled in review.</strong> The focused pane's dim-plus-edge signal stays. The docked panel at 340px is the right split. Every project tile in the rail counts its agents that need you — the current project's too, so the 1 on <em>longclaw</em> is the bell below it.",
     ],
     ask: [
-      "Is the focused pane obvious in a three-way split, with dimmed text plus a 1px accent edge? Would you want a stronger signal?",
-      "Does the status in the header (“Claude Code needs your input”) earn its place in a row that already has the bell in the sidebar?",
-      "Docked at 1180px, is 340px of panel and the terminal's remaining columns the right split? At 760px, is switching to Board the right answer, or should the chip do nothing there?",
-      "Is a still dotted circle right for a dev server that never finishes, or should a running command show no mark at all?",
+      "With no words in the header, is the bell alone enough of a signal while you are looking at the terminal it belongs to?",
+      "At 760px, is switching to Board the right answer for the ticket chip, or should the chip do nothing there?",
     ],
     controls: [
       { key: "split", label: "split", options: [["none", "none"], ["v", "⌘D side by side"], ["h", "⇧⌘D stacked"], ["vh", "both"]] },
@@ -1414,7 +1425,7 @@ const SCENES = [
           { label: T("ticket.term.agent", { key }) },
           "-",
           { caption: T("ticket.term.footnote") },
-        ], [170, 560]);
+        ], [170, Math.min(560, app.width - 260)]);
       } else {
         renaming = "t4"; tab = "t4"; main = terminalTab(term("t4"));
       }
