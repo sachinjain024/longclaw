@@ -921,7 +921,7 @@ const COPY = {
     { id: "close.cancel", kind: "button", where: "Every dialog here", text: "Cancel", status: "existing" },
     { id: "quitstop.title", kind: "dialog title", where: "⌥⌘Q with anything running", text: "Quit and stop all terminals?", status: "new" },
     { id: "quitstop.body", kind: "dialog body", where: "Quit and Stop warning", text: "These are still running, and quitting this way stops them:", status: "new" },
-    { id: "quitstop.note", kind: "note", where: "Under the list", text: "To quit and keep them running, use ⌘Q.", status: "new" },
+    { id: "quitstop.note", kind: "note", where: "Under the list", text: "Use ⌘Q to only quit the app. The processes keep running and will be here when you open the app again.", status: "new", note: "Changed in review of scene E: says what ⌘Q does and what happens on the next launch, rather than only pointing at the key." },
     { id: "quitstop.confirm", kind: "button", where: "Quit and Stop warning", text: "Quit and Stop", status: "new" },
     { id: "quitstop.more", kind: "note", where: "Last line of a long list", text: "and {count} more", status: "new" },
     { id: "menu.app.quit", kind: "menu row", where: "App menu (native)", text: "Quit LongClaw", status: "existing" },
@@ -1603,7 +1603,7 @@ const SCENES = [
   },
   {
     id: "close",
-    label: "E · Closing and quitting",
+    label: "E · Closing and quitting", approved: true,
     notes: [
       "⌘W closes the focused pane, or the terminal if the pane is its last. With nothing running it closes at once, so there is no dialog to draw. With something running, the warning says so in the same words whatever it is: an agent, a command, a background job. On Board ⌘W does nothing. ⌘Q quits without asking, because terminals keep running. ⌥⌘Q (<em>Quit and Stop All Terminals</em>) asks first and lists everything that would stop.",
       "The last case draws the native menu rows. They are not HTML; the drawing is here so their copy can be reviewed. Rows tinted are new or changed.",

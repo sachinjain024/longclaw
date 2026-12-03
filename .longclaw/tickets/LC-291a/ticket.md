@@ -1191,3 +1191,17 @@ changes:
 
 Prototype review: scene D (Menus and renaming) approved. Scene E: the close warning is one generic sentence for every case, 'A process is still running here. Closing stops it.' No em dash in interface copy; automatic names use a middle dot. Both recorded in docs/design/copy-guidelines.md; LC-294y brings the shipped app in line.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f06c3313
+kind: comment
+occurred_at: 2026-12-03T10:44:21.009Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Prototype review: scene E (Closing and quitting) approved. The Quit and Stop note reads 'Use ⌘Q to only quit the app. The processes keep running and will be here when you open the app again.'
+<!-- /longclaw:event -->
