@@ -1147,3 +1147,17 @@ actor:
 
 Prototype review: scene B (The terminal tab) approved — the docked ticket panel, agent icons, the needs-you bell and row highlight, the done check, and rail counts.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_16fbd719
+kind: comment
+occurred_at: 2026-12-03T09:04:56.115Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Prototype review: scene C (From a ticket) approved — the Terminal menu (New Terminal, then the ticket's open terminals), numbered names, and the docked three-pane view.
+<!-- /longclaw:event -->
