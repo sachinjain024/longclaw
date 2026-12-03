@@ -1133,3 +1133,17 @@ actor:
 
 Prototype review: scene A (In place) approved — the two-column sidebar with the project rail, Board and terminals as tabs, and every terminal status.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b699c4c7
+kind: comment
+occurred_at: 2026-12-03T09:04:25.639Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Prototype review: scene B (The terminal tab) approved — the docked ticket panel, agent icons, the needs-you bell and row highlight, the done check, and rail counts.
+<!-- /longclaw:event -->

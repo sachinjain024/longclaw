@@ -1473,7 +1473,7 @@ const SCENES = [
   },
   {
     id: "terminal",
-    label: "B · The terminal tab",
+    label: "B · The terminal tab", approved: true,
     notes: [
       "A terminal fills the main area. Its one-row header has the running agent's mark (or the terminal glyph), the name (double-click to rename), the ticket chip on ticket terminals, the status in words, and Split Vertically, Split Horizontally and Close. The status in the header is only its mark — the words are its tooltip and what a screen reader hears (settled in review). Splits are panes inside one terminal: one row in the column, one stop on ⌃Tab. Unfocused panes dim, iTerm2-style.",
       "<strong>Changed in review.</strong> The ticket panel no longer overlays a terminal. The chip docks it beside the terminal, which gives up the width and is resized to the columns left, so nothing is hidden behind the panel. Below a 60-column floor (the 760px window) the window holds only the sidebar and the terminal, so the chip is not drawn. Opening the ticket from Board or ⌘K changes the tab; the terminal keeps running and is one click away in the sidebar. A panel docked when the window narrows past the floor closes.",
