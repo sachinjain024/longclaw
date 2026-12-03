@@ -941,9 +941,9 @@ const COPY = {
     { id: "gone.close", kind: "button", where: "Dead-shell banner", text: "Close Terminal", status: "new" },
     { id: "gone.locate", kind: "button", where: "Unreachable banner", text: "Locate…", status: "existing" },
     { id: "remove.title", kind: "dialog title", where: "Removing a project that has terminals", text: "Remove “{name}” from LongClaw?", status: "existing" },
-    { id: "remove.body", kind: "dialog body", where: "Remove project", text: "Its folder and files stay where they are.", status: "existing" },
+    { id: "remove.body", kind: "dialog body", where: "Remove project (ConfirmDialog.tsx, RemoveProjectConfirm)", text: "The folder {path} and every ticket file in it stay on disk, untouched. You can open it again anytime.", status: "existing" },
     { id: "remove.terminals", kind: "dialog body", where: "Remove project, when it has terminals", text: "Its {count} terminals close, and these stop:", status: "new" },
-    { id: "remove.confirm", kind: "button", where: "Remove project", text: "Remove", status: "existing" },
+    { id: "remove.confirm", kind: "button", where: "Remove project", text: "Remove from app", status: "existing" },
 
     /* ---- neighbours in the content header, for tone */
     { id: "header.filter", kind: "placeholder", where: "Board header", text: "Filter tickets", status: "existing" },
@@ -1757,7 +1757,7 @@ const SCENES = [
       const active = "in";
       if (app.gone === "remove") {
         const overlay = dialog(T("remove.title", { name: "longclaw" }),
-          "<p>" + T("remove.body") + "</p><p>" + T("remove.terminals", { count: 5 }) + "</p>" +
+          "<p>" + fill(T("remove.body"), { path: "<code>" + D("~/personal/repo/longclaw") + "</code>" }) + "</p><p>" + T("remove.terminals", { count: 5 }) + "</p>" +
           '<ul class="running-list"><li>' + mark({ state: "needs" }) + '' + D("LC-291a") + " · <code>" + D("claude") + '</code></li><li>' + mark({ state: "working" }) + '' + D("LC-288d") + " · <code>" + D("codex") + '</code></li><li>' + mark({ state: "running" }) + '<code>' + D("npm run dev") + "</code></li></ul>",
           T("close.cancel"), T("remove.confirm"));
         return windowFrame({ tab: "board", main: boardTab(), overlay });
