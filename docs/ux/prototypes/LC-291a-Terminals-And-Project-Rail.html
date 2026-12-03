@@ -244,6 +244,15 @@
    Row 2 holds only the labels, and is drawn only when there are some — 24px,
    the way the properties row is. The acknowledged line follows, with its rule. */
 .card-status .card-terms { flex: none; overflow: visible; }
+/* The estimate and type, first in the status row in the properties row's own
+   grammar (mono value, then the chip). The type is the one thing in the row
+   that gives way: its name shortens, and the estimate, the checklist and the
+   count stay whole. */
+.card-status .estimate { flex: none; color: var(--lc-ink-3); font-family: var(--lc-type-code-font); font-size: 10.5px; }
+.card-status .estimate.foreign { color: var(--lc-ink-disabled); font-style: italic; }
+.card-status .fraction { flex: none; }
+.card-status .label-chip { flex: 0 1 auto; min-width: 0; }
+.card-status .label-chip .label-name { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .progress-pie { flex: none; color: var(--lc-ink-3); }
 .ticket-row.acknowledged.acknowledged-agent .progress-pie { color: var(--lc-accent-agent); }
 .ticket-row.acknowledged.acknowledged-human .progress-pie { color: var(--lc-accent-human); }
@@ -1032,6 +1041,7 @@ const DATA = {
     docs: { name: "docs", color: "amber" },
     infra: { name: "infrastructure", color: "gray" },
     a11y: { name: "accessibility", color: "pink" },
+    improve: { name: "improvement", color: "cyan" },
   },
   /* The board is drawn with every kind of card the app has (the card in
      Board.tsx): due dates at each rung, priorities, labels, the checklist
@@ -1286,19 +1296,22 @@ function cardHTML(k, title, x, o) {
      labels take its place. So only a card with both — a checklist or a
      terminal, and labels — is 24px taller than today; the height is still
      arithmetic, from the ticket's own data. */
-  const status = rows && (x.fraction || mine.length);
+  /* Row 1 now also holds the estimate and the type (review of scene L): the
+     properties row is gone, so a card has at most two rows below its title. */
+  const status = rows && (x.second || x.fraction || mine.length);
   const both = status && labels.length;
-  const height = 108 + (x.second ? 24 : 0) + (rows && both ? 24 : 0) + (ack ? 28 : 0);
+  const height = 108 + (rows ? (both ? 24 : 0) : x.second ? 24 : 0) + (ack ? 28 : 0);
+  const est = x.second ? '<span class="estimate' + (x.second.foreign ? " foreign" : "") + '">' + D(x.second.estimate) + "</span>" + chip(x.second.type) : "";
   return '<button tabindex="-1" class="' + cls + '" style="position:relative;width:100%;min-width:0;height:' + height + 'px" data-act="' + (o.act || "") + '">' +
     '<span class="card-top"><span class="ticket-key">' + (ack ? '<span class="pulse-dot" aria-hidden="true"></span>' : "") + D(k) + "</span>" +
       (placement === "a" || placement === "b" ? terms : "") +
       (x.due ? '<span class="due-chip ' + x.due[0] + '">' + D(x.due[1]) + "</span>" : "") + prio + "</span>" +
     "<strong>" + D(title) + "</strong>" +
-    (x.second ? '<span class="card-second"><span class="estimate">' + D(x.second.estimate) + "</span>" + chip(x.second.type) + "</span>" : "") +
+    (x.second && !rows ? '<span class="card-second">' + est + "</span>" : "") +
     (rows
       /* Row 1: the checklist as fraction and pie, then the terminals, then
          whatever comes next. Row 2: the labels. Then the acknowledged line. */
-      ? (status ? '<span class="ticket-meta card-status">' + (x.fraction ? '<span class="fraction">' + x.fraction[0] + "/" + x.fraction[1] + "</span>" + pie(x.fraction[0], x.fraction[1]) : "") + terms + "</span>" : "") +
+      ? (status ? '<span class="ticket-meta card-status">' + est + (x.fraction ? '<span class="fraction">' + x.fraction[0] + "/" + x.fraction[1] + "</span>" + pie(x.fraction[0], x.fraction[1]) : "") + terms + "</span>" : "") +
         (labels.length ? '<span class="ticket-meta card-labels' + (status ? "" : " alone") + '">' + labels.map(chip).join("") + "</span>" : "") +
         (!status && !labels.length ? '<span class="ticket-meta"></span>' : "")
       : '<span class="ticket-meta">' + (x.fraction ? '<span class="fraction">' + x.fraction[0] + "/" + x.fraction[1] + '</span><span class="progress" aria-hidden="true"><i style="width:' + Math.round((x.fraction[0] / x.fraction[1]) * 100) + '%"></i></span>' : "") +
@@ -1848,14 +1861,15 @@ const SCENES = [
     label: "L · Every card",
     notes: [
       "Every kind of board card the app draws, at its real width (250px: a 258px column less its insets) and its real fixed height, with no terminal, one, and two. The board places cards by four fixed heights, so a new mark cannot add a row; it has to fit in a line that is already there. Each card is measured after it is drawn: <em>fits</em>, or what it clips.",
-      "<strong>Changed in review: two rows.</strong> Row 1 is the checklist as its fraction and a pie that fills to the share — 12px where the meter took 44 — then the terminal count, then whatever a later ticket adds. Row 2 is the labels alone, up to three, shortening rather than wrapping. The acknowledged line of an agent's write stays last, under its rule. Each row is drawn only when it has something in it, and a card with labels but no checklist or terminal puts its labels where row 1 would be — so it keeps today's height. Only a card with both is 24px taller. The second control shows today's card for the comparison.",
+      "<strong>Changed in review: one status row.</strong> The estimate and the type join row 1, ahead of the checklist and the terminal count, so the properties row is gone and a card has at most two rows below its title. In the row's 224px, a typical set takes about 170; on the fullest — a written-out estimate, a long type, a checklist and twelve terminals — the type's name shortens and everything else stays whole. A card with properties but no labels is now today's plain height.",
+      "<strong>Before that: two rows.</strong> Row 1 is the checklist as its fraction and a pie that fills to the share — 12px where the meter took 44 — then the terminal count, then whatever a later ticket adds. Row 2 is the labels alone, up to three, shortening rather than wrapping. The acknowledged line of an agent's write stays last, under its rule. Each row is drawn only when it has something in it, and a card with labels but no checklist or terminal puts its labels where row 1 would be — so it keeps today's height. Only a card with both is 24px taller. The second control shows today's card for the comparison.",
       "<strong>Before that: the footer.</strong> The terminal glyph, the count and the most pressing mark sit at the far right of the label footer — a row every card already reserves, so it costs no height and leaves the top line to the key, the date and the priority. An agent's write still adds its line below that footer for two minutes, as it does today. The words are the count's tooltip and screen-reader text.",
       "<strong>Measured:</strong> the footer fits every card; when long labels meet the count, the labels shorten with an ellipsis and the count stays whole, even at twelve. The two earlier answers stay here to compare: beside the key fits only by dropping the glyph on the fullest top line, and in words it is cut off on every card with a due date and a priority.",
     ],
     ask: [
       "Is 24px more on a card with both a checklist (or terminals) and labels worth the room it buys? Compare the two cards here and the board in scene A.",
       "Does the pie read as checklist progress beside its fraction, or does it need the meter's length to read at all?",
-      "Where does the estimate and type row belong now — kept above, as here, or folded into row 1?",
+      "With the type shortening first on a crowded row, is the estimate-then-type order right, or should the type come last?",
     ],
     controls: [{ key: "placement", label: "card", options: [["rows", "new rows (proposed)"], ["c", "today's footer, count at the end"]] }],
     render: () => {
@@ -1873,6 +1887,8 @@ const SCENES = [
         ["Unattributed change", "LC-277t", "Rename a label everywhere it is used", { ack: ["unknown", "⚠ changed, no actor recorded · 3m"], priority: "p3" }],
         ["Worst case: long key, 123d overdue, P1, a write just landed (on the top line, the glyph would give way)", "LC-1234x", "Release audit misses a renamed entitlement", { due: ["overdue", "123d overdue"], priority: "p1", ack: ["agent", "❯ updated by Claude Code · 14s · via file edit"] }],
         ["Footer worst case: two long labels", "LC-305p", "Keyboard focus lost after closing a terminal", { labels: ["infra", "a11y"] }],
+        ["Worst status row: written estimate, long type, checklist (and twelve terminals)", "LC-308u", "Split panes keep their sizes after a restart", { second: { estimate: "3 points", foreign: true, type: "improve" }, fraction: [12, 31], labels: ["frontend"] }],
+        ["Status row: estimate, type, checklist", "LC-309w", "Rename a terminal from its header", { second: { estimate: "13", type: "bug" }, fraction: [3, 7] }],
         ["Labels row worst case: three, two of them long", "LC-307s", "Terminal rows lose focus after a rename", { labels: ["infra", "a11y", "frontend"], fraction: [31, 31] }],
         ["Footer worst case: checklist and a long label", "LC-306r", "Terminal host handover across an update", { fraction: [12, 31], labels: ["infra"] }],
         ["Everything at once", "LC-1234x", "Release audit misses a renamed entitlement in the notarised bundle", { due: ["overdue", "12d overdue"], priority: "urgent", second: { estimate: "13", type: "bug" }, fraction: [12, 31], labels: ["platform", "bug"], ack: ["agent", "❯ updated by Claude Code · 14s · via file edit"] }],

@@ -11,7 +11,7 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T06:57:19.314Z
+updated_at: 2026-12-03T07:44:53.059Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -75,11 +75,11 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - **A ticket's terminals are its open ones.** An exited terminal counts until it is closed.
 - **The board says where work is happening.** A card or list row whose ticket has open terminals shows the terminal glyph, the count and the most pressing mark among them: needs you, then done, then an agent working. The words (`2 terminals, Claude Code needs your input`) are its tooltip and screen-reader text.
 - **The card's lower rows, rebuilt to make room** (settled in review of scene L):
-  - **Row 1, status:** the checklist fraction and a **pie** filled to its share, in place of the 44px meter (12px, exact rather than stepped; a whole checklist is a full disc; it takes the acknowledgement colour as the meter did). Then the terminal count. Later status marks are added here, left to right.
+  - **Row 1, status:** the estimate and the type (the old properties row, merged in), then the checklist fraction and a **pie** filled to its share in place of the 44px meter (12px, exact rather than stepped; a whole checklist is a full disc; it takes the acknowledgement colour as the meter did), then the terminal count. Later status marks are added here, left to right. In the row's 224px a typical set takes about 160; on the fullest (a written-out estimate, a long type, a checklist and twelve terminals) the **type's name shortens** and everything else stays whole.
   - **Row 2, labels:** the labels alone, up to three, each shortening with an ellipsis rather than wrapping (`LabelChip` wraps its name so it can).
   - Then the acknowledged line an agent's write adds, under its rule: two minutes (`ACKNOWLEDGEMENT_WINDOW_MS`), or until the ticket is opened.
   - **A row is drawn only when it has something in it.** A card with labels but no checklist or terminal puts its labels where row 1 would be. A card with neither keeps today's empty 20px row. So a card is 24px taller than today only when it has both a status and labels.
-  - **The height stays arithmetic.** `cardStrides` adds 24px when both rows are present, decided from the ticket's data (checklist, open terminals, labels), never measured. `card-height-guard` learns the new row. The properties row (estimate and type) is unchanged, above the status row.
+  - **The height stays arithmetic, and simpler.** The properties row is gone, so `--lc-size-board-card-properties` and its acknowledged pair go with it: a card is 108px, plus 24px when it has both a status and labels, plus 28px while acknowledged. `cardStrides` decides it from the ticket's data (properties, checklist, open terminals, labels), never by measuring, and `card-height-guard` learns the new rows. A card with properties and no labels is now today's plain height.
   - Measured in the prototype's scene L on every card kind, with three-label and long-label worst cases. Earlier placements are recorded there: on the top line, in words, the count was cut off beside a due date and a priority.
 - **Naming:**
   - **Automatic name:** cwd and command (`longclaw — npm run dev`), following the shell's title.
@@ -1053,6 +1053,20 @@ changes:
   - field: checklist.ck_03c4e070.text
     from: "3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); a card's terminal count and mark"
     to: "3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (checklist pie, terminal count) and labels row"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c9704e7e
+kind: update
+occurred_at: 2026-12-03T07:44:53.059Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
