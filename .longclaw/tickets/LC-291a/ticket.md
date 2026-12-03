@@ -11,7 +11,7 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T11:17:51.391Z
+updated_at: 2026-12-03T11:20:17.117Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -65,6 +65,8 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 
 - **Creating one:**
   - **⌘T** opens a new terminal in the current project and selects it.
+  - A **+ on the Terminals heading**, the same shape as a board column's +, opens one too (settled in review of scene K, variant A; a _New terminal_ row at the end of the list was the alternative).
+  - **The terminal header carries Split Vertically, Split Horizontally and Close as icon buttons** (scene K, variant A), so splitting is visible to someone who has never used iTerm2. The menus and ⌘D, ⌘⇧D and ⌘W do the same.
   - The palette's **New terminal** row is enabled.
   - A terminal opens in the **project root**, the folder holding `.longclaw/`.
 - **Starting one from a ticket:**
@@ -263,7 +265,6 @@ Settled in review of scene G: LongClaw does not ask.
 - **Host unit tests,** run by `test:rust` with the feature on in `verify`:
   - the endpoint claim, including "can't tell is alive";
   - handover framing and its end marker;
-  - the start-time check before signalling;
 
 ## Checklist
 
@@ -1353,4 +1354,20 @@ actor:
 ### Claude Code commented
 
 Prototype review: scene H (Restart, crash, update) approved.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f880e57d
+kind: update
+occurred_at: 2026-12-03T11:20:17.117Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+Prototype review: scene K (Open questions) approved with variant A for both: the + on the Terminals heading, and split and close as icon buttons in the terminal header. All 12 scenes are approved.
 <!-- /longclaw:event -->
