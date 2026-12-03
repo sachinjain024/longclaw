@@ -8,7 +8,7 @@ priority: none
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T11:59:28.568Z
+updated_at: 2026-12-03T12:12:07.311Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -30,7 +30,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - It is one flat list in the registry's stored `order`. The **Starred concept is removed**: no Star/Unstar, and the `starred` field is ignored.
   - Drag to reorder. ⌘1–9 counts positions in the rail, as today.
   - The active project gets an edge bar and a filled tile.
-  - Each tile has the project's right-click menu and keeps the ⚠ Unreachable state.
+  - **A tile has no right-click menu** (settled in review of the spec, PR #113). Today's project-row menu goes: Star with Starred, and _Rename_ and _Remove from app_ to the project's Settings (its Name field and its danger zone). A tile keeps the ⚠ Unreachable state.
   - The name appears in a tooltip and an `aria-label`, and the rail uses roving focus.
   - A **+** tile at the bottom opens _Create project_ / _Open folder…_, replacing the footer pair. The create form opens in the options column.
   - Custom project icons and colours are a separate follow-up ticket.
@@ -135,7 +135,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 ## Projects that move or go away
 
 - **Removing a project:**
-  - Still from the project's Settings only (**Remove from app**); the rail has no menu for it (settled in review of scene I).
+  - Still from the project's Settings only (**Remove from app**); the rail has no right-click menu at all (settled in review of scene I and of the spec).
   - The dialog's body changes for every removal: _Project files and tickets live in the directory. You can open the project anytime later._ With terminals it adds _The following active terminals will get closed:_ and lists them.
   - Confirming stops its shells and deletes its terminal state and resume records.
   - Files are never touched.
@@ -1665,4 +1665,20 @@ changes:
 ### Claude Code updated this ticket
 
 Review of the spec (PR #113, e0c634a): its gaps against the ticket are filled. 0.2 no longer waits on spike results; the open agent facts are 2.1's. Scene D's decision line now names Restart Shell on exited terminals, as the copy deck and the Terminals section do.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_0228e26d
+kind: update
+occurred_at: 2026-12-03T12:12:07.311Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+Decided on the spec review's point 3: a rail tile has no right-click menu. Rename and Remove from app live in the project's Settings; Star goes with Starred.
 <!-- /longclaw:event -->

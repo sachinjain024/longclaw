@@ -554,6 +554,9 @@ checklist as a small pie.
     its positions.
   - The active project's tile has an edge bar and a filled tile.
   - An unreachable project's tile keeps the ⚠ state.
+  - **A tile has no right-click menu.** Today's project-row menu goes: Star
+    with Starred, and _Rename_ and _Remove from app_ to the project's Settings
+    (its Name field and its danger zone).
   - The name is the tile's tooltip and part of its accessible name, and the rail
     uses roving focus.
   - The only badge is the count of the project's agents that need you, on every
@@ -712,7 +715,8 @@ library, and it is checked in a real WebKit by the gates below.
 - An "unread output" state.
 - Hooks for Cursor's terminal agent until it is confirmed to run them. Resume for
   Antigravity until it can resume a chosen session.
-- A rail menu for removing a project: removal stays in Settings.
+- Any right-click menu on a rail tile: renaming and removing a project stay in
+  its Settings.
 - Windows, Linux, Intel and remote terminals. Sharing terminal state with a team.
 - Bringing the shipped app's copy in line with the copy guidelines (LC-294y).
 
