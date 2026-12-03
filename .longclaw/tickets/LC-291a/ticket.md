@@ -11,12 +11,12 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T06:04:39.332Z
+updated_at: 2026-12-03T06:18:19.423Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
 
-**Prototype:** `docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html`. Open it in a browser. It has 11 scenes, a copy deck and a Feedback scene that turns review notes into one Markdown block for this ticket.
+**Prototype:** `docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html`. Open it in a browser. It has 12 scenes, a copy deck and a Feedback scene that turns review notes into one Markdown block for this ticket.
 
 ## Delivery
 
@@ -73,7 +73,9 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - **LongClaw never starts an agent.** You type `claude`, `codex` or anything else yourself. There is no _Start agent_ and no per-project agent command.
   - **Picking an open terminal switches to it.** Either way, on a window wide enough the ticket panel docks to its right: sidebar, terminal, ticket.
   - **A ticket's terminals are its open ones.** An exited terminal counts until it is closed.
-- **The board says where work is happening.** A card or list row whose ticket has open terminals shows `N terminals` and the most pressing mark among them: needs you, then done, then an agent working.
+- **The board says where work is happening.** A card or list row whose ticket has open terminals shows, beside the key, the terminal glyph, the count and the most pressing mark among them: needs you, then done, then an agent working. The words (`2 terminals, Claude Code needs your input`) are its tooltip and screen-reader text.
+  - **It never changes a card's height or pushes anything out.** It fits the top line of every card kind: due date at any rung, a P chip or urgent, the pulse of an acknowledged write. The key, the date and the priority never shrink. On the fullest top line (a long key, a three-digit overdue, a P chip and a pulse) the glyph is dropped whole and the count and mark stay. The app decides that from the card's own data, as it decides `CARD_LABEL_LIMIT`.
+  - Measured in the prototype's scene L: in words it does not fit beside a due date and a priority, and in the label footer it would cost a label.
 - **Naming:**
   - **Automatic name:** cwd and command (`longclaw — npm run dev`), following the shell's title.
   - **Rename:** double-click the row, _Rename_ in its menu, or Enter on the focused row. It is an inline field: Enter saves, Esc cancels, and an empty name restores the automatic one. A user-given name sticks.
@@ -974,6 +976,34 @@ changes:
   - field: checklist.ck_03c4e070.text
     from: "3.7 Terminals: start from a ticket (shell default, Start agent with --session-id, reuse live terminal); per-project agent command"
     to: "3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); a card's terminal count and mark"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ea22c103
+kind: update
+occurred_at: 2026-12-03T06:18:11.887Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a475465c
+kind: update
+occurred_at: 2026-12-03T06:18:19.423Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

@@ -73,6 +73,31 @@ Give every scene an `ask`: the specific questions the reviewer should answer
 there. "Does it look right?" is not an ask; "Is the remove action findable
 without hovering?" is.
 
+**Whenever a scene draws the board, draw every kind of card on it.** Use the
+card's real markup from `Board.tsx`, not a key and a title. Include:
+
+- a plain card;
+- a due date at each rung: overdue, today, approaching, beyond;
+- priority: the dash, a P chip, urgent;
+- labels, and the checklist fraction beside a label;
+- the properties row (estimate and type);
+- the acknowledged footer for each actor: agent, human, unattributed;
+- a selected card;
+- one card with all of them at once.
+
+Draw each card at its **real width and fixed height**. A card is 250px: its
+258px column less the stack's 4px insets. Its height is one of the
+`--lc-size-board-card*` tokens, because the column places cards by those heights.
+A card drawn at its natural height or a stretched width hides exactly the
+conflict a reviewer needs to see.
+
+If the ticket adds anything to a card, also add a matrix scene: every card kind
+beside the new mark's states. Measure each card after it renders: does the top
+line overflow, does the footer clip, does the content outgrow the height? Then
+add a worst-case row that is fuller than any real card. LC-291a's scene L is the
+model; it found that *2 terminals* in words does not fit beside a due date and a
+priority.
+
 **Done when:** every item from step 1 is drawn by some scene or listed in the
 page's header as not drawn, with the reason, and every scene has at least one
 ask.
