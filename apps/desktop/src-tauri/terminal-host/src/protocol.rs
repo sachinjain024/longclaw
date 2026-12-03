@@ -8,47 +8,205 @@
 //! ```
 //!
 //! The payload carries terminal bytes (input, output, a snapshot) so they cross
-//! without encoding; it is empty for every other frame. The app's host client
-//! and the tests speak it through [`read_frame`] and [`write_frame`].
+//! without encoding; it is empty for every other frame. Headers are the two
+//! closed, tagged shapes below, camelCase on the wire as ADR 0007 has the app's
+//! own IPC: a client sends a [`Request`], the host sends a [`Message`].
 //!
-//! The spec fixes one thing about the shape: `hello` and its reply never change
-//! shape, so that a newer app can always ask an older host what it speaks.
+//! | request  | answer                                             |
+//! |----------|----------------------------------------------------|
+//! | `hello`  | `hello`                                            |
+//! | `create` | `created`                                          |
+//! | `attach` | `snapshot` (the repaint as payload), then the stream: `output` frames, and `exit` last |
+//! | `detach` | none; the stream stops                             |
+//! | `input`  | none; the payload is written to the shell          |
+//! | `resize` | none                                               |
+//! | `list`   | `terminals`                                        |
 //!
-//! Requests, client to host:
-//!
-//! | type     | fields                    | payload | answer                          |
-//! |----------|---------------------------|---------|---------------------------------|
-//! | `hello`  | `protocolVersion`         |         | `hello`                         |
-//! | `create` | `cols`, `rows`, `cwd`?    |         | `created` `{ id, pid }`         |
-//! | `attach` | `id`                      |         | `snapshot`, then the stream     |
-//! | `detach` | `id`                      |         | none; the stream stops          |
-//! | `input`  | `id`                      | bytes   | none                            |
-//! | `resize` | `id`, `cols`, `rows`      |         | none                            |
-//! | `list`   |                           |         | `terminals` `{ terminals }`     |
-//!
-//! Each entry of `terminals` is `{ id, pid, exited, attached }`, where
-//! `attached` counts the clients receiving its stream.
-//!
-//! Frames the host sends: `hello` `{ protocolVersion, handoff }`; `created`;
-//! `snapshot` `{ id, cols, rows }` with the repaint as payload; `output`
-//! `{ id }` with bytes; `exit` `{ id, code, signal }`, the last frame for a
-//! terminal; `terminals`; and `error` `{ message }` for a request it refused.
+//! A request the host refuses is answered with an `error`, in ADR 0010's shape
+//! (`code`, `message`, `recoverable`, `context`), and the connection stays
+//! open. The spec fixes one thing about the shapes: `hello` and its answer
+//! never change, so a newer app can always ask an older host what it speaks.
 //!
 //! A frame is at most [`MAX_FRAME`] bytes in each part, so a corrupt length
 //! cannot make either side allocate without bound.
 
+use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
+use std::path::PathBuf;
 
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// The version `hello` reports. A change to any frame other than `hello`
+/// The version `hello` reports. A change to any shape other than `hello`
 /// raises it.
 pub const PROTOCOL_VERSION: u32 = 1;
 
 /// The largest header or payload either side accepts.
 pub const MAX_FRAME: u32 = 16 * 1024 * 1024;
 
-/// One frame: its header, whose `type` names it, and its payload.
+/// A terminal's id, unique within one host.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct TerminalId(pub String);
+
+impl std::fmt::Display for TerminalId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// A terminal's size in cells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Size {
+    pub cols: u16,
+    pub rows: u16,
+}
+
+impl Size {
+    /// The range a side may be: a terminal of one column cannot wrap, and a
+    /// thousand is past any screen.
+    pub const RANGE: std::ops::RangeInclusive<u16> = 2..=1000;
+
+    pub fn is_valid(self) -> bool {
+        Self::RANGE.contains(&self.cols) && Self::RANGE.contains(&self.rows)
+    }
+}
+
+/// What a client asks of the host.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Request {
+    Hello {
+        protocol_version: u32,
+    },
+    /// Start a shell. `cwd` is the project root; `ticket` is set on a
+    /// ticket's terminal.
+    Create {
+        #[serde(flatten)]
+        size: Size,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cwd: Option<PathBuf>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ticket: Option<String>,
+    },
+    Attach {
+        id: TerminalId,
+    },
+    Detach {
+        id: TerminalId,
+    },
+    /// The payload is the bytes to write.
+    Input {
+        id: TerminalId,
+    },
+    Resize {
+        id: TerminalId,
+        #[serde(flatten)]
+        size: Size,
+    },
+    List,
+}
+
+/// What the host sends.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Message {
+    Hello {
+        protocol_version: u32,
+        /// Whether this host is waiting to receive another host's terminals
+        /// (checklist 2.3). Always false until then.
+        handoff: bool,
+    },
+    Created {
+        id: TerminalId,
+        pid: u32,
+    },
+    /// The payload repaints the terminal on a fresh one of this size.
+    Snapshot {
+        id: TerminalId,
+        #[serde(flatten)]
+        size: Size,
+    },
+    /// The payload is what the shell wrote.
+    Output {
+        id: TerminalId,
+    },
+    /// The shell has ended: the last frame for this terminal. `code` is its
+    /// exit status, or `signal` the signal that ended it.
+    Exit {
+        id: TerminalId,
+        code: Option<i32>,
+        signal: Option<i32>,
+    },
+    Terminals {
+        terminals: Vec<TerminalInfo>,
+    },
+    Error(HostError),
+}
+
+/// One entry of `terminals`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalInfo {
+    pub id: TerminalId,
+    pub pid: u32,
+    pub exited: bool,
+    /// How many clients are receiving its stream.
+    pub attached: usize,
+}
+
+/// A refused request, in ADR 0010's shape.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HostError {
+    pub code: ErrorCode,
+    pub message: String,
+    /// Whether trying again may succeed.
+    pub recoverable: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub context: BTreeMap<String, String>,
+}
+
+/// What a client switches on. Closed: a new failure gets a new code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorCode {
+    /// The frame is not a request this host knows, or a field is out of range.
+    BadRequest,
+    /// No terminal has that id.
+    UnknownTerminal,
+    /// The shell could not be started.
+    SpawnFailed,
+    /// Writing to or resizing the terminal failed.
+    TerminalIo,
+}
+
+impl HostError {
+    pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
+        HostError {
+            code,
+            message: message.into(),
+            recoverable: matches!(code, ErrorCode::SpawnFailed | ErrorCode::TerminalIo),
+            context: BTreeMap::new(),
+        }
+    }
+
+    pub fn with(mut self, key: &str, value: impl Into<String>) -> Self {
+        self.context.insert(key.to_owned(), value.into());
+        self
+    }
+}
+
+/// One frame as read off the wire: a header not yet known to be well formed,
+/// and the payload.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frame {
     pub header: Value,
@@ -56,45 +214,25 @@ pub struct Frame {
 }
 
 impl Frame {
-    pub fn new(header: Value) -> Self {
-        Frame {
-            header,
-            payload: Vec::new(),
-        }
-    }
-
-    pub fn with_payload(header: Value, payload: Vec<u8>) -> Self {
-        Frame { header, payload }
-    }
-
-    /// The header's `type`, or `""`.
-    pub fn kind(&self) -> &str {
-        self.header
-            .get("type")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-    }
-
-    /// A string field of the header.
-    pub fn str(&self, key: &str) -> Option<&str> {
-        self.header.get(key).and_then(Value::as_str)
-    }
-
-    /// An unsigned field of the header.
-    pub fn u64(&self, key: &str) -> Option<u64> {
-        self.header.get(key).and_then(Value::as_u64)
+    /// The header as `T`, or why it is not one.
+    pub fn decode<T: DeserializeOwned>(&self) -> Result<T, serde_json::Error> {
+        T::deserialize(&self.header)
     }
 }
 
-pub fn write_frame(writer: &mut impl Write, frame: &Frame) -> io::Result<()> {
-    let header = serde_json::to_vec(&frame.header)?;
-    let mut bytes = Vec::with_capacity(8 + header.len() + frame.payload.len());
+/// Write `header` and `payload` as one frame, in one write, so two writers
+/// sharing a socket cannot interleave halves of their frames.
+pub fn write_frame(
+    writer: &mut impl Write,
+    header: &impl Serialize,
+    payload: &[u8],
+) -> io::Result<()> {
+    let header = serde_json::to_vec(header)?;
+    let mut bytes = Vec::with_capacity(8 + header.len() + payload.len());
     bytes.extend_from_slice(&length(header.len())?.to_be_bytes());
     bytes.extend_from_slice(&header);
-    bytes.extend_from_slice(&length(frame.payload.len())?.to_be_bytes());
-    bytes.extend_from_slice(&frame.payload);
-    // One write per frame, so two writers sharing a socket cannot interleave
-    // halves of their frames.
+    bytes.extend_from_slice(&length(payload.len())?.to_be_bytes());
+    bytes.extend_from_slice(payload);
     writer.write_all(&bytes)?;
     writer.flush()
 }
@@ -142,30 +280,120 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    fn id(id: &str) -> TerminalId {
+        TerminalId(id.into())
+    }
+
     #[test]
     fn a_frame_round_trips_with_and_without_a_payload() {
-        let frames = [
-            Frame::new(json!({ "type": "hello", "protocolVersion": 1 })),
-            Frame::with_payload(
-                json!({ "type": "input", "id": "t1" }),
-                b"ls\r\x00\xff".to_vec(),
+        let mut wire = Vec::new();
+        write_frame(&mut wire, &Request::List, b"").unwrap();
+        write_frame(&mut wire, &Request::Input { id: id("t1") }, b"ls\r\x00\xff").unwrap();
+        let mut reader = wire.as_slice();
+        let first = read_frame(&mut reader).unwrap().unwrap();
+        assert_eq!(first.decode::<Request>().unwrap(), Request::List);
+        assert!(first.payload.is_empty());
+        let second = read_frame(&mut reader).unwrap().unwrap();
+        assert_eq!(
+            second.decode::<Request>().unwrap(),
+            Request::Input { id: id("t1") }
+        );
+        assert_eq!(second.payload, b"ls\r\x00\xff");
+        assert_eq!(read_frame(&mut reader).unwrap(), None, "a clean end");
+    }
+
+    /// The wire shapes, pinned: the app's host client will be written against
+    /// these, and `hello` may never change.
+    #[test]
+    fn the_shapes_on_the_wire() {
+        let cases = [
+            (
+                serde_json::to_value(Request::Hello {
+                    protocol_version: 1,
+                })
+                .unwrap(),
+                json!({ "type": "hello", "protocolVersion": 1 }),
+            ),
+            (
+                serde_json::to_value(Message::Hello {
+                    protocol_version: 1,
+                    handoff: false,
+                })
+                .unwrap(),
+                json!({ "type": "hello", "protocolVersion": 1, "handoff": false }),
+            ),
+            (
+                serde_json::to_value(Request::Create {
+                    size: Size { cols: 80, rows: 24 },
+                    cwd: Some("/p".into()),
+                    ticket: None,
+                })
+                .unwrap(),
+                json!({ "type": "create", "cols": 80, "rows": 24, "cwd": "/p" }),
+            ),
+            (
+                serde_json::to_value(Message::Snapshot {
+                    id: id("t1"),
+                    size: Size { cols: 80, rows: 24 },
+                })
+                .unwrap(),
+                json!({ "type": "snapshot", "id": "t1", "cols": 80, "rows": 24 }),
+            ),
+            (
+                serde_json::to_value(Message::Exit {
+                    id: id("t1"),
+                    code: Some(3),
+                    signal: None,
+                })
+                .unwrap(),
+                json!({ "type": "exit", "id": "t1", "code": 3, "signal": null }),
+            ),
+            (
+                serde_json::to_value(Message::Error(
+                    HostError::new(ErrorCode::UnknownTerminal, "No terminal t9.").with("id", "t9"),
+                ))
+                .unwrap(),
+                json!({
+                    "type": "error",
+                    "code": "unknown_terminal",
+                    "message": "No terminal t9.",
+                    "recoverable": false,
+                    "context": { "id": "t9" },
+                }),
             ),
         ];
-        let mut wire = Vec::new();
-        for frame in &frames {
-            write_frame(&mut wire, frame).unwrap();
+        for (actual, expected) in cases {
+            assert_eq!(actual, expected);
         }
-        let mut reader = wire.as_slice();
-        for frame in &frames {
-            assert_eq!(read_frame(&mut reader).unwrap().as_ref(), Some(frame));
-        }
-        assert_eq!(read_frame(&mut reader).unwrap(), None, "a clean end");
+    }
+
+    #[test]
+    fn a_request_parses_from_the_wire_shape() {
+        let frame = Frame {
+            header: json!({ "type": "resize", "id": "t2", "cols": 100, "rows": 30 }),
+            payload: Vec::new(),
+        };
+        assert_eq!(
+            frame.decode::<Request>().unwrap(),
+            Request::Resize {
+                id: id("t2"),
+                size: Size {
+                    cols: 100,
+                    rows: 30
+                }
+            }
+        );
+        let unknown = Frame {
+            header: json!({ "type": "reboot" }),
+            payload: Vec::new(),
+        };
+        assert!(unknown.decode::<Request>().is_err());
     }
 
     #[test]
     fn a_frame_cut_short_is_an_error_not_an_end() {
         let mut wire = Vec::new();
-        write_frame(&mut wire, &Frame::new(json!({ "type": "list" }))).unwrap();
+        write_frame(&mut wire, &Request::List, b"").unwrap();
         wire.truncate(wire.len() - 2);
         assert!(read_frame(&mut wire.as_slice()).is_err());
     }

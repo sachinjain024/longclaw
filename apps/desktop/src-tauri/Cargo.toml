@@ -11,9 +11,9 @@ license = "MPL-2.0"
 # CLI is asked for by name (`--bin longclaw`).
 default-run = "longclaw-desktop"
 
-# The terminal host (LC-291a) is its own binary, so it is its own package. It
-# is not a dependency of the app: a release build does not compile it, and the
-# `terminals` feature is what will bundle it.
+# The terminal host (LC-291a) is its own binary, so it is its own package. The
+# app depends on it only through the `terminals` feature, below, so a release
+# build does not compile it.
 [workspace]
 members = ["terminal-host"]
 
@@ -42,10 +42,14 @@ update-probe = []
 # the terminal host binary, its commands and its dependencies, so a release
 # build compiles all of them out. `npm run dev` turns it on; launch makes it
 # the default and then deletes it. `release:audit` fails if a release build
-# would enable it.
-terminals = []
+# would enable it. The host's own package is its optional dependency, so a
+# build without the feature does not compile it.
+terminals = ["dep:longclaw-terminal-host"]
 
 [dependencies]
+# The terminal host's protocol, for the host client (LC-291a). Only with the
+# `terminals` feature.
+longclaw-terminal-host = { path = "terminal-host", optional = true }
 chrono = { version = "0.4", features = ["serde"] }
 hex = "0.4"
 notify = "8"

@@ -3,8 +3,13 @@
 //! Each terminal has one reader thread. It reads the PTY, feeds the bytes to
 //! the screen model and forwards them to every attached client, all under the
 //! terminal's lock. Attaching takes the same lock to render the snapshot and
-//! join the subscribers, so a client sees every byte exactly once: before the
-//! snapshot's point, inside it, and after it, on the stream.
+//! join the subscribers, so a client sees every byte exactly once: inside the
+//! snapshot or after it, on the stream.
+//!
+//! The exit follows the PTY closing. A background job cannot hold it open past
+//! the shell: the shell leads the PTY's session, and when it exits macOS
+//! revokes the terminal for every process still using it, even one that has
+//! left the session (`tests/socket.rs` holds this).
 //!
 //! Each connection has a writer thread fed by a channel, so a slow client
 //! never holds a terminal's lock while its socket drains.
@@ -13,26 +18,35 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Read, Write};
+use std::mem;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
+use std::process::Child;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
 use alacritty_terminal::event::{Event, EventListener};
-use alacritty_terminal::term::test::TermSize;
 use alacritty_terminal::term::{Config, Term};
 use alacritty_terminal::vte::ansi::Processor;
-use serde_json::{json, Value};
 
-use crate::protocol::{read_frame, write_frame, Frame, PROTOCOL_VERSION};
+use crate::protocol::{
+    read_frame, write_frame, ErrorCode, HostError, Message, Request, Size, TerminalId,
+    TerminalInfo, MAX_FRAME, PROTOCOL_VERSION,
+};
 use crate::pty::{self, Spawn};
-use crate::snapshot::snapshot;
+use crate::snapshot::snapshot_within;
 
-/// Lines of scrollback a model keeps, and a snapshot carries.
+/// Lines of scrollback a model keeps, and the most a snapshot carries.
 const SCROLLBACK: usize = 10_000;
+
+/// Room in a snapshot frame for the title, which follows the repaint.
+const TITLE_ROOM: usize = 64 * 1024;
+
+/// A frame on its way to a client: its header and payload.
+type Outgoing = (Message, Vec<u8>);
 
 /// How the host was started.
 #[derive(Clone)]
@@ -47,6 +61,7 @@ pub struct Options {
 /// Serve `listener` until it fails.
 pub fn serve(listener: UnixListener, options: Options) -> io::Result<()> {
     let host = Arc::new(Host {
+        lang: pty::lang(),
         options,
         terminals: Mutex::new(HashMap::new()),
         next_id: AtomicU64::new(1),
@@ -62,47 +77,54 @@ pub fn serve(listener: UnixListener, options: Options) -> io::Result<()> {
 
 struct Host {
     options: Options,
-    terminals: Mutex<HashMap<String, Arc<Terminal>>>,
+    /// `LANG` for every shell, read once.
+    lang: String,
+    terminals: Mutex<HashMap<TerminalId, Arc<Terminal>>>,
     next_id: AtomicU64,
     next_connection: AtomicU64,
 }
 
 struct Terminal {
-    id: String,
+    id: TerminalId,
     pid: u32,
     master: Arc<File>,
     state: Mutex<State>,
-    /// How many clients are attached: the model answers terminal queries
-    /// itself only while this is zero, because an attached client's own
-    /// terminal answers them.
+    /// How many clients are attached, kept equal to `State::subscribers`'s
+    /// length. The model answers terminal queries itself only while this is
+    /// zero, because an attached client's own terminal answers them.
     attached: Arc<AtomicUsize>,
     /// The last title the shell set, which the header names the terminal by.
     title: Arc<Mutex<Option<String>>>,
+    /// Answers to terminal queries, written to the PTY once the lock is
+    /// released: a shell that is not reading its input must not stall the
+    /// reader while it holds the lock.
+    answers: Arc<Mutex<Vec<u8>>>,
 }
 
 struct State {
     term: Term<Responder>,
     parser: Processor,
-    subscribers: Vec<(u64, Sender<Frame>)>,
-    exit: Option<Value>,
-    cols: u16,
-    rows: u16,
+    subscribers: Vec<(u64, Sender<Outgoing>)>,
+    exit: Option<Message>,
+    size: Size,
 }
 
-/// The model's event sink. Answers queries (cursor position, device
-/// attributes) on the PTY while no client is attached, and keeps the title.
-#[derive(Clone)]
+/// The model's event sink: queues answers to queries (cursor position, device
+/// attributes) while no client is attached, and keeps the title.
 struct Responder {
-    master: Arc<File>,
     attached: Arc<AtomicUsize>,
     title: Arc<Mutex<Option<String>>>,
+    answers: Arc<Mutex<Vec<u8>>>,
 }
 
 impl EventListener for Responder {
     fn send_event(&self, event: Event) {
         match event {
             Event::PtyWrite(text) if self.attached.load(Ordering::SeqCst) == 0 => {
-                let _ = (&*self.master).write_all(text.as_bytes());
+                self.answers
+                    .lock()
+                    .unwrap()
+                    .extend_from_slice(text.as_bytes());
             }
             Event::Title(title) => *self.title.lock().unwrap() = Some(title),
             Event::ResetTitle => *self.title.lock().unwrap() = None,
@@ -114,13 +136,13 @@ impl EventListener for Responder {
 impl Host {
     fn connection(self: Arc<Self>, stream: UnixStream) {
         let connection = self.next_connection.fetch_add(1, Ordering::SeqCst);
-        let (sender, receiver) = mpsc::channel::<Frame>();
+        let (sender, receiver) = mpsc::channel::<Outgoing>();
         let Ok(mut writer) = stream.try_clone() else {
             return;
         };
         let writing = thread::spawn(move || {
-            for frame in receiver {
-                if write_frame(&mut writer, &frame).is_err() {
+            for (message, payload) in receiver {
+                if write_frame(&mut writer, &message, &payload).is_err() {
                     break;
                 }
             }
@@ -129,8 +151,14 @@ impl Host {
         let mut reader = stream;
         let mut attached: Vec<Arc<Terminal>> = Vec::new();
         while let Ok(Some(frame)) = read_frame(&mut reader) {
-            if let Err(message) = self.request(&frame, connection, &sender, &mut attached) {
-                let _ = sender.send(Frame::new(json!({ "type": "error", "message": message })));
+            let outcome = frame
+                .decode::<Request>()
+                .map_err(|error| HostError::new(ErrorCode::BadRequest, error.to_string()))
+                .and_then(|request| {
+                    self.request(request, frame.payload, connection, &sender, &mut attached)
+                });
+            if let Err(error) = outcome {
+                let _ = sender.send((Message::Error(error), Vec::new()));
             }
         }
         // The client is gone: leave every terminal it was attached to, which
@@ -144,88 +172,149 @@ impl Host {
 
     fn request(
         self: &Arc<Self>,
-        frame: &Frame,
+        request: Request,
+        payload: Vec<u8>,
         connection: u64,
-        sender: &Sender<Frame>,
+        sender: &Sender<Outgoing>,
         attached: &mut Vec<Arc<Terminal>>,
-    ) -> Result<(), String> {
-        match frame.kind() {
-            "hello" => {
-                let _ = sender.send(Frame::new(json!({
-                    "type": "hello",
-                    "protocolVersion": PROTOCOL_VERSION,
-                    "handoff": false,
-                })));
+    ) -> Result<(), HostError> {
+        match request {
+            Request::Hello { .. } => {
+                let hello = Message::Hello {
+                    protocol_version: PROTOCOL_VERSION,
+                    handoff: false,
+                };
+                let _ = sender.send((hello, Vec::new()));
             }
-            "create" => {
-                let cols = dimension(frame, "cols")?;
-                let rows = dimension(frame, "rows")?;
-                let cwd = frame.str("cwd").map(PathBuf::from);
-                let terminal = self.create(cols, rows, cwd).map_err(|e| e.to_string())?;
-                let _ = sender.send(Frame::new(json!({
-                    "type": "created",
-                    "id": terminal.id,
-                    "pid": terminal.pid,
-                })));
+            Request::Create { size, cwd, ticket } => {
+                let terminal = self.create(valid(size)?, cwd, ticket)?;
+                let created = Message::Created {
+                    id: terminal.id.clone(),
+                    pid: terminal.pid,
+                };
+                let _ = sender.send((created, Vec::new()));
             }
-            "attach" => {
-                let terminal = self.terminal(frame)?;
+            Request::Attach { id } => {
+                let terminal = self.terminal(&id)?;
                 terminal.attach(connection, sender.clone());
                 if !attached.iter().any(|t| Arc::ptr_eq(t, &terminal)) {
                     attached.push(terminal);
                 }
             }
-            "detach" => {
-                let terminal = self.terminal(frame)?;
+            Request::Detach { id } => {
+                let terminal = self.terminal(&id)?;
                 terminal.detach(connection);
                 attached.retain(|t| !Arc::ptr_eq(t, &terminal));
             }
-            "input" => {
-                let terminal = self.terminal(frame)?;
+            Request::Input { id } => {
+                let terminal = self.terminal(&id)?;
                 (&*terminal.master)
-                    .write_all(&frame.payload)
-                    .map_err(|e| e.to_string())?;
+                    .write_all(&payload)
+                    .map_err(|error| io_error(&id, "write to", error))?;
             }
-            "resize" => {
-                let terminal = self.terminal(frame)?;
-                terminal.resize(dimension(frame, "cols")?, dimension(frame, "rows")?)?;
+            Request::Resize { id, size } => {
+                self.terminal(&id)?.resize(valid(size)?)?;
             }
-            "list" => {
-                let terminals: Vec<Value> = self
+            Request::List => {
+                let terminals = self
                     .terminals
                     .lock()
                     .unwrap()
                     .values()
-                    .map(|t| {
-                        json!({
-                            "id": t.id,
-                            "pid": t.pid,
-                            "exited": t.state.lock().unwrap().exit.is_some(),
-                            "attached": t.attached.load(Ordering::SeqCst),
-                        })
-                    })
+                    .map(|terminal| terminal.info())
                     .collect();
-                let _ = sender.send(Frame::new(
-                    json!({ "type": "terminals", "terminals": terminals }),
-                ));
+                let _ = sender.send((Message::Terminals { terminals }, Vec::new()));
             }
-            other => return Err(format!("unknown request type {other:?}")),
         }
         Ok(())
     }
 
-    fn terminal(&self, frame: &Frame) -> Result<Arc<Terminal>, String> {
-        let id = frame.str("id").ok_or("the request has no id")?;
+    fn terminal(&self, id: &TerminalId) -> Result<Arc<Terminal>, HostError> {
         self.terminals
             .lock()
             .unwrap()
             .get(id)
             .cloned()
-            .ok_or_else(|| format!("no terminal {id:?}"))
+            .ok_or_else(|| {
+                HostError::new(ErrorCode::UnknownTerminal, format!("No terminal {id}."))
+                    .with("id", id.to_string())
+            })
     }
 
-    fn create(&self, cols: u16, rows: u16, cwd: Option<PathBuf>) -> io::Result<Arc<Terminal>> {
-        let id = format!("t{}", self.next_id.fetch_add(1, Ordering::SeqCst));
+    fn create(
+        &self,
+        size: Size,
+        cwd: Option<PathBuf>,
+        ticket: Option<String>,
+    ) -> Result<Arc<Terminal>, HostError> {
+        let id = TerminalId(format!("t{}", self.next_id.fetch_add(1, Ordering::SeqCst)));
+        // A project root that is not a folder is not where the shell starts,
+        // so the shell is not told it is.
+        let root = cwd.filter(|cwd| cwd.is_dir());
+        let shell = pty::spawn(Spawn {
+            program: self.options.shell.clone(),
+            env: self.environment(&id, root.as_ref(), ticket),
+            cwd: root,
+            size,
+        })
+        .map_err(|error| {
+            HostError::new(
+                ErrorCode::SpawnFailed,
+                format!("The shell did not start: {error}."),
+            )
+        })?;
+
+        let attached = Arc::new(AtomicUsize::new(0));
+        let title = Arc::new(Mutex::new(None));
+        let answers = Arc::new(Mutex::new(Vec::new()));
+        let term = Term::new(
+            Config {
+                scrolling_history: SCROLLBACK,
+                ..Config::default()
+            },
+            &size,
+            Responder {
+                attached: Arc::clone(&attached),
+                title: Arc::clone(&title),
+                answers: Arc::clone(&answers),
+            },
+        );
+        let terminal = Arc::new(Terminal {
+            id: id.clone(),
+            pid: shell.child.id(),
+            master: Arc::new(shell.master),
+            state: Mutex::new(State {
+                term,
+                parser: Processor::new(),
+                subscribers: Vec::new(),
+                exit: None,
+                size,
+            }),
+            attached,
+            title,
+            answers,
+        });
+        self.terminals
+            .lock()
+            .unwrap()
+            .insert(id, Arc::clone(&terminal));
+
+        let reading = Arc::clone(&terminal);
+        let child = shell.child;
+        thread::spawn(move || {
+            reading.read();
+            reading.exited(child);
+        });
+        Ok(terminal)
+    }
+
+    /// The spec's environment, over the host's own.
+    fn environment(
+        &self,
+        id: &TerminalId,
+        root: Option<&PathBuf>,
+        ticket: Option<String>,
+    ) -> Vec<(OsString, OsString)> {
         let mut env: Vec<(OsString, OsString)> = vec![
             ("TERM".into(), "xterm-256color".into()),
             ("COLORTERM".into(), "truecolor".into()),
@@ -234,70 +323,26 @@ impl Host {
                 "TERM_PROGRAM_VERSION".into(),
                 env!("CARGO_PKG_VERSION").into(),
             ),
-            ("LONGCLAW_TERMINAL_ID".into(), id.clone().into()),
+            ("LANG".into(), self.lang.clone().into()),
+            ("LONGCLAW_TERMINAL_ID".into(), id.0.clone().into()),
             (
                 "LONGCLAW_TERMINAL_SOCKET".into(),
                 self.options.socket.clone().into(),
             ),
         ];
-        if std::env::var_os("LANG").is_none() {
-            env.push(("LANG".into(), "en_US.UTF-8".into()));
+        if let Some(root) = root {
+            env.push(("LONGCLAW_PROJECT_ROOT".into(), root.clone().into()));
         }
-        if let Some(cwd) = &cwd {
-            env.push(("LONGCLAW_PROJECT_ROOT".into(), cwd.clone().into()));
+        if let Some(ticket) = ticket {
+            env.push(("LONGCLAW_TICKET".into(), ticket.into()));
         }
-        let shell = pty::spawn(Spawn {
-            program: self.options.shell.clone(),
-            cwd,
-            cols,
-            rows,
-            env,
-        })?;
-        let master = Arc::new(shell.master);
-        let attached = Arc::new(AtomicUsize::new(0));
-        let title = Arc::new(Mutex::new(None));
-        let responder = Responder {
-            master: Arc::clone(&master),
-            attached: Arc::clone(&attached),
-            title: Arc::clone(&title),
-        };
-        let term = Term::new(
-            Config {
-                scrolling_history: SCROLLBACK,
-                ..Config::default()
-            },
-            &TermSize::new(cols as usize, rows as usize),
-            responder,
-        );
-        let terminal = Arc::new(Terminal {
-            id: id.clone(),
-            pid: shell.child.id(),
-            master: Arc::clone(&master),
-            state: Mutex::new(State {
-                term,
-                parser: Processor::new(),
-                subscribers: Vec::new(),
-                exit: None,
-                cols,
-                rows,
-            }),
-            attached,
-            title,
-        });
-        self.terminals
-            .lock()
-            .unwrap()
-            .insert(id, Arc::clone(&terminal));
-        let reading = Arc::clone(&terminal);
-        let mut child = shell.child;
-        thread::spawn(move || reading.read(&mut child));
-        Ok(terminal)
+        env
     }
 }
 
 impl Terminal {
-    /// Read the PTY until the shell is gone, then report how it ended.
-    fn read(&self, child: &mut std::process::Child) {
+    /// Read the PTY until it closes.
+    fn read(&self) {
         let mut buffer = vec![0u8; 64 * 1024];
         loop {
             // EIO, not 0, is how macOS says the other side has closed.
@@ -306,29 +351,47 @@ impl Terminal {
                 Ok(count) => count,
             };
             let bytes = &buffer[..count];
-            let mut state = self.state.lock().unwrap();
-            let State { term, parser, .. } = &mut *state;
-            parser.advance(term, bytes);
-            let frame =
-                Frame::with_payload(json!({ "type": "output", "id": self.id }), bytes.to_vec());
-            self.broadcast(&mut state, frame);
+            {
+                let mut state = self.state.lock().unwrap();
+                let State { term, parser, .. } = &mut *state;
+                parser.advance(term, bytes);
+                let output = Message::Output {
+                    id: self.id.clone(),
+                };
+                self.broadcast(&mut state, (output, bytes.to_vec()));
+            }
+            let answers = mem::take(&mut *self.answers.lock().unwrap());
+            if !answers.is_empty() {
+                let _ = (&*self.master).write_all(&answers);
+            }
         }
-        let status = child.wait().ok();
-        let exit = json!({
-            "type": "exit",
-            "id": self.id,
-            "code": status.and_then(|s| s.code()),
-            "signal": status.and_then(|s| s.signal()),
-        });
-        let mut state = self.state.lock().unwrap();
-        state.exit = Some(exit.clone());
-        self.broadcast(&mut state, Frame::new(exit));
     }
 
-    fn broadcast(&self, state: &mut State, frame: Frame) {
+    /// The PTY has closed: collect the shell's status and send the exit, the
+    /// terminal's last frame.
+    fn exited(&self, mut child: Child) {
+        let status = child.wait().ok();
+        let exit = Message::Exit {
+            id: self.id.clone(),
+            code: status.and_then(|status| status.code()),
+            signal: status.and_then(|status| status.signal()),
+        };
+        let mut state = self.state.lock().unwrap();
+        state.exit = Some(exit.clone());
+        self.broadcast(&mut state, (exit, Vec::new()));
+        // Nothing streams after the exit, so nobody is left attached.
+        state.subscribers.clear();
+        self.count_subscribers(&state);
+    }
+
+    fn broadcast(&self, state: &mut State, frame: Outgoing) {
         state
             .subscribers
             .retain(|(_, sender)| sender.send(frame.clone()).is_ok());
+        self.count_subscribers(state);
+    }
+
+    fn count_subscribers(&self, state: &State) {
         self.attached
             .store(state.subscribers.len(), Ordering::SeqCst);
     }
@@ -336,53 +399,74 @@ impl Terminal {
     /// Send the snapshot, then join the stream: one lock, so nothing is lost
     /// or sent twice between the two. A terminal that has exited sends its
     /// last screen and its exit.
-    fn attach(&self, connection: u64, sender: Sender<Frame>) {
+    fn attach(&self, connection: u64, sender: Sender<Outgoing>) {
         let mut state = self.state.lock().unwrap();
-        let mut repaint = snapshot(&mut state.term, SCROLLBACK);
-        if let Some(title) = self.title.lock().unwrap().clone() {
+        let limit = MAX_FRAME as usize - TITLE_ROOM;
+        let mut repaint = snapshot_within(&mut state.term, SCROLLBACK, limit);
+        if let Some(title) = self.title.lock().unwrap().as_deref() {
+            let title: String = title.chars().take(1024).collect();
             repaint.extend_from_slice(format!("\x1b]2;{title}\x07").as_bytes());
         }
-        let _ = sender.send(Frame::with_payload(
-            json!({ "type": "snapshot", "id": self.id, "cols": state.cols, "rows": state.rows }),
-            repaint,
-        ));
+        let snapshot = Message::Snapshot {
+            id: self.id.clone(),
+            size: state.size,
+        };
+        let _ = sender.send((snapshot, repaint));
         if let Some(exit) = state.exit.clone() {
-            let _ = sender.send(Frame::new(exit));
+            let _ = sender.send((exit, Vec::new()));
             return;
         }
         state.subscribers.retain(|(id, _)| *id != connection);
         state.subscribers.push((connection, sender));
-        self.attached
-            .store(state.subscribers.len(), Ordering::SeqCst);
+        self.count_subscribers(&state);
     }
 
     fn detach(&self, connection: u64) {
         let mut state = self.state.lock().unwrap();
         state.subscribers.retain(|(id, _)| *id != connection);
-        self.attached
-            .store(state.subscribers.len(), Ordering::SeqCst);
+        self.count_subscribers(&state);
     }
 
-    fn resize(&self, cols: u16, rows: u16) -> Result<(), String> {
+    fn resize(&self, size: Size) -> Result<(), HostError> {
         let mut state = self.state.lock().unwrap();
         if state.exit.is_some() {
             return Ok(());
         }
         // The model first, so the program's redraw lands on the new size.
-        state
-            .term
-            .resize(TermSize::new(cols as usize, rows as usize));
-        state.cols = cols;
-        state.rows = rows;
-        pty::resize(&self.master, cols, rows).map_err(|e| e.to_string())
+        state.term.resize(size);
+        state.size = size;
+        pty::resize(&self.master, size).map_err(|error| io_error(&self.id, "resize", error))
+    }
+
+    fn info(&self) -> TerminalInfo {
+        TerminalInfo {
+            id: self.id.clone(),
+            pid: self.pid,
+            exited: self.state.lock().unwrap().exit.is_some(),
+            attached: self.attached.load(Ordering::SeqCst),
+        }
     }
 }
 
-/// A `cols` or `rows` field: a whole number from 2 to 1000.
-fn dimension(frame: &Frame, key: &str) -> Result<u16, String> {
-    frame
-        .u64(key)
-        .filter(|value| (2..=1000).contains(value))
-        .map(|value| value as u16)
-        .ok_or_else(|| format!("{key} must be a whole number from 2 to 1000"))
+fn valid(size: Size) -> Result<Size, HostError> {
+    if size.is_valid() {
+        Ok(size)
+    } else {
+        Err(HostError::new(
+            ErrorCode::BadRequest,
+            format!(
+                "A terminal is {} to {} cells on each side.",
+                Size::RANGE.start(),
+                Size::RANGE.end()
+            ),
+        ))
+    }
+}
+
+fn io_error(id: &TerminalId, action: &str, error: io::Error) -> HostError {
+    HostError::new(
+        ErrorCode::TerminalIo,
+        format!("Could not {action} terminal {id}: {error}."),
+    )
+    .with("id", id.to_string())
 }

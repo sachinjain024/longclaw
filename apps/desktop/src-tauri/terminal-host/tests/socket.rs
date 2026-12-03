@@ -7,16 +7,18 @@
 //! marker (`$((40+2))`) so the echo of what was typed never matches it.
 
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use longclaw_terminal_host::protocol::{read_frame, write_frame, Frame};
-use serde_json::json;
+use longclaw_terminal_host::protocol::{
+    read_frame, write_frame, ErrorCode, Message, Request, Size, TerminalId, TerminalInfo,
+};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
+const SIZE: Size = Size { cols: 80, rows: 24 };
 
 struct Host {
     process: Child,
@@ -73,39 +75,54 @@ struct Client {
 }
 
 impl Client {
-    fn send(&mut self, header: serde_json::Value) {
-        write_frame(&mut self.stream, &Frame::new(header)).unwrap();
+    fn send(&mut self, request: Request) {
+        write_frame(&mut self.stream, &request, b"").unwrap();
     }
 
-    fn recv(&mut self) -> Frame {
-        read_frame(&mut self.stream)
+    fn recv(&mut self) -> (Message, Vec<u8>) {
+        let frame = read_frame(&mut self.stream)
             .expect("a frame before the timeout")
-            .expect("the host is still there")
+            .expect("the host is still there");
+        let message = frame
+            .decode::<Message>()
+            .unwrap_or_else(|error| panic!("{error}: {}", frame.header));
+        (message, frame.payload)
     }
 
-    fn type_line(&mut self, id: &str, line: &str) {
-        let payload = format!("{line}\n").into_bytes();
-        write_frame(
-            &mut self.stream,
-            &Frame::with_payload(json!({ "type": "input", "id": id }), payload),
-        )
-        .unwrap();
+    fn type_line(&mut self, id: &TerminalId, line: &str) {
+        let request = Request::Input { id: id.clone() };
+        write_frame(&mut self.stream, &request, format!("{line}\n").as_bytes()).unwrap();
     }
 
-    fn create(&mut self, cols: u16, rows: u16) -> String {
-        self.send(json!({ "type": "create", "cols": cols, "rows": rows }));
-        let created = self.recv();
-        assert_eq!(created.kind(), "created", "{:?}", created.header);
-        assert!(created.u64("pid").unwrap() > 0);
-        created.str("id").unwrap().to_owned()
+    fn create(&mut self) -> TerminalId {
+        self.create_with(None, None)
     }
 
-    /// Attach, returning the snapshot frame.
-    fn attach(&mut self, id: &str) -> Frame {
-        self.send(json!({ "type": "attach", "id": id }));
-        let snapshot = self.recv();
-        assert_eq!(snapshot.kind(), "snapshot", "{:?}", snapshot.header);
-        snapshot
+    fn create_with(&mut self, cwd: Option<&Path>, ticket: Option<&str>) -> TerminalId {
+        self.send(Request::Create {
+            size: SIZE,
+            cwd: cwd.map(Path::to_path_buf),
+            ticket: ticket.map(str::to_owned),
+        });
+        match self.recv() {
+            (Message::Created { id, pid }, _) => {
+                assert!(pid > 0);
+                id
+            }
+            other => panic!("expected created, got {other:?}"),
+        }
+    }
+
+    /// Attach, returning the snapshot's size and repaint.
+    fn attach(&mut self, id: &TerminalId) -> (Size, String) {
+        self.send(Request::Attach { id: id.clone() });
+        match self.recv() {
+            (Message::Snapshot { id: of, size }, repaint) => {
+                assert_eq!(&of, id);
+                (size, String::from_utf8_lossy(&repaint).into_owned())
+            }
+            other => panic!("expected a snapshot, got {other:?}"),
+        }
     }
 
     /// Read output frames until their bytes contain `needle`.
@@ -118,11 +135,38 @@ impl Client {
                 "never saw {needle:?} in {:?}",
                 String::from_utf8_lossy(&seen)
             );
-            let frame = self.recv();
-            assert_eq!(frame.kind(), "output", "{:?}", frame.header);
-            seen.extend_from_slice(&frame.payload);
+            match self.recv() {
+                (Message::Output { .. }, bytes) => seen.extend_from_slice(&bytes),
+                other => panic!("expected output, got {other:?}"),
+            }
         }
         String::from_utf8_lossy(&seen).into_owned()
+    }
+
+    /// Read until the exit frame: `(code, signal)`.
+    fn exit(&mut self) -> (Option<i32>, Option<i32>) {
+        let started = Instant::now();
+        loop {
+            assert!(started.elapsed() < TIMEOUT, "the shell never exited");
+            if let (Message::Exit { code, signal, .. }, _) = self.recv() {
+                return (code, signal);
+            }
+        }
+    }
+
+    fn list(&mut self) -> Vec<TerminalInfo> {
+        self.send(Request::List);
+        match self.recv() {
+            (Message::Terminals { terminals }, _) => terminals,
+            other => panic!("expected terminals, got {other:?}"),
+        }
+    }
+
+    fn error(&mut self) -> ErrorCode {
+        match self.recv() {
+            (Message::Error(error), _) => error.code,
+            other => panic!("expected an error, got {other:?}"),
+        }
     }
 }
 
@@ -130,18 +174,23 @@ impl Client {
 fn hello_reports_the_protocol_and_no_handoff() {
     let host = Host::start();
     let mut client = host.client();
-    client.send(json!({ "type": "hello", "protocolVersion": 1 }));
-    let hello = client.recv();
-    assert_eq!(hello.kind(), "hello");
-    assert_eq!(hello.u64("protocolVersion"), Some(1));
-    assert_eq!(hello.header["handoff"], json!(false));
+    client.send(Request::Hello {
+        protocol_version: 1,
+    });
+    assert_eq!(
+        client.recv().0,
+        Message::Hello {
+            protocol_version: 1,
+            handoff: false
+        }
+    );
 }
 
 #[test]
 fn a_shell_takes_input_and_streams_its_output() {
     let host = Host::start();
     let mut client = host.client();
-    let id = client.create(80, 24);
+    let id = client.create();
     client.attach(&id);
     client.type_line(&id, "echo hello-$((40+2))");
     client.output_until("hello-42");
@@ -151,22 +200,50 @@ fn a_shell_takes_input_and_streams_its_output() {
 fn the_shell_gets_longclaws_environment() {
     let host = Host::start();
     let mut client = host.client();
-    let id = client.create(80, 24);
+    let root = std::env::temp_dir().canonicalize().unwrap();
+    let id = client.create_with(Some(&root), Some("LC-7"));
     client.attach(&id);
     client.type_line(
         &id,
-        "echo \"env-$((1+1)):$TERM:$COLORTERM:$TERM_PROGRAM:$LONGCLAW_TERMINAL_ID\"",
+        "echo \"env-$((1+1)):$TERM:$COLORTERM:$TERM_PROGRAM:$LONGCLAW_TERMINAL_ID:$LONGCLAW_TICKET\"",
     );
-    client.output_until(&format!("env-2:xterm-256color:truecolor:LongClaw:{id}"));
+    client.output_until(&format!(
+        "env-2:xterm-256color:truecolor:LongClaw:{id}:LC-7"
+    ));
+    client.type_line(
+        &id,
+        "echo \"root-$((1+1)):$LONGCLAW_PROJECT_ROOT:$(pwd -P)\"",
+    );
+    let root = root.display();
+    client.output_until(&format!("root-2:{root}:{root}"));
+    client.type_line(&id, "echo \"lang-$((1+1)):$LANG\"");
+    let lang = client.output_until(".UTF-8");
+    assert!(lang.contains("lang-2:"), "{lang:?}");
+}
+
+#[test]
+fn a_project_root_that_is_not_a_folder_is_not_passed_on() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create_with(Some(Path::new("/no/such/project")), None);
+    client.attach(&id);
+    client.type_line(&id, "echo \"root-$((1+1)):${LONGCLAW_PROJECT_ROOT-unset}\"");
+    client.output_until("root-2:unset");
 }
 
 #[test]
 fn a_resize_reaches_the_shell() {
     let host = Host::start();
     let mut client = host.client();
-    let id = client.create(80, 24);
+    let id = client.create();
     client.attach(&id);
-    client.send(json!({ "type": "resize", "id": id, "cols": 100, "rows": 30 }));
+    client.send(Request::Resize {
+        id: id.clone(),
+        size: Size {
+            cols: 100,
+            rows: 30,
+        },
+    });
     client.type_line(&id, "echo size-$((1+1)) $(stty size)");
     client.output_until("size-2 30 100");
 }
@@ -176,7 +253,7 @@ fn a_client_that_reattaches_gets_the_screen_then_the_live_stream() {
     let host = Host::start();
     let id = {
         let mut first = host.client();
-        let id = first.create(80, 24);
+        let id = first.create();
         first.attach(&id);
         first.type_line(&id, "echo before-$((40+2))");
         first.output_until("before-42");
@@ -184,10 +261,8 @@ fn a_client_that_reattaches_gets_the_screen_then_the_live_stream() {
         // The first client disconnects here, as a quitting app does.
     };
     let mut second = host.client();
-    let snapshot = second.attach(&id);
-    assert_eq!(snapshot.u64("cols"), Some(80));
-    assert_eq!(snapshot.u64("rows"), Some(24));
-    let screen = String::from_utf8_lossy(&snapshot.payload);
+    let (size, screen) = second.attach(&id);
+    assert_eq!(size, SIZE);
     assert!(
         screen.contains("before-42"),
         "the snapshot holds the old output: {screen:?}"
@@ -200,7 +275,7 @@ fn a_client_that_reattaches_gets_the_screen_then_the_live_stream() {
 fn a_reattach_during_a_full_screen_program_repaints_its_screen() {
     let host = Host::start();
     let mut first = host.client();
-    let id = first.create(80, 24);
+    let id = first.create();
     first.attach(&id);
     first.type_line(
         &id,
@@ -210,7 +285,7 @@ fn a_reattach_during_a_full_screen_program_repaints_its_screen() {
     drop(first);
 
     let mut second = host.client();
-    let screen = String::from_utf8_lossy(&second.attach(&id).payload).into_owned();
+    let (_, screen) = second.attach(&id);
     let alt = screen
         .find("\x1b[?1049h")
         .expect("the snapshot enters the alternate screen");
@@ -226,7 +301,7 @@ fn a_reattach_during_a_full_screen_program_repaints_its_screen() {
 fn every_attached_client_sees_the_stream() {
     let host = Host::start();
     let mut first = host.client();
-    let id = first.create(80, 24);
+    let id = first.create();
     first.attach(&id);
     let mut second = host.client();
     second.attach(&id);
@@ -239,30 +314,39 @@ fn every_attached_client_sees_the_stream() {
 fn an_exit_is_the_last_frame_and_survives_a_reattach() {
     let host = Host::start();
     let mut client = host.client();
-    let id = client.create(80, 24);
+    let id = client.create();
     client.attach(&id);
     client.type_line(&id, "echo bye-$((1+1)); exit 3");
-    let started = Instant::now();
-    let exit = loop {
-        assert!(started.elapsed() < TIMEOUT, "the shell never exited");
-        let frame = client.recv();
-        if frame.kind() == "exit" {
-            break frame;
-        }
-    };
-    assert_eq!(exit.u64("code"), Some(3));
-    assert_eq!(exit.str("id"), Some(id.as_str()));
+    assert_eq!(client.exit(), (Some(3), None));
 
     let mut later = host.client();
-    let snapshot = later.attach(&id);
-    assert!(String::from_utf8_lossy(&snapshot.payload).contains("bye-2"));
-    let exit = later.recv();
-    assert_eq!(exit.kind(), "exit");
-    assert_eq!(exit.u64("code"), Some(3));
+    let (_, screen) = later.attach(&id);
+    assert!(screen.contains("bye-2"));
+    assert!(matches!(
+        later.recv().0,
+        Message::Exit { code: Some(3), .. }
+    ));
+    let terminals = later.list();
+    assert!(terminals[0].exited);
+    assert_eq!(terminals[0].attached, 0);
+}
 
-    later.send(json!({ "type": "list" }));
-    let list = later.recv();
-    assert_eq!(list.header["terminals"][0]["exited"], json!(true));
+/// A shell that ends with a job still running has ended all the same, even
+/// when the job has left the shell's session and holds the PTY: macOS revokes
+/// the terminal when the session's leader exits, so the PTY closes. The host
+/// sends the exit on that close, and this is what keeps it from waiting on a
+/// job that outlives the shell.
+#[test]
+fn a_shell_that_leaves_a_background_job_behind_still_exits() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    client.attach(&id);
+    client.type_line(
+        &id,
+        "perl -e 'use POSIX; exit if fork; POSIX::setsid(); sleep 5' & exit 4",
+    );
+    assert_eq!(client.exit(), (Some(4), None));
 }
 
 /// A program that asks the terminal where the cursor is, while no app is
@@ -271,7 +355,7 @@ fn an_exit_is_the_last_frame_and_survives_a_reattach() {
 fn a_query_is_answered_while_no_client_is_attached() {
     let host = Host::start();
     let mut client = host.client();
-    let id = client.create(80, 24);
+    let id = client.create();
     assert_cursor_report(&mut client, &id);
 }
 
@@ -282,7 +366,7 @@ fn a_query_is_answered_after_the_last_client_leaves() {
     let host = Host::start();
     let id = {
         let mut first = host.client();
-        let id = first.create(80, 24);
+        let id = first.create();
         first.attach(&id);
         first.type_line(&id, "echo ready-$((40+2))");
         first.output_until("ready-42");
@@ -292,12 +376,7 @@ fn a_query_is_answered_after_the_last_client_leaves() {
     // shell has printed nothing since.
     let mut second = host.client();
     let started = Instant::now();
-    loop {
-        second.send(json!({ "type": "list" }));
-        let list = second.recv();
-        if list.header["terminals"][0]["attached"] == json!(0) {
-            break;
-        }
+    while second.list()[0].attached != 0 {
         assert!(
             started.elapsed() < TIMEOUT,
             "the closed connection is still attached"
@@ -309,14 +388,14 @@ fn a_query_is_answered_after_the_last_client_leaves() {
 
 /// Run a program that asks for the cursor position and blocks until it gets
 /// it, with no client attached; then attach and read what it got.
-fn assert_cursor_report(client: &mut Client, id: &str) {
+fn assert_cursor_report(client: &mut Client, id: &TerminalId) {
     client.type_line(
         id,
         "stty -echo -icanon min 1; printf '\\033[6n'; IFS= read -r -d R reply; stty sane; \
          echo \"answered:${reply#*[}:$((40+2))\"",
     );
     thread::sleep(Duration::from_millis(1500));
-    let screen = String::from_utf8_lossy(&client.attach(id).payload).into_owned();
+    let (_, screen) = client.attach(id);
     let seen = if screen.contains(":42") {
         screen
     } else {
@@ -335,19 +414,32 @@ fn assert_cursor_report(client: &mut Client, id: &str) {
 }
 
 #[test]
-fn a_request_for_an_unknown_terminal_is_refused_and_the_connection_lives() {
+fn a_refused_request_says_why_by_code_and_the_connection_lives() {
     let host = Host::start();
     let mut client = host.client();
-    client.send(json!({ "type": "attach", "id": "t999" }));
-    let error = client.recv();
-    assert_eq!(error.kind(), "error");
-    assert!(error.str("message").unwrap().contains("t999"));
-    client.send(json!({ "type": "create", "cols": 1, "rows": 24 }));
+    client.send(Request::Attach {
+        id: TerminalId("t999".into()),
+    });
+    assert_eq!(client.error(), ErrorCode::UnknownTerminal);
+    client.send(Request::Create {
+        size: Size { cols: 1, rows: 24 },
+        cwd: None,
+        ticket: None,
+    });
     assert_eq!(
-        client.recv().kind(),
-        "error",
-        "a one-column terminal is refused"
+        client.error(),
+        ErrorCode::BadRequest,
+        "one column is refused"
     );
-    client.send(json!({ "type": "hello", "protocolVersion": 1 }));
-    assert_eq!(client.recv().kind(), "hello");
+    write_frame(
+        &mut client.stream,
+        &serde_json::json!({ "type": "reboot" }),
+        b"",
+    )
+    .unwrap();
+    assert_eq!(client.error(), ErrorCode::BadRequest, "an unknown request");
+    client.send(Request::Hello {
+        protocol_version: 1,
+    });
+    assert!(matches!(client.recv().0, Message::Hello { .. }));
 }

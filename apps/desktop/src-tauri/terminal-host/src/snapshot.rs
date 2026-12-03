@@ -21,6 +21,42 @@ use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte::ansi::{Color, CursorShape, NamedColor};
 
+use crate::protocol::Size;
+
+/// A host's size is the model's: the screen is all of it, with no history
+/// counted, as a new terminal's is.
+impl Dimensions for Size {
+    fn total_lines(&self) -> usize {
+        self.screen_lines()
+    }
+
+    fn screen_lines(&self) -> usize {
+        usize::from(self.rows)
+    }
+
+    fn columns(&self) -> usize {
+        usize::from(self.cols)
+    }
+}
+
+/// [`snapshot`], carrying as much of the `scrollback` as fits in `limit`
+/// bytes: the history is halved until it does. The screen itself is always
+/// carried, so the result can exceed `limit` only when the screen alone does.
+pub fn snapshot_within<T: EventListener>(
+    term: &mut Term<T>,
+    scrollback: usize,
+    limit: usize,
+) -> Vec<u8> {
+    let mut lines = scrollback;
+    loop {
+        let bytes = snapshot(term, lines);
+        if bytes.len() <= limit || lines == 0 {
+            return bytes;
+        }
+        lines /= 2;
+    }
+}
+
 /// The flags that change how a cell is drawn, as SGR carries them. Wide-char
 /// bookkeeping and `WRAPLINE` are layout, reproduced by writing the text.
 const DRAWN: Flags = Flags::BOLD
@@ -288,14 +324,16 @@ fn write_color(out: &mut String, color: Color, base: u16) {
 mod tests {
     use super::*;
     use alacritty_terminal::event::VoidListener;
-    use alacritty_terminal::term::test::TermSize;
     use alacritty_terminal::term::Config;
     use alacritty_terminal::vte::ansi::Processor;
 
     fn model(columns: usize, rows: usize, bytes: &[u8]) -> Term<VoidListener> {
         let mut term = Term::new(
             Config::default(),
-            &TermSize::new(columns, rows),
+            &Size {
+                cols: columns as u16,
+                rows: rows as u16,
+            },
             VoidListener,
         );
         let mut parser: Processor = Processor::new();
@@ -459,5 +497,23 @@ mod tests {
     #[test]
     fn a_hidden_cursor_and_no_autowrap_round_trip() {
         round_trip(10, 3, b"x\x1b[?25l\x1b[?7l\x1b[4h", 10);
+    }
+
+    #[test]
+    fn a_snapshot_over_its_limit_drops_history_and_keeps_the_screen() {
+        let mut bytes = Vec::new();
+        for n in 0..200 {
+            bytes.extend_from_slice(format!("\x1b[3{}mline {n}\r\n", n % 8).as_bytes());
+        }
+        bytes.extend_from_slice(b"\x1b[0mthe prompt");
+        let mut term = model(20, 4, &bytes);
+        let whole = snapshot(&mut term, 1000);
+        let limit = whole.len() / 4;
+        let bounded = snapshot_within(&mut term, 1000, limit);
+        assert!(bounded.len() <= limit, "{} > {limit}", bounded.len());
+        let replayed = model(20, 4, &bounded);
+        assert!(replayed.grid().history_size() > 0, "some history survives");
+        assert!(replayed.grid().history_size() < 200, "not all of it");
+        assert_same(&term, &replayed, 0);
     }
 }

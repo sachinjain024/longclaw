@@ -1945,6 +1945,7 @@ dependencies = [
  "flate2",
  "hex",
  "libc",
+ "longclaw-terminal-host",
  "notify",
  "objc2",
  "objc2-app-kit",
