@@ -28,7 +28,7 @@ cannot drift. See `AGENTS.md` § UX prototypes for what belongs in it.
   its splits, starting a terminal from a ticket, the row and pane menus, the ⌘W
   and Quit and Stop warnings, the palette's Tabs group, opt-in agent hooks, and
   the restart, crash, update and unreachable-project states, every kind of
-  board card measured with the terminal count, and two open questions as
+  board card measured with its new status row, and two open questions as
   variants (spec: `.longclaw/tickets/LC-291a/ticket.md`; the spec
   file follows the review).
 

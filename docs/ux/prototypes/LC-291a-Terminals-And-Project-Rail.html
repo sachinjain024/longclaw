@@ -207,44 +207,13 @@
    fill still wins the background when it is the open tab. */
 .tab-link.needs { border-color: var(--lc-accent-human-soft); background: var(--lc-accent-human-wash); }
 .tab-link.needs .tab-name { color: var(--lc-ink); }
-/* The card's terminal count sits at the right of its top line, in the key's
-   quiet mono, so a board scanned for activity finds it without it competing
-   with the title (review of scene C). */
-.card-terms {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  color: var(--lc-ink-3);
-  font: 400 11px var(--lc-font-mono);
-}
-/* A and B sit beside the key and leave the far edge to the two urgency marks
-   (due and priority), which keep their one auto margin between them. A card
-   with neither has the dash glyph holding the far edge. */
-/* When the top line is full — a long key, a three-digit overdue, a P chip and
-   the pulse of a write that just landed — the glyph goes, whole: never half a
-   glyph. The key, the date and the priority never shrink, and the count and
-   its mark are always drawn. The app decides it from the card's own data, the
-   way it already decides how many labels the footer holds (CARD_LABEL_LIMIT);
-   the prototype measures instead. Scene L's worst-case row. */
-.card-top .ticket-key { flex: none; }
-.card-terms { flex: 0 1 auto; min-width: 0; overflow: hidden; }
-.card-terms > :not(svg) { flex: none; }
-.card-terms.no-glyph > svg { display: none; }
-/* Proposed (review of scene L): last in the label footer, at its far edge.
-   Every card already reserves the footer's 20px row, so the count costs no
-   height and leaves the top line to the key, the date and the priority. The
-   acknowledged footer of an agent's write stays below it, as it is today.
-   In the footer the count never gives way; a label does, with an ellipsis. */
-.card-terms.in-footer { flex: none; margin-left: auto; overflow: visible; }
 
 /* The new card rows (review of scene L). Row 1 is today's footer row, always
    drawn so the plain card keeps its 108px: the checklist fraction and its
-   pie, then the terminal count, left to right, with room for what comes next.
+   pie, left to right, with room for what comes next.
    Row 2 holds only the labels, and is drawn only when there are some — 24px,
    the way the properties row is. The acknowledged line follows, with its rule. */
-.card-status .card-terms { flex: none; overflow: visible; }
-/* Type, points, checklist, terminals: four fixed-width marks, so nothing in
+/* Type, points, checklist: fixed-width marks, so nothing in
    the row needs to give way (scene L measures the fullest). */
 .type-icon { display: inline-grid; flex: none; place-items: center; }
 .card-status .estimate { flex: none; color: var(--lc-ink-3); font-family: var(--lc-type-code-font); font-size: 10.5px; }
@@ -268,9 +237,6 @@
 .card-labels.alone { margin-top: 0; }
 .card-labels .label-chip { flex: 0 1 auto; min-width: 0; }
 .card-labels .label-chip .label-name { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
-.ticket-meta:has(.card-terms) .label-chip { flex: 0 1 auto; min-width: 0; }
-.ticket-meta:has(.card-terms) .label-chip .label-name { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
-.card-terms svg { width: 12px; height: 12px; }
 /* A ticket's open terminals in its menu: the row's own glyph, name and mark. */
 /* A terminal name is long; the menu stays a menu's width and the name gives way. */
 .menu-popover:has(.menu-term) { width: 300px; }
@@ -619,7 +585,7 @@ body {
 
 .h-note { max-width: 940px; margin: 0 0 12px; color: var(--lc-ink-3); font-size: 12px; line-height: 1.55; }
 .h-note strong { color: var(--lc-ink-2); }
-.h-cards { display: grid; grid-template-columns: 170px repeat(3, 250px); gap: 14px 16px; align-items: start; }
+.h-cards { display: grid; grid-template-columns: 170px 250px; gap: 14px 16px; align-items: start; }
 .h-cards > .h-cards-head { color: var(--lc-ink-3); font: 500 11px var(--lc-font-mono); text-transform: uppercase; letter-spacing: 0.06em; }
 .h-cards > .h-cards-name { color: var(--lc-ink-2); font-size: 12px; line-height: 1.45; padding-top: 10px; }
 /* A card is 250px: its 258px column less the stack's 4px insets. */
@@ -929,8 +895,6 @@ const COPY = {
     { id: "ticket.term.attached.aria", kind: "aria-label", where: "An open terminal listed in a ticket's menu", text: "{name}, {status}", status: "new" },
     { id: "card.type.aria", kind: "aria-label", where: "A card's type icon; its name is also the tooltip", text: "Type: {name}", status: "new", note: "Added in review: the type is an icon in the status row. The same shape as the priority glyph's Priority: {level}." },
     { id: "card.estimate.points", kind: "card value", where: "A card's estimate, on a points system", text: "{n}pt", status: "changed", note: "Was the bare number. A t-shirt size or a duration is shown as written (M, 2h)." },
-    { id: "card.terms.one", kind: "tooltip", where: "A board card's terminal count: its tooltip and read-out (shown in full only in scene L's B)", text: "1 terminal", status: "new", note: "Added in review: the board says where work is happening. On the card itself it is the glyph and the number; the words do not fit beside a due date and a priority (scene L)." },
-    { id: "card.terms.many", kind: "tooltip", where: "The same, for more than one", text: "{count} terminals", status: "new" },
     { id: "ticket.term.footnote", kind: "menu hint", where: "Foot of the ticket's Terminal menu", text: "Opens in {root}", status: "new" },
     { id: "card.menu.aria", kind: "aria-label", where: "Right-click on a board card or list row", text: "{key} actions", status: "new" },
     { id: "ticket.panel.close", kind: "aria-label", where: "Ticket panel close", text: "Close ticket", status: "existing" },
@@ -1257,19 +1221,6 @@ function contentHeader() {
   "</div></header>";
 }
 
-/* A card says where work is happening: its open terminals, counted, and the
-   most pressing mark among them (review of scene C). Where it goes is scene
-   L's question: A beside the key as a count (proposed), B the same place in
-   words, C in the label footer. */
-const RANK = { needs: 3, done: 2, working: 1 };
-function cardTerms(mine, placement) {
-  if (!mine.length) return "";
-  const top = mine.slice().sort((a, b) => (RANK[b.state] || 0) - (RANK[a.state] || 0))[0];
-  const words = mine.length === 1 ? T("card.terms.one") : T("card.terms.many", { count: mine.length });
-  const said = words + (RANK[top.state] ? ", " + statusWords(top) : "");
-  const shown = placement === "b" ? "<span>" + words + "</span>" : '<span aria-hidden="true">' + mine.length + '</span><span class="visually-hidden">' + said + "</span>";
-  return '<span class="card-terms' + (placement === "c" ? " in-footer" : "") + '" title="' + said + '">' + G.term + shown + (RANK[top.state] ? mark(top) : "") + "</span>";
-}
 /* The checklist as a pie (review of scene L): a 12px circle filled to the
    fraction, in place of the 44px meter. One stroke dashed to the share does
    it, so it is exact rather than stepped. A finished checklist has no pie:
@@ -1301,18 +1252,17 @@ const PRIORITY = {
   urgent: '<svg class="priority-glyph" width="13" height="13" viewBox="0 0 14 14" role="img" aria-label="Priority: Urgent"><rect x="1" y="1" width="12" height="12" rx="3"/><rect class="mark" x="6.25" y="3.4" width="1.5" height="4.6" rx="0.75"/><rect class="mark" x="6.25" y="9.2" width="1.5" height="1.5" rx="0.75"/></svg>',
   none: '<svg class="priority-glyph priority-dash" width="13" height="13" viewBox="0 0 14 14" role="img" aria-label="Priority: None"><rect x="2.5" y="6.2" width="9" height="1.6" rx="0.8"/></svg>',
 };
-/* The name is wrapped (a proposed change to LabelChip) so that, in a footer
-   that also holds the terminal count, a label can shorten with an ellipsis
-   rather than push the count out. */
+/* The name is wrapped (a proposed change to LabelChip) so that a label on
+   the labels row can shorten with an ellipsis rather than wrap. */
 const chip = (slug) => { const l = DATA.labels[slug]; return '<span class="label-chip small"><span class="label-dot label-' + l.color + ' small" aria-hidden="true"></span><span class="label-name">' + D(l.name) + "</span></span>"; };
 /* The board card's real markup (Board.tsx), at its real height: the row is
    placed by four fixed heights, so a mark that needs room has to find it. */
 function cardHTML(k, title, x, o) {
   x = x || {}; o = o || {};
-  const mine = o.mine || (o.terminals || DATA.terminals).filter((t) => t.ticket === k);
+  /* A card shows no terminal mark (review of scene L): terminals are this
+     machine's state and the board is the project's, which a team will share. */
   const placement = o.placement || "rows";
   const rows = placement === "rows";
-  const terms = cardTerms(mine, placement);
   const ack = x.ack;
   const cls = ["ticket-row", o.selected && "selected", x.second && "has-properties", ack && "acknowledged", ack && "acknowledged-" + ack[0]].filter(Boolean).join(" ");
   const prio = x.priority ? PRIORITY[x.priority] || '<span class="priority-chip small" role="img" aria-label="Priority: ' + x.priority.toUpperCase() + '">' + x.priority.toUpperCase() + "</span>" : "";
@@ -1321,33 +1271,32 @@ function cardHTML(k, title, x, o) {
      fraction). */
   const labels = (x.labels || []).slice(0, rows ? 3 : x.fraction ? 1 : 2);
   /* Row 1 is drawn only when it has something in it; when it is empty the
-     labels take its place. So only a card with both — a checklist or a
-     terminal, and labels — is 24px taller than today; the height is still
+     labels take its place. So only a card with both — a status, and labels —
+     is 24px taller than today; the height is still
      arithmetic, from the ticket's own data. */
   /* Row 1 now also holds the estimate and the type (review of scene L): the
      properties row is gone, so a card has at most two rows below its title. */
-  const status = rows && (x.second || x.fraction || mine.length);
+  const status = rows && (x.second || x.fraction);
   const both = status && labels.length;
   const height = 108 + (rows ? (both ? 24 : 0) : x.second ? 24 : 0) + (ack ? 28 : 0);
   /* Today's properties row: the bare value, then the type as a chip. */
   const estToday = x.second ? '<span class="estimate">' + D(x.second.estimate) + "</span>" + chip(x.second.type) : "";
-  /* The status row: type, then points, then the checklist, then terminals.
+  /* The status row: type, then points, then the checklist.
      Points read as 3pt; a t-shirt size or a duration is shown as written. */
   const est = x.second ? (x.second.type ? typeIcon(x.second.type) : "") + (x.second.estimate ? '<span class="estimate">' + (/^\d+$/.test(x.second.estimate) ? T("card.estimate.points", { n: x.second.estimate }) : D(x.second.estimate)) + "</span>" : "") : "";
   return '<button tabindex="-1" class="' + cls + '" style="position:relative;width:100%;min-width:0;height:' + height + 'px" data-act="' + (o.act || "") + '">' +
     '<span class="card-top"><span class="ticket-key">' + (ack ? '<span class="pulse-dot" aria-hidden="true"></span>' : "") + D(k) + "</span>" +
-      (placement === "a" || placement === "b" ? terms : "") +
       (x.due ? '<span class="due-chip ' + x.due[0] + '">' + D(x.due[1]) + "</span>" : "") + prio + "</span>" +
     "<strong>" + D(title) + "</strong>" +
     (x.second && !rows ? '<span class="card-second">' + estToday + "</span>" : "") +
     (rows
-      /* Row 1: the checklist as fraction and pie, then the terminals, then
+      /* Row 1: type, points, the checklist as fraction and pie, then
          whatever comes next. Row 2: the labels. Then the acknowledged line. */
-      ? (status ? '<span class="ticket-meta card-status">' + est + (x.fraction ? '<span class="fraction">' + x.fraction[0] + "/" + x.fraction[1] + "</span>" + (x.fraction[0] < x.fraction[1] ? pie(x.fraction[0], x.fraction[1]) : "") : "") + terms + "</span>" : "") +
+      ? (status ? '<span class="ticket-meta card-status">' + est + (x.fraction ? '<span class="fraction">' + x.fraction[0] + "/" + x.fraction[1] + "</span>" + (x.fraction[0] < x.fraction[1] ? pie(x.fraction[0], x.fraction[1]) : "") : "") + "</span>" : "") +
         (labels.length ? '<span class="ticket-meta card-labels' + (status ? "" : " alone") + '">' + labels.map(chip).join("") + "</span>" : "") +
         (!status && !labels.length ? '<span class="ticket-meta"></span>' : "")
       : '<span class="ticket-meta">' + (x.fraction ? '<span class="fraction">' + x.fraction[0] + "/" + x.fraction[1] + '</span><span class="progress" aria-hidden="true"><i style="width:' + Math.round((x.fraction[0] / x.fraction[1]) * 100) + '%"></i></span>' : "") +
-        labels.map(chip).join("") + (placement === "c" ? terms : "") + "</span>") +
+        labels.map(chip).join("") + "</span>") +
     (ack ? '<span class="actor">' + D(ack[1]) + "</span>" : "") +
   "</button>";
 }
@@ -1510,7 +1459,7 @@ const SCENES = [
   {
     id: "place",
     label: "A · In place",
-    notes: ["The whole window, in the longclaw project, with six terminals in every row state (LC-291a has two). The rail's tiles each wear their own project's theme. <em>aibytes</em> has one agent waiting, and <em>infra-notes</em> is unreachable. On Board, the cards for LC-291a and LC-288d count their terminals. Switch the tab to see Board and a terminal in the same window."],
+    notes: ["The whole window, in the longclaw project, with six terminals in every row state (LC-291a has two). The rail's tiles each wear their own project's theme. <em>aibytes</em> has one agent waiting, and <em>infra-notes</em> is unreachable. Switch the tab to see Board and a terminal in the same window."],
     ask: [
       "Does the rail read as <em>projects</em> at a glance, with five tiles in five themes, or as decoration? Is 36px enough to tell <em>longclaw</em> from <em>lists</em> (both L) without hovering?",
       "Can you tell the row states apart without the colour: needs you (bell), done (check), an agent running (dotted circle), exited (words)? With the agent's mark leading the row, does the row say which agent it is before you read the name?",
@@ -1567,7 +1516,7 @@ const SCENES = [
     notes: [
       "<strong>Changed in review.</strong> The panel's <strong>Terminal</strong> button opens one menu: <em>New Terminal</em> first, a rule, then the ticket's open terminals by name with their marks. New Terminal opens a shell in the project root named after the ticket; you type <code>claude</code> (or anything) yourself. Every New Terminal adds a row to this menu, named with the next free number.",
       "Either choice switches to the terminal, and on a window wide enough the ticket panel docks to its right: sidebar, terminal, ticket. At 760px the panel closes.",
-      "Clickable, for two tickets. <strong>LC-289y</strong> has no terminal yet, so its menu is New Terminal alone. <strong>LC-291a</strong> has two — Claude Code waiting on you, and a second shell — and its card on the board says so (scene L draws that mark on every kind of card).",
+      "Clickable, for two tickets. <strong>LC-289y</strong> has no terminal yet, so its menu is New Terminal alone. <strong>LC-291a</strong> has two — Claude Code waiting on you, and a second shell. Its card on the board shows no terminal mark: terminals are this machine's state, and the board is the project's (scene L).",
       "<strong>Settled in review.</strong> The <strong>Terminal</strong> button in the panel's header is the right weight, and the menu's terminal rows need nothing beyond the name and mark.",
     ],
     ask: [],
@@ -1893,19 +1842,20 @@ const SCENES = [
     label: "L · Every card",
     approved: true,
     notes: [
-      "Every kind of board card the app draws, at its real width (250px: a 258px column less its insets) and its real fixed height, with no terminal, one, and two. The board places cards by four fixed heights, so a new mark cannot add a row; it has to fit in a line that is already there. Each card is measured after it is drawn: <em>fits</em>, or what it clips.",
-      "<strong>Changed in review: type, points, checklist, terminals.</strong> The type is an icon in the type's own colour — a bug, a star for a feature, a check for a task, a wrench for a chore, an arrow for an improvement, a page for docs, and a diamond for any type a project names itself — with its name as the tooltip. Points read <em>3pt</em>. A finished checklist shows 31/31 with no pie. Every mark in the row is fixed-width now, so nothing shortens; the fullest row is measured below. The strip under the matrix shows every type icon.",
+      "Every kind of board card the app draws, at its real width (250px: a 258px column less its insets) and its real fixed height. The board places cards by fixed heights, so a new mark cannot add a row; it has to fit in a line that is already there. Each card is measured after it is drawn: <em>fits</em>, or what it clips.",
+      "<strong>Changed in review: no terminal mark on a card.</strong> The board does not say where terminals are open. Terminals are this machine's state, and the board is the project's: once a project is shared by a team, a count on a card would be true for one person and wrong for everyone else. A ticket's terminals are found from its Terminal menu, its right-click menu and the sidebar. Everything else below stands as approved. The earlier notes still name the count where it was part of the design at the time.",
+      "<strong>Before that: type, points, checklist, terminals.</strong> The type is an icon in the type's own colour — a bug, a star for a feature, a check for a task, a wrench for a chore, an arrow for an improvement, a page for docs, and a diamond for any type a project names itself — with its name as the tooltip. Points read <em>3pt</em>. A finished checklist shows 31/31 with no pie. Every mark in the row is fixed-width now, so nothing shortens; the fullest row is measured below. The strip under the matrix shows every type icon.",
       "<strong>Before that: one status row.</strong> The estimate and the type join row 1, ahead of the checklist and the terminal count, so the properties row is gone and a card has at most two rows below its title. In the row's 224px, a typical set takes about 170; on the fullest — a written-out estimate, a long type, a checklist and twelve terminals — the type's name shortens and everything else stays whole. A card with properties but no labels is now today's plain height.",
       "<strong>Before that: two rows.</strong> Row 1 is the checklist as its fraction and a pie that fills to the share — 12px where the meter took 44 — then the terminal count, then whatever a later ticket adds. Row 2 is the labels alone, up to three, shortening rather than wrapping. The acknowledged line of an agent's write stays last, under its rule. Each row is drawn only when it has something in it, and a card with labels but no checklist or terminal puts its labels where row 1 would be — so it keeps today's height. Only a card with both is 24px taller. The second control shows today's card for the comparison.",
       "<strong>Before that: the footer.</strong> The terminal glyph, the count and the most pressing mark sit at the far right of the label footer — a row every card already reserves, so it costs no height and leaves the top line to the key, the date and the priority. An agent's write still adds its line below that footer for two minutes, as it does today. The words are the count's tooltip and screen-reader text.",
-      "<strong>Measured:</strong> the footer fits every card; when long labels meet the count, the labels shorten with an ellipsis and the count stays whole, even at twelve. The two earlier answers stay here to compare: beside the key fits only by dropping the glyph on the fullest top line, and in words it is cut off on every card with a due date and a priority.",
+      "<strong>Measured then:</strong> the footer fitted the count on every card, and beside the key it was cut off beside a due date and a priority.",
     ],
     ask: [
-      "Is 24px more on a card with both a checklist (or terminals) and labels worth the room it buys? Compare the two cards here and the board in scene A.",
+      "Is 24px more on a card with both a status and labels worth the room it buys? Compare the two cards here and the board in scene A.",
       "Does the pie read as checklist progress beside its fraction, or does it need the meter's length to read at all?",
       "Do the type icons read without their names? Which types would you want a glyph for that the diamond stands in for today?",
     ],
-    controls: [{ key: "placement", label: "card", options: [["rows", "new rows (proposed)"], ["c", "today's footer, count at the end"]] }],
+    controls: [{ key: "placement", label: "card", options: [["rows", "new rows (proposed)"], ["c", "today's card"]] }],
     render: () => {
       const V = [
         ["Plain", "LC-162", "Command palette — add an Open folder command", {}],
@@ -1919,40 +1869,25 @@ const SCENES = [
         ["Updated by an agent", "LC-288d", "Website copy for 0.4.0", { ack: ["agent", "❯ updated by Codex · 2m · via file edit"], labels: ["website"] }],
         ["Changed on disk (human)", "LC-290b", "Esc not closing the panel or the palette", { ack: ["human", "• changed on disk · 1h · via file edit"] }],
         ["Unattributed change", "LC-277t", "Rename a label everywhere it is used", { ack: ["unknown", "⚠ changed, no actor recorded · 3m"], priority: "p3" }],
-        ["Worst case: long key, 123d overdue, P1, a write just landed (on the top line, the glyph would give way)", "LC-1234x", "Release audit misses a renamed entitlement", { due: ["overdue", "123d overdue"], priority: "p1", ack: ["agent", "❯ updated by Claude Code · 14s · via file edit"] }],
+        ["Worst case: long key, 123d overdue, P1, a write just landed", "LC-1234x", "Release audit misses a renamed entitlement", { due: ["overdue", "123d overdue"], priority: "p1", ack: ["agent", "❯ updated by Claude Code · 14s · via file edit"] }],
         ["Footer worst case: two long labels", "LC-305p", "Keyboard focus lost after closing a terminal", { labels: ["infra", "a11y"] }],
-        ["Worst status row: a project's own type, 13pt, checklist (and twelve terminals)", "LC-308u", "Split panes keep their sizes after a restart", { second: { estimate: "13", type: "spike" }, fraction: [12, 31], labels: ["frontend"] }],
+        ["Worst status row: a project's own type, 13pt, checklist", "LC-308u", "Split panes keep their sizes after a restart", { second: { estimate: "13", type: "spike" }, fraction: [12, 31], labels: ["frontend"] }],
         ["Status row: type, points, checklist", "LC-309w", "Rename a terminal from its header", { second: { estimate: "3", type: "bug" }, fraction: [3, 7] }],
         ["Every type icon", "LC-311y", "Types: bug, feature, task, chore, improvement, docs, and a project's own", { second: { estimate: "5", type: "feature" } }],
         ["Labels row worst case: three, two of them long", "LC-307s", "Terminal rows lose focus after a rename", { labels: ["infra", "a11y", "frontend"], fraction: [31, 31] }],
         ["Footer worst case: checklist and a long label", "LC-306r", "Terminal host handover across an update", { fraction: [12, 31], labels: ["infra"] }],
         ["Everything at once", "LC-1234x", "Release audit misses a renamed entitlement in the notarised bundle", { due: ["overdue", "12d overdue"], priority: "urgent", second: { estimate: "13", type: "bug" }, fraction: [12, 31], labels: ["platform", "bug"], ack: ["agent", "❯ updated by Claude Code · 14s · via file edit"] }],
       ];
-      const sets = [
-        ["none", []],
-        ["one · done", [{ state: "done", agent: "codex" }]],
-        ["two · needs you", [{ state: "needs", agent: "claude" }, { state: "idle" }]],
-      ];
-      /* The worst-case row's third card carries twelve, the widest count. */
-      const twelve = Array.from({ length: 12 }, (_, i) => ({ state: i ? "idle" : "needs", agent: "claude" }));
-      return '<div class="h-cards"><span></span>' + sets.map((x) => '<span class="h-cards-head">' + D(x[0]) + "</span>").join("") +
-        '<span class="h-cards-name">' + D("Type icons") + '</span><div class="h-types" style="grid-column: span 3">' +
+            return '<div class="h-cards">' +
+        '<span class="h-cards-name">' + D("Type icons") + '</span><div class="h-types">' +
           ["bug", "feature", "task", "chore", "improve", "docs", "spike"].map((t) => '<span class="h-type">' + typeIcon(t) + "<span>" + D(DATA.labels[t].name) + (TYPE_ICON[t] ? "" : " (a project's own)") + "</span></span>").join("") + "</div>" +
         V.map((v) => '<span class="h-cards-name">' + D(v[0]) + "</span>" +
-          sets.map((x, j) => '<div class="h-cell">' + cardHTML(v[1], v[2], v[3], { mine: v[0].indexOf("Worst") === 0 && j === 2 ? twelve : x[1], placement: app.placement, selected: v[0] === "Everything at once" && x[0] === "none" }) + '<div class="h-fit"></div></div>').join("")).join("") +
+          '<div class="h-cell">' + cardHTML(v[1], v[2], v[3], { placement: app.placement, selected: v[0] === "Everything at once" }) + '<div class="h-fit"></div></div>').join("") +
       "</div>";
     },
   },
 ];
 
-/* Stands in for the app's arithmetic: a count that cannot hold its glyph
-   whole drops it. */
-function dropCrowdedGlyphs() {
-  document.querySelectorAll(".card-top .card-terms").forEach((t) => {
-    const g = t.querySelector("svg");
-    if (t.scrollWidth > t.clientWidth + 0.5 || (g && g.getBoundingClientRect().width < 11.5)) t.classList.add("no-glyph");
-  });
-}
 /* Scene L measures each card after it is drawn, because what decides whether
    a mark fits is the browser's line, not the prototype's arithmetic. */
 function measureCards() {
@@ -1967,8 +1902,6 @@ function measureCards() {
     if (meta.scrollWidth > meta.clientWidth + 1) bad.push("footer clips");
     const lab = row.querySelector(".card-labels");
     if (lab && lab.scrollWidth > lab.clientWidth + 1) bad.push("labels clip");
-    const terms = row.querySelector(".card-terms");
-    if (terms && (terms.getBoundingClientRect().right > inner || terms.scrollWidth > terms.clientWidth + 0.5)) bad.push("count cut off");
     const last = [...row.children].pop();
     if (last.getBoundingClientRect().bottom > box.bottom - 1) bad.push("taller than its height");
     cell.classList.toggle("bad", bad.length > 0);
@@ -2094,7 +2027,6 @@ function render() {
   renderDriver();
   renderStage();
   writeHash();
-  dropCrowdedGlyphs();
   if (app.scene === "cards") measureCards();
 }
 
