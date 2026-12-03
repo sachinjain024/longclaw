@@ -11,7 +11,7 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T11:03:00.352Z
+updated_at: 2026-12-03T11:07:03.764Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -230,7 +230,10 @@ Settled in review of scene G: LongClaw does not ask.
 
 - **The hooks go in automatically.** When LongClaw finds Claude Code or Codex installed, it merges its hook into that agent's own settings (`~/.claude/settings.json`, `~/.codex/hooks.json`). There is no notice, no preview and no prompt.
   - It keeps everything else in the file, including other tools' hooks, and saves a backup before the first write.
-  - It puts the hook back if it goes missing, and rewrites the path if the app moves.
+  - **Checked on every launch, and while the app runs.** The hooks can change while LongClaw is closed, by hand, by another tool or by the agent's own update. So on every launch, and whenever the file changes while the app is open (a file watcher), LongClaw reads each agent's settings and repairs its own entries. It restores a hook that is missing or edited, removes duplicates, and rewrites a path that points at an old copy of the app. Each repair saves a backup first, and an entry that is already right is not rewritten.
+  - **A file that is not valid JSON is never rewritten.** LongClaw leaves it alone, and Settings → Agents says so: _LongClaw can't read {file}, so it has left it alone. Once the file is fixed, LongClaw adds its hook again._ The next check after the file is fixed adds the hook.
+  - **A switch turned off is never undone** by a check.
+  - **While the app is closed, the hook still works:** it reports to the host, which keeps running. If the hook is broken in that time, nothing repairs it until the next launch. The events in between are lost, and the agent's status catches up on its next event. The host never edits agents' settings; only the app does.
   - The hook exits at once, silently, outside a LongClaw terminal, so it costs an agent nothing anywhere else.
   - Codex shows its own prompt to review a new hook the first time it starts after the hook is added. LongClaw cannot skip it, and Settings says so.
 - **The documentation explains it.** The terminals docs page (8.2) explains what the hook is, which file it goes in, and what it powers: notifications, the terminal's status (needs you, working, done) and resuming agents after a logout or reboot. It also covers how to turn it off.
@@ -263,8 +266,6 @@ Settled in review of scene G: LongClaw does not ask.
 
 ## Copy
 
-The PR that ships terminals lifts the "no terminals" rule (`website-content-brief.md` §6, the README, release notes' _What is not here_). The same slice adds the changelog entry, a blog post and the landing-page changes. Every string goes through the prototype's copy deck first, and the settled deck is written into this ticket.
-
 ## Checklist
 
 - [ ] 0.1 UX prototype with copy deck (lc-build-prototype), the complete flow: rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, agent notice; host spike (slice 2) runs alongside <!-- longclaw:item=ck_877a1053 -->
@@ -291,7 +292,7 @@ The PR that ships terminals lifts the "no terminals" rule (`website-content-brie
 - [ ] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals <!-- longclaw:item=ck_b5c96ca0 -->
 - [ ] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers <!-- longclaw:item=ck_401f4b87 -->
 - [ ] 6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only <!-- longclaw:item=ck_269e6b8f -->
-- [ ] 6.2 Agents: install the Claude Code and Codex hooks automatically (merge, backup, repair, path follows the app); Settings → Agents switches to turn them off; clean removal <!-- longclaw:item=ck_05b350be -->
+- [ ] 6.2 Agents: install the Claude Code and Codex hooks automatically; verify and repair them on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches to turn them off; clean removal <!-- longclaw:item=ck_05b350be -->
 - [ ] 6.3 Agents: automatic resume after logout/reboot; probe:terminal agent-resume case <!-- longclaw:item=ck_9129f9d1 -->
 - [ ] 7.1 Updates: frozen hello handshake; handover wired into the update flow; failed-handover message <!-- longclaw:item=ck_7ad8c2a6 -->
 - [ ] 7.2 Updates: probe:terminal handover against the previous released host; audit:network shows no host peer <!-- longclaw:item=ck_de32316a -->
@@ -1253,6 +1254,39 @@ changes:
   - field: checklist.ck_8518265c.text
     from: "8.2 Launch: changelog entry, blog post, landing-page changes"
     to: "8.2 Launch: changelog entry, blog post, landing-page changes, and the terminals docs page explaining the agent hooks"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_bf4aa7b4
+kind: update
+occurred_at: 2026-12-03T11:06:56.217Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_05b350be.text
+    from: "6.2 Agents: install the Claude Code and Codex hooks automatically (merge, backup, repair, path follows the app); Settings → Agents switches to turn them off; clean removal"
+    to: "6.2 Agents: install the Claude Code and Codex hooks automatically; verify and repair them on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches to turn them off; clean removal"
+-->
+### Claude Code updated this ticket
+
+Scene G: the hooks are verified and repaired on every launch and whenever an agent's settings file changes while the app is open. A file that is not valid JSON is never rewritten.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a65d11d8
+kind: update
+occurred_at: 2026-12-03T11:07:03.764Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

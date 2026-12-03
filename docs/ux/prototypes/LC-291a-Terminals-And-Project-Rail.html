@@ -913,6 +913,7 @@ const COPY = {
     { id: "settings.agents.does", kind: "note", where: "Under each agent's name", text: "Resume after a restart and show when it needs you.", status: "new" },
     { id: "settings.agents.file", kind: "note", where: "Under each agent's name", text: "Its hook is in {file}.", status: "changed", note: "Was Adds a hook to {file}: the hook is already there." },
     { id: "settings.agents.codex.review", kind: "note", where: "Codex row, when on", text: "Codex asks you to review LongClaw's hook the first time it starts after the hook is added.", status: "new", note: "Codex's own prompt; LongClaw cannot skip it." },
+    { id: "settings.agents.unreadable", kind: "note", where: "An agent whose settings file is not valid JSON", text: "LongClaw can't read {file}, so it has left it alone. Once the file is fixed, LongClaw adds its hook again.", status: "new", note: "Added in review of scene G: the hooks are checked on every launch, and a file LongClaw cannot parse is never rewritten." },
     { id: "settings.agents.missing", kind: "note", where: "An agent that is not installed", text: "Not installed.", status: "new" },
     { id: "settings.agents.switch.aria", kind: "aria-label", where: "Each switch", text: "Resume {agent} and show its status", status: "new" },
     { id: "settings.agents.without", kind: "note", where: "Foot of the section", text: "Without the hook, an agent comes back as a plain shell after a restart, and its terminal only shows that it is running.", status: "new", note: "Changed in review: no agent is started by LongClaw any more, so none resumes without the hook." },
@@ -1667,21 +1668,22 @@ const SCENES = [
     id: "agents",
     label: "G · Agents",
     notes: [
-      "<strong>Changed in review: the hooks go in automatically.</strong> No notice, no preview, no question. When LongClaw finds Claude Code or Codex installed, it merges its hook into that agent's own settings (<code>~/.claude/settings.json</code>, <code>~/.codex/hooks.json</code>), keeping everything else and saving a backup first, and puts it back if it goes missing or the app moves. The hook does nothing outside a LongClaw terminal. The documentation explains what it is for: notifications, the terminal's status, and resuming agents after a restart.",
+      "<strong>Changed in review: the hooks go in automatically.</strong> No notice, no preview, no question. When LongClaw finds Claude Code or Codex installed, it merges its hook into that agent's own settings (<code>~/.claude/settings.json</code>, <code>~/.codex/hooks.json</code>), keeping everything else and saving a backup first, and checks it on every launch and whenever that file changes while the app is open: a hook that is missing, edited, duplicated or pointing at an old copy of the app is put back as it should be. A file that is not valid JSON is never rewritten; Settings says so. A switch turned off is never undone. The hook does nothing outside a LongClaw terminal. The documentation explains what it is for: notifications, the terminal's status, and resuming agents after a restart.",
       "Settings → Agents is app-wide, because <code>~/.claude</code> is per user, not per project. Each agent LongClaw hooks has a switch, on by default; turning one off removes only LongClaw's lines. There is no per-project agent command: LongClaw never starts an agent, you do.",
     ],
     ask: [
       "Is the intro enough to explain a hook you never agreed to, or should it link to the documentation?",
       "Turning a switch off is the only way to refuse the hook. Is Settings → Agents findable enough for that?",
     ],
-    controls: [{ key: "agents", label: "step", options: [["settings", "both on"], ["settings-off", "Codex off"], ["settings-missing", "Codex not installed"]] }],
+    controls: [{ key: "agents", label: "step", options: [["settings", "both on"], ["settings-off", "Codex off"], ["settings-missing", "Codex not installed"], ["settings-unreadable", "Claude settings unreadable"]] }],
     render: () => {
       const off = app.agents === "settings-off";
       const missing = app.agents === "settings-missing";
+      const unreadable = app.agents === "settings-unreadable";
       const sw = (agent, checked, disabled) => '<button tabindex="0" class="switch" role="switch" aria-checked="' + checked + '" aria-label="' + T("settings.agents.switch.aria", { agent }) + '"' + (disabled ? " disabled" : "") + "></button>";
       return '<figure class="h-case"><figcaption>' + T("settings.agents.nav") + '</figcaption><div class="h-settings"><h2>' + T("settings.agents.title") + "</h2><p>" + T("settings.agents.intro") + "</p>" +
         '<div class="agent-row"><strong>' + T("settings.agents.claude") + "</strong>" + sw(ROW["settings.agents.claude"].text, true) +
-          "<p>" + T("settings.agents.does") + "<br>" + fill(T("settings.agents.file"), { file: "<code>~/.claude/settings.json</code>" }) + "</p></div>" +
+          "<p>" + T("settings.agents.does") + "<br>" + fill(T(unreadable ? "settings.agents.unreadable" : "settings.agents.file"), { file: "<code>~/.claude/settings.json</code>" }) + "</p></div>" +
         '<div class="agent-row"><strong>' + T("settings.agents.codex") + "</strong>" + sw(ROW["settings.agents.codex"].text, !off && !missing, missing) +
           (missing ? "<p>" + T("settings.agents.missing") + "</p></div>"
             : "<p>" + T("settings.agents.does") + (off ? "" : "<br>" + fill(T("settings.agents.file"), { file: "<code>~/.codex/hooks.json</code>" }) + "<br>" + T("settings.agents.codex.review")) + "</p></div>") +
