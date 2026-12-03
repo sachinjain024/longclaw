@@ -201,6 +201,12 @@
   place-items: center;
 }
 .term-mark.needs { color: var(--lc-accent-human); }
+/* A row whose agent needs you is drawn as a row, not only as a bell after a
+   truncated name (review of scene B): a hairline in the human accent and its
+   wash, so it is found by eye down a long list. The project's own selected
+   fill still wins the background when it is the open tab. */
+.tab-link.needs { border-color: var(--lc-accent-human-soft); background: var(--lc-accent-human-wash); }
+.tab-link.needs .tab-name { color: var(--lc-ink); }
 .term-mark.done { width: 8px; height: 8px; border-radius: var(--lc-radius-full); background: var(--lc-accent-agent); }
 .term-mark.working, .term-mark.running { color: var(--lc-ink-3); }
 .term-mark.working svg { animation: lc-term-working 4s linear infinite; }
@@ -792,7 +798,7 @@ const COPY = {
     { id: "term.name.auto", kind: "name pattern", where: "A terminal's automatic name", text: "{dir} — {command}", status: "new", note: "From the shell's title; e.g. longclaw — npm run dev. A name you give it sticks." },
     { id: "term.name.ticket", kind: "name pattern", where: "A terminal started from a ticket", text: "{key} · {title}", status: "new" },
     { id: "term.header.name.title", kind: "title", where: "The terminal's name in its header", text: "Double-click to rename", status: "new" },
-    { id: "term.header.ticket.aria", kind: "aria-label", where: "The ticket chip in a ticket terminal's header", text: "Open ticket {key}", status: "new" },
+    { id: "term.header.ticket.aria", kind: "aria-label", where: "The ticket chip in a ticket terminal's header", text: "Open ticket {key}", status: "new", note: "The chip is not drawn below the docking floor (the 760px window)." },
     { id: "term.header.splitv", kind: "aria-label", where: "Header action", text: "Split vertically", status: "new" },
     { id: "term.header.splitv.title", kind: "title", where: "Header action", text: "Split Vertically ⌘D", status: "new", note: "iTerm2's naming: vertically = a vertical divider, panes side by side." },
     { id: "term.header.splith", kind: "aria-label", where: "Header action", text: "Split horizontally", status: "new" },
@@ -1070,7 +1076,7 @@ function tabRow(t, selected, opts) {
   if (opts && opts.renaming === t.id)
     return '<div class="project-row"><input class="input row-edit-field" name="rename" aria-label="' + T("rename.aria") + '" value="' + D(t.name) + '" placeholder="' + T("rename.placeholder", { auto: "longclaw — zsh" }) + '"></div>';
   return '<div class="project-row' + (selected ? " selected" : "") + '">' +
-    '<button tabindex="' + (selected ? 0 : -1) + '" class="project-link tab-link' + (selected ? " selected" : "") + (t.state === "exited" ? " exited" : "") + (t.state === "stopped" ? " stopped" : "") + '"' +
+    '<button tabindex="' + (selected ? 0 : -1) + '" class="project-link tab-link' + (selected ? " selected" : "") + (t.state === "exited" ? " exited" : "") + (t.state === "stopped" ? " stopped" : "") + (t.state === "needs" ? " needs" : "") + '"' +
       ' aria-label="' + aria + '" title="' + (t.state === "idle" ? D(t.name) : statusWords(t)) + '"' + (selected ? ' aria-current="page"' : "") + ">" +
       glyph(t) +
       '<span class="tab-name">' + D(t.name) + "</span>" +
@@ -1196,7 +1202,10 @@ function terminalTab(t, opts) {
   else if (split === "vh") panes = pane(t, kinds[0], 1, 3, false, o.banner) + pane(t, kinds[1], 2, 3, true) + pane(t, kinds[2], 3, 3, false);
   else panes = pane(t, o.kind || t.out, 1, 1, true, o.banner);
   const cls = "terminal-surface" + (split !== "none" ? " is-split split-" + split : "");
-  const chip = t.ticket ? '<button tabindex="0" class="id-chip" aria-label="' + T("term.header.ticket.aria", { key: t.ticket }) + '">' + D(t.ticket) + "</button>" : "";
+  /* Below the docking floor there is no room for the panel beside a terminal,
+     so the chip is not drawn (review of scene B); the ticket is reached
+     through Board or ⌘K, which change the tab. */
+  const chip = t.ticket && app.width >= 900 ? '<button tabindex="0" class="id-chip" aria-label="' + T("term.header.ticket.aria", { key: t.ticket }) + '">' + D(t.ticket) + "</button>" : "";
   const name = o.renaming
     ? '<input class="input row-edit-field" name="rename-header" aria-label="' + T("rename.aria") + '" value="' + D(t.name) + '">'
     : '<h2 title="' + T("term.header.name.title") + '">' + D(t.name) + "</h2>";
@@ -1286,20 +1295,20 @@ const SCENES = [
     label: "B · The terminal tab",
     notes: [
       "A terminal fills the main area. Its one-row header has the running agent's mark (or the terminal glyph), the name (double-click to rename), the ticket chip on ticket terminals, the status in words, and Split Vertically, Split Horizontally and Close. The status in the header is only its mark — the words are its tooltip and what a screen reader hears (settled in review). Splits are panes inside one terminal: one row in the column, one stop on ⌃Tab. Unfocused panes dim, iTerm2-style.",
-      "<strong>Changed in review.</strong> The ticket panel no longer overlays a terminal. The chip docks it beside the terminal, which gives up the width and is resized to the columns left, so nothing is hidden behind the panel. Below a 60-column floor (the 760px window) it does not dock: the chip switches to Board and opens the ticket there, as today.",
+      "<strong>Changed in review.</strong> The ticket panel no longer overlays a terminal. The chip docks it beside the terminal, which gives up the width and is resized to the columns left, so nothing is hidden behind the panel. Below a 60-column floor (the 760px window) the window holds only the sidebar and the terminal, so the chip is not drawn. Opening the ticket from Board or ⌘K changes the tab; the terminal keeps running and is one click away in the sidebar. A panel docked when the window narrows past the floor closes.",
       "<strong>Changed in review.</strong> The row and the header lead with the running agent's mark — Claude Code, Codex, Grok — and fall back to the terminal glyph. The marks here are stand-ins drawn in ink; the shipped marks are an asset question. The agent is known from the foreground process's name, so any agent on the list gets its mark; only the agents with hooks (Claude Code, Codex) get <em>needs you</em> and <em>done</em>. Grok, without hooks, shows the in-progress circle while it runs.",
       "<strong>Changed in review.</strong> The status after the name: a bell when the agent needs you, a green dot when its turn is done (until you prompt it again), a dotted circle while an agent runs — turning while it works. A command like <code>npm run dev</code> shows no mark: its row is just the terminal glyph and the name.",
+      "<strong>Settled in review.</strong> The bell alone is enough in the header. A row whose agent needs you is also outlined and washed in the human accent, so it is found by eye down the list.",
       "<strong>Settled in review.</strong> The focused pane's dim-plus-edge signal stays. The docked panel at 340px is the right split. Every project tile in the rail counts its agents that need you — the current project's too, so the 1 on <em>longclaw</em> is the bell below it.",
     ],
     ask: [
-      "With no words in the header, is the bell alone enough of a signal while you are looking at the terminal it belongs to?",
-      "At 760px, is switching to Board the right answer for the ticket chip, or should the chip do nothing there?",
+      "Is the outlined, washed row enough to find the terminal that needs you without being louder than the selected tab?",
     ],
     controls: [
       { key: "split", label: "split", options: [["none", "none"], ["v", "⌘D side by side"], ["h", "⇧⌘D stacked"], ["vh", "both"]] },
       { key: "agent", label: "agent", options: [["claude", "Claude Code"], ["codex", "Codex"], ["grok", "Grok (no hooks)"], ["none", "none — a shell"]] },
       { key: "status", label: "status", options: [["needs", "needs you"], ["working", "working"], ["done", "done"], ["running", "command"], ["idle", "idle"], ["exited", "exited"]] },
-      { key: "panel", label: "ticket panel", options: [["closed", "closed"], ["open", "open"]] },
+      { key: "panel", label: "ticket panel", options: [["closed", "closed"], ["open", "open (at 760: via Board or ⌘K)"]] },
     ],
     render: () => {
       const ag = app.agent === "none" ? null : app.agent;
