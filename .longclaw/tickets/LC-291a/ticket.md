@@ -1119,3 +1119,17 @@ changes:
 
 Review of scene L: the board shows no terminals. Terminal state is local to one machine, and a team project's board could not show it truthfully. Scene L stays approved with this change.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_eba20673
+kind: comment
+occurred_at: 2026-12-03T08:55:24.912Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Prototype review: scene A (In place) approved — the two-column sidebar with the project rail, Board and terminals as tabs, and every terminal status.
+<!-- /longclaw:event -->
