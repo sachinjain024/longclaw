@@ -325,7 +325,7 @@ This section is appended so that no cited line above it moves.
   (_Quit and Stop All Terminals_) asks first, listing what will stop.
 - **A terminal row** opens its menu on right-click, `⇧F10` or the context-menu
   key: Rename, Split Vertically, Split Horizontally, Open Ticket (ticket
-  terminals), Close Terminal. `Return` on a focused row, a double-click on the
+  terminals), Restart Shell (exited terminals), Close Terminal. `Return` on a focused row, a double-click on the
   row or on the header name, or _Rename_ starts an inline rename: `Return`
   saves, `Esc` cancels (focus is in the sidebar, so `Esc` is the app's),
   emptying the field restores the automatic name, and focus returns to the row.

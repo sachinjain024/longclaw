@@ -8,7 +8,7 @@ priority: none
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T11:38:50.281Z
+updated_at: 2026-12-03T11:59:28.568Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -292,7 +292,7 @@ The prototype review ran on PR #113 and settled on 2026-12-03 with all twelve sc
   - Marks: needs you is a filled bell, and the row is outlined and washed in the human accent. Done is a green check in a ring. A working agent is a dotted circle that turns. A shell command has no mark.
   - The header shows no status words; the mark carries them as its tooltip and screen-reader text. Rail tiles count the agents that need you, the current project's tile included.
 - **C · From a ticket.** The ticket's **Terminal** button opens one menu: _New Terminal_, a rule, then the ticket's open terminals. The card menu and ⌘K follow the same shape. LongClaw never starts an agent. New terminals are named `KEY · title`, then `KEY · title 2`, `3`. Opening either kind gives the three-pane view.
-- **D · Menus and renaming.** The row menu is Rename, the two splits, Open Ticket (on ticket terminals), a rule and Close Terminal. It has no agent-specific rows. Rename is inline, and no action label ends in an ellipsis (`docs/design/copy-guidelines.md`).
+- **D · Menus and renaming.** The row menu is Rename, the two splits, Open Ticket (on ticket terminals), Restart Shell (on exited terminals), a rule and Close Terminal. It has no agent-specific rows. Rename is inline, and no action label ends in an ellipsis (`docs/design/copy-guidelines.md`).
 - **E · Closing and quitting.** One generic close warning for every case: _A process is still running here. Closing stops it._ The Quit and Stop note reads _Use ⌘Q to only quit the app. The processes keep running and will be here when you open the app again._
 - **F · The palette.** Approved as proposed.
 - **G · Agents.**
@@ -463,7 +463,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 ## Checklist
 
 - [ ] 0.1 UX prototype with copy deck (lc-build-prototype), the complete flow: rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, agent notice; host spike (slice 2) runs alongside <!-- longclaw:item=ck_877a1053 -->
-- [x] 0.2 Spec at docs/specs/LC-291a-terminals.md, written after the prototype review: decisions, review changes, spike results, settled copy deck; recorded with ticket reference <!-- longclaw:item=ck_02955e0f -->
+- [x] 0.2 Spec at docs/specs/LC-291a-terminals.md, written after the prototype review: decisions and review changes, pointing at the copy deck on this ticket; the agent facts left unconfirmed are settled by the host spike (2.1); recorded with ticket reference <!-- longclaw:item=ck_02955e0f -->
 - [ ] 0.3 terminals build flag: Vite define + optional Cargo feature, off in release, on in npm run dev <!-- longclaw:item=ck_9c293f08 -->
 - [ ] 1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, menu, ⚠, tooltip, roving focus (flagged) <!-- longclaw:item=ck_f1f96e69 -->
 - [ ] 1.2 Sidebar: + tile replaces footer pair; create form opens in the options column; Starred removed (flagged) <!-- longclaw:item=ck_1b07f2d3 -->
@@ -1646,4 +1646,23 @@ changes:
 ### Claude Code updated this ticket
 
 Spec written: docs/specs/LC-291a-terminals.md (recorded as a reference), synthesised from the ticket, the approved prototype review and the copy deck. Testing seams agreed: the host's socket protocol, the app's IPC boundary with the shared fixture, and the agent-event command plus the hook installer over fixture files.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d4dcba2e
+kind: update
+occurred_at: 2026-12-03T11:59:28.568Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_02955e0f.text
+    from: "0.2 Spec at docs/specs/LC-291a-terminals.md, written after the prototype review: decisions, review changes, spike results, settled copy deck; recorded with ticket reference"
+    to: "0.2 Spec at docs/specs/LC-291a-terminals.md, written after the prototype review: decisions and review changes, pointing at the copy deck on this ticket; the agent facts left unconfirmed are settled by the host spike (2.1); recorded with ticket reference"
+-->
+### Claude Code updated this ticket
+
+Review of the spec (PR #113, e0c634a): its gaps against the ticket are filled. 0.2 no longer waits on spike results; the open agent facts are 2.1's. Scene D's decision line now names Restart Shell on exited terminals, as the copy deck and the Terminals section do.
 <!-- /longclaw:event -->

@@ -49,8 +49,8 @@ LongClaw gets terminals of its own, scoped to a project and tied to tickets.
 
 - **A two-column sidebar.** A narrow **rail** of square project tiles, each in
   its project's own theme colour, replaces the project list. Beside it, the
-  **project column** holds the project's name, then **Board**, then its
-  **Terminals**. A tile carries a count when that project's agents need you.
+  **project column** keeps today's identity header (name, gear, path, disk
+  line), then **Board**, then its **Terminals**. A tile carries a count when that project's agents need you.
 - **Board and terminals are tabs.** The main area shows one at a time and
   switching loses nothing. There is no tab bar: the sidebar is the tab list.
 - **Terminals open in the project root.** They come from ⌘T, the + on the
@@ -103,7 +103,8 @@ checklist as a small pie.
    too, so that the rail is one consistent signal rather than "other projects
    only".
 9. As someone creating a project, I want the + tile at the bottom of the rail to
-   offer _Create Project_ and _Open Folder_, so that adding a project is where
+   offer _Create Project_ and _Open Folder_, replacing the footer pair, with the
+   create form opening in the project column, so that adding a project is where
    the projects are.
 10. As someone whose project folder has moved, I want its tile to keep the
     unreachable state, so that I can see the problem from the rail.
@@ -194,8 +195,8 @@ checklist as a small pie.
 43. As someone on a narrow window, I want opening the ticket from Board or ⌘K to
     change the tab while the terminal keeps running, so that I lose neither.
 44. As a developer, I want right-click in a pane to offer Copy, Paste, Select All,
-    Clear terminal and the splits, so that the common actions are where my
-    pointer is.
+    Clear terminal, the splits and Close Pane, so that the common actions are
+    where my pointer is.
 45. As a developer, I want _Clear terminal_ in the palette and the pane menu (⌘K
     stays the palette), so that clearing does not steal the palette's key.
 46. As a developer, I want ⌘-click on a link to open it through the same
@@ -224,8 +225,9 @@ checklist as a small pie.
     long list by eye.
 54. As an agent user, I want a green check in a ring when an agent's turn is done,
     until I prompt it again, so that I know the result is ready to read.
-55. As an agent user, I want a dotted circle that turns while an agent works, so
-    that I can tell working from waiting.
+55. As an agent user, I want a dotted circle that turns while an agent works, and
+    stays still for an agent without a hook (Cursor, or a switched-off hook), so
+    that I can tell working from waiting, and know when LongClaw cannot tell.
 56. As a developer running a command, I want no mark beside it, so that marks mean
     "an agent wants something" and nothing else.
 57. As a screen-reader user, I want every mark's meaning in words in its tooltip
@@ -284,7 +286,9 @@ checklist as a small pie.
 75. As someone whose project folder is unreachable, I want its live shells to keep
     running and stay visible, so that a moved folder does not kill work.
 76. As someone in an unreachable project, I want new terminals refused, with the
-    reason on the disabled +, so that a terminal never opens somewhere unexpected.
+    reason on the disabled +, and after _Locate…_ existing shells left where they
+    are while new ones use the new root, so that a terminal never opens somewhere
+    unexpected.
 77. As someone in an unreachable project, I want a shell that has ended to show
     _This shell has ended, and its project's folder can't be found._ with _Close
     Terminal_, so that a dead shell is closed rather than left waiting.
@@ -393,12 +397,22 @@ checklist as a small pie.
   events map to _working_, _done_, _needs you_ and a session id. Install, the
   launch check, repair on file change and removal are shared by all adapters.
 - **A `longclaw terminal agent-event` CLI command (new).** It is the hook's
-  command. It reads the hook JSON on stdin and the terminal's id and socket from
-  its environment, writes one message to the host, and exits 0 silently outside
-  a LongClaw terminal.
+  command, written into each agent's settings by its absolute path:
+
+  ```sh
+  <absolute path>/longclaw terminal agent-event --agent claude|codex|grok|gemini|antigravity
+  ```
+
+  - It reads the hook JSON on stdin (`session_id`, `cwd`, `source`,
+    `hook_event_name`) and `LONGCLAW_TERMINAL_ID` and `LONGCLAW_TERMINAL_SOCKET`
+    from its environment.
+  - It writes one message to the host's socket.
+  - Outside a LongClaw terminal it exits 0 silently.
+
 - **Frontend.** The new pieces are:
   - the rail;
-  - the project column with Board and Terminals;
+  - the project column: today's identity header (name, gear, path, disk line),
+    then Board and Terminals;
   - the tab model and its keys;
   - the terminal tab: an xterm.js view with the WebGL, fit, search, Unicode 11
     and web-links add-ons, bundled so the CSP is unchanged;
@@ -479,11 +493,12 @@ checklist as a small pie.
 
 - **Agent marks.** A known agent is recognised from the foreground process's name,
   so its mark shows even without a hook.
-- **Agent states come only from hook events:**
-  - `SessionStart` records a session and `SessionEnd` retires it;
-  - a prompt submitted means _working_;
-  - a turn complete means _done_;
-  - a notification means _needs you_.
+- **Agent states come only from hook events.** The event map, with each adapter
+  translating its agent's own event names into it:
+  - `SessionStart` (any source) records a session, and `SessionEnd` retires it;
+  - `UserPromptSubmit` means _working_;
+  - `Stop` means _done_ (Codex: its turn-complete `notify`);
+  - `Notification` means _needs you_.
 
   The host stores these records, written atomically, so they survive the app
   being closed and a reboot.
@@ -492,22 +507,29 @@ checklist as a small pie.
   gone with a live record. It runs the agent's resume command in the saved
   working folder and sends the agent nothing. After a crash, resume is offered,
   not automatic.
+- **Without a hook** (Cursor, or a switched-off hook), a known agent gets its mark
+  and a still dotted circle while it runs, and nothing else. After a logout or
+  reboot it comes back as a plain shell; LongClaw never picks a session id.
 - **Commands get no agent state.** A running command shows no mark. An exited
-  shell shows `exited N`.
+  shell shows `exited N`, and Return starts a new shell.
 
 ### Agents
 
 - **The hooks install automatically**, with no notice and no prompt, for every
   installed agent that has an adapter:
 
-  | Agent                   | Reports                                             | Resumed after a reboot               |
-  | ----------------------- | --------------------------------------------------- | ------------------------------------ |
-  | Claude Code             | working, done, needs you, session                   | yes                                  |
-  | Codex                   | working, done, needs you, session                   | yes                                  |
-  | Grok                    | working, done, needs you, session                   | once its resume command is confirmed |
-  | Gemini CLI              | working, done; needs you and session once confirmed | once its resume command is confirmed |
-  | Antigravity             | working, done                                       | no                                   |
-  | Cursor (`cursor-agent`) | only that it is running; no hook until confirmed    | no                                   |
+  | Agent       | Command        | Settings file                                         | Reports                                                    | Resumed after a reboot                                                                 |
+  | ----------- | -------------- | ----------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+  | Claude Code | `claude`       | `~/.claude/settings.json`                             | working, done, needs you, session                          | yes, with `claude --resume <id>`                                                       |
+  | Codex       | `codex`        | `~/.codex/hooks.json`                                 | working, done, needs you, session                          | yes, with `codex resume <id>`                                                          |
+  | Grok        | `grok`         | `~/.grok/hooks/longclaw.json`, a file of its own      | working, done, needs you, session                          | unconfirmed until 2.1                                                                  |
+  | Gemini CLI  | `gemini`       | `~/.gemini/settings.json`                             | working, done; needs you and session unconfirmed until 2.1 | unconfirmed until 2.1                                                                  |
+  | Antigravity | `agy`          | `~/.gemini/config/hooks.json`, under a key of its own | working, done                                              | no: no needs-you event, and `agy --continue` resumes only the most recent conversation |
+  | Cursor      | `cursor-agent` | none until confirmed                                  | only that it is running                                    | no                                                                                     |
+
+  The host spike (checklist 2.1) confirms only the cells marked unconfirmed,
+  against each agent's documentation, before the adapters are built (6.2). The
+  Claude Code and Codex rows are settled.
 
 - **Merge, never replace.** The installer:
   - keeps everything else in the file, including other tools' hooks;
@@ -526,6 +548,21 @@ checklist as a small pie.
 
 ### Layout and interaction
 
+- **The rail.**
+  - One flat list of square initial tiles in the registry's stored `order`,
+    each coloured from its project's theme. Drag reorders it, and ⌘1–9 counts
+    its positions.
+  - The active project's tile has an edge bar and a filled tile.
+  - An unreachable project's tile keeps the ⚠ state.
+  - The name is the tile's tooltip and part of its accessible name, and the rail
+    uses roving focus.
+  - The only badge is the count of the project's agents that need you, on every
+    tile including the current project's.
+  - **Starred is removed as a concept:** no Star or Unstar. The `starred` field
+    in the registry is ignored, not deleted.
+  - The **+** tile at the bottom offers _Create Project_ and _Open Folder_,
+    replacing the sidebar footer's pair. _Create Project_ opens today's create
+    form in the project column.
 - **Docking.** The ticket panel docks beside a terminal at 340px, and the PTY is
   resized to the columns left. Below a 60-column floor the ticket chip is hidden,
   and a docked panel closes when the window narrows past the floor.
@@ -535,16 +572,48 @@ checklist as a small pie.
     ⇧⌘[ / ⇧⌘], ⌃Tab / ⌃⇧Tab, ⌘Q, ⌥⌘Q, ⌘C / ⌘V / ⌘A, ⌘+ / ⌘− / ⌘0,
     ⌥⌘ + arrows and ⌘F. Every other key goes to the shell.
   - The Ctrl-as-⌘ rule is off inside a terminal.
-  - _Close Window_ loses ⌘W.
+  - _Close Window_ loses ⌘W and gets no shortcut. The menu item and the red
+    traffic-light button stay, and both quit the app.
+- **The terminal row's menu** opens on right-click, ⇧F10 or the context-menu key:
+  _Rename_, _Split Vertically_ (⌘D), _Split Horizontally_ (⇧⌘D), _Open Ticket
+  KEY_ (ticket terminals only), _Restart Shell_ (exited terminals only), a
+  separator, then _Close Terminal_ (⌘W, shown only while the terminal has one
+  pane).
+- **The pane's menu:** _Copy_, _Paste_, _Select All_, _Clear terminal_, a
+  separator, then _Split Vertically_, _Split Horizontally_ and _Close Pane_ (⌘W).
 - **Scrollback.** 10,000 lines per pane in the app.
-- **The card.** The properties row is removed. Under the title, row 1 holds the
-  type icon, then the points, then the checklist fraction and pie. Row 2 holds the
-  labels. Then comes the acknowledged line. Each row is drawn only when it has
-  content. The card's height stays arithmetic from the ticket's data, never
-  measured: 108px, plus 24px with both a status and labels, plus 28px while
-  acknowledged.
+- **The card.** The properties row is removed, along with its height tokens.
+  Under the title:
+  - **Row 1, status**, in this order:
+    - **The type as an icon** in the type's own label colour: a bug, a star for
+      a feature, a check for a task, a wrench for a chore, an arrow for an
+      improvement, a page for docs, and a diamond for any type a project names
+      itself. Its name is the tooltip and is read out as `Type: {name}`.
+    - **The points as `3pt`.** A t-shirt size or a duration is shown as written.
+    - **The checklist fraction and a pie.** The pie is 12px, filled exactly to
+      the share rather than in steps, and in the acknowledgement colour as the
+      meter was. A finished checklist has no pie: `31/31` stands alone.
+
+    Every mark in the row has a fixed width, so nothing shortens. The fullest
+    row (a project's own type, 13pt, 12/31) fits the row's 224px. Later status
+    marks are added at the end.
+
+  - **Row 2, labels.** Up to three, each shortening with an ellipsis rather than
+    wrapping.
+  - **Then the acknowledged line** an agent's write adds, for two minutes or until
+    the ticket is opened.
+  - **A row is drawn only when it has content.** Labels with no status take row
+    1's place. A card with neither keeps today's empty 20px row.
+  - **The height stays arithmetic** from the ticket's data, never measured:
+    108px, plus 24px with both a status and labels, plus 28px while
+    acknowledged. `card-height-guard` learns these rows.
 - **Removing a project** stops its shells and deletes its terminal state and
   resume records. Files are never touched.
+- **An unreachable project** keeps its live shells running and visible, and
+  refuses new terminals. After _Locate…_, existing shells stay where they are and
+  new ones use the new root. A shell that ends while the project is unreachable
+  is dead: it never restarts somewhere else, and its banner offers _Close
+  Terminal_.
 
 ### IPC (ADR 0007)
 
