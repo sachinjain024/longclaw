@@ -1,0 +1,2082 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-lc-theme="plum">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LC-291a — terminals, the project rail, and Board and terminals as tabs</title>
+
+<!-- The app's own fonts, tokens and stylesheet. Scenes render the markup the
+     components render, wearing the rules `styles.css` already carries, so what
+     is on screen is what would ship rather than a drawing of it. -->
+<link rel="stylesheet" href="../../design/foundations/proof/fonts.css">
+<link rel="stylesheet" href="../../../apps/desktop/src/tokens/design-tokens.css">
+<link rel="stylesheet" href="../../../apps/desktop/src/styles.css">
+
+<!-- ====================================================================
+     PROPOSED — the additions this ticket would ask of
+     `apps/desktop/src/styles.css`. Tokens only, no raw colour. Say above each
+     rule why it exists; say which rules are alternatives rather than a set.
+     ==================================================================== -->
+<style id="proposed">
+/* The shell gains a column. The rail is fixed and narrow; the options column
+   keeps the side panel's 240px less the 8px the rail's own border and gap
+   already separate, so the main region loses 56px at every width. At the
+   760px minimum that leaves 464px for a terminal — about 58 columns. */
+.app-shell.has-rail {
+  grid-template-columns: 56px 232px minmax(0, 1fr) auto;
+}
+
+/* ---------------------------------------------------------------- the rail */
+/* The tiles scroll; the + does not. At fourteen projects the list is taller
+   than the window, and a + that scrolled with it would be the one control you
+   could not reach without scrolling to the end. */
+.project-rail {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  border-right: var(--lc-border-hairline) solid var(--lc-line);
+  padding: var(--lc-space-4) 0 var(--lc-space-3);
+  background: var(--lc-wash);
+}
+.rail-list {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--lc-space-2);
+  overflow-y: auto;
+  padding: 4px 0;
+  scrollbar-width: none;
+}
+/* The project column scrolls inside itself for the same reason: twenty-four
+   terminals must not push the identity header off the top. */
+.app-shell.has-rail .side-panel { min-height: 0; overflow: hidden; }
+.app-shell.has-rail .project-nav {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--lc-space-5);
+  overflow-y: auto;
+}
+.app-shell.has-rail .tab-section { align-content: start; }
+/* Each tile is a button wrapping today's `.project-tile`. The tile carries its
+   own project's `data-theme` / `data-lc-theme` pair, so the theme tokens
+   resolve per tile and the rail reads as several projects rather than one
+   accent repeated. No new colour tokens: it is the theme contract applied to a
+   smaller box. */
+.rail-item {
+  position: relative;
+  display: grid;
+  width: 56px;
+  place-items: center;
+}
+.rail-tile {
+  position: relative;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.rail-tile .project-tile {
+  width: 36px;
+  height: 36px;
+  font-size: 15px;
+  transition: border-radius var(--lc-motion-fast) var(--lc-motion-ease);
+}
+/* Active: Slack's two signals, a bar on the rail's edge and a filled tile.
+   Either alone is too quiet at 36px — the bar is 3px, and a tinted tile and a
+   filled one differ only in saturation for a reader who sees colour poorly. */
+.rail-item.active::before {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 var(--lc-radius-full) var(--lc-radius-full) 0;
+  background: var(--lc-ink);
+  content: "";
+}
+.rail-tile[aria-current="true"] .project-tile {
+  color: var(--lc-on-accent-human);
+  background: var(--lc-accent-human);
+}
+.rail-tile:focus-visible { outline: none; }
+.rail-tile:focus-visible .project-tile { box-shadow: 0 0 0 2px var(--lc-focus-ring); }
+.rail-tile.unreachable .project-tile {
+  color: var(--lc-warn-ink);
+  background: var(--lc-warn-surface);
+}
+/* The count of a project's agents that need you. Nothing else badges the rail
+   (LC-291a: a dev server would light it all day). Ringed in the rail's own
+   wash so it separates from a tile of any theme. */
+.rail-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  display: grid;
+  min-width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border-radius: var(--lc-radius-full);
+  padding: 0 4px;
+  color: var(--lc-on-accent-human);
+  background: var(--lc-accent-human);
+  box-shadow: 0 0 0 2px var(--lc-wash);
+  font: 600 10px / 1 var(--lc-font-ui);
+  place-items: center;
+}
+.rail-rule {
+  width: 24px;
+  margin: var(--lc-space-1) 0;
+  border: 0;
+  border-top: var(--lc-border-hairline) solid var(--lc-line);
+}
+.rail-add .project-tile {
+  color: var(--lc-ink-3);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--lc-line-strong);
+}
+.rail-add:hover .project-tile { color: var(--lc-ink); background: var(--lc-raised-hover); }
+
+/* ------------------------------------------------------- the options column */
+/* Board and the terminals are rows in today's `.project-section` shape, so the
+   column reads in the voice the project list already uses. */
+.tab-section { display: grid; gap: 2px; }
+.tab-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 22px;
+}
+.tab-section-head h2 { margin: 0; }
+.tab-add {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--lc-radius-control);
+  padding: 0;
+  color: var(--lc-ink-3);
+  background: transparent;
+  place-items: center;
+  cursor: pointer;
+}
+.tab-add:hover { color: var(--lc-ink); background: var(--lc-raised-hover); }
+.tab-link .tab-glyph {
+  display: grid;
+  width: 16px;
+  flex: none;
+  color: var(--lc-ink-3);
+  place-items: center;
+}
+.tab-link .tab-name {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab-link.exited .tab-name { color: var(--lc-ink-3); }
+.tab-link .tab-exit { flex: none; color: var(--lc-ink-3); font: 400 11px var(--lc-font-mono); }
+.tab-empty { margin: 2px 0 0; padding: 0 var(--lc-space-2); color: var(--lc-ink-3); font-size: var(--lc-type-small-size); }
+.tab-empty button { margin-top: var(--lc-space-2); }
+.tab-new-row { color: var(--lc-ink-3); }
+.tab-new-row .tab-name { color: var(--lc-ink-3); }
+
+/* ------------------------------------------------------------- the statuses */
+/* One mark after the name, always also said in words (title, aria-label).
+   Shapes differ as well as colours, so the state survives greyscale
+   (review of scene B):
+   needs you = a filled bell in the human accent · done = an agent-green check in a ring ·
+   in progress = a dotted circle, for an agent only (turning while it works,
+   still for an agent without hooks) · a running command = no mark ·
+   exited = the exit code in words. */
+.term-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+.term-mark.needs { color: var(--lc-accent-human); }
+/* A row whose agent needs you is drawn as a row, not only as a bell after a
+   truncated name (review of scene B): a hairline in the human accent and its
+   wash, so it is found by eye down a long list. The project's own selected
+   fill still wins the background when it is the open tab. */
+.tab-link.needs { border-color: var(--lc-accent-human-soft); background: var(--lc-accent-human-wash); }
+.tab-link.needs .tab-name { color: var(--lc-ink); }
+
+/* The new card rows (review of scene L). Row 1 is today's footer row, always
+   drawn so the plain card keeps its 108px: the checklist fraction and its
+   pie, left to right, with room for what comes next.
+   Row 2 holds only the labels, and is drawn only when there are some — 24px,
+   the way the properties row is. The acknowledged line follows, with its rule. */
+/* Type, points, checklist: fixed-width marks, so nothing in
+   the row needs to give way (scene L measures the fullest). */
+.type-icon { display: inline-grid; flex: none; place-items: center; }
+.card-status .estimate { flex: none; color: var(--lc-ink-3); font-family: var(--lc-type-code-font); font-size: 10.5px; }
+.card-status .estimate.foreign { color: var(--lc-ink-disabled); font-style: italic; }
+.card-status .fraction { flex: none; }
+.card-status .label-chip { flex: 0 1 auto; min-width: 0; }
+.card-status .label-chip .label-name { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+.progress-pie { flex: none; color: var(--lc-ink-3); }
+.ticket-row.acknowledged.acknowledged-agent .progress-pie { color: var(--lc-accent-agent); }
+.ticket-row.acknowledged.acknowledged-human .progress-pie { color: var(--lc-accent-human); }
+.ticket-row.acknowledged.acknowledged-unknown .progress-pie { color: var(--lc-warn); }
+.card-labels {
+  display: flex;
+  height: 20px;
+  gap: 6px;
+  align-items: center;
+  overflow: hidden;
+  margin-top: 4px;
+}
+/* With nothing in row 1, the labels stand where it would have been. */
+.card-labels.alone { margin-top: 0; }
+.card-labels .label-chip { flex: 0 1 auto; min-width: 0; }
+.card-labels .label-chip .label-name { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+/* A ticket's open terminals in its menu: the row's own glyph, name and mark. */
+/* A terminal name is long; the menu stays a menu's width and the name gives way. */
+.menu-popover:has(.menu-term) { width: 300px; }
+.menu-popover:has(.menu-term) .menu-label { overflow: hidden; min-width: 0; }
+.menu-row .menu-term { display: inline-flex; max-width: 100%; align-items: center; gap: 6px; min-width: 0; }
+.terminal-header h2.term-name { display: flex; align-items: baseline; gap: 6px; }
+.terminal-header h2.term-name .tab-name { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+.terminal-header .menu-term-n,
+.tab-link .menu-term-n,
+.menu-row .menu-term-n { flex: none; color: var(--lc-ink-3); font: 400 11px var(--lc-font-mono); }
+.menu-row .menu-term .tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-mark.done { color: var(--lc-accent-agent); }
+.term-mark.working, .term-mark.running { color: var(--lc-ink-3); }
+.term-mark.working svg { animation: lc-term-working 4s linear infinite; }
+@keyframes lc-term-working { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .term-mark.working svg { animation: none; } }
+/* The leading glyph names what is running: the agent's mark while one runs,
+   the terminal glyph otherwise (review of scene B). Ink, not brand colour —
+   the shipped marks are an asset question, and these are stand-ins. */
+.tab-glyph.agent { color: var(--lc-ink-2); }
+.terminal-header > .tab-glyph { display: grid; flex: none; color: var(--lc-ink-2); place-items: center; }
+
+/* A ticket panel never covers a terminal (review of scene B). Beside one it
+   docks: it takes its width from the terminal, whose PTY is resized to the
+   columns left, so nothing is hidden behind it. Below a 60-column floor it
+   does not dock; the chip opens the ticket on Board instead. */
+.main-panel.has-docked-panel { flex-direction: row; }
+.main-panel.has-docked-panel > .terminal-tab { min-width: 0; }
+.main-panel > .ticket-panel.docked {
+  position: static;
+  z-index: auto;
+  width: 340px;
+  flex: none;
+  margin: 0 -18px -24px 18px;
+  box-shadow: none;
+  animation: none;
+}
+
+/* ---------------------------------------------------------- the terminal tab */
+.terminal-tab {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--lc-space-3);
+}
+/* One row, as the board's content header is (LC-149's rule): name, chip and
+   status shrink; the actions never wrap. */
+.terminal-header {
+  display: flex;
+  align-items: center;
+  gap: var(--lc-space-3);
+  min-height: 62px;
+  border-bottom: var(--lc-border-hairline) solid var(--lc-line);
+}
+.terminal-header h2 {
+  overflow: hidden;
+  min-width: 0;
+  margin: 0;
+  flex: 0 1 auto;
+  font: var(--lc-type-title-weight) 15px / 1.3 var(--lc-font-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+/* The status gives way before the name: it is also said by the row's mark and
+   its tooltip, and the name is the only thing that says which terminal this is. */
+.terminal-header .term-state {
+  display: flex;
+  overflow: hidden;
+  min-width: 0;
+  flex: 0 20 auto;
+  text-overflow: ellipsis;
+  align-items: center;
+  gap: 6px;
+  color: var(--lc-ink-3);
+  font-size: var(--lc-type-small-size);
+  white-space: nowrap;
+}
+.terminal-header .term-state > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.terminal-header .toolbar-actions { margin-left: auto; flex-wrap: nowrap; }
+.icon-button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  border: var(--lc-border-hairline) solid transparent;
+  border-radius: var(--lc-radius-control);
+  padding: 0;
+  color: var(--lc-ink-2);
+  background: transparent;
+  place-items: center;
+  cursor: pointer;
+}
+.icon-button:hover { background: var(--lc-raised-hover); }
+.icon-button:focus-visible { outline: 2px solid var(--lc-focus-ring); outline-offset: 1px; }
+
+/* The surface is `--lc-tile`, the near-black terminal tile the tokens already
+   name, in both appearances. The 16-colour ANSI palette per theme × appearance
+   is proposed as tokens in the spec; this page borrows existing accents. */
+.terminal-surface {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  gap: 1px;
+  overflow: hidden;
+  border-radius: var(--lc-radius-panel);
+  background: color-mix(in oklab, var(--lc-tile-ink) 16%, var(--lc-tile));
+}
+.terminal-surface.split-v { grid-template-columns: 1fr 1fr; }
+.terminal-surface.split-h { grid-template-rows: 1fr 1fr; }
+.terminal-surface.split-vh { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.terminal-surface.split-vh .terminal-pane:first-child { grid-row: span 2; }
+.terminal-pane {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  padding: 10px 12px;
+  color: var(--lc-tile-ink);
+  background: var(--lc-tile);
+  font: 400 12px / 1.55 var(--lc-font-mono);
+  white-space: pre;
+}
+/* Unfocused panes dim, as iTerm2's do, so the pane the keys go to is the one
+   that is bright — a 1px focus line alone is lost against output. */
+.terminal-surface.is-split .terminal-pane:not(.focused) { color: var(--lc-tile-ink-2); }
+.terminal-surface.is-split .terminal-pane:not(.focused) .t-acc,
+.terminal-surface.is-split .terminal-pane:not(.focused) .t-ok { opacity: 0.7; }
+.terminal-surface.is-split .terminal-pane.focused { box-shadow: inset 0 0 0 1px var(--lc-accent-human); }
+.t-dim { color: var(--lc-tile-ink-2); }
+.t-ok { color: var(--lc-accent-agent); }
+.t-acc { color: var(--lc-accent-human); }
+.t-warn { color: var(--lc-warn); }
+.t-err { color: var(--lc-danger); }
+.t-cursor { background: var(--lc-tile-ink); color: var(--lc-tile); }
+
+/* A banner inside a pane, over its top edge: the crash, the reboot note, the
+   unreachable wait. It is the pane's, not the window's — the other panes and
+   terminals are unaffected. */
+.term-banner {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  left: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lc-space-2) var(--lc-space-3);
+  border: 1px solid var(--lc-warn-border);
+  border-radius: var(--lc-radius-control);
+  padding: 8px 10px;
+  color: var(--lc-warn-ink);
+  background: var(--lc-warn-surface);
+  font: 400 12.5px / 1.45 var(--lc-font-ui);
+  white-space: normal;
+}
+/* The banner sits over the pane's top edge; the output starts below it rather
+   than under it, so the first line is never hidden. */
+.terminal-pane:has(.term-banner) { padding-top: 58px; }
+.tab-link.stopped .tab-name { color: var(--lc-ink-3); }
+.term-banner.info { border-color: var(--lc-line); color: var(--lc-ink-2); background: var(--lc-surface); }
+.term-banner .grow { flex: 1 1 200px; }
+
+.app-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--lc-space-3);
+  margin-top: var(--lc-space-3);
+  border: 1px solid var(--lc-warn-border);
+  border-radius: var(--lc-radius-control);
+  padding: 8px 12px;
+  color: var(--lc-warn-ink);
+  background: var(--lc-warn-surface);
+  font-size: var(--lc-type-small-size);
+}
+.app-notice .grow { flex: 1; }
+
+/* A running process named in a dialog: the warning lists what will stop. */
+.running-list {
+  display: grid;
+  gap: 4px;
+  margin: var(--lc-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.running-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--lc-space-2);
+  font-size: var(--lc-type-small-size);
+}
+.running-list code { color: var(--lc-ink-2); font: 400 12px var(--lc-font-mono); }
+/* The preview is the widest thing a confirm dialog has carried: the body may
+   shrink below its content, and the code scrolls inside its own box. */
+.confirm-dialog .confirm-body { min-width: 0; }
+
+/* The palette's group caption — the root's new *Tabs* group. */
+.palette-group {
+  margin: 0;
+  padding: 8px 14px 4px;
+  color: var(--lc-ink-3);
+  font: 500 10.5px var(--lc-font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* The Agents settings rows. */
+.agent-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px var(--lc-space-4);
+  align-items: start;
+  border-top: var(--lc-border-hairline) solid var(--lc-line-soft);
+  padding: var(--lc-space-3) 0;
+}
+.agent-row strong { font-size: 13.5px; }
+.agent-row p { grid-column: 1; margin: 0; color: var(--lc-ink-3); font-size: var(--lc-type-small-size); line-height: 1.5; }
+.agent-row code { font: 400 11.5px var(--lc-font-mono); }
+.switch {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border: 0;
+  border-radius: var(--lc-radius-full);
+  padding: 0;
+  background: var(--lc-line-strong);
+  cursor: pointer;
+}
+.switch::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--lc-radius-full);
+  background: var(--lc-surface);
+  content: "";
+  transition: left var(--lc-motion-fast) var(--lc-motion-ease);
+}
+.switch[aria-checked="true"] { background: var(--lc-accent-human); }
+.switch[aria-checked="true"]::after { left: 16px; }
+.switch:disabled { opacity: 0.45; cursor: default; }
+
+/* ALTERNATIVE (scene K, variant B): no header actions at all — split and close
+   live only in the menus and on the keys. Not part of the set above. */
+.terminal-header.bare .toolbar-actions { display: none; }
+</style>
+
+<!-- ====================================================================
+     HARNESS — the review page itself. Not proposed, not shipped.
+     ==================================================================== -->
+<style id="harness">
+body {
+  margin: 0;
+  padding: 20px 24px 64px;
+  color: var(--lc-ink);
+  background: var(--lc-bg);
+  font: var(--lc-type-body-weight) var(--lc-type-body-size) /
+    var(--lc-type-body-leading) var(--lc-type-body-font);
+}
+
+.h-head { max-width: 900px; margin-bottom: 18px; }
+.h-eyebrow {
+  margin: 0 0 6px;
+  color: var(--lc-ink-3);
+  font: 500 11px var(--lc-font-mono);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.h-head h1 { margin: 0 0 8px; font: 600 22px/1.25 var(--lc-font-display); letter-spacing: -0.02em; }
+.h-head p { margin: 0 0 8px; color: var(--lc-ink-2); font-size: var(--lc-type-small-size); line-height: 1.55; }
+
+.h-bar {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 18px;
+  border: var(--lc-border-hairline) dashed var(--lc-line-strong);
+  border-radius: var(--lc-radius-panel);
+  padding: 10px 12px;
+  background: var(--lc-surface);
+}
+.h-bar .h-tag {
+  margin: 0 4px 0 8px;
+  color: var(--lc-ink-3);
+  font: 500 10px var(--lc-font-mono);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.h-bar .h-tag:first-child { margin-left: 0; }
+.h-bar .h-break { flex-basis: 100%; height: 0; }
+.h-bar button, .h-btn {
+  height: 24px;
+  border: var(--lc-border-hairline) solid var(--lc-line-strong);
+  border-radius: var(--lc-radius-control);
+  padding: 0 9px;
+  color: var(--lc-ink-2);
+  background: var(--lc-surface);
+  font: 500 11.5px var(--lc-font-ui);
+  cursor: pointer;
+}
+.h-bar button[aria-pressed="true"] {
+  border-color: var(--lc-accent-human);
+  color: var(--lc-accent-human-text);
+  background: var(--lc-accent-human-soft);
+}
+/* A scene the reviewer has approved carries a check before its name, and the
+   bar's tag counts them, so a review can be walked scene by scene. */
+.h-bar .h-approved { margin-right: 4px; vertical-align: -2px; color: var(--lc-accent-agent); }
+.h-bar .h-count {
+  margin-left: 4px;
+  border-radius: var(--lc-radius-full);
+  padding: 0 6px;
+  color: var(--lc-accent-human-text);
+  background: var(--lc-accent-human-soft);
+  font: 500 10px var(--lc-font-mono);
+}
+
+.h-note { max-width: 940px; margin: 0 0 12px; color: var(--lc-ink-3); font-size: 12px; line-height: 1.55; }
+.h-note strong { color: var(--lc-ink-2); }
+.h-cards { display: grid; grid-template-columns: 170px 250px; gap: 14px 16px; align-items: start; }
+.h-cards > .h-cards-head { color: var(--lc-ink-3); font: 500 11px var(--lc-font-mono); text-transform: uppercase; letter-spacing: 0.06em; }
+.h-cards > .h-cards-name { color: var(--lc-ink-2); font-size: 12px; line-height: 1.45; padding-top: 10px; }
+/* A card is 250px: its 258px column less the stack's 4px insets. */
+.h-cell { width: 250px; min-width: 0; }
+.h-types { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 10px 0; }
+.h-type { display: inline-flex; gap: 6px; align-items: center; color: var(--lc-ink-2); font-size: 12px; }
+.h-fit { margin-top: 5px; font: 500 10.5px var(--lc-font-mono); color: var(--lc-ink-3); }
+.h-fit.bad { color: var(--lc-danger); }
+.h-cell.bad .ticket-row { outline: 2px dashed var(--lc-danger); outline-offset: 2px; }
+.h-live { margin: 0; padding: 10px 14px 10px 30px; color: var(--lc-ink-2); font-size: 12px; line-height: 1.6; }
+
+.h-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  max-width: 1180px;
+  margin-bottom: 18px;
+  border: var(--lc-border-hairline) dashed var(--lc-line-strong);
+  border-radius: var(--lc-radius-panel);
+  padding: 12px 14px;
+  background: var(--lc-surface);
+}
+.h-review h2 {
+  margin: 0 0 6px;
+  color: var(--lc-ink-3);
+  font: 500 10.5px var(--lc-font-mono);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.h-review ol { margin: 0; padding-left: 18px; color: var(--lc-ink-2); font-size: 12.5px; line-height: 1.55; }
+.h-review textarea, .h-deck textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 84px;
+  border: var(--lc-border-hairline) solid var(--lc-line-strong);
+  border-radius: var(--lc-radius-control);
+  padding: 7px 9px;
+  color: var(--lc-ink);
+  background: var(--lc-bg);
+  font: 400 12.5px/1.5 var(--lc-font-ui);
+  resize: vertical;
+}
+.h-deck textarea { min-height: 30px; margin-top: 6px; }
+@media (max-width: 760px) { .h-review { grid-template-columns: 1fr; } }
+
+.h-rail { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 22px; }
+.h-col { display: grid; gap: 18px; }
+.h-case { display: grid; margin: 0; gap: 8px; }
+.h-case > figcaption {
+  color: var(--lc-ink-3);
+  font: 500 10.5px var(--lc-font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* A window-sized frame. `transform` makes it the containing block for the
+   app's `position: fixed` layers (menus, the scrim, the ticket panel), so they
+   land inside this frame rather than on the review page. */
+.h-window {
+  position: relative;
+  overflow: hidden;
+  max-width: 100%;
+  height: 640px;
+  border: var(--lc-border-hairline) solid var(--lc-line-strong);
+  border-radius: var(--lc-radius-modal);
+  background: var(--lc-bg);
+  box-shadow: var(--lc-shadow-modal);
+  transform: translateZ(0);
+}
+.h-window .app-frame { height: 100%; }
+.h-window .ticket-panel { width: 380px; bottom: 0; }
+.h-window .modal-scrim { padding-top: 90px; }
+.h-palette { position: absolute; z-index: 6; top: 70px; left: 50%; transform: translateX(-50%); }
+.h-stub {
+  display: grid;
+  flex: 1;
+  border: 1px dashed var(--lc-line-strong);
+  border-radius: var(--lc-radius-panel);
+  color: var(--lc-ink-3);
+  font: 500 11px var(--lc-font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  place-items: center;
+}
+/* The native menu bar is not HTML; this is a drawing of its rows so their copy
+   can be reviewed. */
+.h-native {
+  display: inline-grid;
+  min-width: 300px;
+  border: 1px solid var(--lc-line);
+  border-radius: 8px;
+  padding: 5px;
+  background: var(--lc-raised);
+  box-shadow: var(--lc-shadow-menu);
+  font: 400 13px var(--lc-font-ui);
+}
+.h-native div { display: flex; justify-content: space-between; gap: 32px; border-radius: 5px; padding: 3px 10px; }
+.h-native div span:last-child { color: var(--lc-ink-3); }
+.h-native hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--lc-line); }
+.h-native .h-changed { background: var(--lc-accent-human-soft); }
+.h-settings {
+  width: 640px;
+  border: 1px solid var(--lc-line);
+  border-radius: var(--lc-radius-panel);
+  padding: 18px 22px;
+  background: var(--lc-surface);
+}
+.h-settings h2 { margin: 0 0 6px; font: 600 17px var(--lc-font-display); }
+.h-settings > p { margin: 0 0 12px; color: var(--lc-ink-2); font-size: var(--lc-type-small-size); line-height: 1.55; }
+.h-settings .note { margin: 10px 0 0; color: var(--lc-ink-3); font-size: 12px; line-height: 1.5; }
+
+.h-deck {
+  overflow: auto;
+  max-width: 1180px;
+  border: var(--lc-border-hairline) solid var(--lc-line);
+  border-radius: var(--lc-radius-panel);
+  background: var(--lc-surface);
+}
+.h-deck table { width: 100%; border-collapse: collapse; }
+.h-deck th {
+  border-bottom: var(--lc-border-hairline) solid var(--lc-line);
+  padding: 9px 14px;
+  color: var(--lc-ink-3);
+  font: 500 10.5px var(--lc-font-mono);
+  letter-spacing: 0.09em;
+  text-align: left;
+  text-transform: uppercase;
+}
+.h-deck td {
+  border-bottom: var(--lc-border-hairline) solid var(--lc-line-soft);
+  padding: 9px 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  vertical-align: top;
+}
+.h-deck td.id { color: var(--lc-ink-2); font: 400 11.5px var(--lc-font-mono); white-space: nowrap; }
+.h-deck td.where { color: var(--lc-ink-3); font-size: 12px; }
+.h-deck .rowhint { display: block; margin-top: 3px; color: var(--lc-ink-3); font-size: 11.5px; }
+.h-deck .st {
+  display: inline-block;
+  border-radius: var(--lc-radius-full);
+  padding: 1px 7px;
+  font: 500 10px var(--lc-font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.h-deck .st-new { color: var(--lc-accent-human-text); background: var(--lc-accent-human-soft); }
+.h-deck .st-changed, .h-deck .st-moved { color: var(--lc-warn-ink); background: var(--lc-warn-surface); }
+.h-deck .st-existing { color: var(--lc-ink-3); background: var(--lc-wash); }
+
+.h-out {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1180px;
+  min-height: 320px;
+  border: var(--lc-border-hairline) solid var(--lc-line-strong);
+  border-radius: var(--lc-radius-panel);
+  padding: 12px 14px;
+  color: var(--lc-ink);
+  background: var(--lc-surface);
+  font: 400 12px/1.55 var(--lc-font-mono);
+}
+.h-actions { display: flex; gap: 8px; align-items: center; margin: 0 0 10px; }
+.h-actions span { color: var(--lc-ink-3); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<div class="h-head">
+  <p class="h-eyebrow">LC-291a · ux prototype</p>
+  <h1>Terminals in LongClaw: a project rail, Board and terminals as tabs, and terminals that outlive the app</h1>
+  <p>
+    The sidebar becomes two columns. A narrow <strong>rail</strong> holds every
+    project as a tile, and a <strong>project column</strong> beside it holds the
+    project's name, path and settings, then <strong>Board</strong>, then its
+    <strong>Terminals</strong>. Board and each terminal are tabs: the main area
+    shows one at a time. Terminals open in the project root, can be started from
+    a ticket, split like iTerm2, and keep running through a quit, a restart and
+    an update. The decisions are in <code>.longclaw/tickets/LC-291a/ticket.md</code>;
+    the spec (<code>docs/specs/LC-291a-terminals.md</code>) is written after
+    this review.
+  </p>
+  <p>
+    <strong>Settled, not up for review:</strong> the keys (⌘T, ⌘D side by side,
+    ⌘⇧D stacked, ⌘W, ⌃Tab, ⌘⇧[ ], ⌘Q leaves terminals running, ⌥⌘Q stops them),
+    Starred going away, no tab bar, a shell by default from a ticket, and the
+    hooks being opt-in. <strong>Up for review:</strong> how all of it looks and
+    reads — the rail's density, how the statuses read at a glance, the terminal
+    header, the menus, every dialog's wording, and the two open questions in
+    scene K. Not drawn: the macOS notifications and Dock badge (LC-293w), custom
+    project icons (LC-292j), the Create Project form (today's form, unchanged,
+    opened from the rail's + instead of the footer), and scrollback search (⌘F — the xterm.js search
+    bar, unchanged). Project names, ticket titles and terminal output are sample
+    data, not copy.
+  </p>
+  <p>
+    <strong>How to review.</strong> Walk the scenes in order — <kbd>←</kbd>
+    <kbd>→</kbd> step through them. Try both appearances and the narrow window.
+    Write under <em>Your feedback</em> on any scene, or against a row in the copy
+    deck; the <em>Feedback</em> scene gathers everything into one Markdown note
+    to paste into the ticket. Notes stay in this browser until you clear them.
+  </p>
+</div>
+
+<div class="h-bar" id="driver"></div>
+<div id="stage"></div>
+
+<script>
+/* ------------------------------------------------------------------ the copy
+ * The one object the scenes and the deck both render from. Reply with an id to
+ * change a row (`term.close.title → …`). `{name}` placeholders are filled from
+ * COPY.vars, or from the call's own values, at render.
+ *
+ * kind:   button · field label · placeholder · empty state · note · write
+ *         feedback · refusal · menu row · menu hint · aria-label · title ·
+ *         live region · toast · dialog title · dialog body · banner …
+ * status: new · changed · moved · existing (a neighbour, here for tone)
+ */
+const KEY = "LC-291a";
+const COPY = {
+  vars: {
+    agent: "Claude Code",
+    root: "~/personal/repo/longclaw",
+  },
+  rows: [
+    /* ---- the rail */
+    { id: "rail.aria", kind: "aria-label", where: "The rail's nav landmark", text: "Projects", status: "existing", note: "Today's project list label, kept: the rail is that list." },
+    { id: "rail.tile.aria", kind: "aria-label", where: "A project tile", text: "{name}, ⌘{n}", status: "new", note: "The visible tile is one letter; the name is said here and shown in the tooltip." },
+    { id: "rail.tile.aria.needs", kind: "aria-label", where: "A project tile whose agents need you", text: "{name}, ⌘{n}, {count} waiting for you", status: "new" },
+    { id: "rail.tile.title", kind: "title", where: "A project tile's tooltip", text: "{name}", status: "new" },
+    { id: "rail.tile.unreachable", kind: "aria-label", where: "An unreachable project's tile (it shows ⚠)", text: "{name}, unreachable", status: "changed", note: "Today the row says Unreachable in words beside the ⚠; a tile has no room, so it moves into the name." },
+    { id: "rail.add.aria", kind: "aria-label", where: "The + tile at the foot of the rail", text: "Add a project", status: "new" },
+    { id: "rail.add.create", kind: "menu row", where: "+ tile menu", text: "Create Project", status: "moved", note: "Was the footer's secondary button, Create project. No ellipsis (docs/design/copy-guidelines.md)." },
+    { id: "rail.add.open", kind: "menu row", where: "+ tile menu", text: "Open Folder", status: "moved", note: "Was the footer's ghost button, Open folder. No ellipsis (docs/design/copy-guidelines.md)." },
+
+    /* ---- the project column */
+    { id: "column.settings", kind: "aria-label", where: "Gear beside the project name", text: "Project settings", status: "existing" },
+    { id: "column.nav.aria", kind: "aria-label", where: "The project column's nav landmark (Board and Terminals)", text: "{name}", status: "new", note: "The project's name. The rail is the Projects landmark; this one is the project's own." },
+    { id: "nav.board", kind: "tab row", where: "Project column, first row", text: "Board", status: "new", note: "Names the tab, not the view: the Board/List switch stays in Board's own header." },
+    { id: "nav.terminals", kind: "section heading", where: "Project column, above the terminal rows", text: "Terminals", status: "new" },
+    { id: "nav.terminals.add", kind: "aria-label", where: "+ beside the Terminals heading", text: "New terminal", status: "new" },
+    { id: "nav.terminals.add.title", kind: "title", where: "+ beside the Terminals heading", text: "New Terminal ⌘T", status: "new" },
+    { id: "nav.terminals.newrow", kind: "tab row", where: "Variant B: the last row of the Terminals list", text: "New terminal", status: "new", note: "Only if scene K's variant B is chosen." },
+    { id: "nav.terminals.empty", kind: "empty state", where: "Terminals section with none open", text: "No terminals yet.", status: "new" },
+    { id: "nav.terminals.empty.button", kind: "button", where: "Under the empty state", text: "New Terminal", status: "new" },
+
+    /* ---- statuses */
+    { id: "status.needs", kind: "status", where: "Row tooltip, header mark tooltip, aria", text: "{agent} needs your input", status: "new", note: "Changed in review: the bell, and no longer shown in the header — its mark's tooltip. From the agent's Notification hook (a permission prompt, a question) only." },
+    { id: "status.working", kind: "status", where: "Row tooltip, header mark tooltip, aria", text: "{agent} is working", status: "new", note: "Changed in review: the dotted circle, turning." },
+    { id: "status.done", kind: "status", where: "Row tooltip, header mark tooltip, aria", text: "{agent} is done", status: "new", note: "Added in review: the green check in a ring (outlined, not filled). From the Stop hook (Codex: its turn-complete notify); it stays until the next prompt." },
+    { id: "status.running", kind: "status", where: "Row tooltip, header mark tooltip, aria", text: "{command} is running", status: "new", note: "The foreground process's name; a known agent's own name instead (Grok, not grok). Also what an agent shows without hooks. Tooltip and read out only: a command running shows no mark." },
+    { id: "status.idle", kind: "status", where: "Read out only: the header mark's hidden text", text: "Idle", status: "new", note: "Rows and the header show nothing for an idle shell." },
+    { id: "status.exited", kind: "status", where: "Row, right edge", text: "exited {code}", status: "new" },
+    { id: "status.exited.dead", kind: "status", where: "Terminal header, aria: a shell that ended in a project that can't be found", text: "The shell exited with code {code}.", status: "new", note: "No Return to start a new one: there is no folder to start it in (scene I)." },
+    { id: "status.exited.long", kind: "status", where: "Terminal header, aria", text: "The shell exited with code {code}. Press Return to start a new one.", status: "new" },
+    { id: "status.stopped", kind: "status", where: "Row, right edge, after the terminal host crashed", text: "stopped", status: "new", note: "Not exited: the shell did not end itself, so no exit code." },
+    { id: "status.stopped.long", kind: "status", where: "Terminal header, aria, after a host crash", text: "The shell stopped unexpectedly", status: "new" },
+    { id: "term.row.aria", kind: "aria-label", where: "A terminal row", text: "{name}, {status}", status: "new" },
+    { id: "live.needs", kind: "live region", where: "Polite announcement when an agent stops for input", text: "{name}: {agent} needs your input", status: "new" },
+    { id: "live.exited", kind: "live region", where: "Polite announcement when a shell exits", text: "{name}: the shell exited with code {code}", status: "new" },
+
+    /* ---- the terminal tab */
+    { id: "term.name.auto", kind: "name pattern", where: "A terminal's automatic name", text: "{dir} · {command}", status: "new", note: "From the shell's title; e.g. longclaw · npm run dev. A name you give it sticks." },
+    { id: "term.name.ticket", kind: "name pattern", where: "A terminal started from a ticket", text: "{key} · {title}", status: "new" },
+    { id: "term.name.ticket.n", kind: "name pattern", where: "A ticket's second and later terminals", text: "{key} · {title} {n}", status: "new", note: "Added in review: the next free number, so names stay apart. Rename it as any other." },
+    { id: "term.header.name.title", kind: "title", where: "The terminal's name in its header", text: "Double-click to rename", status: "new" },
+    { id: "term.header.ticket.aria", kind: "aria-label", where: "The ticket chip in a ticket terminal's header", text: "Open ticket {key}", status: "new", note: "The chip is not drawn below the docking floor (the 760px window)." },
+    { id: "term.header.splitv", kind: "aria-label", where: "Header action", text: "Split vertically", status: "new" },
+    { id: "term.header.splitv.title", kind: "title", where: "Header action", text: "Split Vertically ⌘D", status: "new", note: "iTerm2's naming: vertically = a vertical divider, panes side by side." },
+    { id: "term.header.splith", kind: "aria-label", where: "Header action", text: "Split horizontally", status: "new" },
+    { id: "term.header.splith.title", kind: "title", where: "Header action", text: "Split Horizontally ⇧⌘D", status: "new" },
+    { id: "term.header.close", kind: "aria-label", where: "Header action", text: "Close terminal", status: "new" },
+    { id: "term.header.close.title", kind: "title", where: "Header action, a split terminal", text: "Close Terminal", status: "new", note: "No shortcut here: ⌘W closes the focused pane, which is not this whole terminal once it is split." },
+    { id: "term.header.close.title.single", kind: "title", where: "Header action, a terminal with one pane", text: "Close Terminal ⌘W", status: "new", note: "With one pane, ⌘W and this button do the same thing, so the shortcut is shown." },
+    { id: "term.pane.aria", kind: "aria-label", where: "Each pane of a split terminal", text: "{name}, pane {n} of {total}", status: "new" },
+    { id: "term.pane.aria.single", kind: "aria-label", where: "An unsplit terminal's only pane", text: "{name}", status: "new" },
+
+    /* ---- menus */
+    { id: "menu.row.aria", kind: "aria-label", where: "A terminal row's context menu", text: "{name} actions", status: "new" },
+    { id: "menu.row.rename", kind: "menu row", where: "Terminal row menu", text: "Rename", status: "new", note: "Renames in place, in the row; no ellipsis and no dialog (docs/design/copy-guidelines.md)." },
+    { id: "menu.row.splitv", kind: "menu row", where: "Terminal row menu, pane menu", text: "Split Vertically", status: "new" },
+    { id: "menu.hint.splitv", kind: "menu hint", where: "Beside Split Vertically", text: "⌘D", status: "new" },
+    { id: "menu.row.splith", kind: "menu row", where: "Terminal row menu, pane menu", text: "Split Horizontally", status: "new" },
+    { id: "menu.hint.splith", kind: "menu hint", where: "Beside Split Horizontally", text: "⇧⌘D", status: "new" },
+    { id: "menu.row.ticket", kind: "menu row", where: "Terminal row menu, ticket terminals only", text: "Open Ticket {key}", status: "new" },
+    { id: "menu.row.restart", kind: "menu row", where: "Terminal row menu, exited terminals only", text: "Restart Shell", status: "new" },
+    { id: "menu.row.close", kind: "menu row", where: "Terminal row menu", text: "Close Terminal", status: "new" },
+    { id: "menu.hint.close", kind: "menu hint", where: "Beside Close Pane; beside Close Terminal only when it has one pane", text: "⌘W", status: "new", note: "⌘W closes the focused pane, so it is not advertised on Close Terminal for a split terminal." },
+    { id: "menu.pane.aria", kind: "aria-label", where: "Right-click inside a pane", text: "Terminal pane actions", status: "new" },
+    { id: "menu.pane.copy", kind: "menu row", where: "Pane menu", text: "Copy", status: "new" },
+    { id: "menu.hint.copy", kind: "menu hint", where: "Beside Copy", text: "⌘C", status: "new" },
+    { id: "menu.pane.paste", kind: "menu row", where: "Pane menu", text: "Paste", status: "new" },
+    { id: "menu.hint.paste", kind: "menu hint", where: "Beside Paste", text: "⌘V", status: "new" },
+    { id: "menu.pane.selectall", kind: "menu row", where: "Pane menu", text: "Select All", status: "new" },
+    { id: "menu.hint.selectall", kind: "menu hint", where: "Beside Select All", text: "⌘A", status: "new", note: "⌘A is on the app's list of keys it keeps (with ⌘C and ⌘V). ⌘ combinations never reach the shell, which reads ⌃ and ⌥." },
+    { id: "menu.pane.clear", kind: "menu row", where: "Pane menu; palette when a terminal is focused", text: "Clear Terminal", status: "new", note: "⌘K is the palette here, so clearing has no shortcut of its own; ⌃L still works in the shell." },
+    { id: "menu.pane.close", kind: "menu row", where: "Pane menu", text: "Close Pane", status: "new" },
+    { id: "rename.aria", kind: "aria-label", where: "Inline rename field on a row or in the header", text: "Terminal name", status: "new" },
+    { id: "rename.placeholder", kind: "placeholder", where: "Inline rename field, when emptied", text: "{auto}", status: "new", note: "The automatic name, so emptying the field shows what it goes back to." },
+
+    /* ---- from a ticket */
+    { id: "ticket.term.button", kind: "button", where: "Ticket panel header, before its other actions", text: "Terminal", status: "new" },
+    { id: "ticket.term.button.aria", kind: "aria-label", where: "Ticket panel header", text: "Terminal for {key}", status: "new" },
+    { id: "ticket.term.menu.new", kind: "menu row", where: "Ticket's Terminal menu and a card's menu, always first", text: "New Terminal", status: "new", note: "Changed in review: the menu is New Terminal, a rule, then the ticket's open terminals by name. Start agent and Open Terminal are gone; you type claude yourself." },
+    { id: "ticket.term.new", kind: "palette row", where: "Palette root, while a ticket is open", text: "New Terminal for {key}", status: "new", note: "The palette's row carries the key, because it is read away from the ticket." },
+    { id: "ticket.term.attached.aria", kind: "aria-label", where: "An open terminal listed in a ticket's menu", text: "{name}, {status}", status: "new" },
+    { id: "card.type.aria", kind: "aria-label", where: "A card's type icon; its name is also the tooltip", text: "Type: {name}", status: "new", note: "Added in review: the type is an icon in the status row. The same shape as the priority glyph's Priority: {level}." },
+    { id: "card.estimate.points", kind: "card value", where: "A card's estimate, on a points system", text: "{n}pt", status: "changed", note: "Was the bare number. A t-shirt size or a duration is shown as written (M, 2h)." },
+    { id: "ticket.term.footnote", kind: "menu hint", where: "Foot of the ticket's Terminal menu", text: "Opens in {root}", status: "new" },
+    { id: "card.menu.aria", kind: "aria-label", where: "Right-click on a board card or list row", text: "{key} actions", status: "new" },
+    { id: "ticket.panel.close", kind: "aria-label", where: "Ticket panel close", text: "Close ticket", status: "existing" },
+
+    /* ---- the palette */
+    { id: "palette.aria", kind: "aria-label", where: "The palette dialog", text: "Command palette", status: "existing" },
+    { id: "palette.placeholder", kind: "placeholder", where: "Palette input", text: "Type a command…", status: "existing" },
+    { id: "palette.group.tabs", kind: "group caption", where: "Palette root, the current project's tabs", text: "Tabs", status: "new" },
+    { id: "palette.group.commands", kind: "group caption", where: "Palette root, under the tabs", text: "Commands", status: "new" },
+    { id: "palette.newterm", kind: "palette row", where: "Palette root", text: "New Terminal", status: "changed", note: "Was disabled until Phase 2 (LC-20)." },
+    { id: "palette.newterm.tag", kind: "palette tag", where: "Beside New Terminal", text: "⌘T", status: "new" },
+    { id: "palette.clear", kind: "palette row", where: "Palette root, while a terminal is focused", text: "Clear Terminal", status: "new" },
+    { id: "palette.create", kind: "palette row", where: "Palette root", text: "Create ticket", status: "existing" },
+    { id: "palette.goto", kind: "palette row", where: "Palette root", text: "Go to project…", status: "existing" },
+    { id: "palette.group.ticket", kind: "group caption", where: "Palette root, while a ticket is open", text: "{key}", status: "new", note: "The open ticket's key heads its own group." },
+    { id: "palette.tab.terminal", kind: "palette tag", where: "Beside a terminal in the Tabs group", text: "terminal", status: "new" },
+
+    /* ---- closing and quitting */
+    { id: "close.title", kind: "dialog title", where: "⌘W on a terminal with something running", text: "Close “{name}”?", status: "new" },
+    { id: "close.title.pane", kind: "dialog title", where: "⌘W on one pane of a split", text: "Close this pane?", status: "new" },
+    { id: "close.body", kind: "dialog body", where: "Close warning: a terminal or a pane with anything running in it", text: "A process is still running here. Closing stops it.", status: "new", note: "Changed in review of scene E: one body for an agent, a command, a background job and a pane. It does not name what is running." },
+    { id: "close.confirm", kind: "button", where: "Close warning", text: "Close", status: "new" },
+    { id: "close.confirm.pane", kind: "button", where: "Close warning for a pane", text: "Close Pane", status: "new" },
+    { id: "close.cancel", kind: "button", where: "Every dialog here", text: "Cancel", status: "existing" },
+    { id: "quitstop.title", kind: "dialog title", where: "⌥⌘Q with anything running", text: "Quit and stop all terminals?", status: "new" },
+    { id: "quitstop.body", kind: "dialog body", where: "Quit and Stop warning", text: "These are still running, and quitting this way stops them:", status: "new" },
+    { id: "quitstop.note", kind: "note", where: "Under the list", text: "Use ⌘Q to only quit the app. The processes keep running and will be here when you open the app again.", status: "new", note: "Changed in review of scene E: says what ⌘Q does and what happens on the next launch, rather than only pointing at the key." },
+    { id: "quitstop.confirm", kind: "button", where: "Quit and Stop warning", text: "Quit and Stop", status: "new" },
+    { id: "quitstop.more", kind: "note", where: "Last line of a long list", text: "and {count} more", status: "new" },
+    { id: "menu.app.quit", kind: "menu row", where: "App menu (native)", text: "Quit LongClaw", status: "existing" },
+    { id: "menu.app.quitstop", kind: "menu row", where: "App menu (native), under Quit", text: "Quit and Stop All Terminals", status: "new" },
+    { id: "menu.file.newterm", kind: "menu row", where: "File menu (native)", text: "New Terminal", status: "new" },
+    { id: "menu.file.closewindow", kind: "menu row", where: "File / Window menu (native)", text: "Close Window", status: "changed", note: "Loses its ⌘W shortcut and gets none." },
+
+    /* ---- agent integration */
+    { id: "settings.agents.nav", kind: "nav row", where: "Settings navigation", text: "Agents", status: "new" },
+    { id: "settings.agents.title", kind: "heading", where: "Settings → Agents", text: "Agents", status: "new" },
+    { id: "settings.agents.intro", kind: "note", where: "Under the heading", text: "LongClaw adds a small hook to each agent's own settings, so it knows which session runs in which terminal and when an agent needs you. Nothing leaves your Mac.", status: "new", note: "Changed in review of scene G: the hooks go in automatically, with no notice and no preview. This page is where to turn one off." },
+    { id: "settings.agents.claude", kind: "field label", where: "An agent row", text: "Claude Code", status: "new" },
+    { id: "settings.agents.codex", kind: "field label", where: "An agent row", text: "Codex", status: "new" },
+    { id: "settings.agents.grok", kind: "field label", where: "An agent row", text: "Grok", status: "new" },
+    { id: "settings.agents.gemini", kind: "field label", where: "An agent row", text: "Gemini CLI", status: "new" },
+    { id: "settings.agents.antigravity", kind: "field label", where: "An agent row", text: "Antigravity", status: "new" },
+    { id: "settings.agents.cursor", kind: "field label", where: "An agent row, with no switch", text: "Cursor", status: "new" },
+    { id: "settings.agents.does", kind: "note", where: "Under each agent's name", text: "Resume after a restart and show when it needs you.", status: "new" },
+    { id: "settings.agents.does.status", kind: "note", where: "Under an agent that reports its status but cannot be resumed (Antigravity)", text: "Shows when it is working and when it is done. LongClaw can't resume it after a restart yet.", status: "new", note: "Added in review of scene G: Antigravity has no needs-you event, and resumes only its most recent conversation." },
+    { id: "settings.agents.nohook", kind: "note", where: "Under an agent LongClaw cannot hook (Cursor)", text: "LongClaw can't add a hook to it yet. Its terminal shows that it is running.", status: "new" },
+    { id: "settings.agents.file", kind: "note", where: "Under each agent's name", text: "Its hook is in {file}.", status: "changed", note: "Was Adds a hook to {file}: the hook is already there." },
+    { id: "settings.agents.codex.review", kind: "note", where: "Codex row, when on", text: "Codex asks you to review LongClaw's hook the first time it starts after the hook is added.", status: "new", note: "Codex's own prompt; LongClaw cannot skip it." },
+    { id: "settings.agents.unreadable", kind: "note", where: "An agent whose settings file is not valid JSON", text: "LongClaw can't read {file}, so it has left it alone. Once the file is fixed, LongClaw adds its hook again.", status: "new", note: "Added in review of scene G: the hooks are checked on every launch, and a file LongClaw cannot parse is never rewritten." },
+    { id: "settings.agents.missing", kind: "note", where: "An agent that is not installed", text: "Not installed.", status: "new" },
+    { id: "settings.agents.switch.aria", kind: "aria-label", where: "Each switch", text: "Resume {agent} and show its status", status: "new" },
+    { id: "settings.agents.without", kind: "note", where: "Foot of the section", text: "Without the hook, an agent comes back as a plain shell after a restart, and its terminal only shows that it is running.", status: "new", note: "Changed in review: no agent is started by LongClaw any more, so none resumes without the hook." },
+
+    /* ---- restart, crash, update */
+    { id: "life.reconnecting", kind: "note", where: "Terminal pane while the app reattaches after launch", text: "Reconnecting to your terminals…", status: "new" },
+    { id: "life.crash", kind: "banner", where: "Top of each pane whose shell died with the terminal host", text: "This terminal's shell stopped unexpectedly.", status: "new" },
+    { id: "life.crash.resume", kind: "button", where: "Crash banner, agent terminals", text: "Resume {agent}", status: "new" },
+    { id: "life.crash.restart", kind: "button", where: "Crash banner", text: "Restart Shell", status: "new" },
+    { id: "life.crash.log", kind: "button", where: "Crash banner", text: "Show Log", status: "new" },
+    { id: "life.reboot.agent", kind: "banner", where: "A terminal after a logout or restart of the Mac, agent resumed", text: "Your Mac restarted. {agent} was resumed where it left off.", status: "new" },
+    { id: "life.reboot.shell", kind: "banner", where: "A terminal after a logout or restart of the Mac", text: "Your Mac restarted, so this is a new shell. The output above is from before.", status: "new" },
+    { id: "life.banner.dismiss", kind: "aria-label", where: "Banner close", text: "Dismiss", status: "new" },
+    { id: "life.handover", kind: "banner", where: "Under the project column after an update whose handover failed", text: "Your terminals are still running on the previous version.", status: "new" },
+    { id: "life.handover.action", kind: "button", where: "Handover banner", text: "Restart Terminals", status: "new", note: "Opens the Quit and Stop list for what would stop. No ellipsis (docs/design/copy-guidelines.md)." },
+
+    /* ---- projects that move or go away */
+    { id: "gone.newterm", kind: "refusal", where: "Disabled + beside Terminals, unreachable project", text: "Locate the project's folder to open a terminal", status: "new" },
+    { id: "gone.dead", kind: "banner", where: "A terminal whose shell ended while its project is unreachable", text: "This shell has ended, and its project's folder can't be found.", status: "new", note: "Changed in review of scene I: a dead shell, closed, rather than one waiting for Locate." },
+    { id: "gone.close", kind: "button", where: "Dead-shell banner", text: "Close Terminal", status: "new" },
+    { id: "gone.locate", kind: "button", where: "Unreachable banner", text: "Locate…", status: "existing" },
+    { id: "remove.title", kind: "dialog title", where: "Removing a project that has terminals", text: "Remove “{name}” from LongClaw?", status: "existing" },
+    { id: "remove.body", kind: "dialog body", where: "Remove project (ConfirmDialog.tsx, RemoveProjectConfirm)", text: "Project files and tickets live in the directory. You can open the project anytime later.", status: "changed", note: "Changed in review of scene I. Was: The folder {path} and every ticket file in it stay on disk, untouched. You can open it again anytime. The dialog shows this with or without terminals." },
+    { id: "remove.terminals", kind: "dialog body", where: "Remove project, when it has terminals", text: "The following active terminals will get closed:", status: "new", note: "Changed in review of scene I. Was: Its {count} terminals close, and these stop:" },
+    { id: "remove.confirm", kind: "button", where: "Remove project", text: "Remove from app", status: "existing" },
+
+    /* ---- neighbours in the content header, for tone */
+    { id: "header.filter", kind: "placeholder", where: "Board header", text: "Filter tickets", status: "existing" },
+    { id: "header.order", kind: "field label", where: "Board header", text: "Order", status: "existing" },
+    { id: "header.order.value", kind: "button", where: "Board header", text: "Priority", status: "existing" },
+    { id: "header.board", kind: "button", where: "Board header view switch", text: "Board", status: "existing" },
+    { id: "header.list", kind: "button", where: "Board header view switch", text: "List", status: "existing" },
+    { id: "header.new", kind: "button", where: "Board header", text: "New ticket", status: "existing" },
+  ],
+};
+
+/* Sample data — what the scenes are filled with. Not copy: nothing here is
+   proposed wording. */
+const DATA = {
+  projects: [
+    { id: "lc", name: "longclaw", theme: "plum", path: "~/personal/repo/longclaw", head: "~/personal/repo/", tail: "longclaw" },
+    { id: "ai", name: "aibytes", theme: "clay", needs: 1 },
+    { id: "ls", name: "lists", theme: "slate" },
+    { id: "wb", name: "website", theme: "indigo" },
+    { id: "in", name: "infra-notes", theme: "graphite", unreachable: true },
+  ],
+  terminals: [
+    { id: "t1", name: "LC-291a · Terminals: Slack-style two-column sidenav", ticket: "LC-291a", state: "needs", agent: "claude", out: "claude" },
+    { id: "t2", name: "longclaw · npm run dev", state: "running", command: "npm run dev", out: "vite" },
+    { id: "t3", name: "LC-288d · Website copy for 0.4.0", ticket: "LC-288d", state: "done", agent: "codex", out: "codex" },
+    { id: "t4", name: "release notes", state: "idle", out: "shell" },
+    { id: "t5", name: "longclaw · cargo test", state: "exited", code: 1, out: "cargo" },
+    { id: "t6", name: "LC-291a · Terminals: Slack-style two-column sidenav 2", ticket: "LC-291a", state: "idle", out: "git" },
+  ],
+  /* Agents by the foreground process's name. Product names, not copy. */
+  agents: { claude: "Claude Code", codex: "Codex", grok: "Grok", gemini: "Gemini CLI", agy: "Antigravity", "cursor-agent": "Cursor" },
+  labels: {
+    product: { name: "product", color: "purple" },
+    frontend: { name: "frontend", color: "blue" },
+    platform: { name: "platform", color: "cyan" },
+    website: { name: "website", color: "orange" },
+    bug: { name: "bug", color: "red" },
+    docs: { name: "docs", color: "amber" },
+    infra: { name: "infrastructure", color: "gray" },
+    a11y: { name: "accessibility", color: "pink" },
+    improve: { name: "improvement", color: "cyan" },
+    feature: { name: "feature", color: "purple" },
+    task: { name: "task", color: "blue" },
+    chore: { name: "chore", color: "gray" },
+    spike: { name: "spike", color: "orange" },
+  },
+  /* The board is drawn with every kind of card the app has (the card in
+     Board.tsx): due dates at each rung, priorities, labels, the checklist
+     fraction, the properties row, and the acknowledged footer an agent's
+     write leaves — so a new mark on a card is seen beside all of them. */
+  columns: [
+    ["Todo", "status-todo", [
+      ["LC-289y", "Test the admin-prompt CLI install on a fresh M2 MacBook", { due: ["today", "Today"], priority: "p2", labels: ["platform"] }],
+      ["LC-162", "Command palette: add an Open folder command", { priority: "none" }],
+      ["LC-301k", "Board drops a card dragged onto a collapsed column", { second: { estimate: "3", type: "bug" }, labels: ["frontend"], due: ["beyond", "20 Dec"] }],
+    ]],
+    ["In progress", "status-in-progress", [
+      ["LC-291a", "Terminals: Slack-style two-column sidenav with Board and Terminals", { due: ["approaching", "in 3d"], priority: "p1", fraction: [12, 31], labels: ["product", "frontend"] }],
+      ["LC-288d", "Website copy for 0.4.0", { ack: ["agent", "❯ updated by Codex · 2m · via file edit"], labels: ["website", "docs"] }],
+      ["LC-284q", "Release audit misses a renamed entitlement", { due: ["overdue", "3d overdue"], priority: "urgent", second: { estimate: "5", type: "bug" }, fraction: [2, 6], labels: ["platform"], ack: ["agent", "❯ updated by Claude Code · 14s · via file edit"] }],
+    ]],
+    ["Done", "status-done", [
+      ["LC-290b", "Esc not closing the panel or the palette", { labels: ["bug"], ack: ["human", "• changed on disk · 1h · via file edit"] }],
+      ["LC-279m", "Changelog entry for 0.3.2", { fraction: [4, 4], labels: ["website"] }],
+    ]],
+  ],
+};
+
+/* ------------------------------------------------------------------ helpers */
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fill = (s, extra) => String(s).replace(/\{(\w+)\}/g, (m, k) => (extra && k in extra ? extra[k] : k in COPY.vars ? COPY.vars[k] : m));
+const ROW = {};
+COPY.rows.forEach((r) => { ROW[r.id] = r; });
+/* Every visible string goes through T, so an id that is not in the deck fails
+   loudly on screen rather than quietly reading as finished copy. */
+function T(id, extra) {
+  if (!ROW[id]) { console.error("copy id not in the deck:", id); return "⟦" + id + "⟧"; }
+  return esc(fill(ROW[id].text, extra));
+}
+const D = esc; /* sample data, escaped — kept apart from T so a search for copy finds only T */
+
+const SVG = (d, size) => '<svg width="' + (size || 14) + '" height="' + (size || 14) + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>";
+const G = {
+  gear: SVG('<circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/>'),
+  board: SVG('<rect x="2" y="2.5" width="3.5" height="11" rx="1"/><rect x="6.25" y="2.5" width="3.5" height="7" rx="1"/><rect x="10.5" y="2.5" width="3.5" height="9" rx="1"/>'),
+  term: SVG('<rect x="1.75" y="2.5" width="12.5" height="11" rx="2"/><path d="M4.5 6.5l2 1.75-2 1.75M8 10.5h3.5"/>'),
+  plus: SVG('<path d="M8 3v10M3 8h10"/>'),
+  splitv: SVG('<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M8 2.5v11"/>'),
+  splith: SVG('<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 8h12"/>'),
+  close: SVG('<path d="M4 4l8 8M12 4l-8 8"/>'),
+  /* Filled, so it reads as a mark rather than a control (review of scene B). */
+  bell: SVG('<path d="M4.5 11V7.5a3.5 3.5 0 0 1 7 0V11l1 1.2h-9z" fill="currentColor"/><path d="M6.8 13.8a1.3 1.3 0 0 0 2.4 0"/>', 13),
+  /* Outlined, not filled (review of scene B): a circle and a check. */
+  done: SVG('<circle cx="8" cy="8" r="5.5"/><path d="M5.6 8.2l1.6 1.6 3.2-3.4"/>', 12),
+  progress: SVG('<circle cx="8" cy="8" r="5.5" stroke-dasharray="1.4 2.3"/>', 12),
+  /* Stand-ins for the agents' marks, not the marks themselves. */
+  claude: SVG('<path d="M8 2.5v3.5M8 10v3.5M2.5 8H6M10 8h3.5M4.1 4.1l2.5 2.5M9.4 9.4l2.5 2.5M4.1 11.9l2.5-2.5M9.4 6.6l2.5-2.5"/>'),
+  codex: SVG('<path d="M8 1.8l5.4 3.1v6.2L8 14.2l-5.4-3.1V4.9z"/><path d="M6 6.6L7.6 8 6 9.4M8.6 9.6h1.6"/>'),
+  grok: SVG('<circle cx="8" cy="8" r="5.5"/><path d="M4.4 11.6l7.2-7.2"/>'),
+  gemini: SVG('<path d="M8 2c.6 3.2 2.8 5.4 6 6-3.2.6-5.4 2.8-6 6-.6-3.2-2.8-5.4-6-6 3.2-.6 5.4-2.8 6-6z"/>'),
+  agy: SVG('<path d="M3 13L8 3l5 10M5.2 9h5.6"/>'),
+  "cursor-agent": SVG('<path d="M8 1.8l5.4 3.1v6.2L8 14.2l-5.4-3.1V4.9z"/><path d="M5 5.5l6 2.5-6 2.5z"/>'),
+};
+
+/* ----------------------------------------------------------------- the state */
+const app = {
+  scene: null,
+  appearance: "light",
+  theme: "plum",
+  width: 1180,
+  tab: "board",
+  split: "none",
+  status: "needs",
+  agent: "claude",
+  placement: "rows",
+  panel: "closed",
+  flow: "0",
+  flowTicket: "fresh",
+  menu: "row",
+  close: "terminal",
+  query: "",
+  paletteOn: "terminal",
+  agents: "settings",
+  life: "crash-agent",
+  gone: "unreachable",
+  edge: "names",
+  variant: "a",
+};
+
+/* ------------------------------------------------------------- the markup
+ * Each function draws a piece of the app with the class names its component
+ * renders today (`App.tsx`, `Board.tsx`, `MenuList.tsx`, `ConfirmDialog.tsx`,
+ * `CommandPalette.tsx`), plus the proposed classes above.
+ */
+function railTile(p, i, activeId) {
+  const active = p.id === activeId;
+  const n = i + 1;
+  const aria = p.unreachable ? T("rail.tile.unreachable", { name: p.name })
+    : p.needs ? T("rail.tile.aria.needs", { name: p.name, n, count: p.needs })
+    : T("rail.tile.aria", { name: p.name, n });
+  return '<div class="rail-item' + (active ? " active" : "") + '">' +
+    '<button tabindex="' + (active ? 0 : -1) + '" class="rail-tile' + (p.unreachable ? " unreachable" : "") + '"' +
+      ' aria-label="' + aria + '" title="' + T("rail.tile.title", { name: p.name }) + '"' +
+      (active ? ' aria-current="true"' : "") + ' aria-keyshortcuts="Meta+' + n + '">' +
+      '<span class="project-tile" data-theme="' + app.appearance + '" data-lc-theme="' + p.theme + '" aria-hidden="true">' +
+        (p.unreachable ? "⚠" : D(p.initial || p.name[0].toUpperCase())) + "</span>" +
+      (p.needs ? '<span class="rail-badge" aria-hidden="true">' + D(p.needs) + "</span>" : "") +
+    "</button></div>";
+}
+
+function rail(opts) {
+  const active = opts.activeProject || "lc";
+  /* The current project's tile counts too (review of scene B): its count is
+     its own terminals that need you, so it moves as the rows below do. */
+  const needs = (opts.terminals || DATA.terminals).filter((t) => t.state === "needs").length;
+  const projects = (opts.projects || DATA.projects).map((p) => (p.id === active && !opts.projects ? Object.assign({}, p, { needs }) : p));
+  return '<nav class="project-rail" aria-label="' + T("rail.aria") + '">' +
+    '<div class="rail-list">' + projects.map((p, i) => railTile(p, i, active)).join("") + "</div>" +
+    '<hr class="rail-rule">' +
+    '<div class="rail-item"><button tabindex="-1" class="rail-tile rail-add" aria-label="' + T("rail.add.aria") + '" title="' + T("rail.add.aria") + '" aria-haspopup="menu" aria-expanded="' + (opts.addOpen ? "true" : "false") + '">' +
+      '<span class="project-tile" aria-hidden="true">' + G.plus + "</span></button></div>" +
+  "</nav>";
+}
+
+const agentName = (t) => DATA.agents[t.agent] || DATA.agents.claude;
+/* The agent's mark while one runs in the terminal; the terminal glyph otherwise. */
+function glyph(t) {
+  const live = t.agent && G[t.agent] && ["needs", "working", "done", "running"].includes(t.state);
+  return '<span class="tab-glyph' + (live ? " agent" : "") + '">' + (live ? G[t.agent] : G.term) + "</span>";
+}
+function statusWords(t) {
+  if (t.state === "needs") return T("status.needs", { agent: agentName(t) });
+  if (t.state === "working") return T("status.working", { agent: agentName(t) });
+  if (t.state === "done") return T("status.done", { agent: agentName(t) });
+  if (t.state === "running") return T("status.running", { command: t.command });
+  if (t.state === "exited") return T(t.dead ? "status.exited.dead" : "status.exited.long", { code: t.code });
+  if (t.state === "stopped") return T("status.stopped.long");
+  return T("status.idle");
+}
+function mark(t) {
+  if (t.state === "needs") return '<span class="term-mark needs" aria-hidden="true">' + G.bell + "</span>";
+  if (t.state === "done") return '<span class="term-mark done" aria-hidden="true">' + G.done + "</span>";
+  /* A command running in a shell shows no mark (review of scene B): the
+     dotted circle is for an agent, the one thing worth watching. */
+  if (t.state === "working" || (t.state === "running" && t.agent)) return '<span class="term-mark ' + t.state + '" aria-hidden="true">' + G.progress + "</span>";
+  return "";
+}
+
+/* A ticket's later terminals differ only by a trailing number, which an
+   ellipsis would eat; it is kept clear of it, in rows as in the ticket's menu. */
+function nameWithNumber(name) {
+  const m = name.match(/^(.*) (\d+)$/);
+  return m ? '<span class="tab-name">' + D(m[1]) + '</span><span class="menu-term-n">' + D(m[2]) + "</span>" : '<span class="tab-name">' + D(name) + "</span>";
+}
+function tabRow(t, selected, opts) {
+  const aria = T("term.row.aria", { name: t.name, status: statusWords(t) });
+  if (opts && opts.renaming === t.id)
+    return '<div class="project-row"><input class="input row-edit-field" name="rename" aria-label="' + T("rename.aria") + '" value="' + D(t.name) + '" placeholder="' + T("rename.placeholder", { auto: "longclaw · zsh" }) + '"></div>';
+  return '<div class="project-row' + (selected ? " selected" : "") + '">' +
+    '<button tabindex="' + (selected ? 0 : -1) + '" class="project-link tab-link' + (selected ? " selected" : "") + (t.state === "exited" ? " exited" : "") + (t.state === "stopped" ? " stopped" : "") + (t.state === "needs" ? " needs" : "") + '"' +
+      ' aria-label="' + aria + '" title="' + (t.state === "idle" ? D(t.name) : statusWords(t)) + '"' + (selected ? ' aria-current="page"' : "") + ">" +
+      glyph(t) + nameWithNumber(t.name) +
+      mark(t) +
+      (t.state === "exited" ? '<span class="tab-exit">' + T("status.exited", { code: t.code }) + "</span>" : "") +
+      (t.state === "stopped" ? '<span class="tab-exit">' + T("status.stopped") + "</span>" : "") +
+    "</button></div>";
+}
+
+function projectColumn(opts) {
+  const p = opts.project || DATA.projects[0];
+  const terms = opts.terminals || DATA.terminals;
+  const tab = opts.tab || "board";
+  const variantB = opts.variant === "b";
+  const addDisabled = opts.unreachable;
+  const addBtn = variantB ? "" :
+    '<button tabindex="0" class="tab-add" aria-label="' + (addDisabled ? T("gone.newterm") : T("nav.terminals.add")) + '" title="' + (addDisabled ? T("gone.newterm") : T("nav.terminals.add.title")) + '"' + (addDisabled ? " disabled" : "") + ' aria-keyshortcuts="Meta+T">' + G.plus + "</button>";
+  const list = terms.length
+    ? terms.map((t) => tabRow(t, tab === t.id, opts)).join("")
+    : '<p class="tab-empty">' + T("nav.terminals.empty") + '<br><button tabindex="0" class="secondary small">' + T("nav.terminals.empty.button") + "</button></p>";
+  const newRow = variantB && terms.length
+    ? '<div class="project-row"><button tabindex="-1" class="project-link tab-link tab-new-row"><span class="tab-glyph">' + G.plus + '</span><span class="tab-name">' + T("nav.terminals.newrow") + '</span><kbd class="kbd-chip" aria-hidden="true">⌘T</kbd></button></div>'
+    : "";
+  return '<aside class="side-panel">' +
+    '<header class="project-identity"><div class="identity-row">' +
+      '<span class="project-tile' + (opts.unreachable ? " unreachable" : "") + '" aria-hidden="true">' + (opts.unreachable ? "⚠" : D(p.name[0].toUpperCase())) + "</span>" +
+      '<div class="identity-text"><div class="identity-name"><h1>' + D(p.name) + "</h1>" +
+        '<button tabindex="0" class="ghost settings-button" aria-label="' + T("column.settings") + '" aria-haspopup="menu" aria-expanded="false" title="' + T("column.settings") + '">' + G.gear + "</button></div>" +
+        '<button tabindex="0" class="path-chip" title="' + D(p.path || "") + '"><span class="txt"><span class="head">' + D(p.head || "~/") + '</span><span class="tail">' + D(p.tail || p.name) + "</span></span></button>" +
+      "</div></div><div class=\"identity-disk\"></div></header>" +
+    '<nav class="project-nav" aria-label="' + T("column.nav.aria", { name: p.name }) + '">' +
+      '<section class="project-section tab-section">' +
+        '<div class="project-row' + (tab === "board" ? " selected" : "") + '"><button tabindex="' + (tab === "board" ? 0 : -1) + '" class="project-link tab-link' + (tab === "board" ? " selected" : "") + '"' + (tab === "board" ? ' aria-current="page"' : "") + '><span class="tab-glyph">' + G.board + '</span><span class="tab-name">' + T("nav.board") + "</span></button></div>" +
+      "</section>" +
+      '<section class="project-section tab-section">' +
+        '<div class="tab-section-head"><h2>' + T("nav.terminals") + "</h2>" + addBtn + "</div>" +
+        list + newRow +
+      "</section>" +
+    "</nav>" +
+    (opts.handover ? '<div class="app-notice"><span class="grow">' + T("life.handover") + '</span><button tabindex="0" class="secondary small">' + T("life.handover.action") + "</button></div>" : "") +
+  "</aside>";
+}
+
+function contentHeader() {
+  return '<header class="content-header"><div class="toolbar-actions">' +
+    '<div class="filter-wrap"><input class="input filter-field" type="text" name="longclaw-filter" autocomplete="off" aria-label="' + T("header.filter") + '" placeholder="' + T("header.filter") + '"><kbd class="kbd-chip filter-kbd" aria-hidden="true">⌘F</kbd></div>' +
+    '<div class="ordering-control"><span>' + T("header.order") + '</span><button tabindex="0" type="button" class="menu-trigger" aria-haspopup="menu" aria-expanded="false"><span>' + T("header.order.value") + "</span></button></div>" +
+    '<div class="view-segment" role="group"><button tabindex="0" class="selected" aria-pressed="true">' + T("header.board") + '</button><button tabindex="0" aria-pressed="false">' + T("header.list") + "</button></div>" +
+    '<button tabindex="0" class="primary" aria-keyshortcuts="C">' + T("header.new") + '<kbd aria-hidden="true">C</kbd></button>' +
+  "</div></header>";
+}
+
+/* The checklist as a pie (review of scene L): a 12px circle filled to the
+   fraction, in place of the 44px meter. One stroke dashed to the share does
+   it, so it is exact rather than stepped. A finished checklist has no pie:
+   31/31 says it alone. */
+function pie(done, total) {
+  const r = 3, c = 2 * Math.PI * r, share = total ? done / total : 0;
+  return '<svg class="progress-pie" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">' +
+    '<circle cx="6" cy="6" r="5.25" fill="none" stroke="currentColor" stroke-width="1.2"/>' +
+    '<circle cx="6" cy="6" r="' + r + '" fill="none" stroke="currentColor" stroke-width="' + 2 * r + '" stroke-dasharray="' + (share * c).toFixed(2) + " " + c.toFixed(2) + '" transform="rotate(-90 6 6)"/></svg>';
+}
+/* A ticket's type as an icon in the type's own colour (review of scene L).
+   Types are the project's own slugs (longclaw.yaml type.values), so the
+   common ones get a glyph and any other type a plain diamond; the name is
+   always the tooltip and the read-out. */
+const TYPE_ICON = {
+  bug: SVG('<ellipse cx="8" cy="9.2" rx="3.1" ry="3.9"/><path d="M8 5.6v7.4M4.9 7.6H2.6M11.1 7.6h2.3M4.9 10.6H2.6M11.1 10.6h2.3M6.1 3.4l1 1.3M9.9 3.4l-1 1.3"/>', 12),
+  feature: SVG('<path d="M8 2.5l1.6 3.4 3.7.4-2.8 2.5.8 3.7L8 10.6l-3.3 1.9.8-3.7-2.8-2.5 3.7-.4z"/>', 12),
+  task: SVG('<rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><path d="M5.5 8.2l1.8 1.8 3.4-3.6"/>', 12),
+  chore: SVG('<path d="M10.4 2.7a3 3 0 0 0-3.5 3.9L2.9 10.6a1.4 1.4 0 0 0 2 2l4-4a3 3 0 0 0 3.9-3.5l-1.9 1.9-1.7-.4-.4-1.7z"/>', 12),
+  improve: SVG('<path d="M8 13V3.5M4 7.5l4-4 4 4"/>', 12),
+  docs: SVG('<path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3M6 9h4M6 11.2h4"/>', 12),
+  other: SVG('<path d="M8 2.5l5.5 5.5L8 13.5 2.5 8z"/>', 12),
+};
+function typeIcon(slug) {
+  const l = DATA.labels[slug];
+  return '<span class="type-icon" role="img" aria-label="' + T("card.type.aria", { name: l.name }) + '" title="' + D(l.name) + '" style="color:var(--lc-label-' + l.color + ')">' + (TYPE_ICON[slug] || TYPE_ICON.other) + "</span>";
+}
+const PRIORITY = {
+  urgent: '<svg class="priority-glyph" width="13" height="13" viewBox="0 0 14 14" role="img" aria-label="Priority: Urgent"><rect x="1" y="1" width="12" height="12" rx="3"/><rect class="mark" x="6.25" y="3.4" width="1.5" height="4.6" rx="0.75"/><rect class="mark" x="6.25" y="9.2" width="1.5" height="1.5" rx="0.75"/></svg>',
+  none: '<svg class="priority-glyph priority-dash" width="13" height="13" viewBox="0 0 14 14" role="img" aria-label="Priority: None"><rect x="2.5" y="6.2" width="9" height="1.6" rx="0.8"/></svg>',
+};
+/* The name is wrapped (a proposed change to LabelChip) so that a label on
+   the labels row can shorten with an ellipsis rather than wrap. */
+const chip = (slug) => { const l = DATA.labels[slug]; return '<span class="label-chip small"><span class="label-dot label-' + l.color + ' small" aria-hidden="true"></span><span class="label-name">' + D(l.name) + "</span></span>"; };
+/* The board card's real markup (Board.tsx), at its real height: the row is
+   placed by four fixed heights, so a mark that needs room has to find it. */
+function cardHTML(k, title, x, o) {
+  x = x || {}; o = o || {};
+  /* A card shows no terminal mark (review of scene L): terminals are this
+     machine's state and the board is the project's, which a team will share. */
+  const placement = o.placement || "rows";
+  const rows = placement === "rows";
+  const ack = x.ack;
+  const cls = ["ticket-row", o.selected && "selected", x.second && "has-properties", ack && "acknowledged", ack && "acknowledged-" + ack[0]].filter(Boolean).join(" ");
+  const prio = x.priority ? PRIORITY[x.priority] || '<span class="priority-chip small" role="img" aria-label="Priority: ' + x.priority.toUpperCase() + '">' + x.priority.toUpperCase() + "</span>" : "";
+  /* On its own row the labels have the card's width: three, and they shorten
+     rather than wrap. Today's footer keeps its limits (two, one beside a
+     fraction). */
+  const labels = (x.labels || []).slice(0, rows ? 3 : x.fraction ? 1 : 2);
+  /* Row 1 is drawn only when it has something in it; when it is empty the
+     labels take its place. So only a card with both — a status, and labels —
+     is 24px taller than today; the height is still
+     arithmetic, from the ticket's own data. */
+  /* Row 1 now also holds the estimate and the type (review of scene L): the
+     properties row is gone, so a card has at most two rows below its title. */
+  const status = rows && (x.second || x.fraction);
+  const both = status && labels.length;
+  const height = 108 + (rows ? (both ? 24 : 0) : x.second ? 24 : 0) + (ack ? 28 : 0);
+  /* Today's properties row: the bare value, then the type as a chip. */
+  const estToday = x.second ? '<span class="estimate">' + D(x.second.estimate) + "</span>" + chip(x.second.type) : "";
+  /* The status row: type, then points, then the checklist.
+     Points read as 3pt; a t-shirt size or a duration is shown as written. */
+  const est = x.second ? (x.second.type ? typeIcon(x.second.type) : "") + (x.second.estimate ? '<span class="estimate">' + (/^\d+$/.test(x.second.estimate) ? T("card.estimate.points", { n: x.second.estimate }) : D(x.second.estimate)) + "</span>" : "") : "";
+  return '<button tabindex="-1" class="' + cls + '" style="position:relative;width:100%;min-width:0;height:' + height + 'px" data-act="' + (o.act || "") + '">' +
+    '<span class="card-top"><span class="ticket-key">' + (ack ? '<span class="pulse-dot" aria-hidden="true"></span>' : "") + D(k) + "</span>" +
+      (x.due ? '<span class="due-chip ' + x.due[0] + '">' + D(x.due[1]) + "</span>" : "") + prio + "</span>" +
+    "<strong>" + D(title) + "</strong>" +
+    (x.second && !rows ? '<span class="card-second">' + estToday + "</span>" : "") +
+    (rows
+      /* Row 1: type, points, the checklist as fraction and pie, then
+         whatever comes next. Row 2: the labels. Then the acknowledged line. */
+      ? (status ? '<span class="ticket-meta card-status">' + est + (x.fraction ? '<span class="fraction">' + x.fraction[0] + "/" + x.fraction[1] + "</span>" + (x.fraction[0] < x.fraction[1] ? pie(x.fraction[0], x.fraction[1]) : "") : "") + "</span>" : "") +
+        (labels.length ? '<span class="ticket-meta card-labels' + (status ? "" : " alone") + '">' + labels.map(chip).join("") + "</span>" : "") +
+        (!status && !labels.length ? '<span class="ticket-meta"></span>' : "")
+      : '<span class="ticket-meta">' + (x.fraction ? '<span class="fraction">' + x.fraction[0] + "/" + x.fraction[1] + '</span><span class="progress" aria-hidden="true"><i style="width:' + Math.round((x.fraction[0] / x.fraction[1]) * 100) + '%"></i></span>' : "") +
+        labels.map(chip).join("") + "</span>") +
+    (ack ? '<span class="actor">' + D(ack[1]) + "</span>" : "") +
+  "</button>";
+}
+function boardTab(opts) {
+  const cols = DATA.columns.map(([title, dot, cards]) =>
+    '<section class="board-column"><div class="board-column-head"><h3><span class="status-dot ' + dot + '" aria-hidden="true"></span>' + D(title) + "<span>· " + cards.length + "</span></h3></div>" +
+      '<div class="board-stack" style="height:auto"><div class="board-sizer" style="height:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:8px">' +
+        cards.map(([k, title, x]) => cardHTML(k, title, x, { terminals: opts && opts.terminals, selected: opts && opts.selectedCard === k, act: opts && opts.flow && k === opts.flowKey ? "flow-card" : "" })).join("") +
+      "</div></div></section>").join("");
+  return contentHeader() + '<div class="board-grid">' + cols + "</div>";
+}
+
+/* Terminal output, sample data drawn with the proposed span classes. */
+function output(kind, opts) {
+  const o = opts || {};
+  switch (kind) {
+    case "claude":
+      return '<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> claude\n\n' +
+        '<span class="t-acc">●</span> Read <span class="t-dim">.longclaw/tickets/LC-291a/ticket.md</span>\n' +
+        '<span class="t-acc">●</span> I\'ll start with slice 2.1, the terminal host crate.\n' +
+        '  <span class="t-ok">+</span> apps/desktop/src-tauri/terminal-host/Cargo.toml\n' +
+        '  <span class="t-ok">+</span> apps/desktop/src-tauri/terminal-host/src/main.rs\n\n' +
+        '<span class="t-warn">?</span> Run <span class="t-acc">cargo build -p longclaw-terminal-host</span>?\n' +
+        '  <span class="t-acc">❯ 1. Yes</span>\n    2. Yes, and don\'t ask again\n    3. No, tell Claude what to do\n';
+    case "codex":
+      return '<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> codex\n\n' +
+        '<span class="t-acc">•</span> Updated apps/website/src/content/changelog/0.4.0.md\n' +
+        '<span class="t-ok">✓</span> Done. The 0.4.0 entry lists terminals and the project rail.\n\n<span class="t-acc">›</span> ';
+    case "grok":
+    case "gemini":
+    case "agy":
+    case "cursor-agent":
+      return '<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> ' + kind + '\n\n' +
+        '<span class="t-acc">●</span> Reading .longclaw/tickets/LC-291a/ticket.md\n' +
+        '<span class="t-dim">  Thinking…</span>\n';
+    case "vite":
+      return '<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> npm run dev\n\n' +
+        '  <span class="t-ok">VITE v7.1.3</span>  ready in <b>412 ms</b>\n\n' +
+        '  <span class="t-ok">➜</span>  Local:   <span class="t-acc">http://localhost:1420/</span>\n' +
+        '<span class="t-dim">11:02:41</span> <span class="t-acc">[vite]</span> hmr update <span class="t-dim">/src/App.tsx</span>\n' +
+        '<span class="t-dim">11:04:09</span> <span class="t-acc">[vite]</span> hmr update <span class="t-dim">/src/styles.css</span>\n';
+    case "cargo":
+      return '<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> cargo test -p longclaw\n' +
+        '   <span class="t-ok">Compiling</span> longclaw v0.4.0\n' +
+        'test registry::tests::loads_order ... <span class="t-ok">ok</span>\n' +
+        'test registry::tests::drops_starred ... <span class="t-err">FAILED</span>\n\n' +
+        'test result: <span class="t-err">FAILED</span>. 211 passed; 1 failed\n\n' +
+        '<span class="t-dim">[Process exited with code 1]</span>\n';
+    case "git":
+      return '<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> git status --short\n M apps/desktop/src/App.tsx\n<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> <span class="t-cursor"> </span>';
+    case "ended":
+      return '<span class="t-dim">~/infra-notes</span> <span class="t-acc">❯</span> terraform fmt -check\n<span class="t-dim">~/infra-notes</span> <span class="t-acc">❯</span> exit\n\n<span class="t-dim">[Process exited with code 0]</span>\n';
+    case "new":
+      return '<span class="t-dim">Last login: Wed Dec  2 11:20:04 on ttys004</span>\n<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> <span class="t-cursor"> </span>';
+    default:
+      return '<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> <span class="t-cursor"> </span>';
+  }
+}
+
+function pane(t, kind, n, total, focused, banner) {
+  const label = total > 1 ? T("term.pane.aria", { name: t.name, n, total }) : T("term.pane.aria.single", { name: t.name });
+  return '<div class="terminal-pane' + (focused ? " focused" : "") + '" role="group" aria-label="' + label + '">' +
+    (banner || "") + output(kind, { key: t.ticket }) + "</div>";
+}
+
+function terminalTab(t, opts) {
+  const o = opts || {};
+  const split = o.split || "none";
+  const kinds = [t.out, "git", "new"];
+  let panes;
+  if (split === "v" || split === "h") panes = pane(t, kinds[0], 1, 2, false, o.banner) + pane(t, kinds[1], 2, 2, true);
+  else if (split === "vh") panes = pane(t, kinds[0], 1, 3, false, o.banner) + pane(t, kinds[1], 2, 3, true) + pane(t, kinds[2], 3, 3, false);
+  else panes = pane(t, o.kind || t.out, 1, 1, true, o.banner);
+  const cls = "terminal-surface" + (split !== "none" ? " is-split split-" + split : "");
+  /* Below the docking floor there is no room for the panel beside a terminal,
+     so the chip is not drawn (review of scene B); the ticket is reached
+     through Board or ⌘K, which change the tab. */
+  const chip = t.ticket && app.width >= 900 ? '<button tabindex="0" class="id-chip" aria-label="' + T("term.header.ticket.aria", { key: t.ticket }) + '">' + D(t.ticket) + "</button>" : "";
+  const name = o.renaming
+    ? '<input class="input row-edit-field" name="rename-header" aria-label="' + T("rename.aria") + '" value="' + D(t.name) + '">'
+    : '<h2 class="term-name" title="' + T("term.header.name.title") + '">' + nameWithNumber(t.name) + "</h2>";
+  return '<div class="terminal-tab">' +
+    '<header class="terminal-header' + (o.bare ? " bare" : "") + '">' +
+      glyph(t) + name + chip +
+      /* No status words in the header (review of scene B): the mark, with the
+         words in its tooltip and read out. A shell that has ended keeps its
+         words, because they say what Return does next. */
+      (["exited", "stopped"].includes(t.state)
+        ? '<span class="term-state"><span>' + statusWords(t) + "</span></span>"
+        : '<span class="term-state" title="' + statusWords(t) + '">' + mark(t) + '<span class="visually-hidden">' + statusWords(t) + "</span></span>") +
+      '<div class="toolbar-actions">' +
+        '<button tabindex="0" class="icon-button" aria-label="' + T("term.header.splitv") + '" title="' + T("term.header.splitv.title") + '" aria-keyshortcuts="Meta+D">' + G.splitv + "</button>" +
+        '<button tabindex="0" class="icon-button" aria-label="' + T("term.header.splith") + '" title="' + T("term.header.splith.title") + '" aria-keyshortcuts="Meta+Shift+D">' + G.splith + "</button>" +
+        /* ⌘W closes the focused pane, so it is this button's shortcut only
+           while the terminal has one pane. */
+        (split === "none"
+          ? '<button tabindex="0" class="icon-button" aria-label="' + T("term.header.close") + '" title="' + T("term.header.close.title.single") + '" aria-keyshortcuts="Meta+W">' + G.close + "</button>"
+          : '<button tabindex="0" class="icon-button" aria-label="' + T("term.header.close") + '" title="' + T("term.header.close.title") + '">' + G.close + "</button>") +
+      "</div>" +
+    "</header>" +
+    '<div class="' + cls + '">' + panes + "</div>" +
+  "</div>";
+}
+
+function ticketMenu(key, terms, actPrefix) {
+  const mine = terms.filter((t) => t.ticket === key);
+  return [{ label: T("ticket.term.menu.new"), act: actPrefix ? actPrefix + "new" : "" }]
+    .concat(mine.length ? ["-"] : [])
+    .concat(mine.map((t) => {
+      /* Inside the ticket's own menu the key says nothing, and the trailing
+         number is what tells two terminals apart, so the key goes and the
+         number is kept clear of the ellipsis. A renamed terminal shows as named. */
+      const bare = t.name.indexOf(key + " · ") === 0 ? t.name.slice(key.length + 3) : t.name;
+      const m = bare.match(/^(.*) (\d+)$/);
+      const nameHtml = m ? '<span class="tab-name">' + D(m[1]) + '</span><span class="menu-term-n">' + D(m[2]) + "</span>" : '<span class="tab-name">' + D(bare) + "</span>";
+      return { label: '<span class="menu-term">' + glyph(t) + nameHtml + mark(t) + "</span>", aria: T("ticket.term.attached.aria", { name: t.name, status: statusWords(t) }), act: actPrefix ? actPrefix + "open" : "" };
+    }))
+    .concat(["-", { caption: T("ticket.term.footnote") }]);
+}
+function menu(label, items, pos) {
+  return '<div class="menu-popover menu-hinted" role="menu" aria-label="' + label + '" style="top:' + pos[0] + "px;left:" + pos[1] + 'px">' +
+    items.map((it, i) => {
+      if (it === "-") return '<hr class="menu-rule">';
+      if (it.caption) return '<p class="menu-footnote">' + it.caption + "</p>";
+      return '<button type="button" tabindex="' + (i === 0 ? 0 : -1) + '" class="menu-row' + (it.danger ? " danger" : "") + '" role="menuitem"' + (it.act ? ' data-act="' + it.act + '"' : "") + (it.aria ? ' aria-label="' + it.aria + '"' : "") + ">" +
+        '<span class="menu-label">' + it.label + "</span>" + (it.hint ? '<span class="menu-hint">' + it.hint + "</span>" : "") + "</button>";
+    }).join("") +
+  "</div>";
+}
+
+function dialog(title, body, cancel, confirm, tone, wide, act) {
+  return '<div class="modal-scrim" role="presentation"><div class="confirm-dialog' + (wide ? " wide" : "") + '" role="dialog" aria-modal="true" aria-labelledby="h-dlg"><h2 id="h-dlg">' + title + "</h2>" +
+    '<div class="confirm-body">' + body + "</div>" +
+    '<div class="confirm-actions"><button tabindex="0" class="secondary" type="button">' + cancel + '</button><button tabindex="0" class="' + (tone || "danger") + '" type="button"' + (act ? ' data-act="' + act + '"' : "") + ">" + confirm + "</button></div>" +
+  "</div></div>";
+}
+
+function ticketPanel(key, title, menuOpen, desc, docked) {
+  return '<aside class="ticket-panel' + (docked ? " docked" : "") + '" aria-label="' + D(key) + '">' +
+    '<header class="panel-header"><span class="id-chip">' + D(key) + "</span>" +
+      '<div class="panel-header-actions">' +
+        '<button tabindex="0" class="secondary small' + (menuOpen ? " open" : "") + '" aria-label="' + T("ticket.term.button.aria", { key }) + '" aria-haspopup="menu" aria-expanded="' + menuOpen + '" data-act="flow-term-btn">' + G.term + " " + T("ticket.term.button") + "</button>" +
+        '<button tabindex="0" class="ghost settings-close" aria-label="' + T("ticket.panel.close") + '" data-act="flow-close-panel">' + G.close + "</button>" +
+      "</div></header>" +
+    '<h2 class="panel-title">' + D(title) + "</h2>" +
+    '<div class="panel-section"><p class="h-note">' + D(desc || "A Slack-style two-column sidenav with Board and Terminals, rename, start from a ticket, and split panes. Terminals survive an app restart and update; agents resume.") + "</p></div>" +
+  "</aside>";
+}
+
+function windowFrame(o) {
+  return '<div class="h-window" style="width:' + app.width + 'px"><div class="app-frame"><main class="app-shell has-rail">' +
+    rail(o) + projectColumn(o) +
+    '<section class="main-panel' + (o.docked ? " has-docked-panel" : "") + '">' + o.main + (o.docked || "") + "</section>" +
+    "</main></div>" + (o.overlay || "") + "</div>";
+}
+
+const term = (id) => DATA.terminals.find((t) => t.id === id);
+const lcTerm = (overrides) => Object.assign({}, term("t1"), overrides || {});
+
+/* ---------------------------------------------------------------- the scenes */
+const SCENES = [
+  {
+    id: "place",
+    label: "A · In place", approved: true,
+    notes: ["The whole window, in the longclaw project, with six terminals in every row state (LC-291a has two). The rail's tiles each wear their own project's theme. <em>aibytes</em> has one agent waiting, and <em>infra-notes</em> is unreachable. Switch the tab to see Board and a terminal in the same window."],
+    ask: [
+      "Does the rail read as <em>projects</em> at a glance, with five tiles in five themes, or as decoration? Is 36px enough to tell <em>longclaw</em> from <em>lists</em> (both L) without hovering?",
+      "Can you tell the row states apart without the colour: needs you (bell), done (check), an agent running (dotted circle), exited (words)? With the agent's mark leading the row, does the row say which agent it is before you read the name?",
+      "With Board selected, does the column still read as the project's own navigation, or does it look like a second project list?",
+    ],
+    controls: [{ key: "tab", label: "tab", options: [["board", "Board"], ["t1", "LC-291a terminal"], ["t2", "npm run dev"]] }],
+    render: () => windowFrame({ tab: app.tab, main: app.tab === "board" ? boardTab() : terminalTab(term(app.tab)) }) +
+      '<figure class="h-case" style="margin-top:14px"><figcaption>' + D("Read aloud, not drawn: the polite live region") + '</figcaption><ul class="h-live">' +
+        "<li>" + T("live.needs", { name: "LC-291a terminal", agent: "Claude Code" }) + "</li>" +
+        "<li>" + T("live.exited", { name: "cargo test", code: 101 }) + "</li></ul></figure>",
+  },
+  {
+    id: "terminal",
+    label: "B · The terminal tab", approved: true,
+    notes: [
+      "A terminal fills the main area. Its one-row header has the running agent's mark (or the terminal glyph), the name (double-click to rename), the ticket chip on ticket terminals, the status in words, and Split Vertically, Split Horizontally and Close. The status in the header is only its mark — the words are its tooltip and what a screen reader hears (settled in review). Splits are panes inside one terminal: one row in the column, one stop on ⌃Tab. Unfocused panes dim, iTerm2-style.",
+      "<strong>Changed in review.</strong> The ticket panel no longer overlays a terminal. The chip docks it beside the terminal, which gives up the width and is resized to the columns left, so nothing is hidden behind the panel. Below a 60-column floor (the 760px window) the window holds only the sidebar and the terminal, so the chip is not drawn. Opening the ticket from Board or ⌘K changes the tab; the terminal keeps running and is one click away in the sidebar. A panel docked when the window narrows past the floor closes.",
+      "<strong>Changed in review.</strong> The row and the header lead with the running agent's mark — Claude Code, Codex, Grok — and fall back to the terminal glyph. The marks here are stand-ins drawn in ink; the shipped marks are an asset question. The agent is known from the foreground process's name, so any agent on the list gets its mark; only the agents with hooks (Claude Code, Codex, Grok, Gemini CLI) get <em>needs you</em> and <em>done</em>; Antigravity gets <em>done</em> but has no needs-you event (scene G). Cursor's terminal agent, without hooks, shows the still circle while it runs.",
+      "<strong>Changed in review.</strong> The status after the name: a bell when the agent needs you, a green check in a ring when its turn is done (until you prompt it again), a dotted circle while an agent runs — turning while it works. A command like <code>npm run dev</code> shows no mark: its row is just the terminal glyph and the name.",
+      "<strong>Settled in review.</strong> The bell alone is enough in the header. A row whose agent needs you is also outlined and washed in the human accent, so it is found by eye down the list — enough, and not louder than the selected tab. The bell is filled.",
+      "<strong>Settled in review.</strong> The focused pane's dim-plus-edge signal stays. The docked panel at 340px is the right split. Every project tile in the rail counts its agents that need you — the current project's too, so the 1 on <em>longclaw</em> is the bell below it.",
+    ],
+    ask: [],
+    controls: [
+      { key: "split", label: "split", options: [["none", "none"], ["v", "⌘D side by side"], ["h", "⇧⌘D stacked"], ["vh", "both"]] },
+      { key: "agent", label: "agent", options: [["claude", "Claude Code"], ["codex", "Codex"], ["grok", "Grok"], ["gemini", "Gemini CLI"], ["agy", "Antigravity (no needs you)"], ["cursor-agent", "Cursor (no hooks)"], ["none", "none, a shell"]] },
+      { key: "status", label: "status", options: [["needs", "needs you"], ["working", "working"], ["done", "done"], ["running", "command"], ["idle", "idle"], ["exited", "exited"]] },
+      { key: "panel", label: "ticket panel", options: [["closed", "closed"], ["open", "open (at 760: via Board or ⌘K)"]] },
+    ],
+    render: () => {
+      const ag = app.agent === "none" ? null : app.agent;
+      const agentState = ["needs", "working", "done"].includes(app.status);
+      /* A shell has no agent states, and an agent without hooks has only the
+         foreground process's: both read as a command running. Antigravity
+         reports working and done, but has no needs-you event. */
+      const state = agentState && (!ag || ag === "cursor-agent") ? "running" : ag === "agy" && app.status === "needs" ? "working" : app.status;
+      const command = ag ? DATA.agents[ag] : "npm run dev";
+      const out = state === "exited" ? "cargo" : state === "idle" ? "shell" : ag ? (ag === "claude" ? "claude" : ag) : "vite";
+      const t = lcTerm({ state, command, code: 1, agent: ag, out });
+      const terms = [t].concat(DATA.terminals.slice(1));
+      const title = DATA.columns[1][2][0][1];
+      if (app.panel === "open" && app.width < 900)
+        return windowFrame({ tab: "board", terminals: terms, main: boardTab({ selectedCard: "LC-291a" }), overlay: ticketPanel("LC-291a", title, false) });
+      return windowFrame({
+        tab: "t1",
+        terminals: terms,
+        main: terminalTab(t, { split: app.split }),
+        docked: app.panel === "open" ? ticketPanel("LC-291a", title, false, null, true) : "",
+      });
+    },
+  },
+  {
+    id: "flow",
+    label: "C · From a ticket", approved: true,
+    notes: [
+      "<strong>Changed in review.</strong> The panel's <strong>Terminal</strong> button opens one menu: <em>New Terminal</em> first, a rule, then the ticket's open terminals by name with their marks. New Terminal opens a shell in the project root named after the ticket; you type <code>claude</code> (or anything) yourself. Every New Terminal adds a row to this menu, named with the next free number.",
+      "Either choice switches to the terminal, and on a window wide enough the ticket panel docks to its right: sidebar, terminal, ticket. At 760px the panel closes.",
+      "Clickable, for two tickets. <strong>LC-289y</strong> has no terminal yet, so its menu is New Terminal alone. <strong>LC-291a</strong> has two — Claude Code waiting on you, and a second shell. Its card on the board shows no terminal mark: terminals are this machine's state, and the board is the project's (scene L).",
+      "<strong>Settled in review.</strong> The <strong>Terminal</strong> button in the panel's header is the right weight, and the menu's terminal rows need nothing beyond the name and mark.",
+    ],
+    ask: [],
+    get controls() {
+      const steps = [["0", "1 · board"], ["1", "2 · panel"], ["2", "3 · menu"], ["3", "4 · New Terminal"]];
+      if (app.flowTicket === "live") steps.push(["4", "5 · an open terminal"]);
+      return [
+        { key: "flowTicket", label: "ticket", options: [["fresh", "LC-289y · none yet"], ["live", "LC-291a · has two"]] },
+        { key: "flow", label: "step", options: steps },
+      ];
+    },
+    render: () => {
+      const live = app.flowTicket === "live";
+      const step = Math.min(Number(app.flow), live ? 4 : 3);
+      const key = live ? "LC-291a" : "LC-289y";
+      const title = live ? DATA.columns[1][2][0][1] : DATA.columns[0][2][0][1];
+      const desc = live ? null : "On a fresh Apple Silicon Mac, install the command from the intro dialog and check that /usr/local/bin is created with an administrator prompt.";
+      const longTitle = live ? "Terminals: Slack-style two-column sidenav" : title;
+      const count = DATA.terminals.filter((t) => t.ticket === key).length;
+      /* The first terminal takes the ticket's name; later ones the next free number. */
+      const named = count ? fill(ROW["term.name.ticket.n"].text, { key, title: longTitle, n: count + 1 }) : fill(ROW["term.name.ticket"].text, { key, title: longTitle });
+      const added = step === 3 ? { id: "tn", name: named, ticket: key, state: "idle", out: "new" } : null;
+      const terms = DATA.terminals.concat(added ? [added] : []);
+      const selected = step < 3 ? "board" : step === 3 ? "tn" : "t1";
+      let main, overlay = "";
+      if (step < 3) {
+        main = boardTab({ flow: true, flowKey: key, selectedCard: step >= 1 ? key : null });
+        if (step >= 1) overlay = ticketPanel(key, title, step === 2, desc);
+        if (step === 2) overlay += menu(T("ticket.term.button.aria", { key }), ticketMenu(key, terms, "flow-"), [52, app.width - 340]);
+      } else {
+        const t = terms.find((x) => x.id === selected);
+        main = terminalTab(t, { kind: t.id === "tn" ? t.out : undefined, key });
+      }
+      const docked = step >= 3 && app.width >= 900 ? ticketPanel(key, title, false, desc, true) : "";
+      return windowFrame({ tab: selected, terminals: terms, main, overlay, docked });
+    },
+  },
+  {
+    id: "menus",
+    label: "D · Menus and renaming", approved: true,
+    notes: ["The terminal row's right-click menu (⇧F10 or the context-menu key from the keyboard), the pane's own right-click menu, the + tile's menu, a board card's right-click menu (a new menu: today a card has none), and an inline rename. ⌘W is shown beside <em>Close Terminal</em> only while the terminal has one pane, because ⌘W closes the focused pane. Rename works from the menu, by double-clicking the row or the header name, or with Return on a focused row. Return saves, Esc cancels, and emptying the field brings back the automatic name. Esc belongs to the app here, because focus is in the sidebar, not the shell."],
+    ask: [
+      "Row menu: is the order right? Rename first, splits, the ticket, then a rule and Close.",
+      "The pane menu has no Rename and no Open Ticket. Should it? It is what you reach when your hands are in the terminal.",
+      "Is inline rename in the row enough, or do you expect the header name to be where you rename?",
+    ],
+    controls: [{ key: "menu", label: "showing", options: [["row", "row menu"], ["exited", "row menu · exited"], ["pane", "pane menu"], ["plus", "+ tile menu"], ["card", "card menu"], ["rename", "renaming"]] }],
+    render: () => {
+      let overlay = "", renaming = null, tab = "t1", main = terminalTab(term("t1"));
+      if (app.menu === "row" || app.menu === "exited") {
+        const t = app.menu === "row" ? term("t1") : term("t5");
+        if (app.menu === "exited") { tab = "t5"; main = terminalTab(t); }
+        const items = [
+          { label: T("menu.row.rename") },
+          { label: T("menu.row.splitv"), hint: T("menu.hint.splitv") },
+          { label: T("menu.row.splith"), hint: T("menu.hint.splith") },
+        ];
+        if (t.ticket) items.push({ label: T("menu.row.ticket", { key: t.ticket }) });
+        if (t.state === "exited") items.push({ label: T("menu.row.restart") });
+        items.push("-", { label: T("menu.row.close"), hint: T("menu.hint.close"), danger: true });
+        overlay = menu(T("menu.row.aria", { name: t.name }), items, [app.menu === "row" ? 214 : 334, 250]);
+      } else if (app.menu === "pane") {
+        overlay = menu(T("menu.pane.aria"), [
+          { label: T("menu.pane.copy"), hint: T("menu.hint.copy") },
+          { label: T("menu.pane.paste"), hint: T("menu.hint.paste") },
+          { label: T("menu.pane.selectall"), hint: T("menu.hint.selectall") },
+          { label: T("menu.pane.clear") },
+          "-",
+          { label: T("menu.row.splitv"), hint: T("menu.hint.splitv") },
+          { label: T("menu.row.splith"), hint: T("menu.hint.splith") },
+          { label: T("menu.pane.close"), hint: T("menu.hint.close"), danger: true },
+        ], [200, 520]);
+      } else if (app.menu === "plus") {
+        overlay = menu(T("rail.add.aria"), [{ label: T("rail.add.create") }, { label: T("rail.add.open") }], [262, 60]);
+      } else if (app.menu === "card") {
+        /* The same menu as the panel's Terminal button: LC-291a has two. */
+        const key = "LC-291a";
+        tab = "board";
+        main = boardTab({ selectedCard: key });
+        overlay = menu(T("card.menu.aria", { key }), ticketMenu(key, DATA.terminals), [170, Math.min(560, app.width - 320)]);
+      } else {
+        renaming = "t4"; tab = "t4"; main = terminalTab(term("t4"));
+      }
+      return windowFrame({ tab, renaming, addOpen: app.menu === "plus", main, overlay });
+    },
+  },
+  {
+    id: "close",
+    label: "E · Closing and quitting", approved: true,
+    notes: [
+      "⌘W closes the focused pane, or the terminal if the pane is its last. With nothing running it closes at once, so there is no dialog to draw. With something running, the warning says so in the same words whatever it is: an agent, a command, a background job. On Board ⌘W does nothing. ⌘Q quits without asking, because terminals keep running. ⌥⌘Q (<em>Quit and Stop All Terminals</em>) asks first and lists everything that would stop.",
+      "The last case draws the native menu rows. They are not HTML; the drawing is here so their copy can be reviewed. Rows tinted are new or changed.",
+    ],
+    ask: [
+      "Changed in review: one generic body for every case. Is <em>A process is still running here</em> enough to decide on, without naming the process?",
+      "Is <em>Close</em> the right confirm, or should it say what it does (<em>Stop and Close</em>)?",
+      "The Quit and Stop dialog points to ⌘Q as the way to keep terminals. Is that the right place to teach it?",
+    ],
+    controls: [{ key: "close", label: "case", options: [["terminal", "a terminal"], ["pane", "one pane"], ["quitstop", "Quit and Stop"], ["native", "app menu"]] }],
+    render: () => {
+      if (app.close === "native") {
+        return '<div class="h-rail">' +
+          '<figure class="h-case"><figcaption>' + D("LongClaw menu") + '</figcaption><div class="h-native">' +
+            "<div><span>" + T("menu.app.quit") + "</span><span>⌘Q</span></div>" +
+            '<div class="h-changed"><span>' + T("menu.app.quitstop") + "</span><span>⌥⌘Q</span></div></div></figure>" +
+          '<figure class="h-case"><figcaption>' + D("File menu") + '</figcaption><div class="h-native">' +
+            '<div class="h-changed"><span>' + T("menu.file.newterm") + "</span><span>⌘T</span></div><hr>" +
+            '<div class="h-changed"><span>' + T("menu.file.closewindow") + "</span><span></span></div></div></figure>" +
+        "</div>";
+      }
+      let overlay;
+      const t1 = term("t1");
+      if (app.close === "quitstop") {
+        overlay = dialog(T("quitstop.title"),
+          "<p>" + T("quitstop.body") + "</p>" +
+          '<ul class="running-list">' +
+            '<li>' + mark({ state: "needs" }) + '' + D("longclaw · LC-291a") + " · <code>" + D("claude") + "</code></li>" +
+            '<li>' + mark({ state: "working" }) + '' + D("longclaw · LC-288d") + " · <code>" + D("codex") + "</code></li>" +
+            '<li>' + mark({ state: "running" }) + '' + D("longclaw") + " · <code>" + D("npm run dev") + "</code></li>" +
+            '<li>' + mark({ state: "needs" }) + '' + D("aibytes · AB-12") + " · <code>" + D("codex") + "</code></li>" +
+            /* The list stops at four; the rest are counted, not listed. */
+            '<li class="h-note">' + T("quitstop.more", { count: 3 }) + "</li>" +
+          "</ul>" +
+          '<p class="h-note" style="margin-top:10px">' + T("quitstop.note") + "</p>",
+          T("close.cancel"), T("quitstop.confirm"));
+      } else if (app.close === "pane") {
+        overlay = dialog(T("close.title.pane"), "<p>" + T("close.body") + "</p>", T("close.cancel"), T("close.confirm.pane"));
+      } else {
+        overlay = dialog(T("close.title", { name: t1.name }), "<p>" + T("close.body") + "</p>", T("close.cancel"), T("close.confirm"));
+      }
+      const tab = app.close === "pane" ? "t2" : "t1";
+      return windowFrame({ tab, main: terminalTab(term(tab), { split: app.close === "pane" ? "v" : "none" }), overlay });
+    },
+  },
+  {
+    id: "palette",
+    label: "F · The palette", approved: true,
+    notes: ["⌘K from anywhere, including a focused terminal. The root lists the current project's tabs first (Board, then each terminal by name, with its status mark), then commands. <em>New Terminal</em> is enabled, and <em>Clear Terminal</em> appears while a terminal is focused. Typing filters every group. With a ticket open on Board, a group named for the ticket comes first, offering its terminal actions."],
+    ask: [
+      "Tabs above commands: right, or should commands stay first and tabs come only when you type?",
+      "Is the status mark beside a terminal in the palette useful, or noise?",
+    ],
+    controls: [
+      { key: "query", label: "typed", options: [["", "nothing"], ["dev", "“dev”"], ["term", "“term”"]] },
+      { key: "paletteOn", label: "behind it", options: [["terminal", "a terminal"], ["ticket", "Board, LC-289y open"]] },
+    ],
+    render: () => {
+      const q = app.query;
+      const onTicket = app.paletteOn === "ticket";
+      const tkey = "LC-289y";
+      const ticketRows = onTicket ? [{ label: T("ticket.term.new", { key: tkey }), glyph: G.plus, tag: "" }].concat(DATA.terminals.filter((t) => t.ticket === tkey).map((t) => ({ label: D(t.name), glyphHtml: glyph(t), tag: "", mark: mark(t) }))) : [];
+      const tabRows = [{ label: T("nav.board"), glyph: G.board, tag: "" }].concat(DATA.terminals.map((t) => ({ label: D(t.name), glyphHtml: glyph(t), tag: T("palette.tab.terminal"), mark: mark(t) })));
+      const cmdRows = [
+        { label: T("palette.newterm"), tag: T("palette.newterm.tag") },
+        onTicket ? null : { label: T("palette.clear"), tag: "" },
+        { label: T("palette.create"), tag: "C" },
+        { label: T("palette.goto"), tag: "" },
+      ];
+      const match = (r) => !q || r.label.toLowerCase().includes(q);
+      const row = (r, active) => '<button tabindex="-1" role="option" aria-selected="' + active + '"' + (active ? ' class="active"' : "") + ">" +
+        (r.glyphHtml ? '<span style="display:inline-grid;margin-right:8px">' + r.glyphHtml + "</span>" : "") +
+        (r.glyph ? '<span class="tab-glyph" style="display:inline-grid;margin-right:8px;color:var(--lc-ink-3)">' + r.glyph + "</span>" : "") +
+        '<span class="palette-label">' + r.label + "</span>" + (r.mark ? " " + r.mark : "") +
+        (r.tag ? '<small class="palette-tag">· ' + r.tag + "</small>" : "") + "</button>";
+      const tix = ticketRows.filter(match), tabs = tabRows.filter(match), cmds = cmdRows.filter((r) => r && match(r));
+      let first = true;
+      const take = (r) => { const html = row(r, first); first = false; return html; };
+      const overlay = '<div class="h-palette"><section class="command-palette" role="dialog" aria-label="' + T("palette.aria") + '">' +
+        '<div class="palette-input-row"><span class="palette-input-glyph" aria-hidden="true">⌕</span>' +
+          '<input value="' + D(q) + '" placeholder="' + T("palette.placeholder") + '" role="combobox" aria-expanded="true">' +
+          '<kbd class="kbd-chip palette-esc">esc</kbd></div>' +
+        '<div role="listbox">' +
+          (tix.length ? '<p class="palette-group">' + T("palette.group.ticket", { key: tkey }) + "</p>" + tix.map(take).join("") : "") +
+          (tabs.length ? '<p class="palette-group">' + T("palette.group.tabs") + "</p>" + tabs.map(take).join("") : "") +
+          (cmds.length ? '<p class="palette-group">' + T("palette.group.commands") + "</p>" + cmds.map(take).join("") : "") +
+        "</div></section></div>";
+      if (onTicket)
+        return windowFrame({ tab: "board", main: boardTab({ selectedCard: tkey }), overlay: ticketPanel(tkey, DATA.columns[0][2][0][1], false, "On a fresh Apple Silicon Mac, install the command from the intro dialog.") + overlay });
+      return windowFrame({ tab: "t2", main: terminalTab(term("t2")), overlay });
+    },
+  },
+  {
+    id: "agents",
+    label: "G · Agents", approved: true,
+    notes: [
+      "<strong>Changed in review: the hooks go in automatically.</strong> No notice, no preview, no question. When LongClaw finds an agent it has a hook for installed, it merges its hook into that agent's own settings file, keeping everything else and saving a backup first, and checks it on every launch and whenever that file changes while the app is open: a hook that is missing, edited, duplicated or pointing at an old copy of the app is put back as it should be. A file that is not valid JSON is never rewritten; Settings says so. A switch turned off is never undone. The hook does nothing outside a LongClaw terminal. The documentation explains what it is for: notifications, the terminal's status, and resuming agents after a restart.",
+      "<strong>Changed in review: five agents, one adapter each.</strong> Claude Code, Codex, Grok and Gemini CLI report working, done, needs you and their session, so they resume after a reboot. Antigravity reports working and done only: it has no needs-you event, and <code>agy</code> resumes only its most recent conversation, so it is not resumed. Cursor's terminal agent is listed without a switch until its hooks are confirmed; it shows only that it is running. Each adapter is a file, a key and an event map, so the launch check, repair and switch work the same for all of them.",
+      "Settings → Agents is app-wide, because <code>~/.claude</code> is per user, not per project. Each agent LongClaw hooks has a switch, on by default; turning one off removes only LongClaw's lines. There is no per-project agent command: LongClaw never starts an agent, you do.",
+    ],
+    ask: [
+      "Is the intro enough to explain a hook you never agreed to, or should it link to the documentation?",
+      "Turning a switch off is the only way to refuse the hook. Is Settings → Agents findable enough for that?",
+    ],
+    controls: [{ key: "agents", label: "step", options: [["settings", "all on"], ["settings-off", "Codex off"], ["settings-missing", "Codex not installed"], ["settings-unreadable", "Claude settings unreadable"]] }],
+    render: () => {
+      const off = app.agents === "settings-off";
+      const missing = app.agents === "settings-missing";
+      const unreadable = app.agents === "settings-unreadable";
+      const sw = (agent, checked, disabled) => '<button tabindex="0" class="switch" role="switch" aria-checked="' + checked + '" aria-label="' + T("settings.agents.switch.aria", { agent }) + '"' + (disabled ? " disabled" : "") + "></button>";
+      /* One adapter per agent: which file, and what its events can tell. */
+      const AGENTS = [
+        { id: "claude", file: "~/.claude/settings.json" },
+        { id: "codex", file: "~/.codex/hooks.json", extra: "settings.agents.codex.review" },
+        { id: "grok", file: "~/.grok/hooks/longclaw.json" },
+        { id: "gemini", file: "~/.gemini/settings.json" },
+        { id: "antigravity", file: "~/.gemini/config/hooks.json", does: "settings.agents.does.status" },
+        { id: "cursor" },
+      ];
+      const rows = AGENTS.map((a) => {
+        const name = T("settings.agents." + a.id);
+        if (!a.file) return '<div class="agent-row"><strong>' + name + "</strong><p>" + T("settings.agents.nohook") + "</p></div>";
+        const isMissing = missing && a.id === "codex";
+        const isOff = off && a.id === "codex";
+        const isBad = unreadable && a.id === "claude";
+        const lines = isMissing ? [T("settings.agents.missing")]
+          : [T(a.does || "settings.agents.does")].concat(isOff ? [] : [fill(T(isBad ? "settings.agents.unreadable" : "settings.agents.file"), { file: "<code>" + a.file + "</code>" })], !isOff && a.extra ? [T(a.extra)] : []);
+        return '<div class="agent-row"><strong>' + name + "</strong>" + sw(ROW["settings.agents." + a.id].text, !isOff && !isMissing, isMissing) + "<p>" + lines.join("<br>") + "</p></div>";
+      }).join("");
+      return '<figure class="h-case"><figcaption>' + T("settings.agents.nav") + '</figcaption><div class="h-settings"><h2>' + T("settings.agents.title") + "</h2><p>" + T("settings.agents.intro") + "</p>" + rows +
+        '<p class="note">' + T("settings.agents.without") + "</p>" +
+      "</div></figure>";
+    },
+  },
+  {
+    id: "life",
+    label: "H · Restart, crash, update", approved: true,
+    notes: [
+      "<strong>Restart and update, the normal case, draws nothing new</strong>: the app reopens on the same project, tab, focused terminal and splits, with the screen repainted from the host's snapshot. The only visible moment is a brief <em>reconnecting</em> state if reattaching is slow.",
+      "The other cases are banners on the pane they concern. A host crash (launchd restarts the host, but the shells are gone) offers a resume, not an automatic one. A Mac restart or logout resumes agents automatically and says so. A failed update handover leaves the old host running and says so once, in the project column.",
+    ],
+    ask: [
+      "After a crash, a manual <em>Resume Claude Code</em> rather than an automatic one: right? Is the banner alarming enough, or too alarming?",
+      "Is it right to tell you after a reboot that this is a new shell, or should a restored terminal just look restored?",
+      "The failed-handover notice: will you understand what “still running on the previous version” means for you?",
+    ],
+    controls: [{ key: "life", label: "case", options: [["reconnecting", "reconnecting"], ["crash-agent", "crash · agent"], ["crash-shell", "crash · shell"], ["reboot-agent", "reboot · agent"], ["reboot-shell", "reboot · shell"], ["handover", "failed handover"]] }],
+    render: () => {
+      const banner = (text, buttons, info) => '<div class="term-banner' + (info ? " info" : "") + '" role="status"><span class="grow">' + text + "</span>" + buttons + "</div>";
+      const L = app.life;
+      let t = term("t1"), b = "", kind;
+      if (L === "reconnecting") { t = lcTerm({ state: "idle" }); kind = "blank"; b = banner(T("life.reconnecting"), "", true); }
+      if (L === "crash-agent") { t = lcTerm({ state: "stopped" }); b = banner(T("life.crash"), '<button tabindex="0" class="primary small">' + T("life.crash.resume") + '</button><button tabindex="0" class="secondary small">' + T("life.crash.restart") + '</button><button tabindex="0" class="ghost small">' + T("life.crash.log") + "</button>"); }
+      if (L === "crash-shell") { t = Object.assign({}, term("t2"), { state: "stopped" }); b = banner(T("life.crash"), '<button tabindex="0" class="primary small">' + T("life.crash.restart") + '</button><button tabindex="0" class="ghost small">' + T("life.crash.log") + "</button>"); }
+      if (L === "reboot-agent") { t = lcTerm({ state: "working" }); b = banner(T("life.reboot.agent"), '<button tabindex="0" class="ghost small" aria-label="' + T("life.banner.dismiss") + '">' + G.close + "</button>", true); }
+      if (L === "reboot-shell") { t = Object.assign({}, term("t2"), { state: "idle" }); kind = "new"; b = banner(T("life.reboot.shell"), '<button tabindex="0" class="ghost small" aria-label="' + T("life.banner.dismiss") + '">' + G.close + "</button>", true); }
+      const terms = DATA.terminals.map((x) => (x.id === t.id ? t : x));
+      return windowFrame({ tab: t.id, terminals: terms, handover: L === "handover", main: terminalTab(t, { banner: b, kind: kind || (L === "reconnecting" ? "blank" : undefined) }) });
+    },
+  },
+  {
+    id: "gone",
+    label: "I · Projects that move or go away", approved: true,
+    notes: ["An unreachable project keeps its live shells running and visible, because a shell holds its directory open. New terminals are refused, with the reason on the disabled + (as a tooltip and as its accessible name). <strong>Changed in review:</strong> a terminal whose shell has ended (it exited, or the Mac restarted) is a dead shell. It never starts somewhere else and does not wait for the folder: its banner says so and offers <em>Close Terminal</em>. Removing a project with terminals says what will stop."],
+    ask: [
+      "Is a disabled + with a tooltip enough to explain why you can't open a terminal, or does the column need a line of text?",
+      "Removing a project: should the dialog's confirm say <em>Remove and Stop</em> when terminals will stop?",
+    ],
+    controls: [{ key: "gone", label: "case", options: [["unreachable", "unreachable · live shell"], ["dead", "unreachable · shell ended"], ["remove", "remove project"]] }],
+    render: () => {
+      const proj = DATA.projects[4];
+      const active = "in";
+      if (app.gone === "remove") {
+        const overlay = dialog(T("remove.title", { name: "longclaw" }),
+          "<p>" + T("remove.body") + "</p><p>" + T("remove.terminals") + "</p>" +
+          '<ul class="running-list"><li>' + mark({ state: "needs" }) + '' + D("LC-291a") + " · <code>" + D("claude") + '</code></li><li>' + mark({ state: "working" }) + '' + D("LC-288d") + " · <code>" + D("codex") + '</code></li><li>' + mark({ state: "running" }) + '<code>' + D("npm run dev") + "</code></li></ul>",
+          T("close.cancel"), T("remove.confirm"));
+        return windowFrame({ tab: "board", main: boardTab(), overlay });
+      }
+      const terms = [{ id: "g1", name: "infra-notes · terraform plan", state: "running", command: "terraform plan", out: "shell" }, { id: "g2", name: "infra-notes · zsh", state: "exited", code: 0, dead: true, out: "ended" }];
+      const t = app.gone === "dead" ? terms[1] : terms[0];
+      const b = app.gone === "dead" ? '<div class="term-banner" role="status"><span class="grow">' + T("gone.dead") + '</span><button tabindex="0" class="secondary small">' + T("gone.close") + "</button></div>" : "";
+      return windowFrame({ activeProject: active, project: proj, unreachable: true, tab: t.id, terminals: terms, main: terminalTab(t, { banner: b, kind: app.gone === "dead" ? "ended" : "blank" }) });
+    },
+  },
+  {
+    id: "edges",
+    label: "J · Edges", approved: true,
+    notes: ["Long names ellipsize in the row and the header. Many projects scroll the rail and many terminals scroll the column, so neither pushes the + out of reach. An empty Terminals section shows a quiet line and a button. Try 760px: the rail and the column take 288px, which leaves about 58 columns of terminal."],
+    ask: [
+      "At 760px, is a 464px terminal usable, or should the column collapse to the rail below some width?",
+      "Fourteen projects: does the rail still work as a list, or do you need names?",
+    ],
+    controls: [{ key: "edge", label: "case", options: [["names", "long names"], ["many", "14 projects · 24 terminals"], ["empty", "no terminals"]] }],
+    render: () => {
+      if (app.edge === "empty") return windowFrame({ tab: "board", terminals: [], main: boardTab() });
+      if (app.edge === "names") {
+        const t = { id: "e1", name: "LC-237k · Bulk-create tickets from a pasted Markdown checklist, with labels and estimates carried over", ticket: "LC-237k", state: "needs", agent: true, out: "claude" };
+        return windowFrame({ tab: "e1", terminals: [t].concat(DATA.terminals.slice(1)), main: terminalTab(t, { split: "v" }) });
+      }
+      const themes = ["plum", "clay", "slate", "indigo", "graphite"];
+      const many = "abcdefghijklmn".split("").map((c, i) => ({ id: "m" + i, name: c + "-project", theme: themes[i % 5], needs: i === 3 ? 2 : i === 9 ? 1 : 0 }));
+      many[0] = DATA.projects[0];
+      const terms = Array.from({ length: 24 }, (_, i) => ({ id: "x" + i, name: "longclaw · task " + (i + 1), state: ["idle", "running", "working", "idle", "needs"][i % 5], command: "npm test", out: "shell" }));
+      return windowFrame({ projects: many, tab: "x2", terminals: terms, main: terminalTab(terms[2]) });
+    },
+  },
+  {
+    id: "open",
+    label: "K · Open questions", approved: true,
+    notes: [
+      "<strong>Settled in review: A for both.</strong> The + on the Terminals heading, and split and close as icons in the header. B stays here only for the record.",
+      "<strong>New terminal affordance.</strong> A: a + on the Terminals heading, the same shape as the board column's +. B: a <em>New terminal ⌘T</em> row at the end of the list, findable without hovering, at the cost of a row.",
+      "<strong>Header actions.</strong> A: split and close as icon buttons in the terminal's header. B: none, with split and close only in the menus and on the keys, leaving more room for the name and status.",
+    ],
+    ask: [
+      "Which new-terminal affordance, A or B?",
+      "Which header, A (icon actions) or B (bare)? Does B leave the split discoverable enough for someone who has never used iTerm2?",
+    ],
+    controls: [{ key: "variant", label: "variant", options: [["a", "A · + and icons"], ["b", "B · row and bare"]] }],
+    render: () => windowFrame({ tab: "t2", variant: app.variant, main: terminalTab(term("t2"), { bare: app.variant === "b", split: "v" }) }),
+  },
+  {
+    id: "cards",
+    label: "L · Every card",
+    approved: true,
+    notes: [
+      "Every kind of board card the app draws, at its real width (250px: a 258px column less its insets) and its real fixed height. The board places cards by fixed heights, so a new mark cannot add a row; it has to fit in a line that is already there. Each card is measured after it is drawn: <em>fits</em>, or what it clips.",
+      "<strong>Changed in review: no terminal mark on a card.</strong> The board does not say where terminals are open. Terminals are this machine's state, and the board is the project's: once a project is shared by a team, a count on a card would be true for one person and wrong for everyone else. A ticket's terminals are found from its Terminal menu, its right-click menu and the sidebar. Everything else below stands as approved. The earlier notes still name the count where it was part of the design at the time.",
+      "<strong>Before that: type, points, checklist, terminals.</strong> The type is an icon in the type's own colour — a bug, a star for a feature, a check for a task, a wrench for a chore, an arrow for an improvement, a page for docs, and a diamond for any type a project names itself — with its name as the tooltip. Points read <em>3pt</em>. A finished checklist shows 31/31 with no pie. Every mark in the row is fixed-width now, so nothing shortens; the fullest row is measured below. The strip under the matrix shows every type icon.",
+      "<strong>Before that: one status row.</strong> The estimate and the type join row 1, ahead of the checklist and the terminal count, so the properties row is gone and a card has at most two rows below its title. In the row's 224px, a typical set takes about 170; on the fullest — a written-out estimate, a long type, a checklist and twelve terminals — the type's name shortens and everything else stays whole. A card with properties but no labels is now today's plain height.",
+      "<strong>Before that: two rows.</strong> Row 1 is the checklist as its fraction and a pie that fills to the share — 12px where the meter took 44 — then the terminal count, then whatever a later ticket adds. Row 2 is the labels alone, up to three, shortening rather than wrapping. The acknowledged line of an agent's write stays last, under its rule. Each row is drawn only when it has something in it, and a card with labels but no checklist or terminal puts its labels where row 1 would be — so it keeps today's height. Only a card with both is 24px taller. The second control shows today's card for the comparison.",
+      "<strong>Before that: the footer.</strong> The terminal glyph, the count and the most pressing mark sit at the far right of the label footer — a row every card already reserves, so it costs no height and leaves the top line to the key, the date and the priority. An agent's write still adds its line below that footer for two minutes, as it does today. The words are the count's tooltip and screen-reader text.",
+      "<strong>Measured then:</strong> the footer fitted the count on every card, and beside the key it was cut off beside a due date and a priority.",
+    ],
+    ask: [
+      "Is 24px more on a card with both a status and labels worth the room it buys? Compare the two cards here and the board in scene A.",
+      "Does the pie read as checklist progress beside its fraction, or does it need the meter's length to read at all?",
+      "Do the type icons read without their names? Which types would you want a glyph for that the diamond stands in for today?",
+    ],
+    controls: [{ key: "placement", label: "card", options: [["rows", "new rows (proposed)"], ["c", "today's card"]] }],
+    render: () => {
+      const V = [
+        ["Plain", "LC-162", "Command palette: add an Open folder command", {}],
+        ["Long key, two-line title", "LC-1234x", "Board drops a card dragged onto a collapsed column after a filter is cleared", {}],
+        ["Due, no priority (dash)", "LC-301k", "Changelog entry for 0.3.2", { due: ["beyond", "20 Dec"], priority: "none" }],
+        ["Due today, P2", "LC-289y", "Test the admin-prompt CLI install on a fresh M2 MacBook", { due: ["today", "Today"], priority: "p2" }],
+        ["Overdue, urgent", "LC-284q", "Release audit misses a renamed entitlement", { due: ["overdue", "12d overdue"], priority: "urgent" }],
+        ["Two labels", "LC-279m", "Website copy for 0.4.0", { labels: ["website", "docs"] }],
+        ["Checklist and a label", "LC-291a", "Terminals: Slack-style two-column sidenav", { fraction: [12, 31], labels: ["product", "frontend"] }],
+        ["Properties row", "LC-310d", "Paste an image into a ticket description", { second: { estimate: "5", type: "bug" }, labels: ["frontend", "platform"] }],
+        ["Updated by an agent", "LC-288d", "Website copy for 0.4.0", { ack: ["agent", "❯ updated by Codex · 2m · via file edit"], labels: ["website"] }],
+        ["Changed on disk (human)", "LC-290b", "Esc not closing the panel or the palette", { ack: ["human", "• changed on disk · 1h · via file edit"] }],
+        ["Unattributed change", "LC-277t", "Rename a label everywhere it is used", { ack: ["unknown", "⚠ changed, no actor recorded · 3m"], priority: "p3" }],
+        ["Worst case: long key, 123d overdue, P1, a write just landed", "LC-1234x", "Release audit misses a renamed entitlement", { due: ["overdue", "123d overdue"], priority: "p1", ack: ["agent", "❯ updated by Claude Code · 14s · via file edit"] }],
+        ["Footer worst case: two long labels", "LC-305p", "Keyboard focus lost after closing a terminal", { labels: ["infra", "a11y"] }],
+        ["Worst status row: a project's own type, 13pt, checklist", "LC-308u", "Split panes keep their sizes after a restart", { second: { estimate: "13", type: "spike" }, fraction: [12, 31], labels: ["frontend"] }],
+        ["Status row: type, points, checklist", "LC-309w", "Rename a terminal from its header", { second: { estimate: "3", type: "bug" }, fraction: [3, 7] }],
+        ["Every type icon", "LC-311y", "Types: bug, feature, task, chore, improvement, docs, and a project's own", { second: { estimate: "5", type: "feature" } }],
+        ["Labels row worst case: three, two of them long", "LC-307s", "Terminal rows lose focus after a rename", { labels: ["infra", "a11y", "frontend"], fraction: [31, 31] }],
+        ["Footer worst case: checklist and a long label", "LC-306r", "Terminal host handover across an update", { fraction: [12, 31], labels: ["infra"] }],
+        ["Everything at once", "LC-1234x", "Release audit misses a renamed entitlement in the notarised bundle", { due: ["overdue", "12d overdue"], priority: "urgent", second: { estimate: "13", type: "bug" }, fraction: [12, 31], labels: ["platform", "bug"], ack: ["agent", "❯ updated by Claude Code · 14s · via file edit"] }],
+      ];
+            return '<div class="h-cards">' +
+        '<span class="h-cards-name">' + D("Type icons") + '</span><div class="h-types">' +
+          ["bug", "feature", "task", "chore", "improve", "docs", "spike"].map((t) => '<span class="h-type">' + typeIcon(t) + "<span>" + D(DATA.labels[t].name) + (TYPE_ICON[t] ? "" : " (a project's own)") + "</span></span>").join("") + "</div>" +
+        V.map((v) => '<span class="h-cards-name">' + D(v[0]) + "</span>" +
+          '<div class="h-cell">' + cardHTML(v[1], v[2], v[3], { placement: app.placement, selected: v[0] === "Everything at once" }) + '<div class="h-fit"></div></div>').join("") +
+      "</div>";
+    },
+  },
+];
+
+/* Scene L measures each card after it is drawn, because what decides whether
+   a mark fits is the browser's line, not the prototype's arithmetic. */
+function measureCards() {
+  document.querySelectorAll(".h-cell").forEach((cell) => {
+    const row = cell.querySelector(".ticket-row");
+    const bad = [];
+    const box = row.getBoundingClientRect();
+    const inner = box.right - parseFloat(getComputedStyle(row).paddingRight) - 1;
+    const top = row.querySelector(".card-top");
+    if ([...top.children].some((c) => c.getBoundingClientRect().right > inner) || top.scrollWidth > top.clientWidth + 1) bad.push("top line overflows");
+    const meta = row.querySelector(".ticket-meta");
+    if (meta.scrollWidth > meta.clientWidth + 1) bad.push("footer clips");
+    const lab = row.querySelector(".card-labels");
+    if (lab && lab.scrollWidth > lab.clientWidth + 1) bad.push("labels clip");
+    const last = [...row.children].pop();
+    if (last.getBoundingClientRect().bottom > box.bottom - 1) bad.push("taller than its height");
+    cell.classList.toggle("bad", bad.length > 0);
+    const out = cell.querySelector(".h-fit");
+    const gave = [...row.querySelectorAll(".label-name")].some((n) => n.scrollWidth > n.clientWidth + 0.5);
+    out.textContent = bad.length ? bad.join(" · ") : gave ? "fits · a label shortens" : "fits";
+    out.classList.toggle("bad", bad.length > 0);
+  });
+}
+
+/* --------------------------------------------------------------- the review */
+const STORE = "lc-prototype-feedback:" + KEY;
+let feedback = {};
+try { feedback = JSON.parse(localStorage.getItem(STORE) || "{}"); } catch (e) { feedback = {}; }
+function saveFeedback() {
+  try { localStorage.setItem(STORE, JSON.stringify(feedback)); } catch (e) { /* the page still works */ }
+}
+const filled = () => Object.keys(feedback).filter((k) => feedback[k] && feedback[k].trim());
+
+function review(scene) {
+  const ask = scene.ask && scene.ask.length
+    ? "<ol>" + scene.ask.map((q) => "<li>" + q + "</li>").join("") + "</ol>"
+    : '<p class="h-note">Nothing in particular — anything you notice.</p>';
+  return '<div class="h-review">' +
+    "<div><h2>Decide here</h2>" + ask + "</div>" +
+    '<div><h2>Your feedback</h2><textarea name="scene:' + scene.id + '" data-fb="scene:' + scene.id + '" placeholder="What works, what does not, what you expected instead">' +
+      esc(feedback["scene:" + scene.id] || "") + "</textarea></div>" +
+  "</div>";
+}
+
+function deck() {
+  const rows = COPY.rows.map((r) =>
+    "<tr>" +
+      '<td class="id">' + esc(r.id) + "</td>" +
+      "<td>" + esc(r.kind) + "</td>" +
+      '<td class="where">' + esc(r.where) + "</td>" +
+      "<td>" + esc(fill(r.text)) +
+        (r.note ? '<span class="rowhint">' + esc(r.note) + "</span>" : "") +
+        '<textarea rows="1" name="copy:' + esc(r.id) + '" data-fb="copy:' + esc(r.id) + '" placeholder="Suggest a rewrite">' + esc(feedback["copy:" + r.id] || "") + "</textarea>" +
+      "</td>" +
+      '<td><span class="st st-' + esc(r.status) + '">' + esc(r.status) + "</span></td>" +
+    "</tr>").join("");
+  return '<div class="h-deck"><table><thead><tr><th>Id</th><th>Kind</th><th>Where</th><th>Text</th><th>Status</th></tr></thead><tbody>' +
+    rows + "</tbody></table></div>";
+}
+
+function markdown() {
+  const out = ["## Prototype review — " + KEY, ""];
+  SCENES.forEach((s) => {
+    const v = (feedback["scene:" + s.id] || "").trim();
+    if (v) out.push("### " + s.label, "", v, "");
+  });
+  const copy = COPY.rows.filter((r) => (feedback["copy:" + r.id] || "").trim());
+  if (copy.length) {
+    out.push("### Copy", "");
+    copy.forEach((r) => out.push("- `" + r.id + "` (“" + fill(r.text) + "”) → " + feedback["copy:" + r.id].trim()));
+    out.push("");
+  }
+  if (out.length === 2) out.push("_No feedback written yet._");
+  return out.join("\n");
+}
+
+function feedbackScene() {
+  return '<div class="h-actions">' +
+      '<button class="h-btn" tabindex="0" data-act="copy-md">Copy as Markdown</button>' +
+      '<button class="h-btn" tabindex="0" data-act="clear-fb">Clear all feedback</button>' +
+      '<span id="h-copied" role="status"></span>' +
+    "</div>" +
+    '<textarea class="h-out" name="feedback-markdown" readonly>' + esc(markdown()) + "</textarea>";
+}
+
+/* --------------------------------------------------------------- the driver */
+const ALL = SCENES.concat([
+  { id: "deck", label: "Copy deck", notes: ["Every user-facing string this ticket proposes, including the ones no screen shows. The scenes render from this same object, so the deck cannot go stale against them. <code>existing</code> rows are neighbours, here for tone."] },
+  { id: "feedback", label: "Feedback", notes: ["Everything written on this page, as one note. Paste it into the ticket as a comment, or hand it back to the agent that built the prototype."] },
+]);
+app.scene = ALL[0].id;
+const sceneOf = (id) => ALL.find((s) => s.id === id);
+const THEMES = ["indigo", "clay", "slate", "plum", "graphite"];
+const WIDTHS = [[1440, "1440"], [1180, "1180 · default"], [760, "760 · min"]];
+
+function pressed(on) { return ' aria-pressed="' + on + '"'; }
+
+function renderDriver() {
+  const scene = sceneOf(app.scene);
+  const approved = SCENES.filter((s) => s.approved).length;
+  const bar = ['<span class="h-tag">scene' + (approved ? " · " + approved + " of " + SCENES.length + " approved" : "") + "</span>"];
+  ALL.forEach((s) => {
+    const count = s.id === "feedback" && filled().length ? '<span class="h-count">' + filled().length + "</span>" : "";
+    bar.push('<button tabindex="0" data-scene="' + s.id + '"' + pressed(app.scene === s.id) + ">" + (s.approved ? '<svg class="h-approved" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Approved"><title>Approved</title><circle cx="8" cy="8" r="6.25"/><path d="M5.4 8.2l1.8 1.8 3.4-3.6"/></svg>' : "") + s.label + count + "</button>");
+  });
+  bar.push('<span class="h-break"></span><span class="h-tag">appearance</span>');
+  ["light", "dark"].forEach((a) => bar.push('<button tabindex="0" data-appearance="' + a + '"' + pressed(app.appearance === a) + ">" + a + "</button>"));
+  bar.push('<span class="h-tag">theme</span>');
+  THEMES.forEach((t) => bar.push('<button tabindex="0" data-theme-pick="' + t + '"' + pressed(app.theme === t) + ">" + t + "</button>"));
+  if (scene.render) {
+    bar.push('<span class="h-tag">window</span>');
+    WIDTHS.forEach(([w, label]) => bar.push('<button tabindex="0" data-width="' + w + '"' + pressed(app.width === w) + ">" + label + "</button>"));
+  }
+  (scene.controls || []).forEach((c) => {
+    bar.push('<span class="h-break"></span><span class="h-tag">' + esc(c.label) + "</span>");
+    c.options.forEach(([v, label]) => bar.push('<button tabindex="0" data-ctl="' + c.key + '" data-val="' + v + '"' + pressed(String(app[c.key]) === v) + ">" + esc(label) + "</button>"));
+  });
+  document.getElementById("driver").innerHTML = bar.join("");
+}
+
+function renderStage() {
+  const scene = sceneOf(app.scene);
+  const notes = (scene.notes || []).map((n) => '<p class="h-note">' + n + "</p>").join("");
+  let body;
+  if (scene.id === "deck") body = deck();
+  else if (scene.id === "feedback") body = feedbackScene();
+  else body = review(scene) + scene.render();
+  document.getElementById("stage").innerHTML = notes + body;
+}
+
+function render() {
+  document.documentElement.dataset.theme = app.appearance;
+  document.documentElement.dataset.lcTheme = app.theme;
+  /* The active project's theme is the window's own (the rail's tiles carry
+     their own); the driver's theme stands in for longclaw's. */
+  DATA.projects[0].theme = app.theme;
+  renderDriver();
+  renderStage();
+  writeHash();
+  if (app.scene === "cards") measureCards();
+}
+
+document.addEventListener("click", (event) => {
+  const el = event.target.closest("[data-scene], [data-appearance], [data-theme-pick], [data-width], [data-ctl], [data-act]");
+  if (!el) return;
+  const d = el.dataset;
+  if (d.scene) app.scene = d.scene;
+  else if (d.appearance) app.appearance = d.appearance;
+  else if (d.themePick) app.theme = d.themePick;
+  else if (d.width) app.width = Number(d.width);
+  else if (d.ctl) app[d.ctl] = d.val === "true" ? true : d.val === "false" ? false : d.val;
+  else if (d.act === "copy-md") {
+    const done = (msg) => { document.getElementById("h-copied").textContent = msg; };
+    navigator.clipboard.writeText(markdown()).then(() => done("Copied."), () => done("Select the text below and copy it."));
+    return;
+  } else if (d.act === "clear-fb") { feedback = {}; saveFeedback(); }
+  /* The flow's stubbed actions. No network, no disk. */
+  else if (d.act === "flow-card") app.flow = "1";
+  else if (d.act === "flow-term-btn") app.flow = app.flow === "2" ? "1" : "2";
+  else if (d.act === "flow-new") app.flow = "3";
+  else if (d.act === "flow-open") app.flow = "4";
+  else if (d.act === "flow-close-panel") app.flow = "0";
+  else if (!d.act) return;
+  render();
+});
+
+/* Feedback is saved as it is typed, and only the driver's count is redrawn,
+   so the textarea keeps focus. */
+document.addEventListener("input", (event) => {
+  const key = event.target.dataset && event.target.dataset.fb;
+  if (!key) return;
+  feedback[key] = event.target.value;
+  saveFeedback();
+  renderDriver();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  if (event.target.closest && event.target.closest("input, textarea, select, [contenteditable]")) return;
+  const i = ALL.findIndex((s) => s.id === app.scene);
+  app.scene = ALL[(i + (event.key === "ArrowRight" ? 1 : ALL.length - 1)) % ALL.length].id;
+  render();
+});
+
+/* The view lives in the URL hash — scene, appearance, theme, width and the
+   scene's own controls — so a refresh, or a link pasted into a review, opens
+   on the same view. replaceState, so stepping through scenes does not fill
+   the browser's history; a value the hash names that the page does not offer
+   is ignored rather than trusted. */
+const controlsOf = (scene) => (scene && scene.controls) || [];
+function writeHash() {
+  const q = new URLSearchParams();
+  q.set("scene", app.scene);
+  q.set("appearance", app.appearance);
+  q.set("theme", app.theme);
+  q.set("width", String(app.width));
+  controlsOf(sceneOf(app.scene)).forEach((c) => q.set(c.key, String(app[c.key])));
+  const hash = "#" + q.toString();
+  if (location.hash !== hash) history.replaceState(null, "", hash);
+}
+function readHash() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  const scene = sceneOf(q.get("scene"));
+  if (!scene) return;
+  app.scene = scene.id;
+  if (q.get("appearance") === "light" || q.get("appearance") === "dark") app.appearance = q.get("appearance");
+  if (THEMES.includes(q.get("theme"))) app.theme = q.get("theme");
+  const width = Number(q.get("width"));
+  if (WIDTHS.some(([w]) => w === width)) app.width = width;
+  /* One control at a time, re-reading the list each time: a scene's options
+     can depend on an earlier control (scene C's steps on its ticket). */
+  controlsOf(scene).map((c) => c.key).forEach((key) => {
+    const c = controlsOf(scene).find((x) => x.key === key);
+    const v = q.get(key);
+    if (c && v !== null && c.options.some(([o]) => String(o) === v)) app[key] = typeof app[key] === "number" ? Number(v) : v;
+  });
+}
+window.addEventListener("hashchange", () => { readHash(); render(); });
+
+readHash();
+render();
+</script>
+</body>
+</html>

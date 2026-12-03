@@ -1,0 +1,1719 @@
+---
+format: longclaw.ticket/v1
+id: 432720d7-357b-4c66-af1b-f4416fb81718
+key: LC-291a
+title: "Terminals: Slack-style two-column sidenav with Board and Terminals, rename, start from a ticket, and split panes"
+status: in_progress
+priority: none
+labels:
+  - ready-for-agent
+created_at: 2026-12-02T11:56:36.982Z
+updated_at: 2026-12-03T12:21:57.890Z
+---
+
+Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
+
+**Prototype:** `docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html`. Open it in a browser. It has 12 scenes, a copy deck and a Feedback scene that turns review notes into one Markdown block for this ticket.
+
+## Delivery
+
+- **One ticket, sliced in the checklist.** No sub-tickets. Each slice lands on `main` in its own PR.
+- **Behind a build-time `terminals` flag:** a Vite define on the frontend and an optional Cargo feature on the Rust side. Release builds compile the feature out entirely, including the terminal host binary. `npm run dev` turns it on. Shipping is flipping the defaults and deleting the flag.
+- **The new sidebar is behind the flag too.** If terminals never ship, nothing about the sidebar changes for users. Release builds keep today's sidebar (Starred included) until launch, so both sidebars live in the code until then.
+- **Nothing is announced until the last slice.** The no-oversell rule (`website-content-brief.md` §6) holds until then.
+
+## Sidebar: a Slack-style rail plus project options
+
+- **Two columns:** `| project rail | project options |`.
+- **The rail is the project list:**
+  - Every project is a square initial tile, coloured from that project's own theme (`ProjectReference.theme`).
+  - It is one flat list in the registry's stored `order`. The **Starred concept is removed**: no Star/Unstar, and the `starred` field is ignored.
+  - Drag to reorder. ⌘1–9 counts positions in the rail, as today.
+  - The active project gets an edge bar and a filled tile.
+  - **A tile has no right-click menu** (settled in review of the spec, PR #113). Today's project-row menu goes: Star with Starred, and _Rename_ and _Remove from app_ to the project's Settings (its Name field and its danger zone). A tile keeps the ⚠ Unreachable state.
+  - The name appears in a tooltip and an `aria-label`, and the rail uses roving focus.
+  - A **+** tile at the bottom opens _Create project_ / _Open folder…_, replacing the footer pair. The create form opens in the options column.
+  - Custom project icons and colours are a separate follow-up ticket.
+  - Rail badge: the **count of a project's agents that need you**, on every tile including the current project's. Nothing else badges the rail.
+- **The project options column** has the identity header as today (name, gear, path, disk line), then **Board**, then **Terminals**.
+
+## Tabs
+
+- **Board and the project's terminals behave as tabs**, in sidebar order: Board first, then terminals.
+- **No tab bar.** The sidebar is the tab list, and the main area shows one tab at a time.
+- **Moving between tabs:**
+  - **⌃Tab / ⌃⇧Tab** and **⌘⇧] / ⌘⇧[** cycle the tabs, wrapping round.
+  - **⌘K** lists the current project's tabs in a _Tabs_ group, searchable by name.
+- **Switching loses nothing:**
+  - Board keeps its filter, scroll and open ticket.
+  - Each terminal keeps its focused pane and scroll.
+  - Each project remembers its last tab.
+- **Board is permanent** and cannot be closed.
+- **The ticket panel docks beside a terminal and never covers one.** The terminal gives up the width and its PTY is resized to the columns left. Below a 60-column floor the window holds only the sidebar and the terminal, so the ticket chip is hidden; a panel docked when the window narrows past the floor closes. Opening the ticket from Board or ⌘K changes the tab, and the terminal keeps running, one click away in the sidebar.
+- **A terminal tab's one-row header** shows:
+  - its name, which you can double-click to rename;
+  - the ticket chip (`LC-291a`, which opens the panel) on a ticket terminal;
+  - its status mark only, with the words as its tooltip and its screen-reader text; an exited or stopped shell keeps its words, because they say what Return does;
+  - Split Vertically, Split Horizontally and Close on the right.
+
+  `probe:header` covers it.
+
+## Terminals
+
+- **Creating one:**
+  - **⌘T** opens a new terminal in the current project and selects it.
+  - A **+ on the Terminals heading**, the same shape as a board column's +, opens one too (settled in review of scene K, variant A; a _New terminal_ row at the end of the list was the alternative).
+  - **The terminal header carries Split Vertically, Split Horizontally and Close as icon buttons** (scene K, variant A), so splitting is visible to someone who has never used iTerm2. The menus and ⌘D, ⌘⇧D and ⌘W do the same.
+  - The palette's **New terminal** row is enabled.
+  - A terminal opens in the **project root**, the folder holding `.longclaw/`.
+- **Starting one from a ticket:**
+  - **One menu:** the ticket panel's **Terminal** button, a card's right-click menu and a list row's open the same menu. _New Terminal_ comes first, then a rule, then the ticket's open terminals by name with their marks. With a ticket open, the palette lists _New Terminal for KEY_ and the same terminals.
+  - **_New Terminal_ always opens a new plain shell** in the project root, with `LONGCLAW_TICKET` and `LONGCLAW_PROJECT_ROOT` set. The first is named `KEY · title`; later ones take the next free number (`KEY · title 2`, `3`, …) and can be renamed like any other. Rows, the header and the menu keep the number clear of the ellipsis.
+  - **LongClaw never starts an agent.** You type `claude`, `codex` or anything else yourself. There is no _Start agent_ and no per-project agent command.
+  - **Picking an open terminal switches to it.** Either way, on a window wide enough the ticket panel docks to its right: sidebar, terminal, ticket.
+  - **A ticket's terminals are its open ones.** An exited terminal counts until it is closed.
+- **The board shows no terminals** (settled in review of scene L). A card or list row carries no terminal glyph, count or mark. Terminals are the local machine's state, and the board is the project's: once a project can be shared by a team, a count on a card would be true for one person and wrong for everyone else. A ticket's terminals are reached from its **Terminal** menu, its right-click menu and the sidebar.
+- **The card's lower rows, rebuilt to make room** (settled in review of scene L):
+  - **Row 1, status:** in this order, the **type as an icon** in the type's own label colour (a bug, a star for a feature, a check for a task, a wrench for a chore, an arrow for an improvement, a page for docs, and a diamond for any type a project names itself; its name is the tooltip and is read out as `Type: {name}`), the **points** as `3pt` (a t-shirt size or a duration as written), the checklist fraction with a **pie** filled to its share in place of the 44px meter (12px, exact rather than stepped, in the acknowledgement colour as the meter was; a **finished checklist has no pie**, and `31/31` stands alone). Later status marks are added here, left to right. Every mark in the row has a fixed width, so nothing shortens: the fullest (a project's own type, 13pt, 12/31) fits the row's 224px.
+  - **Row 2, labels:** the labels alone, up to three, each shortening with an ellipsis rather than wrapping (`LabelChip` wraps its name so it can).
+  - Then the acknowledged line an agent's write adds, under its rule: two minutes (`ACKNOWLEDGEMENT_WINDOW_MS`), or until the ticket is opened.
+  - **A row is drawn only when it has something in it.** A card with labels but no type, points or checklist puts its labels where row 1 would be. A card with neither keeps today's empty 20px row. So a card is 24px taller than today only when it has both a status and labels.
+  - **The height stays arithmetic, and simpler.** The properties row is gone, so `--lc-size-board-card-properties` and its acknowledged pair go with it: a card is 108px, plus 24px when it has both a status and labels, plus 28px while acknowledged. `cardStrides` decides it from the ticket's data (properties, checklist, labels), never by measuring, and `card-height-guard` learns the new rows. A card with properties and no labels is now today's plain height.
+  - Measured in the prototype's scene L on every card kind, with three-label and long-label worst cases. The terminal count measured there before it was dropped is recorded in the scene's notes.
+- **Naming:**
+  - **Automatic name:** cwd and command (`longclaw · npm run dev`), following the shell's title.
+  - **Rename:** double-click the row, _Rename_ in its menu, or Enter on the focused row. It is an inline field: Enter saves, Esc cancels, and an empty name restores the automatic one. A user-given name sticks.
+- **The sidebar list:**
+  - Drag to reorder. New terminals go to the bottom.
+  - The list is one Tab stop with arrow-key rows. ⇧F10 or the context-menu key opens the menu.
+- **The row's right-click menu:** _Rename_, _Split Vertically ⌘D_, _Split Horizontally ⌘⇧D_, _Open Ticket KEY_ (ticket terminals only), _Restart Shell_ (exited only), a separator, then _Close Terminal ⌘W_.
+- **Splits follow iTerm2:**
+  - **⌘D** splits vertically (side-by-side panes) and **⌘⇧D** splits horizontally (stacked panes).
+  - Splits are panes inside one terminal: one sidebar row, one tab stop.
+  - **⌘⌥ + arrow keys** move between panes.
+- **The pane's right-click menu:** _Copy_, _Paste_, _Select All_, _Clear terminal_, a separator, then _Split Vertically_, _Split Horizontally_, _Close Pane_.
+- **Clearing:** ⌘K stays the palette, so clearing is _Clear terminal_ in the palette (listed at the root while a terminal is focused) and in the pane menu. `⌃L` works as usual.
+- **A terminal row leads with what is running:** the running agent's mark (Claude Code, Codex, Grok, …), and the terminal glyph otherwise. The agent is known from the foreground process's name against a list of known agents, so an agent without hooks still gets its mark. The same mark leads the terminal header and the palette's Tabs row.
+- **Statuses after the name**, always also in words in the tooltip and `aria-label`:
+  - **Agent needs you:** a filled bell, in the human accent, and the whole row outlined and washed in that accent so it is found by eye down the list.
+  - **Agent done:** a green check in a ring, outlined rather than filled, until the next prompt.
+  - **Agent running:** a dotted circle. It turns while the agent works, and stays still for an agent without hooks.
+  - **Command running:** no mark. The row is the terminal glyph and the name.
+  - **Idle shell:** nothing.
+  - **Exited:** the row dims and shows `exited N`. Enter restarts the shell.
+  - macOS notifications and a Dock badge are a separate follow-up ticket. There is no "unread output" state.
+
+## Keyboard
+
+- **When a terminal pane has focus, every key goes to the shell except this fixed list:**
+  - ⌘K, ⌘T, ⌘W, ⌘D, ⌘⇧D, ⌘1–9;
+  - ⌘⇧[ / ⌘⇧], ⌃Tab / ⌃⇧Tab;
+  - ⌘Q, ⌘⌥Q, ⌘C / ⌘V / ⌘A;
+  - ⌘+ / ⌘− / ⌘0;
+  - ⌘⌥ + arrow keys, ⌘F (search scrollback).
+- **Every Ctrl+letter goes to the shell.** The Ctrl-as-⌘ rule in `keyContext.ts` is off inside a terminal.
+- **Esc goes to the shell** and never closes or clears app UI from inside a terminal.
+- **Option+key types the macOS character.** An "Option sends Esc+" setting can come later.
+- **⌘W:**
+  - It closes the focused pane, and closing the last pane closes the terminal.
+  - If nothing is running, it closes at once. Otherwise a warning says, in one generic sentence whatever it is (an agent, a command, a background job, or a pane's process), _A process is still running here. Closing stops it._ and offers _Close_ or _Cancel_ (settled in review of scene E).
+  - On Board it does nothing (beep).
+- **Window and quit:**
+  - _Close Window_ loses its ⌘W shortcut and gets none. The menu item and the red button stay, and both quit the app.
+  - **⌘Q quits without a warning.** Terminals keep running.
+  - **Quit and Stop All Terminals (⌘⌥Q)** stops the host and every shell, after a warning listing everything still running.
+
+## Surviving restarts, updates and crashes
+
+- **Restart:** the shells keep running (`npm run dev` carries on). The app reattaches and reopens **exactly where you left off**: project, tab, focused terminal, split layout and sizes, repainted scrollback, sidebar.
+- **App update:** the same. Shells survive and the updated app reattaches.
+- **Logout and shutdown:** the host and its shells may die, and must never hold up a logout or a volume unmount. On the next launch:
+  - terminals with a live agent record resume it automatically (`claude --resume <id>` / `codex resume <id>` in the saved cwd, sending the agent nothing);
+  - the rest come back as fresh shells in their saved place.
+- **The host crashes while the app is open:** launchd restarts the host (`KeepAlive` → `SuccessfulExit: false`, throttled). Each terminal that lost its shell shows _This terminal's shell stopped unexpectedly._ and offers _Resume <agent>_ (not automatic after a crash) or _Restart shell_. Scrollback up to the last snapshot is kept. The crash is logged locally with _Show log_, and nothing is uploaded.
+
+## Projects that move or go away
+
+- **Removing a project:**
+  - Still from the project's Settings only (**Remove from app**); the rail has no right-click menu at all (settled in review of scene I and of the spec).
+  - The dialog's body changes for every removal: _Project files and tickets live in the directory. You can open the project anytime later._ With terminals it adds _The following active terminals will get closed:_ and lists them.
+  - Confirming stops its shells and deletes its terminal state and resume records.
+  - Files are never touched.
+- **An unreachable project:**
+  - Live shells keep running and stay visible.
+  - New terminals are disabled: _Locate the project's folder to open a terminal_.
+  - After _Locate…_, existing shells stay where they are and new ones use the new root.
+  - **A shell that ends while the project is unreachable is dead** (settled in review of scene I). It never restarts somewhere else and does not wait for the folder. Its banner reads _This shell has ended, and its project's folder can't be found._ with _Close Terminal_, and its header drops _Press Return to start a new one_. The same holds after a logout or reboot.
+
+## Shell and environment
+
+- **The shell:** the account's login shell from the user database (`getpwuid`, not `$SHELL`), started as a **login shell** (`-l`) so the user's profile builds `PATH`.
+- **Environment:**
+  - `TERM=xterm-256color`, `COLORTERM=truecolor`, `TERM_PROGRAM=LongClaw`, `TERM_PROGRAM_VERSION`;
+  - `LANG` from the macOS locale, falling back to `en_US.UTF-8`;
+  - `LONGCLAW_PROJECT_ROOT`, `LONGCLAW_TICKET` (ticket terminals), `LONGCLAW_TERMINAL_ID`, `LONGCLAW_TERMINAL_SOCKET`.
+- **`longclaw` on `PATH`:** the bundle's `longclaw` folder is **appended** to `PATH`, so an installed copy still wins.
+- **No injection into shell rc files:**
+  - cwd comes from `proc_pidinfo` of the foreground process;
+  - the title comes from the title escape sequence;
+  - prompt marks are a later, opt-in shell integration.
+
+## Architecture
+
+### Rendering, in the app
+
+- **xterm.js** (`@xterm/xterm`) with the WebGL renderer, plus the fit, search, Unicode 11 and web-links add-ons. It is bundled, so the CSP stays as it is.
+- **Data path:** the Rust side connects to the host's socket and streams each pane to the webview over a Tauri `Channel`. The webview never opens a socket.
+- **Palettes and font:** a 16-colour terminal palette per theme × appearance, as **tokens**, covered by `npm run matrix`. The font is `--lc-font-mono`.
+- **Scrollback:** 10,000 lines per pane in the app.
+- **Links:** they need ⌘-click and go through the same open allow-list as attachments (LC-206).
+
+### The terminal host: one per user, small and stable
+
+- **What it is:** a Rust binary, `longclaw-terminal-host`, in this Cargo workspace behind the `terminals` feature.
+- **What it does:**
+  - spawns login shells;
+  - holds their PTYs (`portable-pty`, or `openpty` + `posix_spawn`);
+  - keeps a **screen model per pane** (`alacritty_terminal`);
+  - reports what is running;
+  - stores agent resume records.
+
+  Terminal UI, layout and names stay in the app.
+
+- **Repaint by snapshot, not raw replay:** on reattach the host sends the current screen (alternate screen included), cursor and modes, plus the last N lines of scrollback, then the live stream. Raw replay would draw garbage when the saved bytes start after a switch to the alternate screen. Snapshots are also what a handover carries and what is saved to disk.
+- **It answers the terminal's own queries** (e.g. primary device attributes) while no app is attached, so a TUI starting in a background terminal does not hang.
+- **Launched as a per-user LaunchAgent** through `SMAppService.agent` (macOS 13+). launchd owns it: it is not the app's child, it dies at logout, and _Quit and Stop All Terminals_ unregisters it.
+- **Exactly one host per user:**
+  - It holds a `flock`ed lock file and one well-known Unix socket in a `0700` directory under Application Support, and checks the peer uid on every connection.
+  - **Claiming the socket:** bind a private name, exclusive `link` into place, and on `EEXIST` prove the incumbent dead by connecting. Re-check the entry, then `rename` into place in one syscall.
+  - Never unlink-then-link. Never remove a name you did not create. Never delete the endpoint on shutdown.
+- **"Can't tell" is never "dead."** Only a refused or missing connection proves death. A timeout or `EPERM` proves nothing. An unreachable host whose lock is held means _reconnecting_, never _resume_.
+
+### Updates: hand the PTYs over
+
+- **A frozen handshake:** `hello` reports `protocolVersion` and `handoff`, and never changes shape.
+- **If the protocol matches,** the updated app attaches. This is the common case, because the host rarely changes.
+- **If the host is older:**
+  1. The app starts the new host in _receive_ mode.
+  2. The old host sends each PTY master fd (`SCM_RIGHTS`), followed by length-prefixed JSON (snapshot, shell pid and its start time, records), then a zero-fd end marker.
+  3. The receiver acknowledges every session.
+  4. The old host releases the lock and exits, and the new host claims the socket.
+
+  Shells never notice.
+
+- **Adopted shells:** reparented to launchd, tracked with `kqueue` `EVFILT_PROC`/`NOTE_EXIT` plus EOF on the master. Exit status is not needed.
+- **Verify a process's start time before signalling it,** so a recycled PID is never killed.
+- **If the handoff fails,** keep the old host and the shells, and say _Terminals are running on an older version; restart them to update_. Never kill a shell to finish an update. Hosts cannot pile up, because there is only ever one.
+
+### Agent session ids
+
+- **The hook command:** `<absolute path>/longclaw terminal agent-event --agent claude|codex|grok|gemini|antigravity`.
+  - It reads the hook JSON on stdin (`session_id`, `cwd`, `source`, `hook_event_name`) and `LONGCLAW_TERMINAL_ID` / `LONGCLAW_TERMINAL_SOCKET` from the environment, and writes one message to the **host's** Unix socket.
+  - Outside a LongClaw terminal it exits 0 silently.
+- **The host stores it, not the app,** because agents start and stop while the app is closed. Records are written to disk atomically, so they survive a logout or reboot.
+- **Events:**
+  - `SessionStart` (any source) records the session.
+  - `SessionEnd` retires it.
+  - `UserPromptSubmit` → _working_; `Stop` → _done_ (Codex: its turn-complete `notify`); `Notification` → _needs you_.
+- **Resume** is decided only by the host reporting the PTY gone with a live record. The resume sends the agent nothing.
+- **No loopback HTTP anywhere.** Only Unix sockets, so `audit:network` stays clean.
+
+### State, per machine
+
+- **Nothing goes in `.longclaw/`.**
+- **A `TerminalStore`** in Application Support, keyed by project id: names, order, layout and sizes, ticket links, last tab per project.
+- **The host's own folder:** snapshots, resume records and logs. Only the host writes it.
+
+## Agent integration (automatic)
+
+Settled in review of scene G: LongClaw does not ask.
+
+- **One adapter per agent:** the file, the key the hook goes under, and how the agent's events map to _working_, _done_, _needs you_ and a session id. The install, the launch check, repair and the Settings switch are shared.
+
+  | Agent | Command | File | Reports | Resumed after a reboot |
+  | --- | --- | --- | --- | --- |
+  | Claude Code | `claude` | `~/.claude/settings.json` | working, done, needs you, session | yes (`claude --resume <id>`) |
+  | Codex | `codex` | `~/.codex/hooks.json` | working, done, needs you, session | yes (`codex resume <id>`) |
+  | Grok | `grok` | `~/.grok/hooks/longclaw.json` (its own file) | working, done, needs you, session | yes, once its resume command is confirmed |
+  | Gemini CLI | `gemini` | `~/.gemini/settings.json` | working, done; needs you and session once confirmed | yes, once its resume command is confirmed |
+  | Antigravity | `agy` | `~/.gemini/config/hooks.json`, under its own key | working, done | no: there is no needs-you event, and `agy --continue` resumes only the most recent conversation |
+  | Cursor | `cursor-agent` | none yet | only that it is running | no |
+
+  Cursor's terminal agent gets no hook until it is confirmed to run them. Settings lists it without a switch. The host spike (2.1) checks each agent's events and resume command against its documentation before 6.2 builds its adapter.
+
+- **The hooks go in automatically.** When LongClaw finds an agent it has an adapter for, it merges its hook into that agent's own settings file (the table below). There is no notice, no preview and no prompt.
+  - It keeps everything else in the file, including other tools' hooks, and saves a backup before the first write.
+  - **Checked on every launch, and while the app runs.** The hooks can change while LongClaw is closed, by hand, by another tool or by the agent's own update. So on every launch, and whenever the file changes while the app is open (a file watcher), LongClaw reads each agent's settings and repairs its own entries. It restores a hook that is missing or edited, removes duplicates, and rewrites a path that points at an old copy of the app. Each repair saves a backup first, and an entry that is already right is not rewritten.
+  - **A file that is not valid JSON is never rewritten.** LongClaw leaves it alone, and Settings → Agents says so: _LongClaw can't read {file}, so it has left it alone. Once the file is fixed, LongClaw adds its hook again._ The next check after the file is fixed adds the hook.
+  - **A switch turned off is never undone** by a check.
+  - **While the app is closed, the hook still works:** it reports to the host, which keeps running. If the hook is broken in that time, nothing repairs it until the next launch. The events in between are lost, and the agent's status catches up on its next event. The host never edits agents' settings; only the app does.
+  - The hook exits at once, silently, outside a LongClaw terminal, so it costs an agent nothing anywhere else.
+  - Codex shows its own prompt to review a new hook the first time it starts after the hook is added. LongClaw cannot skip it, and Settings says so.
+- **The documentation explains it.** The terminals docs page (8.2) explains what the hook is, which file it goes in, and what it powers: notifications, the terminal's status (needs you, working, done) and resuming agents after a logout or reboot. It also covers how to turn it off.
+- **Settings → Agents is where to turn it off.** It is app-wide, with one switch per installed agent, on by default: _Resume after a restart and show when it needs you._ Turning a switch off removes only LongClaw's lines, identified by the absolute `longclaw` path, and LongClaw does not add them back.
+- **Without the hooks** (switched off):
+  - Agents come back as a shell after a restart or reboot; LongClaw never picks a session id.
+  - Statuses show only that the agent is running.
+
+  Settings says so.
+
+## Testing
+
+- **Host unit tests,** run by `test:rust` with the feature on in `verify`:
+  - the endpoint claim, including "can't tell is alive";
+  - handover framing and its end marker;
+  - the start-time check before signalling;
+  - the "running" rule;
+  - the snapshot round trip (vim, alternate screen).
+- **`probe:terminal`,** run locally, with each run quoted in the PR:
+  - restart reattach (same PID, the counter kept going, the screen matches);
+  - handover between two host builds (shell survives, one host, the old one exited);
+  - agent resume via a fake agent (never while the original is alive);
+  - the ⌘W rule (idle, foreground job, background job);
+  - `--self-test` closes each PTY before sending and must see the shell lost.
+- **Existing gates extended:**
+  - `a11y:audit` rows for the rail, tabs, terminal list, menus and the ⌘W dialog;
+  - `npm run matrix` for the palettes;
+  - **`perf:terminal`** for throughput and reattaching 20 terminals;
+  - `audit:network`: the host adds no peer.
+
+## Copy
+
+The PR that ships terminals lifts the "no terminals" rule (`website-content-brief.md` §6, the README, release notes' _What is not here_). The same slice adds the changelog entry, a blog post and the landing-page changes. Every string goes through the prototype's copy deck first, and the settled deck is written into this ticket.
+
+## Review decisions
+
+The prototype review ran on PR #113 and settled on 2026-12-03 with all twelve scenes approved. One line per scene:
+
+- **A · In place.** The two-column sidebar: a rail of theme-coloured project tiles, then the project column with Board and Terminals as tabs. Every terminal status is drawn in place, as proposed.
+- **B · The terminal tab.**
+  - The ticket panel docks beside a terminal at 340px and never overlays it. Below the 60-column floor (the 760px window) the ticket chip is hidden; opening the ticket from Board or ⌘K changes the tab, and the terminal keeps running.
+  - The running agent's mark leads the row, the header and the palette entry, with the terminal glyph as the fallback.
+  - Marks: needs you is a filled bell, and the row is outlined and washed in the human accent. Done is a green check in a ring. A working agent is a dotted circle that turns. A shell command has no mark.
+  - The header shows no status words; the mark carries them as its tooltip and screen-reader text. Rail tiles count the agents that need you, the current project's tile included.
+- **C · From a ticket.** The ticket's **Terminal** button opens one menu: _New Terminal_, a rule, then the ticket's open terminals. The card menu and ⌘K follow the same shape. LongClaw never starts an agent. New terminals are named `KEY · title`, then `KEY · title 2`, `3`. Opening either kind gives the three-pane view.
+- **D · Menus and renaming.** The row menu is Rename, the two splits, Open Ticket (on ticket terminals), Restart Shell (on exited terminals), a rule and Close Terminal. It has no agent-specific rows. Rename is inline, and no action label ends in an ellipsis (`docs/design/copy-guidelines.md`).
+- **E · Closing and quitting.** One generic close warning for every case: _A process is still running here. Closing stops it._ The Quit and Stop note reads _Use ⌘Q to only quit the app. The processes keep running and will be here when you open the app again._
+- **F · The palette.** Approved as proposed.
+- **G · Agents.**
+  - The hooks install automatically, with no notice and no preview. They are verified and repaired on every launch and whenever an agent's settings file changes, and the documentation explains them.
+  - Settings → Agents is only where to turn a hook off.
+  - There is one adapter per agent: Claude Code, Codex, Grok and Gemini CLI. Antigravity gets status only, and Cursor gets no hook until its support is confirmed.
+- **H · Restart, crash, update.** Approved as proposed.
+- **I · Projects that move or go away.**
+  - A shell that ends while its project is unreachable is dead, and its banner offers _Close Terminal_ rather than waiting for Locate.
+  - Removing a project stays in Settings. The dialog reads _Project files and tickets live in the directory. You can open the project anytime later._ and, with terminals, _The following active terminals will get closed:_.
+- **J · Edges.** Approved as proposed.
+- **K · Open questions.** Variant A for both: the + on the Terminals heading, and split and close as icon buttons in the terminal header.
+- **L · Every card.**
+  - The board shows no terminals, because terminal state is local to one machine and a team project's board could not show it truthfully.
+  - The card's status row reads type icon, points as `3pt`, then the checklist fraction with a pie. A finished checklist has no pie.
+  - Labels have their own row, and the agent line follows.
+
+## Copy deck
+
+The settled deck from the prototype's `COPY.rows`, 143 strings, including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
+
+| id | kind | where | text | status |
+| --- | --- | --- | --- | --- |
+| `rail.aria` | aria-label | The rail's nav landmark | Projects | existing |
+| `rail.tile.aria` | aria-label | A project tile | {name}, ⌘{n} | new |
+| `rail.tile.aria.needs` | aria-label | A project tile whose agents need you | {name}, ⌘{n}, {count} waiting for you | new |
+| `rail.tile.title` | title | A project tile's tooltip | {name} | new |
+| `rail.tile.unreachable` | aria-label | An unreachable project's tile (it shows ⚠) | {name}, unreachable | changed |
+| `rail.add.aria` | aria-label | The + tile at the foot of the rail | Add a project | new |
+| `rail.add.create` | menu row | + tile menu | Create Project | moved |
+| `rail.add.open` | menu row | + tile menu | Open Folder | moved |
+| `column.settings` | aria-label | Gear beside the project name | Project settings | existing |
+| `column.nav.aria` | aria-label | The project column's nav landmark (Board and Terminals) | {name} | new |
+| `nav.board` | tab row | Project column, first row | Board | new |
+| `nav.terminals` | section heading | Project column, above the terminal rows | Terminals | new |
+| `nav.terminals.add` | aria-label | + beside the Terminals heading | New terminal | new |
+| `nav.terminals.add.title` | title | + beside the Terminals heading | New Terminal ⌘T | new |
+| `nav.terminals.newrow` | tab row | Variant B: the last row of the Terminals list | New terminal | new |
+| `nav.terminals.empty` | empty state | Terminals section with none open | No terminals yet. | new |
+| `nav.terminals.empty.button` | button | Under the empty state | New Terminal | new |
+| `status.needs` | status | Row tooltip, header mark tooltip, aria | {agent} needs your input | new |
+| `status.working` | status | Row tooltip, header mark tooltip, aria | {agent} is working | new |
+| `status.done` | status | Row tooltip, header mark tooltip, aria | {agent} is done | new |
+| `status.running` | status | Row tooltip, header mark tooltip, aria | {command} is running | new |
+| `status.idle` | status | Read out only: the header mark's hidden text | Idle | new |
+| `status.exited` | status | Row, right edge | exited {code} | new |
+| `status.exited.dead` | status | Terminal header, aria: a shell that ended in a project that can't be found | The shell exited with code {code}. | new |
+| `status.exited.long` | status | Terminal header, aria | The shell exited with code {code}. Press Return to start a new one. | new |
+| `status.stopped` | status | Row, right edge, after the terminal host crashed | stopped | new |
+| `status.stopped.long` | status | Terminal header, aria, after a host crash | The shell stopped unexpectedly | new |
+| `term.row.aria` | aria-label | A terminal row | {name}, {status} | new |
+| `live.needs` | live region | Polite announcement when an agent stops for input | {name}: {agent} needs your input | new |
+| `live.exited` | live region | Polite announcement when a shell exits | {name}: the shell exited with code {code} | new |
+| `term.name.auto` | name pattern | A terminal's automatic name | {dir} · {command} | new |
+| `term.name.ticket` | name pattern | A terminal started from a ticket | {key} · {title} | new |
+| `term.name.ticket.n` | name pattern | A ticket's second and later terminals | {key} · {title} {n} | new |
+| `term.header.name.title` | title | The terminal's name in its header | Double-click to rename | new |
+| `term.header.ticket.aria` | aria-label | The ticket chip in a ticket terminal's header | Open ticket {key} | new |
+| `term.header.splitv` | aria-label | Header action | Split vertically | new |
+| `term.header.splitv.title` | title | Header action | Split Vertically ⌘D | new |
+| `term.header.splith` | aria-label | Header action | Split horizontally | new |
+| `term.header.splith.title` | title | Header action | Split Horizontally ⇧⌘D | new |
+| `term.header.close` | aria-label | Header action | Close terminal | new |
+| `term.header.close.title` | title | Header action, a split terminal | Close Terminal | new |
+| `term.header.close.title.single` | title | Header action, a terminal with one pane | Close Terminal ⌘W | new |
+| `term.pane.aria` | aria-label | Each pane of a split terminal | {name}, pane {n} of {total} | new |
+| `term.pane.aria.single` | aria-label | An unsplit terminal's only pane | {name} | new |
+| `menu.row.aria` | aria-label | A terminal row's context menu | {name} actions | new |
+| `menu.row.rename` | menu row | Terminal row menu | Rename | new |
+| `menu.row.splitv` | menu row | Terminal row menu, pane menu | Split Vertically | new |
+| `menu.hint.splitv` | menu hint | Beside Split Vertically | ⌘D | new |
+| `menu.row.splith` | menu row | Terminal row menu, pane menu | Split Horizontally | new |
+| `menu.hint.splith` | menu hint | Beside Split Horizontally | ⇧⌘D | new |
+| `menu.row.ticket` | menu row | Terminal row menu, ticket terminals only | Open Ticket {key} | new |
+| `menu.row.restart` | menu row | Terminal row menu, exited terminals only | Restart Shell | new |
+| `menu.row.close` | menu row | Terminal row menu | Close Terminal | new |
+| `menu.hint.close` | menu hint | Beside Close Pane; beside Close Terminal only when it has one pane | ⌘W | new |
+| `menu.pane.aria` | aria-label | Right-click inside a pane | Terminal pane actions | new |
+| `menu.pane.copy` | menu row | Pane menu | Copy | new |
+| `menu.hint.copy` | menu hint | Beside Copy | ⌘C | new |
+| `menu.pane.paste` | menu row | Pane menu | Paste | new |
+| `menu.hint.paste` | menu hint | Beside Paste | ⌘V | new |
+| `menu.pane.selectall` | menu row | Pane menu | Select All | new |
+| `menu.hint.selectall` | menu hint | Beside Select All | ⌘A | new |
+| `menu.pane.clear` | menu row | Pane menu; palette when a terminal is focused | Clear Terminal | new |
+| `menu.pane.close` | menu row | Pane menu | Close Pane | new |
+| `rename.aria` | aria-label | Inline rename field on a row or in the header | Terminal name | new |
+| `rename.placeholder` | placeholder | Inline rename field, when emptied | {auto} | new |
+| `ticket.term.button` | button | Ticket panel header, before its other actions | Terminal | new |
+| `ticket.term.button.aria` | aria-label | Ticket panel header | Terminal for {key} | new |
+| `ticket.term.menu.new` | menu row | Ticket's Terminal menu and a card's menu, always first | New Terminal | new |
+| `ticket.term.new` | palette row | Palette root, while a ticket is open | New Terminal for {key} | new |
+| `ticket.term.attached.aria` | aria-label | An open terminal listed in a ticket's menu | {name}, {status} | new |
+| `card.type.aria` | aria-label | A card's type icon; its name is also the tooltip | Type: {name} | new |
+| `card.estimate.points` | card value | A card's estimate, on a points system | {n}pt | changed |
+| `ticket.term.footnote` | menu hint | Foot of the ticket's Terminal menu | Opens in {root} | new |
+| `card.menu.aria` | aria-label | Right-click on a board card or list row | {key} actions | new |
+| `ticket.panel.close` | aria-label | Ticket panel close | Close ticket | existing |
+| `palette.aria` | aria-label | The palette dialog | Command palette | existing |
+| `palette.placeholder` | placeholder | Palette input | Type a command… | existing |
+| `palette.group.tabs` | group caption | Palette root, the current project's tabs | Tabs | new |
+| `palette.group.commands` | group caption | Palette root, under the tabs | Commands | new |
+| `palette.newterm` | palette row | Palette root | New Terminal | changed |
+| `palette.newterm.tag` | palette tag | Beside New Terminal | ⌘T | new |
+| `palette.clear` | palette row | Palette root, while a terminal is focused | Clear Terminal | new |
+| `palette.create` | palette row | Palette root | Create ticket | existing |
+| `palette.goto` | palette row | Palette root | Go to project… | existing |
+| `palette.group.ticket` | group caption | Palette root, while a ticket is open | {key} | new |
+| `palette.tab.terminal` | palette tag | Beside a terminal in the Tabs group | terminal | new |
+| `close.title` | dialog title | ⌘W on a terminal with something running | Close “{name}”? | new |
+| `close.title.pane` | dialog title | ⌘W on one pane of a split | Close this pane? | new |
+| `close.body` | dialog body | Close warning: a terminal or a pane with anything running in it | A process is still running here. Closing stops it. | new |
+| `close.confirm` | button | Close warning | Close | new |
+| `close.confirm.pane` | button | Close warning for a pane | Close Pane | new |
+| `close.cancel` | button | Every dialog here | Cancel | existing |
+| `quitstop.title` | dialog title | ⌥⌘Q with anything running | Quit and stop all terminals? | new |
+| `quitstop.body` | dialog body | Quit and Stop warning | These are still running, and quitting this way stops them: | new |
+| `quitstop.note` | note | Under the list | Use ⌘Q to only quit the app. The processes keep running and will be here when you open the app again. | new |
+| `quitstop.confirm` | button | Quit and Stop warning | Quit and Stop | new |
+| `quitstop.more` | note | Last line of a long list | and {count} more | new |
+| `menu.app.quit` | menu row | App menu (native) | Quit LongClaw | existing |
+| `menu.app.quitstop` | menu row | App menu (native), under Quit | Quit and Stop All Terminals | new |
+| `menu.file.newterm` | menu row | File menu (native) | New Terminal | new |
+| `menu.file.closewindow` | menu row | File / Window menu (native) | Close Window | changed |
+| `settings.agents.nav` | nav row | Settings navigation | Agents | new |
+| `settings.agents.title` | heading | Settings → Agents | Agents | new |
+| `settings.agents.intro` | note | Under the heading | LongClaw adds a small hook to each agent's own settings, so it knows which session runs in which terminal and when an agent needs you. Nothing leaves your Mac. | new |
+| `settings.agents.claude` | field label | An agent row | Claude Code | new |
+| `settings.agents.codex` | field label | An agent row | Codex | new |
+| `settings.agents.grok` | field label | An agent row | Grok | new |
+| `settings.agents.gemini` | field label | An agent row | Gemini CLI | new |
+| `settings.agents.antigravity` | field label | An agent row | Antigravity | new |
+| `settings.agents.cursor` | field label | An agent row, with no switch | Cursor | new |
+| `settings.agents.does` | note | Under each agent's name | Resume after a restart and show when it needs you. | new |
+| `settings.agents.does.status` | note | Under an agent that reports its status but cannot be resumed (Antigravity) | Shows when it is working and when it is done. LongClaw can't resume it after a restart yet. | new |
+| `settings.agents.nohook` | note | Under an agent LongClaw cannot hook (Cursor) | LongClaw can't add a hook to it yet. Its terminal shows that it is running. | new |
+| `settings.agents.file` | note | Under each agent's name | Its hook is in {file}. | changed |
+| `settings.agents.codex.review` | note | Codex row, when on | Codex asks you to review LongClaw's hook the first time it starts after the hook is added. | new |
+| `settings.agents.unreadable` | note | An agent whose settings file is not valid JSON | LongClaw can't read {file}, so it has left it alone. Once the file is fixed, LongClaw adds its hook again. | new |
+| `settings.agents.missing` | note | An agent that is not installed | Not installed. | new |
+| `settings.agents.switch.aria` | aria-label | Each switch | Resume {agent} and show its status | new |
+| `settings.agents.without` | note | Foot of the section | Without the hook, an agent comes back as a plain shell after a restart, and its terminal only shows that it is running. | new |
+| `life.reconnecting` | note | Terminal pane while the app reattaches after launch | Reconnecting to your terminals… | new |
+| `life.crash` | banner | Top of each pane whose shell died with the terminal host | This terminal's shell stopped unexpectedly. | new |
+| `life.crash.resume` | button | Crash banner, agent terminals | Resume {agent} | new |
+| `life.crash.restart` | button | Crash banner | Restart Shell | new |
+| `life.crash.log` | button | Crash banner | Show Log | new |
+| `life.reboot.agent` | banner | A terminal after a logout or restart of the Mac, agent resumed | Your Mac restarted. {agent} was resumed where it left off. | new |
+| `life.reboot.shell` | banner | A terminal after a logout or restart of the Mac | Your Mac restarted, so this is a new shell. The output above is from before. | new |
+| `life.banner.dismiss` | aria-label | Banner close | Dismiss | new |
+| `life.handover` | banner | Under the project column after an update whose handover failed | Your terminals are still running on the previous version. | new |
+| `life.handover.action` | button | Handover banner | Restart Terminals | new |
+| `gone.newterm` | refusal | Disabled + beside Terminals, unreachable project | Locate the project's folder to open a terminal | new |
+| `gone.dead` | banner | A terminal whose shell ended while its project is unreachable | This shell has ended, and its project's folder can't be found. | new |
+| `gone.close` | button | Dead-shell banner | Close Terminal | new |
+| `gone.locate` | button | Unreachable banner | Locate… | existing |
+| `remove.title` | dialog title | Removing a project that has terminals | Remove “{name}” from LongClaw? | existing |
+| `remove.body` | dialog body | Remove project (ConfirmDialog.tsx, RemoveProjectConfirm) | Project files and tickets live in the directory. You can open the project anytime later. | changed |
+| `remove.terminals` | dialog body | Remove project, when it has terminals | The following active terminals will get closed: | new |
+| `remove.confirm` | button | Remove project | Remove from app | existing |
+| `header.filter` | placeholder | Board header | Filter tickets | existing |
+| `header.order` | field label | Board header | Order | existing |
+| `header.order.value` | button | Board header | Priority | existing |
+| `header.board` | button | Board header view switch | Board | existing |
+| `header.list` | button | Board header view switch | List | existing |
+| `header.new` | button | Board header | New ticket | existing |
+
+## Checklist
+
+- [x] 0.1 UX prototype with copy deck (lc-build-prototype): rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, Settings → Agents, every board card; all twelve scenes approved on PR #113 <!-- longclaw:item=ck_877a1053 -->
+- [x] 0.2 Spec at docs/specs/LC-291a-terminals.md, written after the prototype review: decisions and review changes, pointing at the copy deck on this ticket; the agent facts left unconfirmed are settled by the host spike (2.1); recorded with ticket reference <!-- longclaw:item=ck_02955e0f -->
+- [ ] 0.3 terminals build flag: Vite define + optional Cargo feature, off in release, on in npm run dev <!-- longclaw:item=ck_9c293f08 -->
+- [ ] 1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, no right-click menu (Rename moves to Settings), ⚠, tooltip, roving focus (flagged) <!-- longclaw:item=ck_f1f96e69 -->
+- [ ] 1.2 Sidebar: + tile replaces footer pair; create form opens in the options column; Starred removed (flagged) <!-- longclaw:item=ck_1b07f2d3 -->
+- [ ] 1.3 Sidebar: options column with identity header, Board and an empty Terminals section; a11y:audit rows <!-- longclaw:item=ck_265f0c1f -->
+- [ ] 2.1 Host spike: longclaw-terminal-host crate, one PTY, alacritty_terminal screen model, snapshot on reattach <!-- longclaw:item=ck_8fea5f4c -->
+- [ ] 2.2 Host spike: endpoint claim (link then rename), flock, peer-uid check, can't-tell-is-alive; unit tests <!-- longclaw:item=ck_09e599ce -->
+- [ ] 2.3 Host spike: SCM_RIGHTS handover between two builds with start-time check; probe:terminal handover case with --self-test <!-- longclaw:item=ck_5ba6a6f4 -->
+- [ ] 2.4 Host spike: SMAppService LaunchAgent with KeepAlive on crash; dies at logout <!-- longclaw:item=ck_6605cdb5 -->
+- [ ] 3.1 Terminals: xterm.js (WebGL, fit, search, unicode11, web-links) over a Tauri Channel; token palettes; npm run matrix <!-- longclaw:item=ck_7b7eb668 -->
+- [ ] 3.2 Terminals: ⌘T, palette New terminal, open in project root, login shell and environment, longclaw appended to PATH <!-- longclaw:item=ck_6a2863f2 -->
+- [ ] 3.3 Terminals: sidebar list, automatic names, rename, reorder, row menu, pane menu, Clear terminal <!-- longclaw:item=ck_626541b6 -->
+- [ ] 3.4 Terminals: tabs (⌃Tab, ⌘⇧[ ], ⌘K Tabs group), one-row terminal header, ticket panel beside a terminal; probe:header <!-- longclaw:item=ck_e48bef39 -->
+- [ ] 3.5 Terminals: keyboard ownership (fixed app list, Ctrl and Esc to the shell, Option types characters) <!-- longclaw:item=ck_e1482749 -->
+- [ ] 3.6 Terminals: ⌘W pane/terminal close with running warning; Board not closable; Close Window loses ⌘W; ⌘⌥Q Quit and Stop All Terminals <!-- longclaw:item=ck_00d0318c -->
+- [ ] 3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (type icon, points, checklist pie) and labels row <!-- longclaw:item=ck_03c4e070 -->
+- [ ] 3.8 Terminals: row statuses (needs you, working, running, exited) and the rail's needs-you badge <!-- longclaw:item=ck_6497018b -->
+- [ ] 3.9 Terminals: removing a project stops its terminals; unreachable project keeps live shells, blocks new ones <!-- longclaw:item=ck_6d4b7394 -->
+- [ ] 4.1 Restart: reattach on launch, restore project, tab, focus, splits and sizes, scrollback; TerminalStore <!-- longclaw:item=ck_1912329a -->
+- [ ] 4.2 Restart: logout/reboot restores fresh shells in place; host crash banner with Resume or Restart shell and Show log <!-- longclaw:item=ck_c2b29bee -->
+- [ ] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals <!-- longclaw:item=ck_b5c96ca0 -->
+- [ ] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers <!-- longclaw:item=ck_401f4b87 -->
+- [ ] 6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only <!-- longclaw:item=ck_269e6b8f -->
+- [ ] 6.2 Agents: one hook adapter per agent (Claude Code, Codex, Grok, Gemini CLI; Antigravity status only); install automatically; verify and repair on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches; clean removal <!-- longclaw:item=ck_05b350be -->
+- [ ] 6.3 Agents: automatic resume after logout/reboot; probe:terminal agent-resume case <!-- longclaw:item=ck_9129f9d1 -->
+- [ ] 7.1 Updates: frozen hello handshake; handover wired into the update flow; failed-handover message <!-- longclaw:item=ck_7ad8c2a6 -->
+- [ ] 7.2 Updates: probe:terminal handover against the previous released host; audit:network shows no host peer <!-- longclaw:item=ck_de32316a -->
+- [ ] 8.1 Launch: lift the no-terminals rule (content brief §6, README, What is not here) <!-- longclaw:item=ck_48bf65b2 -->
+- [ ] 8.2 Launch: changelog entry, blog post, landing-page changes, and the terminals docs page explaining the agent hooks <!-- longclaw:item=ck_8518265c -->
+- [ ] 8.3 Launch: flip the flag defaults and delete the flag; perf:terminal numbers quoted <!-- longclaw:item=ck_c199e6ab -->
+- [ ] 8.4 Close the review, last on the PR once the spec and every slice have landed: delete docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html and move its README entry to the past prototypes, naming the last commit that holds the file <!-- longclaw:item=ck_6ac0b6f8 -->
+
+## Ticket References
+
+<!-- longclaw:reference
+id: ref_c5092c77
+path: docs/specs/LC-291a-terminals.md
+added_at: 2026-12-03T11:38:50.029Z
+added_by:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+[LC-291a-terminals.md](../../../docs/specs/LC-291a-terminals.md)
+<!-- /longclaw:reference -->
+
+## Activity
+
+<!-- longclaw:event
+id: evt_c101043b
+kind: create
+occurred_at: 2026-12-02T11:56:36.982Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+
+### Claude Code created this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_737aa17f
+kind: update
+occurred_at: 2026-12-02T12:50:26.910Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: todo
+    to: in_progress
+  - field: description
+  - field: checklist.ck_085b7127.added
+    to: Spec in docs/specs/LC-291a-terminals.md, recorded as a reference
+  - field: checklist.ck_07af54bc.added
+    to: UX prototype with copy deck (lc-build-prototype)
+  - field: checklist.ck_c64b17b6.added
+    to: "Two-column sidenav: project icon rail + project options with Board and Terminals"
+  - field: checklist.ck_bbc34675.added
+    to: PTY backend; terminal opens in the project root
+  - field: checklist.ck_3c4ab0e0.added
+    to: "Terminal list: create (⌘T, palette New terminal), rename, start from a ticket"
+  - field: checklist.ck_16019671.added
+    to: "Split panes: ⌘D vertical, ⌘⇧D horizontal, and from the sidenav context menu"
+  - field: checklist.ck_fcf715ec.added
+    to: Terminals survive an app restart
+  - field: checklist.ck_6afc926a.added
+    to: Keyboard map, a11y:audit, probe:header and audit:network updated and run
+  - field: checklist.ck_dd242c82.added
+    to: "Lift the no-terminals copy rule: content brief §6, README, What is not here"
+  - field: checklist.ck_9ea32f0a.added
+    to: Changelog entry, blog post and landing-page changes
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_252f88bd
+kind: update
+occurred_at: 2026-12-02T12:56:41.891Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_f8d000d9.added
+    to: Terminal host process that outlives the app; app reattaches on launch
+  - field: checklist.ck_20e4ad1c.added
+    to: Record agent session ids per terminal and resume them when the shell is lost
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c30a0c0f
+kind: update
+occurred_at: 2026-12-02T13:03:41.438Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_dcf4a97c.added
+    to: Quit and Stop All Terminals command in the UI
+  - field: checklist.ck_89be20d4.added
+    to: Terminals survive an app update; old hosts do not pile up
+  - field: checklist.ck_7ba2326b.added
+    to: Restore the previous screen and state after a restart or update
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f25fa3e7
+kind: update
+occurred_at: 2026-12-02T13:10:07.758Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_0b8bd753.added
+    to: ⌘W closes the focused pane; warn with Close/Cancel when something is running
+  - field: checklist.ck_1f234897.added
+    to: Host upgrade by PTY handoff (SCM_RIGHTS); frozen hello handshake
+  - field: checklist.ck_4e4b420c.added
+    to: Opt-in agent-resume hooks for Claude Code and Codex via longclaw terminal agent-event
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8dee1726
+kind: update
+occurred_at: 2026-12-02T14:14:46.529Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_085b7127.removed
+    from: Spec in docs/specs/LC-291a-terminals.md, recorded as a reference
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_52494d85
+kind: update
+occurred_at: 2026-12-02T14:14:46.552Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_07af54bc.removed
+    from: UX prototype with copy deck (lc-build-prototype)
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_67359f3e
+kind: update
+occurred_at: 2026-12-02T14:14:46.572Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c64b17b6.removed
+    from: "Two-column sidenav: project icon rail + project options with Board and Terminals"
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a2ab0c55
+kind: update
+occurred_at: 2026-12-02T14:14:46.592Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_bbc34675.removed
+    from: PTY backend; terminal opens in the project root
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a8aefb81
+kind: update
+occurred_at: 2026-12-02T14:14:46.611Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3c4ab0e0.removed
+    from: "Terminal list: create (⌘T, palette New terminal), rename, start from a ticket"
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5b280107
+kind: update
+occurred_at: 2026-12-02T14:14:46.631Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_16019671.removed
+    from: "Split panes: ⌘D vertical, ⌘⇧D horizontal, and from the sidenav context menu"
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_87a1712b
+kind: update
+occurred_at: 2026-12-02T14:14:46.653Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_fcf715ec.removed
+    from: Terminals survive an app restart
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_aea22080
+kind: update
+occurred_at: 2026-12-02T14:14:46.673Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6afc926a.removed
+    from: Keyboard map, a11y:audit, probe:header and audit:network updated and run
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_15c0217d
+kind: update
+occurred_at: 2026-12-02T14:14:46.694Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_dd242c82.removed
+    from: "Lift the no-terminals copy rule: content brief §6, README, What is not here"
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c347b27a
+kind: update
+occurred_at: 2026-12-02T14:14:46.723Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_9ea32f0a.removed
+    from: Changelog entry, blog post and landing-page changes
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_11e07320
+kind: update
+occurred_at: 2026-12-02T14:14:46.744Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f8d000d9.removed
+    from: Terminal host process that outlives the app; app reattaches on launch
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4d687d7b
+kind: update
+occurred_at: 2026-12-02T14:14:46.767Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_20e4ad1c.removed
+    from: Record agent session ids per terminal and resume them when the shell is lost
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_bdaa554b
+kind: update
+occurred_at: 2026-12-02T14:14:46.789Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_dcf4a97c.removed
+    from: Quit and Stop All Terminals command in the UI
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_306dc218
+kind: update
+occurred_at: 2026-12-02T14:14:46.810Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_89be20d4.removed
+    from: Terminals survive an app update; old hosts do not pile up
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9f170e72
+kind: update
+occurred_at: 2026-12-02T14:14:46.830Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_7ba2326b.removed
+    from: Restore the previous screen and state after a restart or update
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9c15b376
+kind: update
+occurred_at: 2026-12-02T14:14:46.851Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_0b8bd753.removed
+    from: ⌘W closes the focused pane; warn with Close/Cancel when something is running
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9974eb1b
+kind: update
+occurred_at: 2026-12-02T14:14:46.871Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1f234897.removed
+    from: Host upgrade by PTY handoff (SCM_RIGHTS); frozen hello handshake
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_326e249e
+kind: update
+occurred_at: 2026-12-02T14:14:46.891Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_4e4b420c.removed
+    from: Opt-in agent-resume hooks for Claude Code and Codex via longclaw terminal agent-event
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_67e17df1
+kind: update
+occurred_at: 2026-12-02T14:15:21.340Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_02955e0f.added
+    to: 0.1 Spec at docs/specs/LC-291a-terminals.md, recorded with ticket reference
+  - field: checklist.ck_877a1053.added
+    to: "0.2 UX prototype with copy deck (lc-build-prototype): rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, agent notice"
+  - field: checklist.ck_9c293f08.added
+    to: "0.3 terminals build flag: Vite define + optional Cargo feature, off in release, on in npm run dev"
+  - field: checklist.ck_f1f96e69.added
+    to: "1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, menu, ⚠, tooltip, roving focus (flagged)"
+  - field: checklist.ck_1b07f2d3.added
+    to: "1.2 Sidebar: + tile replaces footer pair; create form opens in the options column; Starred removed (flagged)"
+  - field: checklist.ck_265f0c1f.added
+    to: "1.3 Sidebar: options column with identity header, Board and an empty Terminals section; a11y:audit rows"
+  - field: checklist.ck_8fea5f4c.added
+    to: "2.1 Host spike: longclaw-terminal-host crate, one PTY, alacritty_terminal screen model, snapshot on reattach"
+  - field: checklist.ck_09e599ce.added
+    to: "2.2 Host spike: endpoint claim (link then rename), flock, peer-uid check, can't-tell-is-alive; unit tests"
+  - field: checklist.ck_5ba6a6f4.added
+    to: "2.3 Host spike: SCM_RIGHTS handover between two builds with start-time check; probe:terminal handover case with --self-test"
+  - field: checklist.ck_6605cdb5.added
+    to: "2.4 Host spike: SMAppService LaunchAgent with KeepAlive on crash; dies at logout"
+  - field: checklist.ck_7b7eb668.added
+    to: "3.1 Terminals: xterm.js (WebGL, fit, search, unicode11, web-links) over a Tauri Channel; token palettes; npm run matrix"
+  - field: checklist.ck_6a2863f2.added
+    to: "3.2 Terminals: ⌘T, palette New terminal, open in project root, login shell and environment, longclaw appended to PATH"
+  - field: checklist.ck_626541b6.added
+    to: "3.3 Terminals: sidebar list, automatic names, rename, reorder, row menu, pane menu, Clear terminal"
+  - field: checklist.ck_e48bef39.added
+    to: "3.4 Terminals: tabs (⌃Tab, ⌘⇧[ ], ⌘K Tabs group), one-row terminal header, ticket panel beside a terminal; probe:header"
+  - field: checklist.ck_e1482749.added
+    to: "3.5 Terminals: keyboard ownership (fixed app list, Ctrl and Esc to the shell, Option types characters)"
+  - field: checklist.ck_00d0318c.added
+    to: "3.6 Terminals: ⌘W pane/terminal close with running warning; Board not closable; Close Window loses ⌘W; ⌘⌥Q Quit and Stop All Terminals"
+  - field: checklist.ck_03c4e070.added
+    to: "3.7 Terminals: start from a ticket (shell default, Start agent with --session-id, reuse live terminal); per-project agent command"
+  - field: checklist.ck_6497018b.added
+    to: "3.8 Terminals: row statuses (needs you, working, running, exited) and the rail's needs-you badge"
+  - field: checklist.ck_6d4b7394.added
+    to: "3.9 Terminals: removing a project stops its terminals; unreachable project keeps live shells, blocks new ones"
+  - field: checklist.ck_1912329a.added
+    to: "4.1 Restart: reattach on launch, restore project, tab, focus, splits and sizes, scrollback; TerminalStore"
+  - field: checklist.ck_c2b29bee.added
+    to: "4.2 Restart: logout/reboot restores fresh shells in place; host crash banner with Resume or Restart shell and Show log"
+  - field: checklist.ck_b5c96ca0.added
+    to: "4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals"
+  - field: checklist.ck_401f4b87.added
+    to: "5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers"
+  - field: checklist.ck_269e6b8f.added
+    to: "6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only"
+  - field: checklist.ck_05b350be.added
+    to: "6.2 Agents: Settings → Agents switches; one-time notice; preview, merge and backup of ~/.claude and ~/.codex hooks; clean removal"
+  - field: checklist.ck_9129f9d1.added
+    to: "6.3 Agents: automatic resume after logout/reboot; probe:terminal agent-resume case"
+  - field: checklist.ck_7ad8c2a6.added
+    to: "7.1 Updates: frozen hello handshake; handover wired into the update flow; failed-handover message"
+  - field: checklist.ck_de32316a.added
+    to: "7.2 Updates: probe:terminal handover against the previous released host; audit:network shows no host peer"
+  - field: checklist.ck_48bf65b2.added
+    to: "8.1 Launch: lift the no-terminals rule (content brief §6, README, What is not here)"
+  - field: checklist.ck_8518265c.added
+    to: "8.2 Launch: changelog entry, blog post, landing-page changes"
+  - field: checklist.ck_c199e6ab.added
+    to: "8.3 Launch: flip the flag defaults and delete the flag; perf:terminal numbers quoted"
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a2f69b25
+kind: update
+occurred_at: 2026-12-02T15:25:23.505Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_02955e0f.moved
+    from: "1"
+    to: "2"
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_36907111
+kind: update
+occurred_at: 2026-12-02T15:25:23.530Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_877a1053.text
+    from: "0.2 UX prototype with copy deck (lc-build-prototype): rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, agent notice"
+    to: "0.1 UX prototype with copy deck (lc-build-prototype), the complete flow: rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, agent notice; host spike (slice 2) runs alongside"
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6acb9d46
+kind: update
+occurred_at: 2026-12-02T15:25:23.558Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_02955e0f.text
+    from: 0.1 Spec at docs/specs/LC-291a-terminals.md, recorded with ticket reference
+    to: "0.2 Spec at docs/specs/LC-291a-terminals.md, written after the prototype review: decisions, review changes, spike results, settled copy deck; recorded with ticket reference"
+-->
+
+### Claude Code updated this ticket
+
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_cd1dcf0f
+kind: update
+occurred_at: 2026-12-02T15:37:17.637Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+
+### Claude Code updated this ticket
+
+Prototype for review: docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html — 11 scenes (in place, terminal tab, from a ticket, menus and renaming, closing and quitting, palette, agent setup, restart/crash/update, projects that move or go away, edges, open questions), a 145-row copy deck, and a Feedback scene. Walked in light and dark at 1180 and 760; 176 renders with no console errors and nothing overflowing its frame.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_35f12239
+kind: update
+occurred_at: 2026-12-02T16:02:41.296Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5a87928d
+kind: update
+occurred_at: 2026-12-03T04:58:34.049Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1f1c25de
+kind: update
+occurred_at: 2026-12-03T05:16:23.620Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7432c556
+kind: update
+occurred_at: 2026-12-03T05:31:40.684Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7ac40f40
+kind: update
+occurred_at: 2026-12-03T05:36:50.723Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_46e21feb
+kind: update
+occurred_at: 2026-12-03T05:39:54.639Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2e741adf
+kind: update
+occurred_at: 2026-12-03T06:04:39.308Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_96eb47c4
+kind: update
+occurred_at: 2026-12-03T06:04:39.332Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_03c4e070.text
+    from: "3.7 Terminals: start from a ticket (shell default, Start agent with --session-id, reuse live terminal); per-project agent command"
+    to: "3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); a card's terminal count and mark"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ea22c103
+kind: update
+occurred_at: 2026-12-03T06:18:11.887Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a475465c
+kind: update
+occurred_at: 2026-12-03T06:18:19.423Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_294b62f8
+kind: update
+occurred_at: 2026-12-03T06:34:56.764Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4c3239bf
+kind: update
+occurred_at: 2026-12-03T06:57:19.266Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8784a553
+kind: update
+occurred_at: 2026-12-03T06:57:19.314Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_03c4e070.text
+    from: "3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); a card's terminal count and mark"
+    to: "3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (checklist pie, terminal count) and labels row"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c9704e7e
+kind: update
+occurred_at: 2026-12-03T07:44:53.059Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_026654c4
+kind: update
+occurred_at: 2026-12-03T07:58:25.066Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+Review of scene L: the status row reads type icon, points as 3pt, checklist, terminals; a finished checklist has no pie.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_047616d3
+kind: comment
+occurred_at: 2026-12-03T08:01:35.912Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Prototype review: scene L (Every card) approved — status row of type icon, points as 3pt, checklist (no pie when finished), terminals; labels on their own row.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_93295d0e
+kind: update
+occurred_at: 2026-12-03T08:04:30.571Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_03c4e070.text
+    from: "3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (checklist pie, terminal count) and labels row"
+    to: "3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (type icon, points, checklist pie) and labels row"
+-->
+### Claude Code updated this ticket
+
+Review of scene L: the board shows no terminals. Terminal state is local to one machine, and a team project's board could not show it truthfully. Scene L stays approved with this change.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_eba20673
+kind: comment
+occurred_at: 2026-12-03T08:55:24.912Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Prototype review: scene A (In place) approved — the two-column sidebar with the project rail, Board and terminals as tabs, and every terminal status.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b699c4c7
+kind: comment
+occurred_at: 2026-12-03T09:04:25.639Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Prototype review: scene B (The terminal tab) approved — the docked ticket panel, agent icons, the needs-you bell and row highlight, the done check, and rail counts.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_16fbd719
+kind: comment
+occurred_at: 2026-12-03T09:04:56.115Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Prototype review: scene C (From a ticket) approved — the Terminal menu (New Terminal, then the ticket's open terminals), numbered names, and the docked three-pane view.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6e6177ac
+kind: comment
+occurred_at: 2026-12-03T10:24:15.717Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Copy: rename happens in place, and no action label ends in an ellipsis. Recorded in docs/design/copy-guidelines.md; the deck's Create Project, Open Folder, Set Up and Restart Terminals lose their dots.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_64d79132
+kind: update
+occurred_at: 2026-12-03T10:36:18.488Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+Prototype review: scene D (Menus and renaming) approved. Scene E: the close warning is one generic sentence for every case, 'A process is still running here. Closing stops it.' No em dash in interface copy; automatic names use a middle dot. Both recorded in docs/design/copy-guidelines.md; LC-294y brings the shipped app in line.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f06c3313
+kind: comment
+occurred_at: 2026-12-03T10:44:21.009Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Prototype review: scene E (Closing and quitting) approved. The Quit and Stop note reads 'Use ⌘Q to only quit the app. The processes keep running and will be here when you open the app again.'
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_0f4dd909
+kind: comment
+occurred_at: 2026-12-03T10:44:54.354Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Prototype review: scene F (The palette) approved.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7ab78d62
+kind: update
+occurred_at: 2026-12-03T11:03:00.321Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_05b350be.text
+    from: "6.2 Agents: Settings → Agents switches; one-time notice; preview, merge and backup of ~/.claude and ~/.codex hooks; clean removal"
+    to: "6.2 Agents: install the Claude Code and Codex hooks automatically (merge, backup, repair, path follows the app); Settings → Agents switches to turn them off; clean removal"
+-->
+### Claude Code updated this ticket
+
+Review of scene G: the agent hooks install automatically, with no notice and no preview. The docs explain them; Settings → Agents turns them off.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b9f0678b
+kind: update
+occurred_at: 2026-12-03T11:03:00.352Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_8518265c.text
+    from: "8.2 Launch: changelog entry, blog post, landing-page changes"
+    to: "8.2 Launch: changelog entry, blog post, landing-page changes, and the terminals docs page explaining the agent hooks"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_bf4aa7b4
+kind: update
+occurred_at: 2026-12-03T11:06:56.217Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_05b350be.text
+    from: "6.2 Agents: install the Claude Code and Codex hooks automatically (merge, backup, repair, path follows the app); Settings → Agents switches to turn them off; clean removal"
+    to: "6.2 Agents: install the Claude Code and Codex hooks automatically; verify and repair them on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches to turn them off; clean removal"
+-->
+### Claude Code updated this ticket
+
+Scene G: the hooks are verified and repaired on every launch and whenever an agent's settings file changes while the app is open. A file that is not valid JSON is never rewritten.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a65d11d8
+kind: update
+occurred_at: 2026-12-03T11:07:03.764Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e745189a
+kind: update
+occurred_at: 2026-12-03T11:10:58.179Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_05b350be.text
+    from: "6.2 Agents: install the Claude Code and Codex hooks automatically; verify and repair them on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches to turn them off; clean removal"
+    to: "6.2 Agents: one hook adapter per agent (Claude Code, Codex, Grok, Gemini CLI; Antigravity status only); install automatically; verify and repair on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches; clean removal"
+-->
+### Claude Code updated this ticket
+
+Prototype review: scene G (Agents) approved, with hooks for Claude Code, Codex, Grok and Gemini CLI, Antigravity for status only, and Cursor unhooked until confirmed. Scene J (Edges) approved.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ea21595b
+kind: update
+occurred_at: 2026-12-03T11:12:05.647Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+Review of scene I: a shell that ends while its project is unreachable is a dead shell, closed with Close Terminal, not one waiting for Locate.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9d217fe4
+kind: update
+occurred_at: 2026-12-03T11:17:51.391Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+Prototype review: scene I (Projects that move or go away) approved. Removing a project stays in Settings; its dialog reads 'Project files and tickets live in the directory. You can open the project anytime later.' and, with terminals, 'The following active terminals will get closed:'.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_65c044d3
+kind: comment
+occurred_at: 2026-12-03T11:18:28.986Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Prototype review: scene H (Restart, crash, update) approved.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f880e57d
+kind: update
+occurred_at: 2026-12-03T11:20:17.117Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+Prototype review: scene K (Open questions) approved with variant A for both: the + on the Terminals heading, and split and close as icon buttons in the terminal header. All 12 scenes are approved.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b8ae9709
+kind: update
+occurred_at: 2026-12-03T11:24:01.878Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+Prototype review closed: Review decisions and the settled Copy deck (143 rows) are in this ticket. Also restores the Testing and Copy sections, which earlier edits in this review had cut off the end of the description.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6c2f34bb
+kind: update
+occurred_at: 2026-12-03T11:24:10.049Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6ac0b6f8.added
+    to: "8.4 Close the review, last on the PR once the spec and every slice have landed: delete docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html and move its README entry to the past prototypes, naming the last commit that holds the file"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8aeec574
+kind: update
+occurred_at: 2026-12-03T11:38:50.029Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: references.ref_c5092c77.added
+    to: LC-291a-terminals.md
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1cc91ac0
+kind: update
+occurred_at: 2026-12-03T11:38:50.281Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: labels
+    from: product, frontend, platform, post-mvp
+    to: ready-for-agent
+  - field: checklist.ck_02955e0f.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Spec written: docs/specs/LC-291a-terminals.md (recorded as a reference), synthesised from the ticket, the approved prototype review and the copy deck. Testing seams agreed: the host's socket protocol, the app's IPC boundary with the shared fixture, and the agent-event command plus the hook installer over fixture files.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d4dcba2e
+kind: update
+occurred_at: 2026-12-03T11:59:28.568Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_02955e0f.text
+    from: "0.2 Spec at docs/specs/LC-291a-terminals.md, written after the prototype review: decisions, review changes, spike results, settled copy deck; recorded with ticket reference"
+    to: "0.2 Spec at docs/specs/LC-291a-terminals.md, written after the prototype review: decisions and review changes, pointing at the copy deck on this ticket; the agent facts left unconfirmed are settled by the host spike (2.1); recorded with ticket reference"
+-->
+### Claude Code updated this ticket
+
+Review of the spec (PR #113, e0c634a): its gaps against the ticket are filled. 0.2 no longer waits on spike results; the open agent facts are 2.1's. Scene D's decision line now names Restart Shell on exited terminals, as the copy deck and the Terminals section do.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_0228e26d
+kind: update
+occurred_at: 2026-12-03T12:12:07.311Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+Decided on the spec review's point 3: a rail tile has no right-click menu. Rename and Remove from app live in the project's Settings; Star goes with Starred.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9751f3a0
+kind: update
+occurred_at: 2026-12-03T12:21:57.860Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_877a1053.text
+    from: "0.1 UX prototype with copy deck (lc-build-prototype), the complete flow: rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, agent notice; host spike (slice 2) runs alongside"
+    to: "0.1 UX prototype with copy deck (lc-build-prototype): rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, Settings → Agents, every board card; all twelve scenes approved on PR #113"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6583140f
+kind: update
+occurred_at: 2026-12-03T12:21:57.890Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_877a1053.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_f1f96e69.text
+    from: "1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, menu, ⚠, tooltip, roving focus (flagged)"
+    to: "1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, no right-click menu (Rename moves to Settings), ⚠, tooltip, roving focus (flagged)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->

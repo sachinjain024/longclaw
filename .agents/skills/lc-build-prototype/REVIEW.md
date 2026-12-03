@@ -14,8 +14,14 @@ notes that name scene labels and copy ids.
    or on the deck row.
 3. **Look again** with step 6 of [SKILL.md](SKILL.md), at least on the scenes
    you changed.
-4. **Hand back:** list what changed against each point of feedback, and what is
-   still open.
+4. **Mark approved scenes.** When the reviewer approves a scene, set
+   `approved: true` on it in `SCENES`. Its button in the driver bar gets a
+   check, and the bar's tag counts them (*1 of 12 approved*), so the review
+   can be walked scene by scene. Approval is the reviewer's word only: never
+   mark a scene because its feedback was applied. Take the mark off if a later
+   change reopens the scene.
+5. **Hand back:** list what changed against each point of feedback, which
+   scenes are approved, and what is still open.
 
 **Done when:** every point of feedback has either a change or a recorded reason
 against it.
