@@ -11,7 +11,7 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-02T16:02:41.296Z
+updated_at: 2026-12-03T04:58:34.049Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -52,7 +52,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - Each terminal keeps its focused pane and scroll.
   - Each project remembers its last tab.
 - **Board is permanent** and cannot be closed.
-- **The ticket panel can open beside a terminal.**
+- **The ticket panel docks beside a terminal and never covers one.** The terminal gives up the width and its PTY is resized to the columns left. Below a 60-column floor it does not dock: the ticket chip switches to Board and opens the ticket there.
 - **A terminal tab's one-row header** shows:
   - its name, which you can double-click to rename;
   - the ticket chip (`LC-291a`, which opens the panel) on a ticket terminal;
@@ -85,10 +85,11 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - **⌘⌥ + arrow keys** move between panes.
 - **The pane's right-click menu:** _Copy_, _Paste_, _Select All_, _Clear terminal_, a separator, then _Split Vertically_, _Split Horizontally_, _Close Pane_.
 - **Clearing:** ⌘K stays the palette, so clearing is _Clear terminal_ in the palette (listed at the root while a terminal is focused) and in the pane menu. `⌃L` works as usual.
-- **Statuses on terminal rows**, always also in words in the tooltip and `aria-label`:
-  - **Agent needs you:** an accent dot.
-  - **Agent working:** an animated dot.
-  - **Command running:** a neutral dot.
+- **A terminal row leads with what is running:** the running agent's mark (Claude Code, Codex, Grok, …), and the terminal glyph otherwise. The agent is known from the foreground process's name against a list of known agents, so an agent without hooks still gets its mark. The same mark leads the terminal header and the palette's Tabs row.
+- **Statuses after the name**, always also in words in the tooltip and `aria-label`:
+  - **Agent needs you:** a bell, in the human accent.
+  - **Agent done:** a green dot, until the next prompt.
+  - **In progress:** a dotted circle. It turns while an agent works and stays still for a running command.
   - **Idle shell:** nothing.
   - **Exited:** the row dims and shows `exited N`. Enter restarts the shell.
   - macOS notifications and a Dock badge are a separate follow-up ticket. There is no "unread output" state.
@@ -203,7 +204,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 - **Events:**
   - `SessionStart` (any source) records the session.
   - `SessionEnd` retires it.
-  - `UserPromptSubmit` → _working_; `Stop` / `Notification` → _needs you_.
+  - `UserPromptSubmit` → _working_; `Stop` → _done_ (Codex: its turn-complete `notify`); `Notification` → _needs you_.
 - **Resume** is decided only by the host reporting the PTY gone with a live record. The resume sends the agent nothing.
 - **No loopback HTTP anywhere.** Only Unix sockets, so `audit:network` stays clean.
 
@@ -866,6 +867,20 @@ Prototype for review: docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html
 id: evt_35f12239
 kind: update
 occurred_at: 2026-12-02T16:02:41.296Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5a87928d
+kind: update
+occurred_at: 2026-12-03T04:58:34.049Z
 actor:
   type: agent
   id: claude-code

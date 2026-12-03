@@ -188,26 +188,44 @@
 .tab-new-row .tab-name { color: var(--lc-ink-3); }
 
 /* ------------------------------------------------------------- the statuses */
-/* One mark per row, always also said in words (title, aria-label). Shapes
-   differ as well as colours, so the state survives greyscale:
-   needs you = solid accent dot · working = agent-green ring that pulses ·
-   running = small neutral dot · exited = the exit code in words. */
+/* One mark after the name, always also said in words (title, aria-label).
+   Shapes differ as well as colours, so the state survives greyscale
+   (review of scene B):
+   needs you = a bell in the human accent · done = a solid agent-green dot ·
+   in progress = a dotted circle (it turns slowly while an agent works; a
+   running command's stays still) · exited = the exit code in words. */
 .term-mark {
-  display: inline-block;
+  display: inline-grid;
   flex: none;
-  border-radius: var(--lc-radius-full);
+  place-items: center;
 }
-.term-mark.needs { width: 8px; height: 8px; background: var(--lc-accent-human); }
-.term-mark.working {
-  width: 8px;
-  height: 8px;
-  box-sizing: border-box;
-  border: 2px solid var(--lc-accent-agent);
-  animation: lc-term-working 1.6s ease-in-out infinite;
+.term-mark.needs { color: var(--lc-accent-human); }
+.term-mark.done { width: 8px; height: 8px; border-radius: var(--lc-radius-full); background: var(--lc-accent-agent); }
+.term-mark.working, .term-mark.running { color: var(--lc-ink-3); }
+.term-mark.working svg { animation: lc-term-working 4s linear infinite; }
+@keyframes lc-term-working { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .term-mark.working svg { animation: none; } }
+/* The leading glyph names what is running: the agent's mark while one runs,
+   the terminal glyph otherwise (review of scene B). Ink, not brand colour —
+   the shipped marks are an asset question, and these are stand-ins. */
+.tab-glyph.agent { color: var(--lc-ink-2); }
+.terminal-header > .tab-glyph { display: grid; flex: none; color: var(--lc-ink-2); place-items: center; }
+
+/* A ticket panel never covers a terminal (review of scene B). Beside one it
+   docks: it takes its width from the terminal, whose PTY is resized to the
+   columns left, so nothing is hidden behind it. Below a 60-column floor it
+   does not dock; the chip opens the ticket on Board instead. */
+.main-panel.has-docked-panel { flex-direction: row; }
+.main-panel.has-docked-panel > .terminal-tab { min-width: 0; }
+.main-panel > .ticket-panel.docked {
+  position: static;
+  z-index: auto;
+  width: 340px;
+  flex: none;
+  margin: 0 -18px -24px 18px;
+  box-shadow: none;
+  animation: none;
 }
-.term-mark.running { width: 6px; height: 6px; background: var(--lc-ink-3); }
-@keyframes lc-term-working { 50% { opacity: 0.35; } }
-@media (prefers-reduced-motion: reduce) { .term-mark.working { animation: none; } }
 
 /* ---------------------------------------------------------- the terminal tab */
 .terminal-tab {
@@ -754,9 +772,10 @@ const COPY = {
     { id: "nav.terminals.empty.button", kind: "button", where: "Under the empty state", text: "New Terminal", status: "new" },
 
     /* ---- statuses */
-    { id: "status.needs", kind: "status", where: "Row tooltip, terminal header, aria", text: "{agent} needs your input", status: "new", note: "From the agent's Stop / Notification hook." },
-    { id: "status.working", kind: "status", where: "Row tooltip, terminal header, aria", text: "{agent} is working", status: "new" },
-    { id: "status.running", kind: "status", where: "Row tooltip, terminal header, aria", text: "{command} is running", status: "new", note: "The foreground process's name. Also what an agent shows without hooks." },
+    { id: "status.needs", kind: "status", where: "Row tooltip, terminal header, aria", text: "{agent} needs your input", status: "new", note: "Changed in review: the bell. From the agent's Notification hook (a permission prompt, a question) only." },
+    { id: "status.working", kind: "status", where: "Row tooltip, terminal header, aria", text: "{agent} is working", status: "new", note: "Changed in review: the dotted circle, turning." },
+    { id: "status.done", kind: "status", where: "Row tooltip, terminal header, aria", text: "{agent} is done", status: "new", note: "Added in review: the green dot. From the Stop hook (Codex: its turn-complete notify); it stays until the next prompt." },
+    { id: "status.running", kind: "status", where: "Row tooltip, terminal header, aria", text: "{command} is running", status: "new", note: "The foreground process's name; a known agent's own name instead (Grok, not grok). Also what an agent shows without hooks." },
     { id: "status.idle", kind: "status", where: "Terminal header only", text: "Idle", status: "new", note: "Rows show nothing for an idle shell." },
     { id: "status.exited", kind: "status", where: "Row, right edge", text: "exited {code}", status: "new" },
     { id: "status.exited.long", kind: "status", where: "Terminal header, aria", text: "The shell exited with code {code}. Press Return to start a new one.", status: "new" },
@@ -916,12 +935,14 @@ const DATA = {
     { id: "in", name: "infra-notes", theme: "graphite", unreachable: true },
   ],
   terminals: [
-    { id: "t1", name: "LC-291a · Terminals: Slack-style two-column sidenav", ticket: "LC-291a", state: "needs", agent: true, out: "claude" },
+    { id: "t1", name: "LC-291a · Terminals: Slack-style two-column sidenav", ticket: "LC-291a", state: "needs", agent: "claude", out: "claude" },
     { id: "t2", name: "longclaw — npm run dev", state: "running", command: "npm run dev", out: "vite" },
-    { id: "t3", name: "LC-288d · Website copy for 0.4.0", ticket: "LC-288d", state: "working", agent: true, out: "claude2" },
+    { id: "t3", name: "LC-288d · Website copy for 0.4.0", ticket: "LC-288d", state: "done", agent: "codex", out: "codex" },
     { id: "t4", name: "release notes", state: "idle", out: "shell" },
     { id: "t5", name: "longclaw — cargo test", state: "exited", code: 1, out: "cargo" },
   ],
+  /* Agents by the foreground process's name. Product names, not copy. */
+  agents: { claude: "Claude Code", codex: "Codex", grok: "Grok" },
   columns: [
     ["Todo", "status-todo", [["LC-289y", "Test the admin-prompt CLI install on a fresh M2 MacBook"], ["LC-162", "Command palette — add an Open folder command"]]],
     ["In progress", "status-in-progress", [["LC-291a", "Terminals: Slack-style two-column sidenav with Board and Terminals"], ["LC-288d", "Website copy for 0.4.0"]]],
@@ -951,6 +972,12 @@ const G = {
   splitv: SVG('<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M8 2.5v11"/>'),
   splith: SVG('<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 8h12"/>'),
   close: SVG('<path d="M4 4l8 8M12 4l-8 8"/>'),
+  bell: SVG('<path d="M4.5 11V7.5a3.5 3.5 0 0 1 7 0V11l1 1.2h-9z"/><path d="M6.8 13.8a1.3 1.3 0 0 0 2.4 0"/>', 13),
+  progress: SVG('<circle cx="8" cy="8" r="5.5" stroke-dasharray="1.4 2.3"/>', 12),
+  /* Stand-ins for the agents' marks, not the marks themselves. */
+  claude: SVG('<path d="M8 2.5v3.5M8 10v3.5M2.5 8H6M10 8h3.5M4.1 4.1l2.5 2.5M9.4 9.4l2.5 2.5M4.1 11.9l2.5-2.5M9.4 6.6l2.5-2.5"/>'),
+  codex: SVG('<path d="M8 1.8l5.4 3.1v6.2L8 14.2l-5.4-3.1V4.9z"/><path d="M6 6.6L7.6 8 6 9.4M8.6 9.6h1.6"/>'),
+  grok: SVG('<circle cx="8" cy="8" r="5.5"/><path d="M4.4 11.6l7.2-7.2"/>'),
 };
 
 /* ----------------------------------------------------------------- the state */
@@ -962,6 +989,7 @@ const app = {
   tab: "board",
   split: "none",
   status: "needs",
+  agent: "claude",
   panel: "closed",
   flow: "0",
   flowTicket: "fresh",
@@ -1007,9 +1035,16 @@ function rail(opts) {
   "</nav>";
 }
 
+const agentName = (t) => DATA.agents[t.agent] || DATA.agents.claude;
+/* The agent's mark while one runs in the terminal; the terminal glyph otherwise. */
+function glyph(t) {
+  const live = t.agent && G[t.agent] && ["needs", "working", "done", "running"].includes(t.state);
+  return '<span class="tab-glyph' + (live ? " agent" : "") + '">' + (live ? G[t.agent] : G.term) + "</span>";
+}
 function statusWords(t) {
-  if (t.state === "needs") return T("status.needs");
-  if (t.state === "working") return T("status.working");
+  if (t.state === "needs") return T("status.needs", { agent: agentName(t) });
+  if (t.state === "working") return T("status.working", { agent: agentName(t) });
+  if (t.state === "done") return T("status.done", { agent: agentName(t) });
   if (t.state === "running") return T("status.running", { command: t.command });
   if (t.state === "exited") return T("status.exited.long", { code: t.code });
   if (t.state === "stopped") return T("status.stopped.long");
@@ -1017,8 +1052,9 @@ function statusWords(t) {
   return T("status.idle");
 }
 function mark(t) {
-  if (t.state === "needs" || t.state === "working" || t.state === "running")
-    return '<span class="term-mark ' + t.state + '" aria-hidden="true"></span>';
+  if (t.state === "needs") return '<span class="term-mark needs" aria-hidden="true">' + G.bell + "</span>";
+  if (t.state === "done") return '<span class="term-mark done" aria-hidden="true"></span>';
+  if (t.state === "working" || t.state === "running") return '<span class="term-mark ' + t.state + '" aria-hidden="true">' + G.progress + "</span>";
   return "";
 }
 
@@ -1029,7 +1065,7 @@ function tabRow(t, selected, opts) {
   return '<div class="project-row' + (selected ? " selected" : "") + '">' +
     '<button tabindex="' + (selected ? 0 : -1) + '" class="project-link tab-link' + (selected ? " selected" : "") + (t.state === "exited" ? " exited" : "") + (t.state === "stopped" ? " stopped" : "") + '"' +
       ' aria-label="' + aria + '" title="' + (t.state === "idle" ? D(t.name) : statusWords(t)) + '"' + (selected ? ' aria-current="page"' : "") + ">" +
-      '<span class="tab-glyph">' + G.term + "</span>" +
+      glyph(t) +
       '<span class="tab-name">' + D(t.name) + "</span>" +
       mark(t) +
       (t.state === "exited" ? '<span class="tab-exit">' + T("status.exited", { code: t.code }) + "</span>" : "") +
@@ -1104,10 +1140,14 @@ function output(kind, opts) {
         '  <span class="t-ok">+</span> apps/desktop/src-tauri/terminal-host/src/main.rs\n\n' +
         '<span class="t-warn">?</span> Run <span class="t-acc">cargo build -p longclaw-terminal-host</span>?\n' +
         '  <span class="t-acc">❯ 1. Yes</span>\n    2. Yes, and don\'t ask again\n    3. No, tell Claude what to do\n';
-    case "claude2":
-      return '<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> claude --session-id 2b91…\n\n' +
-        '<span class="t-acc">●</span> Updating apps/website/src/content/changelog/0.4.0.md\n' +
-        '<span class="t-dim">  ⎿ Writing… (14s · esc to interrupt)</span>\n';
+    case "codex":
+      return '<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> codex\n\n' +
+        '<span class="t-acc">•</span> Updated apps/website/src/content/changelog/0.4.0.md\n' +
+        '<span class="t-ok">✓</span> Done. The 0.4.0 entry lists terminals and the project rail.\n\n<span class="t-acc">›</span> ';
+    case "grok":
+      return '<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> grok\n\n' +
+        '<span class="t-acc">●</span> Reading .longclaw/tickets/LC-291a/ticket.md\n' +
+        '<span class="t-dim">  Thinking…</span>\n';
     case "vite":
       return '<span class="t-dim">~/personal/repo/longclaw</span> <span class="t-acc">❯</span> npm run dev\n\n' +
         '  <span class="t-ok">VITE v7.1.3</span>  ready in <b>412 ms</b>\n\n' +
@@ -1155,7 +1195,7 @@ function terminalTab(t, opts) {
     : '<h2 title="' + T("term.header.name.title") + '">' + D(t.name) + "</h2>";
   return '<div class="terminal-tab">' +
     '<header class="terminal-header' + (o.bare ? " bare" : "") + '">' +
-      name + chip +
+      glyph(t) + name + chip +
       '<span class="term-state">' + mark(t) + "<span>" + statusWords(t) + "</span></span>" +
       '<div class="toolbar-actions">' +
         '<button tabindex="0" class="icon-button" aria-label="' + T("term.header.splitv") + '" title="' + T("term.header.splitv.title") + '" aria-keyshortcuts="Meta+D">' + G.splitv + "</button>" +
@@ -1190,8 +1230,8 @@ function dialog(title, body, cancel, confirm, tone, wide, act) {
   "</div></div>";
 }
 
-function ticketPanel(key, title, menuOpen, desc) {
-  return '<aside class="ticket-panel" aria-label="' + D(key) + '">' +
+function ticketPanel(key, title, menuOpen, desc, docked) {
+  return '<aside class="ticket-panel' + (docked ? " docked" : "") + '" aria-label="' + D(key) + '">' +
     '<header class="panel-header"><span class="id-chip">' + D(key) + "</span>" +
       '<div class="panel-header-actions">' +
         '<button tabindex="0" class="secondary small' + (menuOpen ? " open" : "") + '" aria-label="' + T("ticket.term.button.aria", { key }) + '" aria-haspopup="menu" aria-expanded="' + menuOpen + '" data-act="flow-term-btn">' + G.term + " " + T("ticket.term.button") + "</button>" +
@@ -1205,7 +1245,7 @@ function ticketPanel(key, title, menuOpen, desc) {
 function windowFrame(o) {
   return '<div class="h-window" style="width:' + app.width + 'px"><div class="app-frame"><main class="app-shell has-rail">' +
     rail(o) + projectColumn(o) +
-    '<section class="main-panel">' + o.main + "</section>" +
+    '<section class="main-panel' + (o.docked ? " has-docked-panel" : "") + '">' + o.main + (o.docked || "") + "</section>" +
     "</main></div>" + (o.overlay || "") + "</div>";
 }
 
@@ -1220,7 +1260,7 @@ const SCENES = [
     notes: ["The whole window, in the longclaw project, with five terminals in every row state. The rail's tiles each wear their own project's theme. <em>aibytes</em> has one agent waiting, and <em>infra-notes</em> is unreachable. Switch the tab to see Board and a terminal in the same window."],
     ask: [
       "Does the rail read as <em>projects</em> at a glance, with five tiles in five themes, or as decoration? Is 36px enough to tell <em>longclaw</em> from <em>lists</em> (both L) without hovering?",
-      "Can you tell the four row states apart without the colour: needs you (solid dot), working (ring), running (small dot), exited (words)? Is any of them noisier than it should be?",
+      "Can you tell the row states apart without the colour: needs you (bell), done (dot), in progress (dotted circle), exited (words)? With the agent's mark leading the row, does the row say which agent it is before you read the name?",
       "With Board selected, does the column still read as the project's own navigation, or does it look like a second project list?",
     ],
     controls: [{ key: "tab", label: "tab", options: [["board", "Board"], ["t1", "LC-291a terminal"], ["t2", "npm run dev"]] }],
@@ -1233,26 +1273,41 @@ const SCENES = [
     id: "terminal",
     label: "B · The terminal tab",
     notes: [
-      "A terminal fills the main area. Its one-row header has the name (double-click to rename), the ticket chip on ticket terminals, the status in words, and Split Vertically, Split Horizontally and Close. Splits are panes inside one terminal: one row in the column, one stop on ⌃Tab. Unfocused panes dim, iTerm2-style.",
-      "The ticket panel can open beside a terminal (the chip opens it). Here it overlays the right edge the way it does over Board today.",
+      "A terminal fills the main area. Its one-row header has the running agent's mark (or the terminal glyph), the name (double-click to rename), the ticket chip on ticket terminals, the status in words, and Split Vertically, Split Horizontally and Close. Splits are panes inside one terminal: one row in the column, one stop on ⌃Tab. Unfocused panes dim, iTerm2-style.",
+      "<strong>Changed in review.</strong> The ticket panel no longer overlays a terminal. The chip docks it beside the terminal, which gives up the width and is resized to the columns left, so nothing is hidden behind the panel. Below a 60-column floor (the 760px window) it does not dock: the chip switches to Board and opens the ticket there, as today.",
+      "<strong>Changed in review.</strong> The row and the header lead with the running agent's mark — Claude Code, Codex, Grok — and fall back to the terminal glyph. The marks here are stand-ins drawn in ink; the shipped marks are an asset question. The agent is known from the foreground process's name, so any agent on the list gets its mark; only the agents with hooks (Claude Code, Codex) get <em>needs you</em> and <em>done</em>. Grok, without hooks, shows the in-progress circle while it runs.",
+      "<strong>Changed in review.</strong> The status after the name: a bell when the agent needs you, a green dot when its turn is done (until you prompt it again), a dotted circle while something is in progress — turning while an agent works, still for a command like <code>npm run dev</code>.",
     ],
     ask: [
       "Is the focused pane obvious in a three-way split, with dimmed text plus a 1px accent edge? Would you want a stronger signal?",
-      "Does the status in the header (“Claude Code needs your input”) earn its place in a row that already has the dot in the sidebar?",
-      "With the ticket panel open beside the terminal, is there still enough terminal at 1180px? At 760px?",
+      "Does the status in the header (“Claude Code needs your input”) earn its place in a row that already has the bell in the sidebar?",
+      "Docked at 1180px, is 340px of panel and the terminal's remaining columns the right split? At 760px, is switching to Board the right answer, or should the chip do nothing there?",
+      "Is a still dotted circle right for a dev server that never finishes, or should a running command show no mark at all?",
     ],
     controls: [
       { key: "split", label: "split", options: [["none", "none"], ["v", "⌘D side by side"], ["h", "⇧⌘D stacked"], ["vh", "both"]] },
-      { key: "status", label: "status", options: [["needs", "needs you"], ["working", "working"], ["running", "command"], ["idle", "idle"], ["exited", "exited"]] },
+      { key: "agent", label: "agent", options: [["claude", "Claude Code"], ["codex", "Codex"], ["grok", "Grok (no hooks)"], ["none", "none — a shell"]] },
+      { key: "status", label: "status", options: [["needs", "needs you"], ["working", "working"], ["done", "done"], ["running", "command"], ["idle", "idle"], ["exited", "exited"]] },
       { key: "panel", label: "ticket panel", options: [["closed", "closed"], ["open", "open"]] },
     ],
     render: () => {
-      const t = lcTerm({ state: app.status, command: "npm run dev", code: 1 });
+      const ag = app.agent === "none" ? null : app.agent;
+      const agentState = ["needs", "working", "done"].includes(app.status);
+      /* A shell has no agent states, and an agent without hooks has only the
+         foreground process's: both read as a command running. */
+      const state = agentState && (!ag || ag === "grok") ? "running" : app.status;
+      const command = ag ? DATA.agents[ag] : "npm run dev";
+      const out = state === "exited" ? "cargo" : state === "idle" ? "shell" : ag ? (ag === "claude" ? "claude" : ag) : "vite";
+      const t = lcTerm({ state, command, code: 1, agent: ag, out });
+      const terms = [t].concat(DATA.terminals.slice(1));
+      const title = DATA.columns[1][2][0][1];
+      if (app.panel === "open" && app.width < 900)
+        return windowFrame({ tab: "board", terminals: terms, main: boardTab({ selectedCard: "LC-291a" }), overlay: ticketPanel("LC-291a", title, false) });
       return windowFrame({
         tab: "t1",
-        terminals: [t].concat(DATA.terminals.slice(1)),
+        terminals: terms,
         main: terminalTab(t, { split: app.split }),
-        overlay: app.panel === "open" ? ticketPanel("LC-291a", DATA.columns[1][2][0][1], false) : "",
+        docked: app.panel === "open" ? ticketPanel("LC-291a", title, false, null, true) : "",
       });
     },
   },
@@ -1288,7 +1343,7 @@ const SCENES = [
          ticket that has one already, a second shell (6). Open Terminal on a
          ticket with a live terminal adds nothing — it selects t1. */
       const added = step === 3 && !live ? { id: "tn", name: named, ticket: key, state: "idle", out: "new" }
-        : step === 4 ? { id: "tn", name: named, ticket: key, state: "working", agent: true, out: "agentstart" }
+        : step === 4 ? { id: "tn", name: named, ticket: key, state: "working", agent: "claude", out: "agentstart" }
         : step === 5 ? { id: "tn", name: named, ticket: key, state: "idle", out: "new" }
         : null;
       const terms = DATA.terminals.concat(added ? [added] : []);
@@ -1306,9 +1361,9 @@ const SCENES = [
       } else {
         const t = terms.find((x) => x.id === selected);
         main = terminalTab(t, { kind: t.id === "tn" ? t.out : undefined, key });
-        overlay = ticketPanel(key, title, false, desc);
       }
-      return windowFrame({ tab: selected, terminals: terms, main, overlay });
+      const docked = step >= 3 && app.width >= 900 ? ticketPanel(key, title, false, desc, true) : "";
+      return windowFrame({ tab: selected, terminals: terms, main, overlay, docked });
     },
   },
   {
@@ -1396,10 +1451,10 @@ const SCENES = [
         overlay = dialog(T("quitstop.title"),
           "<p>" + T("quitstop.body") + "</p>" +
           '<ul class="running-list">' +
-            '<li><span class="term-mark needs" aria-hidden="true"></span>' + D("longclaw · LC-291a") + " — <code>" + D("claude") + "</code></li>" +
-            '<li><span class="term-mark working" aria-hidden="true"></span>' + D("longclaw · LC-288d") + " — <code>" + D("claude") + "</code></li>" +
-            '<li><span class="term-mark running" aria-hidden="true"></span>' + D("longclaw") + " — <code>" + D("npm run dev") + "</code></li>" +
-            '<li><span class="term-mark needs" aria-hidden="true"></span>' + D("aibytes · AB-12") + " — <code>" + D("codex") + "</code></li>" +
+            '<li>' + mark({ state: "needs" }) + '' + D("longclaw · LC-291a") + " — <code>" + D("claude") + "</code></li>" +
+            '<li>' + mark({ state: "working" }) + '' + D("longclaw · LC-288d") + " — <code>" + D("codex") + "</code></li>" +
+            '<li>' + mark({ state: "running" }) + '' + D("longclaw") + " — <code>" + D("npm run dev") + "</code></li>" +
+            '<li>' + mark({ state: "needs" }) + '' + D("aibytes · AB-12") + " — <code>" + D("codex") + "</code></li>" +
             /* The list stops at four; the rest are counted, not listed. */
             '<li class="h-note">' + T("quitstop.more", { count: 3 }) + "</li>" +
           "</ul>" +
@@ -1435,7 +1490,7 @@ const SCENES = [
       const onTicket = app.paletteOn === "ticket";
       const tkey = "LC-289y";
       const ticketRows = onTicket ? [{ label: T("palette.ticket.open", { key: tkey }), glyph: G.term, tag: "" }, { label: T("palette.ticket.agent", { key: tkey }), glyph: G.term, tag: "" }] : [];
-      const tabRows = [{ label: T("nav.board"), glyph: G.board, tag: "" }].concat(DATA.terminals.map((t) => ({ label: D(t.name), glyph: G.term, tag: T("palette.tab.terminal"), mark: mark(t) })));
+      const tabRows = [{ label: T("nav.board"), glyph: G.board, tag: "" }].concat(DATA.terminals.map((t) => ({ label: D(t.name), glyphHtml: glyph(t), tag: T("palette.tab.terminal"), mark: mark(t) })));
       const cmdRows = [
         { label: T("palette.newterm"), tag: T("palette.newterm.tag") },
         onTicket ? null : { label: T("palette.clear"), tag: "" },
@@ -1444,6 +1499,7 @@ const SCENES = [
       ];
       const match = (r) => !q || r.label.toLowerCase().includes(q);
       const row = (r, active) => '<button tabindex="-1" role="option" aria-selected="' + active + '"' + (active ? ' class="active"' : "") + ">" +
+        (r.glyphHtml ? '<span style="display:inline-grid;margin-right:8px">' + r.glyphHtml + "</span>" : "") +
         (r.glyph ? '<span class="tab-glyph" style="display:inline-grid;margin-right:8px;color:var(--lc-ink-3)">' + r.glyph + "</span>" : "") +
         '<span class="palette-label">' + r.label + "</span>" + (r.mark ? " " + r.mark : "") +
         (r.tag ? '<small class="palette-tag">· ' + r.tag + "</small>" : "") + "</button>";
@@ -1559,7 +1615,7 @@ const SCENES = [
       if (app.gone === "remove") {
         const overlay = dialog(T("remove.title", { name: "longclaw" }),
           "<p>" + T("remove.body") + "</p><p>" + T("remove.terminals", { count: 5 }) + "</p>" +
-          '<ul class="running-list"><li><span class="term-mark needs" aria-hidden="true"></span>' + D("LC-291a") + " — <code>" + D("claude") + '</code></li><li><span class="term-mark working" aria-hidden="true"></span>' + D("LC-288d") + " — <code>" + D("claude") + '</code></li><li><span class="term-mark running" aria-hidden="true"></span><code>' + D("npm run dev") + "</code></li></ul>",
+          '<ul class="running-list"><li>' + mark({ state: "needs" }) + '' + D("LC-291a") + " — <code>" + D("claude") + '</code></li><li>' + mark({ state: "working" }) + '' + D("LC-288d") + " — <code>" + D("codex") + '</code></li><li>' + mark({ state: "running" }) + '<code>' + D("npm run dev") + "</code></li></ul>",
           T("close.cancel"), T("remove.confirm"));
         return windowFrame({ tab: "board", main: boardTab(), overlay });
       }
