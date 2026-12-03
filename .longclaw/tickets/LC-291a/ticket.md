@@ -11,7 +11,7 @@ labels:
   - platform
   - post-mvp
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T05:31:40.684Z
+updated_at: 2026-12-03T05:36:50.723Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -87,7 +87,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 - **Clearing:** ⌘K stays the palette, so clearing is _Clear terminal_ in the palette (listed at the root while a terminal is focused) and in the pane menu. `⌃L` works as usual.
 - **A terminal row leads with what is running:** the running agent's mark (Claude Code, Codex, Grok, …), and the terminal glyph otherwise. The agent is known from the foreground process's name against a list of known agents, so an agent without hooks still gets its mark. The same mark leads the terminal header and the palette's Tabs row.
 - **Statuses after the name**, always also in words in the tooltip and `aria-label`:
-  - **Agent needs you:** a bell, in the human accent, and the whole row outlined and washed in that accent so it is found by eye down the list.
+  - **Agent needs you:** a filled bell, in the human accent, and the whole row outlined and washed in that accent so it is found by eye down the list.
   - **Agent done:** a green dot, until the next prompt.
   - **Agent running:** a dotted circle. It turns while the agent works, and stays still for an agent without hooks.
   - **Command running:** no mark. The row is the terminal glyph and the name.
@@ -910,6 +910,20 @@ changes:
 id: evt_7432c556
 kind: update
 occurred_at: 2026-12-03T05:31:40.684Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7ac40f40
+kind: update
+occurred_at: 2026-12-03T05:36:50.723Z
 actor:
   type: agent
   id: claude-code

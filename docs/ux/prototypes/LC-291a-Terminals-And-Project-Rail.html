@@ -979,7 +979,8 @@ const G = {
   splitv: SVG('<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M8 2.5v11"/>'),
   splith: SVG('<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 8h12"/>'),
   close: SVG('<path d="M4 4l8 8M12 4l-8 8"/>'),
-  bell: SVG('<path d="M4.5 11V7.5a3.5 3.5 0 0 1 7 0V11l1 1.2h-9z"/><path d="M6.8 13.8a1.3 1.3 0 0 0 2.4 0"/>', 13),
+  /* Filled, so it reads as a mark rather than a control (review of scene B). */
+  bell: SVG('<path d="M4.5 11V7.5a3.5 3.5 0 0 1 7 0V11l1 1.2h-9z" fill="currentColor"/><path d="M6.8 13.8a1.3 1.3 0 0 0 2.4 0"/>', 13),
   progress: SVG('<circle cx="8" cy="8" r="5.5" stroke-dasharray="1.4 2.3"/>', 12),
   /* Stand-ins for the agents' marks, not the marks themselves. */
   claude: SVG('<path d="M8 2.5v3.5M8 10v3.5M2.5 8H6M10 8h3.5M4.1 4.1l2.5 2.5M9.4 9.4l2.5 2.5M4.1 11.9l2.5-2.5M9.4 6.6l2.5-2.5"/>'),
@@ -1298,12 +1299,10 @@ const SCENES = [
       "<strong>Changed in review.</strong> The ticket panel no longer overlays a terminal. The chip docks it beside the terminal, which gives up the width and is resized to the columns left, so nothing is hidden behind the panel. Below a 60-column floor (the 760px window) the window holds only the sidebar and the terminal, so the chip is not drawn. Opening the ticket from Board or ⌘K changes the tab; the terminal keeps running and is one click away in the sidebar. A panel docked when the window narrows past the floor closes.",
       "<strong>Changed in review.</strong> The row and the header lead with the running agent's mark — Claude Code, Codex, Grok — and fall back to the terminal glyph. The marks here are stand-ins drawn in ink; the shipped marks are an asset question. The agent is known from the foreground process's name, so any agent on the list gets its mark; only the agents with hooks (Claude Code, Codex) get <em>needs you</em> and <em>done</em>. Grok, without hooks, shows the in-progress circle while it runs.",
       "<strong>Changed in review.</strong> The status after the name: a bell when the agent needs you, a green dot when its turn is done (until you prompt it again), a dotted circle while an agent runs — turning while it works. A command like <code>npm run dev</code> shows no mark: its row is just the terminal glyph and the name.",
-      "<strong>Settled in review.</strong> The bell alone is enough in the header. A row whose agent needs you is also outlined and washed in the human accent, so it is found by eye down the list.",
+      "<strong>Settled in review.</strong> The bell alone is enough in the header. A row whose agent needs you is also outlined and washed in the human accent, so it is found by eye down the list — enough, and not louder than the selected tab. The bell is filled.",
       "<strong>Settled in review.</strong> The focused pane's dim-plus-edge signal stays. The docked panel at 340px is the right split. Every project tile in the rail counts its agents that need you — the current project's too, so the 1 on <em>longclaw</em> is the bell below it.",
     ],
-    ask: [
-      "Is the outlined, washed row enough to find the terminal that needs you without being louder than the selected tab?",
-    ],
+    ask: [],
     controls: [
       { key: "split", label: "split", options: [["none", "none"], ["v", "⌘D side by side"], ["h", "⇧⌘D stacked"], ["vh", "both"]] },
       { key: "agent", label: "agent", options: [["claude", "Claude Code"], ["codex", "Codex"], ["grok", "Grok (no hooks)"], ["none", "none — a shell"]] },
