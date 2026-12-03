@@ -170,6 +170,26 @@ function terminalsFlagFindings({ defaultFeatures, sources }) {
   return findings;
 }
 
+/**
+ * The terminal host is not in a release build (LC-291a).
+ *
+ * The host is its own package, and the app reaches it only through the
+ * `terminals` feature. The checks above read `src-tauri/src` and the app's
+ * own manifest, so the host's process launches and its dependencies are
+ * outside them; what keeps that honest is that a release does not compile the
+ * host at all. This holds it on the graph `cargo tree` reads with no features,
+ * which is the graph a release builds. Launch deletes this rule with the flag.
+ */
+const TERMINAL_HOST = "longclaw-terminal-host";
+
+function terminalHostFindings(rows) {
+  return rows.some(([, name]) => name === TERMINAL_HOST)
+    ? [
+        `${TERMINAL_HOST} is in the release dependency graph: only the \`terminals\` feature may bring it in (LC-291a)`,
+      ]
+    : [];
+}
+
 /** The one arrival ADR 0014 sanctions. Almost everything below rides under it. */
 const SANCTIONED_ROOT = "tauri-plugin-updater";
 
@@ -481,6 +501,19 @@ if (SELF_TEST) {
     },
   ];
 
+  const hostCases = [
+    {
+      what: "a release graph without the terminal host",
+      rows: rows([1, SANCTIONED_ROOT]),
+      red: false,
+    },
+    {
+      what: "the terminal host in a release graph",
+      rows: rows([1, SANCTIONED_ROOT], [1, TERMINAL_HOST], [2, "libc"]),
+      red: true,
+    },
+  ];
+
   const wrong = cases
     .filter(
       (probe) => networkArrivalFindings(probe.rows).length > 0 !== probe.red,
@@ -499,6 +532,11 @@ if (SELF_TEST) {
       terminalsCases.filter(
         (probe) => terminalsFlagFindings(probe.flags).length > 0 !== probe.red,
       ),
+    )
+    .concat(
+      hostCases.filter(
+        (probe) => terminalHostFindings(probe.rows).length > 0 !== probe.red,
+      ),
     );
   if (wrong.length > 0) {
     console.error(
@@ -513,7 +551,7 @@ if (SELF_TEST) {
     process.exit(1);
   }
   console.log(
-    `release-audit --self-test: the allowlist accepts ${cases.filter((probe) => !probe.red).length} narrow graphs and rejects ${cases.filter((probe) => probe.red).length} broad ones; the frozen set accepts ${frozenCases.filter((probe) => !probe.red).length} and rejects ${frozenCases.filter((probe) => probe.red).length}; the privileged rule accepts ${privilegedCases.filter((probe) => !probe.red).length} and rejects ${privilegedCases.filter((probe) => probe.red).length}; the terminals flag accepts ${terminalsCases.filter((probe) => !probe.red).length} release and rejects ${terminalsCases.filter((probe) => probe.red).length}`,
+    `release-audit --self-test: the allowlist accepts ${cases.filter((probe) => !probe.red).length} narrow graphs and rejects ${cases.filter((probe) => probe.red).length} broad ones; the frozen set accepts ${frozenCases.filter((probe) => !probe.red).length} and rejects ${frozenCases.filter((probe) => probe.red).length}; the privileged rule accepts ${privilegedCases.filter((probe) => !probe.red).length} and rejects ${privilegedCases.filter((probe) => probe.red).length}; the terminals flag accepts ${terminalsCases.filter((probe) => !probe.red).length} release and rejects ${terminalsCases.filter((probe) => probe.red).length}; the terminal-host rule accepts ${hostCases.filter((probe) => !probe.red).length} and rejects ${hostCases.filter((probe) => probe.red).length}`,
   );
   process.exit(0);
 }
@@ -727,6 +765,7 @@ if (hostRows) {
   }
   for (const finding of networkArrivalFindings(hostRows)) fail(finding);
   for (const finding of frozenSetFindings(hostRows)) fail(finding);
+  for (const finding of terminalHostFindings(hostRows)) fail(finding);
 }
 
 const tauriConfig = readJson(join(appRoot, "src-tauri/tauri.conf.json"));
@@ -1095,5 +1134,5 @@ report({
   remedy:
     "release boundary violation(s) — the v0 boundary is docs/acceptance/release-candidate.md:",
   clean:
-    "narrow Tauri capabilities, every network-capable crate arriving under the sanctioned updater dependency or the one client the app declares beside it, that client declared with no feature the updater did not already ask for, the frozen set of network-capable crates unchanged, update endpoints and the star count's two constants on sanctioned hosts only and naming the repository the frontend does, no telemetry dependency, no network, process or update-path call anywhere else in shipped source, and no release path that turns the terminals flag on",
+    "narrow Tauri capabilities, every network-capable crate arriving under the sanctioned updater dependency or the one client the app declares beside it, that client declared with no feature the updater did not already ask for, the frozen set of network-capable crates unchanged, update endpoints and the star count's two constants on sanctioned hosts only and naming the repository the frontend does, no telemetry dependency, no network, process or update-path call anywhere else in shipped source, no release path that turns the terminals flag on, and no terminal host in the release graph",
 });

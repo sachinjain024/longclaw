@@ -1,0 +1,416 @@
+//! The host's socket protocol (LC-291a, spec § The host and Testing seam 1).
+//!
+//! The socket carries frames. A frame is a JSON header and a byte payload,
+//! each preceded by its length as a big-endian `u32`:
+//!
+//! ```text
+//! u32 header length | header (JSON object with a "type") | u32 payload length | payload
+//! ```
+//!
+//! The payload carries terminal bytes (input, output, a snapshot) so they cross
+//! without encoding; it is empty for every other frame. Headers are the two
+//! closed, tagged shapes below, camelCase on the wire as ADR 0007 has the app's
+//! own IPC: a client sends a [`Request`], the host sends a [`Message`].
+//!
+//! | request  | answer                                             |
+//! |----------|----------------------------------------------------|
+//! | `hello`  | `hello`                                            |
+//! | `create` | `created`                                          |
+//! | `attach` | `snapshot` (the repaint as payload), then the stream: `output` frames, and `exit` last |
+//! | `detach` | none; the stream stops                             |
+//! | `input`  | none; the payload is written to the shell          |
+//! | `resize` | none                                               |
+//! | `list`   | `terminals`                                        |
+//!
+//! A request the host refuses is answered with an `error`, in ADR 0010's shape
+//! (`code`, `message`, `recoverable`, `context`), and the connection stays
+//! open. The spec fixes one thing about the shapes: `hello` and its answer
+//! never change, so a newer app can always ask an older host what it speaks.
+//!
+//! A frame is at most [`MAX_FRAME`] bytes in each part, so a corrupt length
+//! cannot make either side allocate without bound.
+
+use std::collections::BTreeMap;
+use std::io::{self, Read, Write};
+use std::path::PathBuf;
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// The version `hello` reports. A change to any shape other than `hello`
+/// raises it.
+pub const PROTOCOL_VERSION: u32 = 1;
+
+/// The largest header or payload either side accepts.
+pub const MAX_FRAME: u32 = 16 * 1024 * 1024;
+
+/// A terminal's id, unique within one host.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct TerminalId(pub String);
+
+impl std::fmt::Display for TerminalId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// A terminal's size in cells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Size {
+    pub cols: u16,
+    pub rows: u16,
+}
+
+impl Size {
+    /// The range a side may be: a terminal of one column cannot wrap, and a
+    /// thousand is past any screen.
+    pub const RANGE: std::ops::RangeInclusive<u16> = 2..=1000;
+
+    pub fn is_valid(self) -> bool {
+        Self::RANGE.contains(&self.cols) && Self::RANGE.contains(&self.rows)
+    }
+}
+
+/// What a client asks of the host.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Request {
+    Hello {
+        protocol_version: u32,
+    },
+    /// Start a shell. `cwd` is the project root; `ticket` is set on a
+    /// ticket's terminal.
+    Create {
+        #[serde(flatten)]
+        size: Size,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cwd: Option<PathBuf>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ticket: Option<String>,
+    },
+    Attach {
+        id: TerminalId,
+    },
+    Detach {
+        id: TerminalId,
+    },
+    /// The payload is the bytes to write.
+    Input {
+        id: TerminalId,
+    },
+    Resize {
+        id: TerminalId,
+        #[serde(flatten)]
+        size: Size,
+    },
+    List,
+}
+
+/// What the host sends.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Message {
+    Hello {
+        protocol_version: u32,
+        /// Whether this host is waiting to receive another host's terminals
+        /// (checklist 2.3). Always false until then.
+        handoff: bool,
+    },
+    Created {
+        id: TerminalId,
+        pid: u32,
+    },
+    /// The payload repaints the terminal on a fresh one of this size.
+    Snapshot {
+        id: TerminalId,
+        #[serde(flatten)]
+        size: Size,
+    },
+    /// The payload is what the shell wrote.
+    Output {
+        id: TerminalId,
+    },
+    /// The shell has ended: the last frame for this terminal. `code` is its
+    /// exit status, or `signal` the signal that ended it.
+    Exit {
+        id: TerminalId,
+        code: Option<i32>,
+        signal: Option<i32>,
+    },
+    Terminals {
+        terminals: Vec<TerminalInfo>,
+    },
+    Error(HostError),
+}
+
+/// One entry of `terminals`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalInfo {
+    pub id: TerminalId,
+    pub pid: u32,
+    pub exited: bool,
+    /// How many clients are receiving its stream.
+    pub attached: usize,
+}
+
+/// A refused request, in ADR 0010's shape.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HostError {
+    pub code: ErrorCode,
+    pub message: String,
+    /// Whether trying again may succeed.
+    pub recoverable: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub context: BTreeMap<String, String>,
+}
+
+/// What a client switches on. Closed: a new failure gets a new code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorCode {
+    /// The frame is not a request this host knows, or a field is out of range.
+    BadRequest,
+    /// No terminal has that id.
+    UnknownTerminal,
+    /// The shell could not be started.
+    SpawnFailed,
+    /// Writing to or resizing the terminal failed.
+    TerminalIo,
+}
+
+impl HostError {
+    pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
+        HostError {
+            code,
+            message: message.into(),
+            recoverable: matches!(code, ErrorCode::SpawnFailed | ErrorCode::TerminalIo),
+            context: BTreeMap::new(),
+        }
+    }
+
+    pub fn with(mut self, key: &str, value: impl Into<String>) -> Self {
+        self.context.insert(key.to_owned(), value.into());
+        self
+    }
+}
+
+/// One frame as read off the wire: a header not yet known to be well formed,
+/// and the payload.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Frame {
+    pub header: Value,
+    pub payload: Vec<u8>,
+}
+
+impl Frame {
+    /// The header as `T`, or why it is not one.
+    pub fn decode<T: DeserializeOwned>(&self) -> Result<T, serde_json::Error> {
+        T::deserialize(&self.header)
+    }
+}
+
+/// Write `header` and `payload` as one frame, in one write, so two writers
+/// sharing a socket cannot interleave halves of their frames.
+pub fn write_frame(
+    writer: &mut impl Write,
+    header: &impl Serialize,
+    payload: &[u8],
+) -> io::Result<()> {
+    let header = serde_json::to_vec(header)?;
+    let mut bytes = Vec::with_capacity(8 + header.len() + payload.len());
+    bytes.extend_from_slice(&length(header.len())?.to_be_bytes());
+    bytes.extend_from_slice(&header);
+    bytes.extend_from_slice(&length(payload.len())?.to_be_bytes());
+    bytes.extend_from_slice(payload);
+    writer.write_all(&bytes)?;
+    writer.flush()
+}
+
+/// The next frame, or `None` when the other side closed between frames.
+pub fn read_frame(reader: &mut impl Read) -> io::Result<Option<Frame>> {
+    let mut length = [0u8; 4];
+    match reader.read_exact(&mut length) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
+        Err(error) => return Err(error),
+    }
+    let header = read_part(reader, u32::from_be_bytes(length))?;
+    let header: Value = serde_json::from_slice(&header)?;
+    if !header.is_object() {
+        return Err(invalid("a frame header is not a JSON object"));
+    }
+    reader.read_exact(&mut length)?;
+    let payload = read_part(reader, u32::from_be_bytes(length))?;
+    Ok(Some(Frame { header, payload }))
+}
+
+fn read_part(reader: &mut impl Read, length: u32) -> io::Result<Vec<u8>> {
+    if length > MAX_FRAME {
+        return Err(invalid("a frame is larger than MAX_FRAME"));
+    }
+    let mut bytes = vec![0; length as usize];
+    reader.read_exact(&mut bytes)?;
+    Ok(bytes)
+}
+
+fn length(size: usize) -> io::Result<u32> {
+    u32::try_from(size)
+        .ok()
+        .filter(|&size| size <= MAX_FRAME)
+        .ok_or_else(|| invalid("a frame is larger than MAX_FRAME"))
+}
+
+fn invalid(message: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn id(id: &str) -> TerminalId {
+        TerminalId(id.into())
+    }
+
+    #[test]
+    fn a_frame_round_trips_with_and_without_a_payload() {
+        let mut wire = Vec::new();
+        write_frame(&mut wire, &Request::List, b"").unwrap();
+        write_frame(&mut wire, &Request::Input { id: id("t1") }, b"ls\r\x00\xff").unwrap();
+        let mut reader = wire.as_slice();
+        let first = read_frame(&mut reader).unwrap().unwrap();
+        assert_eq!(first.decode::<Request>().unwrap(), Request::List);
+        assert!(first.payload.is_empty());
+        let second = read_frame(&mut reader).unwrap().unwrap();
+        assert_eq!(
+            second.decode::<Request>().unwrap(),
+            Request::Input { id: id("t1") }
+        );
+        assert_eq!(second.payload, b"ls\r\x00\xff");
+        assert_eq!(read_frame(&mut reader).unwrap(), None, "a clean end");
+    }
+
+    /// The wire shapes, pinned: the app's host client will be written against
+    /// these, and `hello` may never change.
+    #[test]
+    fn the_shapes_on_the_wire() {
+        let cases = [
+            (
+                serde_json::to_value(Request::Hello {
+                    protocol_version: 1,
+                })
+                .unwrap(),
+                json!({ "type": "hello", "protocolVersion": 1 }),
+            ),
+            (
+                serde_json::to_value(Message::Hello {
+                    protocol_version: 1,
+                    handoff: false,
+                })
+                .unwrap(),
+                json!({ "type": "hello", "protocolVersion": 1, "handoff": false }),
+            ),
+            (
+                serde_json::to_value(Request::Create {
+                    size: Size { cols: 80, rows: 24 },
+                    cwd: Some("/p".into()),
+                    ticket: None,
+                })
+                .unwrap(),
+                json!({ "type": "create", "cols": 80, "rows": 24, "cwd": "/p" }),
+            ),
+            (
+                serde_json::to_value(Message::Snapshot {
+                    id: id("t1"),
+                    size: Size { cols: 80, rows: 24 },
+                })
+                .unwrap(),
+                json!({ "type": "snapshot", "id": "t1", "cols": 80, "rows": 24 }),
+            ),
+            (
+                serde_json::to_value(Message::Exit {
+                    id: id("t1"),
+                    code: Some(3),
+                    signal: None,
+                })
+                .unwrap(),
+                json!({ "type": "exit", "id": "t1", "code": 3, "signal": null }),
+            ),
+            (
+                serde_json::to_value(Message::Error(
+                    HostError::new(ErrorCode::UnknownTerminal, "No terminal t9.").with("id", "t9"),
+                ))
+                .unwrap(),
+                json!({
+                    "type": "error",
+                    "code": "unknown_terminal",
+                    "message": "No terminal t9.",
+                    "recoverable": false,
+                    "context": { "id": "t9" },
+                }),
+            ),
+        ];
+        for (actual, expected) in cases {
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn a_request_parses_from_the_wire_shape() {
+        let frame = Frame {
+            header: json!({ "type": "resize", "id": "t2", "cols": 100, "rows": 30 }),
+            payload: Vec::new(),
+        };
+        assert_eq!(
+            frame.decode::<Request>().unwrap(),
+            Request::Resize {
+                id: id("t2"),
+                size: Size {
+                    cols: 100,
+                    rows: 30
+                }
+            }
+        );
+        let unknown = Frame {
+            header: json!({ "type": "reboot" }),
+            payload: Vec::new(),
+        };
+        assert!(unknown.decode::<Request>().is_err());
+    }
+
+    #[test]
+    fn a_frame_cut_short_is_an_error_not_an_end() {
+        let mut wire = Vec::new();
+        write_frame(&mut wire, &Request::List, b"").unwrap();
+        wire.truncate(wire.len() - 2);
+        assert!(read_frame(&mut wire.as_slice()).is_err());
+    }
+
+    #[test]
+    fn an_oversized_length_is_refused_before_allocating() {
+        let wire = (MAX_FRAME + 1).to_be_bytes();
+        let error = read_frame(&mut wire.as_slice()).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn a_header_that_is_not_an_object_is_refused() {
+        let mut wire = Vec::new();
+        wire.extend_from_slice(&2u32.to_be_bytes());
+        wire.extend_from_slice(b"[]");
+        wire.extend_from_slice(&0u32.to_be_bytes());
+        assert!(read_frame(&mut wire.as_slice()).is_err());
+    }
+}
