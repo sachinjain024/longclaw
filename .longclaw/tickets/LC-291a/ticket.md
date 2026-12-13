@@ -8,7 +8,7 @@ priority: none
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-13T18:13:01.706Z
+updated_at: 2026-12-13T18:46:58.592Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -471,7 +471,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 - [ ] 1.2 Sidebar: + tile replaces footer pair; create form opens in the options column; Starred removed (flagged) <!-- longclaw:item=ck_1b07f2d3 -->
 - [ ] 1.3 Sidebar: options column with identity header, Board and an empty Terminals section; a11y:audit rows <!-- longclaw:item=ck_265f0c1f -->
 - [x] 2.1 Host spike: longclaw-terminal-host crate, one PTY, alacritty_terminal screen model, snapshot on reattach <!-- longclaw:item=ck_8fea5f4c -->
-- [ ] 2.2 Host spike: endpoint claim (link then rename), flock, peer-uid check, can't-tell-is-alive; unit tests <!-- longclaw:item=ck_09e599ce -->
+- [x] 2.2 Host spike: endpoint claim (link then rename), flock, peer-uid check, can't-tell-is-alive; unit tests <!-- longclaw:item=ck_09e599ce -->
 - [ ] 2.3 Host spike: SCM_RIGHTS handover between two builds with start-time check; probe:terminal handover case with --self-test <!-- longclaw:item=ck_5ba6a6f4 -->
 - [ ] 2.4 Host spike: SMAppService LaunchAgent with KeepAlive on crash; dies at logout <!-- longclaw:item=ck_6605cdb5 -->
 - [ ] 3.1 Terminals: xterm.js (WebGL, fit, search, unicode11, web-links) over a Tauri Channel; token palettes; npm run matrix <!-- longclaw:item=ck_7b7eb668 -->
@@ -1777,4 +1777,22 @@ changes:
 ### Claude Code updated this ticket
 
 2.1 complete. The code landed in #117. The agent check is done: Grok's and Gemini CLI's hook events and resume commands are confirmed against their documentation and written into the spec (Agents). Two findings for 6.2: Grok's hook payload is camelCase, so adapters map field names as well as event names; and it is unconfirmed whether Grok also runs the user-level Claude Code hooks.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e901d95b
+kind: update
+occurred_at: 2026-12-13T18:46:58.592Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_09e599ce.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+2.2 done on branch lc-291a-host-claim (claim.rs). The host takes an exclusive flock before it touches the socket, so a refusal proves an incumbent dead only to the lock holder. The socket is claimed by binding a private name, hard-linking it into place, proving an incumbent dead by connecting, re-checking the entry's inode, and renaming over it; the well-known name is never unlinked. The folder is made 0700, and one that is someone else's or a link is refused. Every connection is checked with getpeereid. probe() says Alive, Gone (refused or missing, and the lock free) or Unreachable (anything else), and Unreachable never resumes. A second host exits 3. Not tested: the inode re-check against a simultaneous claimer, which can't be staged reliably.
 <!-- /longclaw:event -->

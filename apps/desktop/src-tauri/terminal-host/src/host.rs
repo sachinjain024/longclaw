@@ -32,6 +32,7 @@ use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::term::{Config, Term};
 use alacritty_terminal::vte::ansi::Processor;
 
+use crate::claim::peer_allowed;
 use crate::protocol::{
     read_frame, write_frame, ErrorCode, HostError, Message, Request, Size, TerminalId,
     TerminalInfo, MAX_FRAME, PROTOCOL_VERSION,
@@ -59,7 +60,7 @@ pub struct Options {
 }
 
 /// Serve `listener` until it fails.
-pub fn serve(listener: UnixListener, options: Options) -> io::Result<()> {
+pub fn serve(listener: &UnixListener, options: Options) -> io::Result<()> {
     let host = Arc::new(Host {
         lang: pty::lang(),
         options,
@@ -69,6 +70,11 @@ pub fn serve(listener: UnixListener, options: Options) -> io::Result<()> {
     });
     for stream in listener.incoming() {
         let stream = stream?;
+        // Only the user the host runs as: the folder is private, and this is
+        // the check that does not depend on it.
+        if !peer_allowed(&stream) {
+            continue;
+        }
         let host = Arc::clone(&host);
         thread::spawn(move || host.connection(stream));
     }

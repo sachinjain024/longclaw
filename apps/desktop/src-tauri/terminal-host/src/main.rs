@@ -1,21 +1,22 @@
-//! `longclaw-terminal-host --socket <path> [--shell <program>]`
+//! `longclaw-terminal-host --dir <folder> [--shell <program>]`
 //!
-//! Binds the socket and serves it. Claiming a well-known socket when another
-//! host may hold it is checklist 2.2; until then the path must be free.
+//! Claims the host's endpoint in `<folder>` and serves it. Exits 3 when
+//! another host already has it, so whatever started this one can tell that
+//! apart from a failure.
 
-use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use longclaw_terminal_host::claim::{claim, ClaimError};
 use longclaw_terminal_host::host::{serve, Options};
 
 fn main() -> ExitCode {
-    let mut socket = None;
+    let mut dir = None;
     let mut shell = None;
     let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
         match arg.to_str() {
-            Some("--socket") => socket = args.next().map(PathBuf::from),
+            Some("--dir") => dir = args.next().map(PathBuf::from),
             Some("--shell") => shell = args.next().map(PathBuf::from),
             _ => {
                 eprintln!("longclaw-terminal-host: unknown argument {arg:?}");
@@ -23,21 +24,26 @@ fn main() -> ExitCode {
             }
         }
     }
-    let Some(socket) = socket else {
-        eprintln!("usage: longclaw-terminal-host --socket <path> [--shell <program>]");
+    let Some(dir) = dir else {
+        eprintln!("usage: longclaw-terminal-host --dir <folder> [--shell <program>]");
         return ExitCode::from(2);
     };
-    let listener = match UnixListener::bind(&socket) {
-        Ok(listener) => listener,
+    let claim = match claim(&dir) {
+        Ok(claim) => claim,
         Err(error) => {
-            eprintln!(
-                "longclaw-terminal-host: cannot bind {}: {error}",
-                socket.display()
-            );
-            return ExitCode::FAILURE;
+            eprintln!("longclaw-terminal-host: {error}");
+            return ExitCode::from(match error {
+                ClaimError::AlreadyRunning => 3,
+                _ => 1,
+            });
         }
     };
-    match serve(listener, Options { socket, shell }) {
+    let options = Options {
+        socket: claim.socket.clone(),
+        shell,
+    };
+    // `claim` lives until the host exits: it holds the lock.
+    match serve(&claim.listener, options) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("longclaw-terminal-host: {error}");
