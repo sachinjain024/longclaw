@@ -8,7 +8,7 @@ priority: none
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-03T12:58:19.608Z
+updated_at: 2026-12-13T18:13:01.706Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -234,10 +234,12 @@ Settled in review of scene G: LongClaw does not ask.
   | --- | --- | --- | --- | --- |
   | Claude Code | `claude` | `~/.claude/settings.json` | working, done, needs you, session | yes (`claude --resume <id>`) |
   | Codex | `codex` | `~/.codex/hooks.json` | working, done, needs you, session | yes (`codex resume <id>`) |
-  | Grok | `grok` | `~/.grok/hooks/longclaw.json` (its own file) | working, done, needs you, session | yes, once its resume command is confirmed |
-  | Gemini CLI | `gemini` | `~/.gemini/settings.json` | working, done; needs you and session once confirmed | yes, once its resume command is confirmed |
+  | Grok | `grok` | `~/.grok/hooks/longclaw.json` (its own file) | working, done, needs you, session | yes, with `grok --resume <id>` |
+  | Gemini CLI | `gemini` | `~/.gemini/settings.json` | working, done, needs you, session | yes, with `gemini --resume <id>`, in the session's project folder |
   | Antigravity | `agy` | `~/.gemini/config/hooks.json`, under its own key | working, done | no: there is no needs-you event, and `agy --continue` resumes only the most recent conversation |
   | Cursor | `cursor-agent` | none yet | only that it is running | no |
+
+  Confirmed against each agent's documentation in the host spike (2.1). Grok's hook payload is camelCase (`sessionId`, `hookEventName`) where the others are snake_case, so each adapter maps field names as well as event names; Gemini CLI's needs-you is `Notification` with `notification_type` `ToolPermission`. Open for 6.2: whether Grok also runs the user-level Claude Code hooks. Details and sources are in the spec, under _Agents_.
 
   Cursor's terminal agent gets no hook until it is confirmed to run them. Settings lists it without a switch. The host spike (2.1) checks each agent's events and resume command against its documentation before 6.2 builds its adapter.
 
@@ -468,7 +470,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 - [ ] 1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, no right-click menu (Rename moves to Settings), ⚠, tooltip, roving focus (flagged) <!-- longclaw:item=ck_f1f96e69 -->
 - [ ] 1.2 Sidebar: + tile replaces footer pair; create form opens in the options column; Starred removed (flagged) <!-- longclaw:item=ck_1b07f2d3 -->
 - [ ] 1.3 Sidebar: options column with identity header, Board and an empty Terminals section; a11y:audit rows <!-- longclaw:item=ck_265f0c1f -->
-- [ ] 2.1 Host spike: longclaw-terminal-host crate, one PTY, alacritty_terminal screen model, snapshot on reattach <!-- longclaw:item=ck_8fea5f4c -->
+- [x] 2.1 Host spike: longclaw-terminal-host crate, one PTY, alacritty_terminal screen model, snapshot on reattach <!-- longclaw:item=ck_8fea5f4c -->
 - [ ] 2.2 Host spike: endpoint claim (link then rename), flock, peer-uid check, can't-tell-is-alive; unit tests <!-- longclaw:item=ck_09e599ce -->
 - [ ] 2.3 Host spike: SCM_RIGHTS handover between two builds with start-time check; probe:terminal handover case with --self-test <!-- longclaw:item=ck_5ba6a6f4 -->
 - [ ] 2.4 Host spike: SMAppService LaunchAgent with KeepAlive on crash; dies at logout <!-- longclaw:item=ck_6605cdb5 -->
@@ -1756,4 +1758,23 @@ What it settled:
 - **Exit.** The exit follows the PTY closing. A job cannot hold the PTY past the shell, even after leaving its session: macOS revokes the terminal when the session leader exits. A test holds this.
 
 Still open before 2.1 is ticked: the spec's agent check (each agent's hook events and resume command against its documentation), as its own documentation PR.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ae1ec745
+kind: update
+occurred_at: 2026-12-13T18:13:01.706Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_8fea5f4c.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+2.1 complete. The code landed in #117. The agent check is done: Grok's and Gemini CLI's hook events and resume commands are confirmed against their documentation and written into the spec (Agents). Two findings for 6.2: Grok's hook payload is camelCase, so adapters map field names as well as event names; and it is unconfirmed whether Grok also runs the user-level Claude Code hooks.
 <!-- /longclaw:event -->
