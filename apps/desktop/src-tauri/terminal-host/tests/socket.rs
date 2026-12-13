@@ -13,9 +13,17 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use longclaw_terminal_host::claim::{probe, HostState, SOCKET};
 use longclaw_terminal_host::protocol::{
     read_frame, write_frame, ErrorCode, Message, Request, Size, TerminalId, TerminalInfo,
 };
+
+/// The host binary, serving `dir` with `/bin/sh` as the shell.
+fn host_process(dir: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_longclaw-terminal-host"));
+    command.arg("--dir").arg(dir).args(["--shell", "/bin/sh"]);
+    command
+}
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const SIZE: Size = Size { cols: 80, rows: 24 };
@@ -35,14 +43,8 @@ impl Host {
             std::process::id(),
             COUNT.fetch_add(1, Ordering::SeqCst)
         ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let socket = dir.join("s");
-        let process = Command::new(env!("CARGO_BIN_EXE_longclaw-terminal-host"))
-            .arg("--socket")
-            .arg(&socket)
-            .args(["--shell", "/bin/sh"])
-            .spawn()
-            .unwrap();
+        let socket = dir.join(SOCKET);
+        let process = host_process(&dir).spawn().unwrap();
         let started = Instant::now();
         while UnixStream::connect(&socket).is_err() {
             assert!(started.elapsed() < TIMEOUT, "the host never listened");
@@ -59,6 +61,24 @@ impl Host {
         let stream = UnixStream::connect(&self.socket).unwrap();
         stream.set_read_timeout(Some(TIMEOUT)).unwrap();
         Client { stream }
+    }
+}
+
+impl Host {
+    /// End the host as a crash would: no chance to tidy anything.
+    fn kill(&mut self) {
+        self.process.kill().unwrap();
+        self.process.wait().unwrap();
+    }
+
+    /// Start a host again on the same folder.
+    fn restart(&mut self) {
+        self.process = host_process(&self.dir).spawn().unwrap();
+        let started = Instant::now();
+        while UnixStream::connect(&self.socket).is_err() {
+            assert!(started.elapsed() < TIMEOUT, "the host never listened");
+            thread::sleep(Duration::from_millis(20));
+        }
     }
 }
 
@@ -442,4 +462,38 @@ fn a_refused_request_says_why_by_code_and_the_connection_lives() {
         protocol_version: 1,
     });
     assert!(matches!(client.recv().0, Message::Hello { .. }));
+}
+
+#[test]
+fn a_second_host_on_the_same_folder_steps_aside() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    let second = host_process(&host.dir).output().unwrap();
+    assert_eq!(second.status.code(), Some(3), "{second:?}");
+    assert!(String::from_utf8_lossy(&second.stderr).contains("already running"));
+    assert_eq!(probe(&host.dir), HostState::Alive);
+    client.attach(&id);
+    client.type_line(&id, "echo still-$((40+2))");
+    client.output_until("still-42");
+}
+
+#[test]
+fn a_host_that_crashed_leaves_its_socket_and_the_next_one_claims_it() {
+    let mut host = Host::start();
+    host.client().create();
+    host.kill();
+    assert!(host.socket.exists(), "a host never removes its socket");
+    assert_eq!(probe(&host.dir), HostState::Gone);
+    host.restart();
+    assert_eq!(probe(&host.dir), HostState::Alive);
+    let mut client = host.client();
+    assert!(
+        client.list().is_empty(),
+        "a new host starts with no terminals"
+    );
+    let id = client.create();
+    client.attach(&id);
+    client.type_line(&id, "echo fresh-$((40+2))");
+    client.output_until("fresh-42");
 }
