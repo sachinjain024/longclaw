@@ -403,9 +403,10 @@ checklist as a small pie.
   <absolute path>/longclaw terminal agent-event --agent claude|codex|grok|gemini|antigravity
   ```
 
-  - It reads the hook JSON on stdin (`session_id`, `cwd`, `source`,
-    `hook_event_name`) and `LONGCLAW_TERMINAL_ID` and `LONGCLAW_TERMINAL_SOCKET`
-    from its environment.
+  - It reads the hook JSON on stdin (the session id, `cwd`, the session's
+    `source` and the event's name, under the field names its agent uses: see
+    _Agents_) and `LONGCLAW_TERMINAL_ID` and `LONGCLAW_TERMINAL_SOCKET` from
+    its environment.
   - It writes one message to the host's socket.
   - Outside a LongClaw terminal it exits 0 silently.
 
@@ -518,18 +519,47 @@ checklist as a small pie.
 - **The hooks install automatically**, with no notice and no prompt, for every
   installed agent that has an adapter:
 
-  | Agent       | Command        | Settings file                                         | Reports                                                    | Resumed after a reboot                                                                 |
-  | ----------- | -------------- | ----------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-  | Claude Code | `claude`       | `~/.claude/settings.json`                             | working, done, needs you, session                          | yes, with `claude --resume <id>`                                                       |
-  | Codex       | `codex`        | `~/.codex/hooks.json`                                 | working, done, needs you, session                          | yes, with `codex resume <id>`                                                          |
-  | Grok        | `grok`         | `~/.grok/hooks/longclaw.json`, a file of its own      | working, done, needs you, session                          | unconfirmed until 2.1                                                                  |
-  | Gemini CLI  | `gemini`       | `~/.gemini/settings.json`                             | working, done; needs you and session unconfirmed until 2.1 | unconfirmed until 2.1                                                                  |
-  | Antigravity | `agy`          | `~/.gemini/config/hooks.json`, under a key of its own | working, done                                              | no: no needs-you event, and `agy --continue` resumes only the most recent conversation |
-  | Cursor      | `cursor-agent` | none until confirmed                                  | only that it is running                                    | no                                                                                     |
+  | Agent       | Command        | Settings file                                         | Reports                           | Resumed after a reboot                                                                 |
+  | ----------- | -------------- | ----------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------- |
+  | Claude Code | `claude`       | `~/.claude/settings.json`                             | working, done, needs you, session | yes, with `claude --resume <id>`                                                       |
+  | Codex       | `codex`        | `~/.codex/hooks.json`                                 | working, done, needs you, session | yes, with `codex resume <id>`                                                          |
+  | Grok        | `grok`         | `~/.grok/hooks/longclaw.json`, a file of its own      | working, done, needs you, session | yes, with `grok --resume <id>`                                                         |
+  | Gemini CLI  | `gemini`       | `~/.gemini/settings.json`                             | working, done, needs you, session | yes, with `gemini --resume <id>`, in the session's project folder                      |
+  | Antigravity | `agy`          | `~/.gemini/config/hooks.json`, under a key of its own | working, done                     | no: no needs-you event, and `agy --continue` resumes only the most recent conversation |
+  | Cursor      | `cursor-agent` | none until confirmed                                  | only that it is running           | no                                                                                     |
 
-  The host spike (checklist 2.1) confirms only the cells marked unconfirmed,
-  against each agent's documentation, before the adapters are built (6.2). The
-  Claude Code and Codex rows are settled.
+  The host spike (checklist 2.1) confirmed the Grok and Gemini CLI cells
+  against each agent's own documentation on 2026-12-13; the Claude Code and
+  Codex rows were already settled. What the adapters (6.2) must carry from it:
+
+  - **Gemini CLI's events** are `SessionStart` (`source` is `startup`,
+    `resume` or `clear`), `SessionEnd`, `BeforeAgent` (_working_),
+    `AfterAgent` (_done_) and `Notification` (_needs you_), whose
+    `notification_type` is `ToolPermission`, the only type documented. The
+    payload is snake_case (`session_id`, `cwd`, `hook_event_name`), as Claude
+    Code's is. A hook's `timeout` is in milliseconds. Sessions belong to a
+    project, so the resume runs in the saved working folder, which the host
+    already does.
+  - **Grok's events** keep Claude Code's names (`SessionStart`, `SessionEnd`,
+    `UserPromptSubmit`, `Stop`, `Notification`), but the payload is camelCase
+    (`sessionId`, `hookEventName`, `cwd`, `workspaceRoot`), and the session id
+    is also in `GROK_SESSION_ID`. A hook's `timeout` is in seconds.
+    `Notification` has no documented subtypes, so every one means _needs you_.
+  - **So an adapter maps field names as well as event names.** The
+    `agent-event` command reads the fields its `--agent` names, not one fixed
+    set.
+  - **Grok also reads Claude Code's hook files.** Its documentation names a
+    project's `.claude/settings.json`. If it reads the user-level
+    `~/.claude/settings.json` as well, LongClaw's Claude Code hook would also
+    fire inside Grok, as `--agent claude`. 6.2 checks this against a real
+    install before it ships both hooks, and the adapter ignores an event whose
+    agent does not match the foreground process.
+
+  Sources: [Gemini CLI hooks](https://geminicli.com/docs/hooks/) and its
+  [reference](https://geminicli.com/docs/hooks/reference/), [Gemini CLI
+  session management](https://geminicli.com/docs/cli/session-management/),
+  [Grok Build hooks](https://docs.grok.com/build/features/hooks) and its
+  [CLI reference](https://docs.grok.com/build/cli/reference).
 
 - **Merge, never replace.** The installer:
   - keeps everything else in the file, including other tools' hooks;
@@ -728,10 +758,10 @@ library, and it is checked in a real WebKit by the gates below.
 - **Copy.** The settled copy deck is in the ticket, under _Copy deck_. A string
   changed during the build goes through the deck and
   `docs/design/copy-guidelines.md` first.
-- **What the spike checks first.** The host spike (checklist 2.1) confirms each
-  agent's hook events and resume command against its documentation before the
-  adapters are built. In particular it settles Grok's and Gemini CLI's resume
-  commands, and Gemini CLI's needs-you and session events.
+- **What the spike checked first.** The host spike (checklist 2.1) confirmed
+  Grok's and Gemini CLI's hook events and resume commands against their
+  documentation; the findings are under _Agents_. One question is left for
+  6.2: whether Grok runs hooks from the user-level Claude Code settings.
 - **Launch.** The last slice lifts the "no terminals" rule on the website, in the
   README and in the release notes, and adds the changelog entry, a blog post, the
   landing-page changes and a terminals docs page that explains the agent hooks.
