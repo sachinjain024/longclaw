@@ -13,6 +13,9 @@
  *   - Every soft/hover/ring/rail accent variant is DERIVED once via
  *     color-mix(in oklab, …), so a theme preset supplies only its accent
  *     values — switching theme or appearance swaps tokens and nothing else.
+ *   - The terminal's ANSI hues (LC-291a) are the one per-appearance colour
+ *     derived from an accent: each is mixed toward the human accent in the
+ *     appearance block, beside the hex it starts from.
  *   - :root carries light/indigo fallbacks so a bare document still renders.
  *
  * Usage: node tokens/build.mjs
@@ -81,6 +84,9 @@ for (const [name, alias] of Object.entries(t.alias)) {
     );
   }
 }
+for (const [k, v] of Object.entries(t.color.terminal.colours)) {
+  requireAppearances(`color.terminal.colours.${k}`, v);
+}
 if (missing.length > 0) {
   throw new Error(
     `design-tokens.json is missing theme values:\n  ${missing.join("\n  ")}`,
@@ -122,6 +128,18 @@ for (const [k, v] of Object.entries(t.z)) {
   staticLines.push(line(`z-${k}`, v));
 }
 
+/* ---------- the terminal palette (LC-291a) ----------
+ * The sixteen ANSI colours, in xterm's order. The `greys` are painted as given;
+ * every hue is mixed toward the human accent by `mix.terminal-tint`, so the
+ * palette follows the theme while a preset still supplies only its accents.
+ * The mix sits in the appearance block, beside the hex it starts from, and
+ * resolves against whichever theme block is active. */
+const TERMINAL_GREYS = new Set(t.color.terminal.greys);
+const terminalColour = (name, value) =>
+  TERMINAL_GREYS.has(name)
+    ? value
+    : `color-mix(in oklab, var(${P}accent-human) var(${P}mix-terminal-tint), ${value})`;
+
 /* ---------- appearance tokens ---------- */
 
 const appearanceLines = (app) => {
@@ -151,6 +169,9 @@ const appearanceLines = (app) => {
   for (const [k, v] of Object.entries(t.color.avatar)) {
     if (k === "note") continue;
     out.push(line(`avatar-${k}`, v[app]));
+  }
+  for (const [k, v] of Object.entries(t.color.terminal.colours)) {
+    out.push(line(`terminal-${k}`, terminalColour(k, v[app])));
   }
   for (const [k, v] of Object.entries(t.elevation[app]))
     out.push(line(`shadow-${k}`, v));
@@ -272,6 +293,14 @@ for (const [name, hue] of [
   );
 }
 derived.push(line("status-done", `var(${P}accent-human)`));
+/* The terminal's selection: the theme's accent over the tile, translucent so
+   the selected text keeps its own colour (LC-291a). */
+derived.push(
+  line(
+    "terminal-selection",
+    `color-mix(in oklab, var(${P}accent-human) var(${P}mix-terminal-selection), transparent)`,
+  ),
+);
 /* Aliases ride here rather than in the appearance blocks: they are one `var()`
    apiece, so they resolve against whichever appearance is active without being
    restated per appearance — which is the whole point of naming the role once. */

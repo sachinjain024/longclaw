@@ -1,0 +1,84 @@
+/**
+ * One `TerminalView` over a stub session, for `npm run matrix` (LC-291a,
+ * checklist 3.1). Nothing in the app opens a terminal before ⌘T lands (3.2),
+ * so the matrix cannot reach one through `App`; this page mounts the real
+ * view, with the real tokens and styles, and stands in for the host.
+ *
+ * The stub's snapshot is a test card: one row per ANSI colour, a block of its
+ * background and then its name in its foreground, so the matrix can read each
+ * colour back off the rendered pixels. Typing echoes, as a shell would.
+ */
+
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { TerminalView } from "../src/TerminalView";
+import {
+  TERMINAL_COLOURS,
+  type TerminalFrame,
+  type TerminalSession,
+  type TerminalSize,
+} from "../src/terminal";
+import "../src/styles.css";
+
+/** Columns of each colour's background block at the start of its row. */
+const BLOCK = 6;
+
+const card = TERMINAL_COLOURS.map((name, index) => {
+  const base = index < 8 ? index : index - 8;
+  const [fg, bg] = index < 8 ? [30 + base, 40 + base] : [90 + base, 100 + base];
+  return `\x1b[${bg}m${" ".repeat(BLOCK)}\x1b[0m \x1b[${fg}m${name}\x1b[0m`;
+}).join("\r\n");
+
+const harness = {
+  /** The pane's size, as the view last reported it or the snapshot set it. */
+  size: { cols: 80, rows: 24 } as TerminalSize,
+  inputs: [] as string[],
+  block: BLOCK,
+  links: [] as string[],
+};
+declare global {
+  interface Window {
+    __longclawTerminal: typeof harness;
+  }
+}
+window.__longclawTerminal = harness;
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const bytes = (text: string) => [...encoder.encode(text)];
+
+/** The view's listener while it is attached. */
+let listener: ((frame: TerminalFrame) => void) | undefined;
+
+const session: TerminalSession = {
+  attach(onFrame) {
+    listener = onFrame;
+    onFrame({
+      event: "snapshot",
+      data: { ...harness.size, bytes: bytes(`${card}\r\n$ `) },
+    });
+    return () => {
+      listener = undefined;
+    };
+  },
+  input(data) {
+    const text = decoder.decode(data);
+    harness.inputs.push(text);
+    listener?.({ event: "output", data: { bytes: bytes(text) } });
+  },
+  resize(size) {
+    harness.size = size;
+  },
+};
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <div style={{ height: "100vh" }}>
+      <TerminalView
+        session={session}
+        name="Terminal 1"
+        onOpenLink={(uri) => harness.links.push(uri)}
+      />
+    </div>
+  </StrictMode>,
+);

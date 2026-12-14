@@ -11,6 +11,8 @@ mod preferences;
 #[cfg(target_os = "macos")]
 pub mod privileged;
 mod registry;
+#[cfg(feature = "terminals")]
+pub mod terminal;
 pub mod update;
 mod update_plugin;
 mod zoom;

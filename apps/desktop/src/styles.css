@@ -7903,3 +7903,24 @@ html.theme-transition *::after {
   color: var(--lc-ink-3);
   font-size: var(--lc-type-small-size);
 }
+
+/* A terminal pane (LC-291a, checklist 3.1). The pane is the tile — near-black
+   in both appearances — so it names the tile's ink rather than inheriting one
+   (tile-contrast-guard). xterm.js paints the cells itself from the
+   `--lc-terminal-*` tokens (`TerminalView.tsx`); this is the frame round them,
+   and the inner box is what the fit add-on measures. */
+.terminal-pane {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: var(--lc-space-2) var(--lc-space-3);
+  background: var(--lc-tile);
+  color: var(--lc-tile-ink);
+}
+
+.terminal-view {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}

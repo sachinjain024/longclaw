@@ -353,6 +353,29 @@
       }
     }
   },
+  "terminalFrames": {
+    "snapshot": {
+      "event": "snapshot",
+      "data": {
+        "cols": 80,
+        "rows": 24,
+        "bytes": [27, 91, 50, 74, 36, 32]
+      }
+    },
+    "output": {
+      "event": "output",
+      "data": {
+        "bytes": [111, 107, 195]
+      }
+    },
+    "exit": {
+      "event": "exit",
+      "data": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  },
   "updateFailureReasons": [
     "offline",
     "blocked",

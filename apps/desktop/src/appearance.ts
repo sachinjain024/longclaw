@@ -22,14 +22,28 @@ function resolvedAppearance(): string {
   return document.documentElement.dataset.theme ?? "light";
 }
 
-/** Re-render whenever any writer restamps `data-theme` on the root. */
-function subscribeToAppearance(onChange: () => void): () => void {
+/** Calls `onChange` whenever any writer restamps one of `attributes` on the root. */
+function observeRoot(attributes: string[], onChange: () => void): () => void {
   const observer = new MutationObserver(onChange);
   observer.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ["data-theme"],
+    attributeFilter: attributes,
   });
   return () => observer.disconnect();
+}
+
+/** Re-render whenever any writer restamps `data-theme` on the root. */
+function subscribeToAppearance(onChange: () => void): () => void {
+  return observeRoot(["data-theme"], onChange);
+}
+
+/**
+ * Calls `onChange` whenever the appearance or the theme preset is restamped:
+ * for something that paints with resolved token values rather than `var()`,
+ * such as a terminal's palette (LC-291a). Returns the unsubscribe.
+ */
+export function subscribeToTheme(onChange: () => void): () => void {
+  return observeRoot(["data-theme", "data-lc-theme"], onChange);
 }
 
 export function useResolvedAppearance(): string {
