@@ -10,10 +10,11 @@ import { ViewGlyph } from "./ViewGlyph";
  * `.project-row` shape so the column reads in the voice the project list did.
  *
  * Board is the only tab until terminals exist (3.2), so it is always the
- * current one and the column's single stop. The rows become a roving group when
- * there is a second row to rove to. The Terminals heading's + and the empty
- * state's _New Terminal_ come with ⌘T in 3.2 as well: a button that opens
- * nothing is not drawn.
+ * current one and the column's single stop, drawn as the prototype draws it.
+ * The rows become a roving group when there is a second row to rove to. The
+ * Terminals heading's + and the empty state's _New Terminal_ (copy deck
+ * `nav.terminals.add`, `nav.terminals.empty.button`) are deferred to 3.2,
+ * which brings the ⌘T they would run.
  */
 export function ProjectColumn(props: { projectName: string }) {
   return (
@@ -35,7 +36,7 @@ export function ProjectColumn(props: { projectName: string }) {
       </section>
       <section className="project-section">
         <h2>Terminals</h2>
-        <p>No terminals yet.</p>
+        <p className="tab-empty">No terminals yet.</p>
       </section>
     </nav>
   );

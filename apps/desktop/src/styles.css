@@ -7893,3 +7893,13 @@ html.theme-transition *::after {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The Terminals section's empty state, as the prototype sets it: the note type
+   in ink-3, on the rows' own inset. Scoped to the column, because the release
+   sidebar's `.project-section p` would otherwise win on specificity. */
+.project-column .tab-empty {
+  margin: 2px 0 0;
+  padding: 0 var(--lc-space-2);
+  color: var(--lc-ink-3);
+  font-size: var(--lc-type-small-size);
+}

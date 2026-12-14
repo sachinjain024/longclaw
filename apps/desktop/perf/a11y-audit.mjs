@@ -21,10 +21,10 @@
  * a pointer anywhere in a lifecycle step would make that step's pass meaningless.
  *
  * Usage:
- *   npm run a11y:audit                 # the eight Part A rows
+ *   npm run a11y:audit                 # rows A1–A9, over the release build's sidebar
  *   npm run a11y:audit -- --only=A3    # one row while it is being written
  *   npm run a11y:audit -- --self-test  # break the build, expect the rows to fail
- *   npm run a11y:audit:terminals       # A10, over a build with the terminals flag on
+ *   npm run a11y:audit:terminals       # A10–A11, over a build with the terminals flag on
  */
 
 import { mkdirSync } from "node:fs";
@@ -56,12 +56,12 @@ const TICKETS = Number(argument("tickets", "600"));
  * The npm script builds and runs in one environment, so the variable that
  * turned the flag on for `vite build` is the one read here. A flag-on build
  * has the rail where A2 and A8 walk the Starred and Local rows, so it runs its
- * own row, A10, and a flag-off build runs the rest.
+ * own rows, A10 and A11, and a flag-off build runs the rest.
  */
 const TERMINALS_BUILD = process.env.LONGCLAW_TERMINALS === "1";
 const ONLY = argument(
   "only",
-  TERMINALS_BUILD ? "A10" : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
+  TERMINALS_BUILD ? "A10,A11" : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
 ).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
 /** 1440×900 is the matrix's window; halving the CSS viewport is A5's 200%. */
@@ -2262,21 +2262,51 @@ async function auditAttachments(browser) {
   }
 }
 
-/* ---------- A10: the project rail and column (LC-291a, flagged) ---------- */
+/* ---------- A10 and A11: the rail and the project column (LC-291a) ---------- */
+
+const RAIL =
+  "keyboard-focus-map.md:306-308 — the rail is one Tab stop, the window's first";
+const ARROWS =
+  "keyboard-focus-map.md:310-311 — `↑`/`↓` between tiles, `Home`/`End` to the ends";
+const MOVE =
+  "keyboard-focus-map.md:312-313 — `⌥↑`/`⌥↓` move the focused tile and focus stays";
+const ADD =
+  "keyboard-focus-map.md:314-317 — the + is the last stop and opens its menu";
+const COLUMN =
+  "keyboard-focus-map.md:318-323 — the column follows the identity header; Board is its one stop";
+const inRail = (at) => at.className.includes("rail-tile");
+const isAdd = (at) => inRail(at) && at.label === "Add a project";
+const isGear = (at) => at.label === "Project settings";
+const isBoardTab = (at) => at.className.includes("tab-link");
+/** A tile's project name: its label up to the chord (copy deck `rail.tile.aria`). */
+const tileName = (label) => label.split(",")[0];
+/** What a check's detail says focus was on. */
+const where = (at) => at.label || at.text || at.className || at.tag;
 
 /**
- * The two-column sidebar walked with the keyboard alone, against a build with
- * the `terminals` flag on (`npm run a11y:audit:terminals`): the rail as the
- * window's first stop and one stop, its arrows and its + menu, the + keeping
- * the stop when focus comes back to it, and the project column's Board row
- * between the identity header and the content header.
- *
- * Opening another project is not here: the harness answers every
- * `open_project` with its one fixture, so the column could not be renamed. The
- * vitest suite (`App.rail.test.tsx`) holds that.
+ * Whether the bundle under test has the rail at all. A flag-off bundle would
+ * fail every check below for a reason none of them names, so this says it once.
  */
-async function auditRailAndColumn(browser) {
-  row("A10", "The project rail and column are reachable from the keyboard");
+async function builtWithTerminals(page) {
+  const built = await page.evaluate(
+    () => document.querySelector(".project-rail") !== null,
+  );
+  check(
+    "the bundle was built with the terminals flag on",
+    built,
+    built ? "" : "no .project-rail: run `npm run a11y:audit:terminals`",
+  );
+  return built;
+}
+
+/**
+ * The rail walked with the keyboard alone, against a build with the
+ * `terminals` flag on (`npm run a11y:audit:terminals`): the window's first stop
+ * and one stop, its arrows, `⌥↑`, its + menu and the create form's Cancel, and
+ * the + keeping the stop when focus comes back to it from outside the rail.
+ */
+async function auditRail(browser) {
+  row("A10", "The project rail is reachable from the keyboard");
   const { context, page } = await board(browser, {
     query: { projects: "3" },
     // The rail's tiles taken out of the tab order, and nothing else: they are
@@ -2289,20 +2319,6 @@ async function auditRailAndColumn(browser) {
         }
       }),
   });
-  const RAIL =
-    "keyboard-focus-map.md:306-308 — the rail is one Tab stop, the window's first";
-  const ARROWS =
-    "keyboard-focus-map.md:310-311 — `↑`/`↓` between tiles, `Home`/`End` to the ends";
-  const MOVE =
-    "keyboard-focus-map.md:312-313 — `⌥↑`/`⌥↓` move the focused tile and focus stays";
-  const ADD =
-    "keyboard-focus-map.md:314-317 — the + is the last stop and opens its menu";
-  const COLUMN =
-    "keyboard-focus-map.md:318-323 — the column follows the identity header; Board is its one stop";
-  const inRail = (at) => at.className.includes("rail-tile");
-  const isAdd = (at) => inRail(at) && at.label === "Add a project";
-  const isGear = (at) => at.label === "Project settings";
-  const isBoardTab = (at) => at.className.includes("tab-link");
   /** The rail's tiles as they read: name and whether each is the current one. */
   const tiles = () =>
     page.evaluate(() =>
@@ -2313,15 +2329,7 @@ async function auditRailAndColumn(browser) {
       })),
     );
   try {
-    const built = await page.evaluate(
-      () => document.querySelector(".project-rail") !== null,
-    );
-    check(
-      "the bundle was built with the terminals flag on",
-      built,
-      built ? "" : "no .project-rail: run `npm run a11y:audit:terminals`",
-    );
-    if (!built) return;
+    if (!(await builtWithTerminals(page))) return;
 
     // From the page as it loads, as a reader arriving by keyboard meets it.
     await page.keyboard.press("Tab");
@@ -2360,8 +2368,8 @@ async function auditRailAndColumn(browser) {
     const stayed = await focused(page);
     check(
       "`⌥↑` moves the focused tile up the rail, and focus stays on it",
-      moved[0]?.label.startsWith(before[1]?.label.split(",")[0] ?? "?") &&
-        stayed.label.split(",")[0] === before[1]?.label.split(",")[0],
+      tileName(moved[0]?.label ?? "") === tileName(before[1]?.label ?? "?") &&
+        tileName(stayed.label) === tileName(before[1]?.label ?? "?"),
       `${before.map((one) => one.label).join(" | ")} → ` +
         `${moved.map((one) => one.label).join(" | ")}; focus=${stayed.label}`,
       MOVE,
@@ -2464,13 +2472,42 @@ async function auditRailAndColumn(browser) {
       );
       await page.keyboard.press("Tab");
     }
+  } finally {
+    await context.close();
+  }
+}
 
-    // The column: the identity header's controls, then Board, then on.
-    const toBoard = await tabTo(page, (at) => isBoardTab(at) || isGear(at), 4);
+/**
+ * The project column under the identity header (1.3): Board as the column's one
+ * stop and the current tab, between the identity header's controls and the
+ * content header, in a landmark named for the project.
+ *
+ * Opening another project is not here: the harness answers every
+ * `open_project` with its one fixture, so the column could not be renamed. The
+ * vitest suite (`App.rail.test.tsx`) holds that.
+ */
+async function auditColumn(browser) {
+  row("A11", "The project column is reachable from the keyboard");
+  const { context, page } = await board(browser, {
+    query: { projects: "3" },
+    // Board taken out of the tab order, and nothing else: the row is still
+    // drawn, still current and still in its landmark, and no Tab reaches it.
+    selfTest: (target) =>
+      target.evaluate(() => {
+        for (const tab of document.querySelectorAll(".tab-link")) {
+          tab.setAttribute("tabindex", "-1");
+        }
+      }),
+  });
+  try {
+    if (!(await builtWithTerminals(page))) return;
+    // From the page as it loads: the rail, then the identity header.
+    await page.keyboard.press("Tab");
+    const toGear = await tabTo(page, (at) => isBoardTab(at) || isGear(at), 4);
     check(
       "Tab from the rail reaches the identity header's gear first",
-      isGear(toBoard.at),
-      `focus=${toBoard.at.label || toBoard.at.text || toBoard.at.tag}`,
+      isGear(toGear.at),
+      `focus=${where(toGear.at)}`,
       COLUMN,
     );
     const boardTab = await tabTo(page, isBoardTab, 6);
@@ -2486,7 +2523,7 @@ async function auditRailAndColumn(browser) {
     check(
       "Board is reachable by Tab after the identity header, as the current tab",
       boardTab.found && current === "page",
-      `${boardTab.presses} presses → ${boardTab.at.text || boardTab.at.tag}; aria-current=${current}`,
+      `${boardTab.presses} presses → ${where(boardTab.at)}; aria-current=${current}`,
       COLUMN,
     );
     check(
@@ -2497,13 +2534,14 @@ async function auditRailAndColumn(browser) {
     );
     await page.keyboard.press("Tab");
     const pastBoard = await page.evaluate(
-      () => !document.activeElement?.closest(".project-column"),
+      () =>
+        document.activeElement !== document.body &&
+        !document.activeElement?.closest(".project-column"),
     );
-    const next = await focused(page);
     check(
       "the column has no other stop yet: the next Tab leaves it",
-      pastBoard,
-      `focus=${next.label || next.text || next.className || next.tag}`,
+      boardTab.found && pastBoard,
+      `focus=${where(await focused(page))}`,
       COLUMN,
     );
   } finally {
@@ -2521,7 +2559,8 @@ const AUDITS = [
   ["A7", auditUpdates],
   ["A8", auditSidebarOrder],
   ["A9", auditAttachments],
-  ["A10", auditRailAndColumn],
+  ["A10", auditRail],
+  ["A11", auditColumn],
 ];
 
 async function main() {
