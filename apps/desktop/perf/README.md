@@ -194,3 +194,13 @@ directory holds only the wrapper that finds the bundle and the archive. A case
 whose bundle is not intact _before_ the update is skipped, and a skip fails the
 run without `--allow-skip`. `--self-test` drives the plugin's own order through
 the same failure and passes only if the probe sees the app lost.
+
+`npm run probe:terminal` touches no webview either. It drives the terminal host
+(LC-291a) over its socket: a shell running a counter is handed from one host
+build to another (`--old`, `--new`, both this checkout's by default), and the
+run passes only if the shell kept its pid, the old host exited cleanly, the new
+one serves the socket, and the counter carried on with no tick lost or repeated
+between the snapshot and the stream. The cases are ignored tests in
+`src-tauri/terminal-host/tests/terminal_probe.rs`. `--self-test` has the old
+host close each PTY before sending it, and passes only if the probe sees the
+shell lost.

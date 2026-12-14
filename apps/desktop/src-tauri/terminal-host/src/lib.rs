@@ -10,7 +10,9 @@
 //! builds (2.3) and launchd (2.4) come next.
 
 pub mod claim;
+pub mod handoff;
 pub mod host;
+pub mod process;
 pub mod protocol;
 pub mod pty;
 pub mod snapshot;

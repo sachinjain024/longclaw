@@ -8,7 +8,7 @@ priority: none
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-13T18:46:58.592Z
+updated_at: 2026-12-14T02:21:31.708Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -472,7 +472,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 - [ ] 1.3 Sidebar: options column with identity header, Board and an empty Terminals section; a11y:audit rows <!-- longclaw:item=ck_265f0c1f -->
 - [x] 2.1 Host spike: longclaw-terminal-host crate, one PTY, alacritty_terminal screen model, snapshot on reattach <!-- longclaw:item=ck_8fea5f4c -->
 - [x] 2.2 Host spike: endpoint claim (link then rename), flock, peer-uid check, can't-tell-is-alive; unit tests <!-- longclaw:item=ck_09e599ce -->
-- [ ] 2.3 Host spike: SCM_RIGHTS handover between two builds with start-time check; probe:terminal handover case with --self-test <!-- longclaw:item=ck_5ba6a6f4 -->
+- [x] 2.3 Host spike: SCM_RIGHTS handover between two builds with start-time check; probe:terminal handover case with --self-test <!-- longclaw:item=ck_5ba6a6f4 -->
 - [ ] 2.4 Host spike: SMAppService LaunchAgent with KeepAlive on crash; dies at logout <!-- longclaw:item=ck_6605cdb5 -->
 - [ ] 3.1 Terminals: xterm.js (WebGL, fit, search, unicode11, web-links) over a Tauri Channel; token palettes; npm run matrix <!-- longclaw:item=ck_7b7eb668 -->
 - [ ] 3.2 Terminals: ⌘T, palette New terminal, open in project root, login shell and environment, longclaw appended to PATH <!-- longclaw:item=ck_6a2863f2 -->
@@ -1795,4 +1795,22 @@ changes:
 ### Claude Code updated this ticket
 
 2.2 done on branch lc-291a-host-claim (claim.rs). The host takes an exclusive flock before it touches the socket, so a refusal proves an incumbent dead only to the lock holder. The socket is claimed by binding a private name, hard-linking it into place, proving an incumbent dead by connecting, re-checking the entry's inode, and renaming over it; the well-known name is never unlinked. The folder is made 0700, and one that is someone else's or a link is refused. Every connection is checked with getpeereid. probe() says Alive, Gone (refused or missing, and the lock free) or Unreachable (anything else), and Unreachable never resumes. A second host exits 3. Not tested: the inode re-check against a simultaneous claimer, which can't be staged reliably.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5248f05a
+kind: update
+occurred_at: 2026-12-14T02:21:31.708Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_5ba6a6f4.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+2.3 (host handover) done. A host started with --receive connects to the running one and asks for a handoff. The old host stops every reader at a gate (poll on the PTY plus a wake pipe), so no byte is read that the snapshot misses. Then, per terminal, it sends the PTY master over SCM_RIGHTS followed by a Session frame (id, size, shell pid and start time, title) with the snapshot as payload, and waits for adopted. After an end marker and received it exits; the new host claims the socket with a 10s lock wait. If anything fails, the old host resumes every reader and keeps every shell. While a handoff runs, create is refused with the new recoverable handing_off code. PROTOCOL_VERSION is now 2. Adopted shells are tracked by EOF alone: macOS revokes the terminal on exit, and the status belongs to launchd. The spec line naming kqueue was corrected. probe:terminal is new and has a handover case between two builds (--old/--new) with --self-test; the self-test closes the PTY before sending, and the probe sees the shell lost. Exited terminals are not handed over.
 <!-- /longclaw:event -->

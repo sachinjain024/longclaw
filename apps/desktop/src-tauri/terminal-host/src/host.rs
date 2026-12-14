@@ -13,26 +13,36 @@
 //!
 //! Each connection has a writer thread fed by a channel, so a slow client
 //! never holds a terminal's lock while its socket drains.
+//!
+//! A handoff (`handoff.rs`) stops every reader at a [`Gate`] first, so no byte
+//! is read from a PTY that the snapshot sent with it does not hold. If the new
+//! host fails, the readers carry on where they stopped and no shell notices.
+//! A shell the host adopted is not its child: its exit still follows the PTY
+//! closing, but its status belongs to launchd, so the exit carries none.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::mem;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 use std::process::Child;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
+use std::time::Duration;
 
 use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::term::{Config, Term};
 use alacritty_terminal::vte::ansi::Processor;
 
 use crate::claim::peer_allowed;
+use crate::handoff::{self, Adoption, Session, PATIENCE};
+use crate::process::ProcessIdentity;
 use crate::protocol::{
     read_frame, write_frame, ErrorCode, HostError, Message, Request, Size, TerminalId,
     TerminalInfo, MAX_FRAME, PROTOCOL_VERSION,
@@ -45,6 +55,13 @@ const SCROLLBACK: usize = 10_000;
 
 /// Room in a snapshot frame for the title, which follows the repaint.
 const TITLE_ROOM: usize = 64 * 1024;
+
+/// The most a title carries, in a snapshot or a handoff.
+const TITLE_CHARS: usize = 1024;
+
+/// How long a handoff waits for a reader to stop. A reader holds the
+/// terminal's lock only while it feeds the model one read's worth of bytes.
+const PAUSE_PATIENCE: Duration = Duration::from_secs(2);
 
 /// A frame on its way to a client: its header and payload.
 type Outgoing = (Message, Vec<u8>);
@@ -59,15 +76,26 @@ pub struct Options {
     pub shell: Option<PathBuf>,
 }
 
-/// Serve `listener` until it fails.
-pub fn serve(listener: &UnixListener, options: Options) -> io::Result<()> {
+/// Serve `listener` until it fails, with the terminals another host handed
+/// over, if any: they keep their ids, and new ones are numbered after them.
+pub fn serve(listener: &UnixListener, options: Options, adopted: Vec<Adoption>) -> io::Result<()> {
+    let next_id = adopted
+        .iter()
+        .filter_map(|adoption| adoption.session.id.0.strip_prefix('t')?.parse::<u64>().ok())
+        .max()
+        .unwrap_or(0)
+        + 1;
     let host = Arc::new(Host {
         lang: pty::lang(),
         options,
         terminals: Mutex::new(HashMap::new()),
-        next_id: AtomicU64::new(1),
+        next_id: AtomicU64::new(next_id),
         next_connection: AtomicU64::new(1),
+        handing_off: AtomicBool::new(false),
     });
+    for adoption in adopted {
+        host.adopt(adoption)?;
+    }
     for stream in listener.incoming() {
         let stream = stream?;
         // Only the user the host runs as: the folder is private, and this is
@@ -88,12 +116,16 @@ struct Host {
     terminals: Mutex<HashMap<TerminalId, Arc<Terminal>>>,
     next_id: AtomicU64,
     next_connection: AtomicU64,
+    /// Set, under the `terminals` lock, while a handoff runs: no terminal is
+    /// created meanwhile, since the new host would never hear of it.
+    handing_off: AtomicBool,
 }
 
 struct Terminal {
     id: TerminalId,
-    pid: u32,
+    shell: ProcessIdentity,
     master: Arc<File>,
+    gate: Gate,
     state: Mutex<State>,
     /// How many clients are attached, kept equal to `State::subscribers`'s
     /// length. The model answers terminal queries itself only while this is
@@ -139,6 +171,135 @@ impl EventListener for Responder {
     }
 }
 
+/// The process on the far side of a terminal's PTY.
+enum ShellProcess {
+    /// Started here, so its status can be collected.
+    Child(Child),
+    /// Handed over by another host.
+    Adopted,
+}
+
+/// Where a handoff stops a terminal's reader, and starts it again.
+///
+/// The reader waits in `poll` on the PTY and on a pipe; a byte on the pipe
+/// sends it to the gate, where it reports `Paused` and waits to be resumed.
+/// Stopping at the gate rather than taking the terminal's lock matters: a
+/// reader blocked on the lock has already read bytes the snapshot would miss.
+struct Gate {
+    wake: OwnedFd,
+    waker: OwnedFd,
+    phase: Mutex<Phase>,
+    changed: Condvar,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Running,
+    Pausing,
+    Paused,
+    /// The reader saw the PTY close.
+    Ended,
+}
+
+/// How asking a reader to stop came out.
+#[derive(Debug, PartialEq, Eq)]
+enum Pause {
+    Paused,
+    /// The shell had already gone.
+    Ended,
+    /// The reader did not stop in time; it carries on.
+    TimedOut,
+}
+
+impl Gate {
+    fn new() -> io::Result<Gate> {
+        let mut fds = [0; 2];
+        // SAFETY: fds has room for the two descriptors pipe writes.
+        if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: pipe returned two new descriptors, owned from here.
+        let (wake, waker) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
+        for fd in [&wake, &waker] {
+            // SAFETY: valid descriptors. Close-on-exec, so no shell inherits
+            // them; non-blocking, so draining and waking never stall.
+            unsafe {
+                libc::fcntl(fd.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC);
+                libc::fcntl(fd.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK);
+            }
+        }
+        Ok(Gate {
+            wake,
+            waker,
+            phase: Mutex::new(Phase::Running),
+            changed: Condvar::new(),
+        })
+    }
+
+    /// From the handoff: stop the reader and wait until it has.
+    fn pause(&self) -> Pause {
+        let mut phase = self.phase.lock().unwrap();
+        if *phase == Phase::Ended {
+            return Pause::Ended;
+        }
+        *phase = Phase::Pausing;
+        // SAFETY: a valid descriptor and a one-byte buffer. A full pipe
+        // already holds a wake, so a failed write loses nothing.
+        unsafe { libc::write(self.waker.as_raw_fd(), b"p".as_ptr().cast(), 1) };
+        let (mut phase, _) = self
+            .changed
+            .wait_timeout_while(phase, PAUSE_PATIENCE, |phase| *phase == Phase::Pausing)
+            .unwrap();
+        match *phase {
+            Phase::Paused => Pause::Paused,
+            Phase::Ended => Pause::Ended,
+            _ => {
+                *phase = Phase::Running;
+                Pause::TimedOut
+            }
+        }
+    }
+
+    /// From the handoff, when it failed: let the reader carry on.
+    fn resume(&self) {
+        let mut phase = self.phase.lock().unwrap();
+        if *phase == Phase::Paused {
+            *phase = Phase::Running;
+            self.changed.notify_all();
+        }
+    }
+
+    /// From the reader, woken by the pipe: stop here if asked to.
+    fn stop_here(&self) {
+        let mut drain = [0u8; 64];
+        // SAFETY: a valid non-blocking descriptor and a buffer of that size.
+        while unsafe {
+            libc::read(
+                self.wake.as_raw_fd(),
+                drain.as_mut_ptr().cast(),
+                drain.len(),
+            )
+        } > 0
+        {}
+        let mut phase = self.phase.lock().unwrap();
+        if *phase != Phase::Pausing {
+            return;
+        }
+        *phase = Phase::Paused;
+        self.changed.notify_all();
+        let _phase = self
+            .changed
+            .wait_while(phase, |phase| *phase == Phase::Paused)
+            .unwrap();
+    }
+
+    /// From the reader: the PTY has closed.
+    fn end(&self) {
+        *self.phase.lock().unwrap() = Phase::Ended;
+        self.changed.notify_all();
+    }
+}
+
 impl Host {
     fn connection(self: Arc<Self>, stream: UnixStream) {
         let connection = self.next_connection.fetch_add(1, Ordering::SeqCst);
@@ -156,24 +317,80 @@ impl Host {
 
         let mut reader = stream;
         let mut attached: Vec<Arc<Terminal>> = Vec::new();
+        let mut handoff = false;
         while let Ok(Some(frame)) = read_frame(&mut reader) {
             let outcome = frame
                 .decode::<Request>()
                 .map_err(|error| HostError::new(ErrorCode::BadRequest, error.to_string()))
-                .and_then(|request| {
-                    self.request(request, frame.payload, connection, &sender, &mut attached)
+                .and_then(|request| match request {
+                    Request::Handoff => {
+                        handoff = true;
+                        Ok(())
+                    }
+                    request => {
+                        self.request(request, frame.payload, connection, &sender, &mut attached)
+                    }
                 });
             if let Err(error) = outcome {
                 let _ = sender.send((Message::Error(error), Vec::new()));
             }
+            if handoff {
+                break;
+            }
         }
-        // The client is gone: leave every terminal it was attached to, which
-        // drops the last senders and ends the writer.
+        // The client is gone, or is the new host: leave every terminal it was
+        // attached to, which drops the last senders and ends the writer.
         for terminal in attached {
             terminal.detach(connection);
         }
         drop(sender);
         let _ = writing.join();
+        // The writer has drained, so the handoff has the socket to itself.
+        if handoff {
+            self.hand_off(reader);
+        }
+    }
+
+    /// Hand every live terminal to the new host on `stream`, then exit. On
+    /// any failure, take them all back and carry on.
+    fn hand_off(&self, mut stream: UnixStream) {
+        let terminals: Vec<Arc<Terminal>> = {
+            let terminals = self.terminals.lock().unwrap();
+            if self.handing_off.swap(true, Ordering::SeqCst) {
+                return;
+            }
+            terminals.values().cloned().collect()
+        };
+        let mut paused = Vec::new();
+        let mut outcome = Ok(());
+        for terminal in terminals {
+            match terminal.gate.pause() {
+                Pause::Paused => paused.push(terminal),
+                Pause::Ended => {}
+                Pause::TimedOut => {
+                    outcome = Err(io::Error::other(format!(
+                        "terminal {} did not stop for the handoff",
+                        terminal.id
+                    )));
+                    break;
+                }
+            }
+        }
+        let outcome = outcome.and_then(|()| send_terminals(&mut stream, &paused));
+        match outcome {
+            // The new host has every PTY. Exiting lets go of the lock it is
+            // waiting for; nothing here may touch a shell again.
+            Ok(()) => std::process::exit(0),
+            Err(error) => {
+                eprintln!(
+                    "longclaw-terminal-host: the handoff failed, keeping every terminal: {error}"
+                );
+                for terminal in &paused {
+                    terminal.gate.resume();
+                }
+                self.handing_off.store(false, Ordering::SeqCst);
+            }
+        }
     }
 
     fn request(
@@ -188,7 +405,7 @@ impl Host {
             Request::Hello { .. } => {
                 let hello = Message::Hello {
                     protocol_version: PROTOCOL_VERSION,
-                    handoff: false,
+                    handoff: self.handing_off.load(Ordering::SeqCst),
                 };
                 let _ = sender.send((hello, Vec::new()));
             }
@@ -196,7 +413,7 @@ impl Host {
                 let terminal = self.create(valid(size)?, cwd, ticket)?;
                 let created = Message::Created {
                     id: terminal.id.clone(),
-                    pid: terminal.pid,
+                    pid: terminal.shell.pid,
                 };
                 let _ = sender.send((created, Vec::new()));
             }
@@ -231,6 +448,12 @@ impl Host {
                     .collect();
                 let _ = sender.send((Message::Terminals { terminals }, Vec::new()));
             }
+            Request::Handoff | Request::Adopted { .. } | Request::Received => {
+                return Err(HostError::new(
+                    ErrorCode::BadRequest,
+                    "That is only said during a handoff.",
+                ));
+            }
         }
         Ok(())
     }
@@ -253,6 +476,9 @@ impl Host {
         cwd: Option<PathBuf>,
         ticket: Option<String>,
     ) -> Result<Arc<Terminal>, HostError> {
+        if self.handing_off.load(Ordering::SeqCst) {
+            return Err(handing_off());
+        }
         let id = TerminalId(format!("t{}", self.next_id.fetch_add(1, Ordering::SeqCst)));
         // A project root that is not a folder is not where the shell starts,
         // so the shell is not told it is.
@@ -270,48 +496,67 @@ impl Host {
             )
         })?;
 
-        let attached = Arc::new(AtomicUsize::new(0));
-        let title = Arc::new(Mutex::new(None));
-        let answers = Arc::new(Mutex::new(Vec::new()));
-        let term = Term::new(
-            Config {
-                scrolling_history: SCROLLBACK,
-                ..Config::default()
-            },
-            &size,
-            Responder {
-                attached: Arc::clone(&attached),
-                title: Arc::clone(&title),
-                answers: Arc::clone(&answers),
-            },
-        );
-        let terminal = Arc::new(Terminal {
-            id: id.clone(),
-            pid: shell.child.id(),
-            master: Arc::new(shell.master),
-            state: Mutex::new(State {
-                term,
-                parser: Processor::new(),
-                subscribers: Vec::new(),
-                exit: None,
-                size,
-            }),
-            attached,
-            title,
-            answers,
-        });
+        let mut child = shell.child;
+        let pid = child.id();
+        // A shell gone before it could be looked at gets an identity no
+        // process has, so nothing is ever signalled in its name.
+        let identity = ProcessIdentity::of(pid).unwrap_or(ProcessIdentity { pid, start_time: 0 });
+        let terminal = match Terminal::new(id.clone(), shell.master, identity, size) {
+            Ok(terminal) => terminal,
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(HostError::new(
+                    ErrorCode::SpawnFailed,
+                    format!("The shell did not start: {error}."),
+                ));
+            }
+        };
+        {
+            let mut terminals = self.terminals.lock().unwrap();
+            if self.handing_off.load(Ordering::SeqCst) {
+                drop(terminals);
+                // Ours, and never seen by anyone: the new host would not hear
+                // of it, so it does not outlive this refusal.
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(handing_off());
+            }
+            terminals.insert(id, Arc::clone(&terminal));
+        }
+        terminal.start(ShellProcess::Child(child));
+        Ok(terminal)
+    }
+
+    /// Take over a terminal another host handed over: its model is rebuilt
+    /// from the snapshot, and its reader starts where the old one stopped.
+    fn adopt(&self, adoption: Adoption) -> io::Result<()> {
+        let Adoption {
+            session,
+            master,
+            snapshot,
+        } = adoption;
+        let terminal = Terminal::new(
+            session.id.clone(),
+            File::from(master),
+            session.shell,
+            session.size,
+        )?;
+        {
+            let mut state = terminal.state.lock().unwrap();
+            let State { term, parser, .. } = &mut *state;
+            parser.advance(term, &snapshot);
+        }
+        // The replay asked nothing of the shell, and the title is the old
+        // host's, not whatever the replay left.
+        terminal.answers.lock().unwrap().clear();
+        *terminal.title.lock().unwrap() = session.title;
         self.terminals
             .lock()
             .unwrap()
-            .insert(id, Arc::clone(&terminal));
-
-        let reading = Arc::clone(&terminal);
-        let child = shell.child;
-        thread::spawn(move || {
-            reading.read();
-            reading.exited(child);
-        });
-        Ok(terminal)
+            .insert(session.id, Arc::clone(&terminal));
+        terminal.start(ShellProcess::Adopted);
+        Ok(())
     }
 
     /// The spec's environment, over the host's own.
@@ -347,13 +592,90 @@ impl Host {
 }
 
 impl Terminal {
-    /// Read the PTY until it closes.
+    fn new(
+        id: TerminalId,
+        master: File,
+        shell: ProcessIdentity,
+        size: Size,
+    ) -> io::Result<Arc<Terminal>> {
+        let attached = Arc::new(AtomicUsize::new(0));
+        let title = Arc::new(Mutex::new(None));
+        let answers = Arc::new(Mutex::new(Vec::new()));
+        let term = Term::new(
+            Config {
+                scrolling_history: SCROLLBACK,
+                ..Config::default()
+            },
+            &size,
+            Responder {
+                attached: Arc::clone(&attached),
+                title: Arc::clone(&title),
+                answers: Arc::clone(&answers),
+            },
+        );
+        Ok(Arc::new(Terminal {
+            id,
+            shell,
+            master: Arc::new(master),
+            gate: Gate::new()?,
+            state: Mutex::new(State {
+                term,
+                parser: Processor::new(),
+                subscribers: Vec::new(),
+                exit: None,
+                size,
+            }),
+            attached,
+            title,
+            answers,
+        }))
+    }
+
+    /// Start the reader, which sends the exit when the PTY closes.
+    fn start(self: &Arc<Self>, shell: ShellProcess) {
+        let reading = Arc::clone(self);
+        thread::spawn(move || {
+            reading.read();
+            reading.gate.end();
+            reading.exited(shell);
+        });
+    }
+
+    /// Read the PTY until it closes, stopping at the gate when asked.
     fn read(&self) {
         let mut buffer = vec![0u8; 64 * 1024];
         loop {
+            let mut fds = [
+                libc::pollfd {
+                    fd: self.master.as_raw_fd(),
+                    events: libc::POLLIN,
+                    revents: 0,
+                },
+                libc::pollfd {
+                    fd: self.gate.wake.as_raw_fd(),
+                    events: libc::POLLIN,
+                    revents: 0,
+                },
+            ];
+            // SAFETY: two valid pollfds.
+            if unsafe { libc::poll(fds.as_mut_ptr(), 2, -1) } < 0 {
+                if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                break;
+            }
+            if fds[1].revents != 0 {
+                self.gate.stop_here();
+                continue;
+            }
+            if fds[0].revents == 0 {
+                continue;
+            }
             // EIO, not 0, is how macOS says the other side has closed.
             let count = match (&*self.master).read(&mut buffer) {
-                Ok(0) | Err(_) => break,
+                Ok(0) => break,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(_) => break,
                 Ok(count) => count,
             };
             let bytes = &buffer[..count];
@@ -373,10 +695,13 @@ impl Terminal {
         }
     }
 
-    /// The PTY has closed: collect the shell's status and send the exit, the
-    /// terminal's last frame.
-    fn exited(&self, mut child: Child) {
-        let status = child.wait().ok();
+    /// The PTY has closed: collect the shell's status, when it is ours to
+    /// collect, and send the exit, the terminal's last frame.
+    fn exited(&self, shell: ShellProcess) {
+        let status = match shell {
+            ShellProcess::Child(mut child) => child.wait().ok(),
+            ShellProcess::Adopted => None,
+        };
         let exit = Message::Exit {
             id: self.id.clone(),
             code: status.and_then(|status| status.code()),
@@ -410,7 +735,7 @@ impl Terminal {
         let limit = MAX_FRAME as usize - TITLE_ROOM;
         let mut repaint = snapshot_within(&mut state.term, SCROLLBACK, limit);
         if let Some(title) = self.title.lock().unwrap().as_deref() {
-            let title: String = title.chars().take(1024).collect();
+            let title: String = title.chars().take(TITLE_CHARS).collect();
             repaint.extend_from_slice(format!("\x1b]2;{title}\x07").as_bytes());
         }
         let snapshot = Message::Snapshot {
@@ -447,11 +772,89 @@ impl Terminal {
     fn info(&self) -> TerminalInfo {
         TerminalInfo {
             id: self.id.clone(),
-            pid: self.pid,
+            pid: self.shell.pid,
             exited: self.state.lock().unwrap().exit.is_some(),
             attached: self.attached.load(Ordering::SeqCst),
         }
     }
+
+    /// What the new host needs besides the PTY: the session, and the
+    /// snapshot it rebuilds the model from. The reader is stopped, so nothing
+    /// arrives between this and the PTY changing hands.
+    fn session(&self) -> (Session, Vec<u8>) {
+        let mut state = self.state.lock().unwrap();
+        let limit = MAX_FRAME as usize - TITLE_ROOM;
+        let snapshot = snapshot_within(&mut state.term, SCROLLBACK, limit);
+        let session = Session {
+            id: self.id.clone(),
+            size: state.size,
+            shell: self.shell,
+            title: self
+                .title
+                .lock()
+                .unwrap()
+                .as_deref()
+                .map(|title| title.chars().take(TITLE_CHARS).collect()),
+        };
+        (session, snapshot)
+    }
+}
+
+/// Send each stopped terminal and wait for it to be adopted, then end the
+/// stream and wait for `received`.
+fn send_terminals(stream: &mut UnixStream, terminals: &[Arc<Terminal>]) -> io::Result<()> {
+    stream.set_read_timeout(Some(PATIENCE))?;
+    stream.set_write_timeout(Some(PATIENCE))?;
+    for terminal in terminals {
+        let (session, snapshot) = terminal.session();
+        if handoff::sabotage("close-before-send") {
+            close_master(&terminal.master);
+        }
+        handoff::send_session(stream, terminal.master.as_raw_fd())?;
+        write_frame(stream, &session, &snapshot)?;
+        expect(
+            stream,
+            |request| matches!(request, Request::Adopted { id } if *id == session.id),
+        )?;
+    }
+    handoff::send_end(stream)?;
+    expect(stream, |request| matches!(request, Request::Received))
+}
+
+fn expect(stream: &mut UnixStream, wanted: impl Fn(&Request) -> bool) -> io::Result<()> {
+    let frame = read_frame(stream)?.ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            "the new host closed the handoff",
+        )
+    })?;
+    let request: Request = frame
+        .decode()
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    if wanted(&request) {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("the new host said {request:?}"),
+        ))
+    }
+}
+
+/// The sabotage `probe:terminal --self-test` uses: put `/dev/null` where the
+/// PTY's master was, which hangs the shell up, and send that instead.
+fn close_master(master: &File) {
+    if let Ok(null) = File::open("/dev/null") {
+        // SAFETY: two valid descriptors.
+        unsafe { libc::dup2(null.as_raw_fd(), master.as_raw_fd()) };
+    }
+}
+
+fn handing_off() -> HostError {
+    HostError::new(
+        ErrorCode::HandingOff,
+        "This host is handing its terminals to a newer one. Try again in a moment.",
+    )
 }
 
 fn valid(size: Size) -> Result<Size, HostError> {

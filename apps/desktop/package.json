@@ -56,6 +56,7 @@
     "probe:checklist": "vite build --config perf/vite.config.ts && node perf/checklist-probe.mjs",
     "probe:labels": "vite build --config perf/vite.config.ts && node perf/label-probe.mjs",
     "probe:update": "node perf/update-probe.mjs",
+    "probe:terminal": "node perf/terminal-probe.mjs",
     "audit:network": "node perf/network-audit.mjs",
     "matrix": "vite build --config perf/vite.config.ts && node perf/theme-matrix.mjs",
     "perf:board": "vite build --config perf/vite.config.ts && node perf/board-trace.mjs",

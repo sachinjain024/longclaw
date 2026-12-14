@@ -21,6 +21,7 @@
 //! | `input`  | none; the payload is written to the shell          |
 //! | `resize` | none                                               |
 //! | `list`   | `terminals`                                        |
+//! | `handoff` | the handoff stream (`handoff.rs`), then the host exits |
 //!
 //! A request the host refuses is answered with an `error`, in ADR 0010's shape
 //! (`code`, `message`, `recoverable`, `context`), and the connection stays
@@ -39,8 +40,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// The version `hello` reports. A change to any shape other than `hello`
-/// raises it.
-pub const PROTOCOL_VERSION: u32 = 1;
+/// raises it. 2 added the handoff (`handoff`, `adopted`, `received`).
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// The largest header or payload either side accepts.
 pub const MAX_FRAME: u32 = 16 * 1024 * 1024;
@@ -110,6 +111,16 @@ pub enum Request {
         size: Size,
     },
     List,
+    /// From a newer host in receive mode: send me your terminals
+    /// (`handoff.rs`). The answer is the handoff stream, not a frame.
+    Handoff,
+    /// From the receiving host, during a handoff: this terminal is mine now.
+    Adopted {
+        id: TerminalId,
+    },
+    /// From the receiving host, after the end marker: every terminal arrived.
+    /// The old host lets go of the lock and exits on this, and not before.
+    Received,
 }
 
 /// What the host sends.
@@ -122,8 +133,9 @@ pub enum Request {
 pub enum Message {
     Hello {
         protocol_version: u32,
-        /// Whether this host is waiting to receive another host's terminals
-        /// (checklist 2.3). Always false until then.
+        /// Whether this host is handing its terminals to a newer one
+        /// (checklist 2.3). A client that sees `true` reconnects shortly and
+        /// finds the new host, with the same terminals, at the same socket.
         handoff: bool,
     },
     Created {
@@ -187,6 +199,9 @@ pub enum ErrorCode {
     SpawnFailed,
     /// Writing to or resizing the terminal failed.
     TerminalIo,
+    /// The host is handing its terminals to a newer one and starts none
+    /// meanwhile. Try again on the new host.
+    HandingOff,
 }
 
 impl HostError {
@@ -194,7 +209,10 @@ impl HostError {
         HostError {
             code,
             message: message.into(),
-            recoverable: matches!(code, ErrorCode::SpawnFailed | ErrorCode::TerminalIo),
+            recoverable: matches!(
+                code,
+                ErrorCode::SpawnFailed | ErrorCode::TerminalIo | ErrorCode::HandingOff
+            ),
             context: BTreeMap::new(),
         }
     }
