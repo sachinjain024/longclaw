@@ -266,6 +266,7 @@ export function ProjectRail(props: {
           title="Add a project"
           aria-haspopup="menu"
           aria-expanded={addOpen}
+          onFocus={() => setFocusId(ADD_STOP)}
           // A toggle, as the gear is: click-away excludes the anchor
           // (`popover.ts`), so pressing it again is what takes the menu down.
           onClick={() => setAddOpen((open) => !open)}

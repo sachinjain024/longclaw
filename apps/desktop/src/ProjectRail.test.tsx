@@ -7,6 +7,7 @@
  */
 
 import {
+  act,
   cleanup,
   createEvent,
   fireEvent,
@@ -270,11 +271,37 @@ describe("the + tile (LC-291a 1.2)", () => {
     expect(addTile().tabIndex).toBe(0);
     expect(c.tabIndex).toBe(-1);
     fireEvent.keyDown(addTile(), { key: "ArrowDown", altKey: true });
+    fireEvent.keyDown(addTile(), { key: "ArrowUp", altKey: true });
     expect(onMove).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(addTile());
     fireEvent.keyDown(addTile(), { key: "ArrowUp" });
     expect(document.activeElement).toBe(c);
     fireEvent.keyDown(c, { key: "End" });
     expect(document.activeElement).toBe(addTile());
+  });
+
+  it("takes the stop whenever focus lands on it, as every tile does", () => {
+    renderRail({ activeProjectId: "a" });
+    // Focus arriving from outside the rail: the menu handing it back, or the
+    // create form's Cancel through `addRef`.
+    act(() => addTile().focus());
+    expect(addTile().tabIndex).toBe(0);
+    expect(tiles()[0].tabIndex).toBe(-1);
+  });
+
+  it("keeps the stop when its menu hands focus back", () => {
+    renderRail({ activeProjectId: "a" });
+    act(() => addTile().focus());
+    fireEvent.click(addTile());
+    fireEvent.keyDown(
+      screen.getByRole("menuitem", { name: "Create Project" }),
+      {
+        key: "Escape",
+      },
+    );
+    expect(document.activeElement).toBe(addTile());
+    expect(addTile().tabIndex).toBe(0);
+    expect(tiles()[0].tabIndex).toBe(-1);
   });
 
   it("offers Create Project and Open Folder, and closes on a pick", () => {

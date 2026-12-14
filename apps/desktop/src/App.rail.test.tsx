@@ -207,6 +207,9 @@ describe("the rail's + tile in the app (LC-291a 1.2)", () => {
     fireEvent.click(cancel);
     expect(document.querySelector(".create-region")).toBeNull();
     expect(document.activeElement).toBe(addTile());
+    // …and the + owns the rail's stop, so Shift+Tab leaves the rail rather
+    // than landing on the active tile.
+    expect(addTile().tabIndex).toBe(0);
   });
 
   it("runs the folder picker from Open Folder, and a plain folder lands in the form", async () => {

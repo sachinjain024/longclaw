@@ -298,13 +298,14 @@ and copy are in `.longclaw/tickets/LC-206/ticket.md`.
 
 ## Terminals, the rail and tabs (LC-291a)
 
-Settled in LC-291a's prototype review (2026-12-03), and not built yet: it lands
-behind the `terminals` flag, slice by slice. The decisions and copy are in
+Settled in LC-291a's prototype review (2026-12-03), and landing behind the
+`terminals` flag slice by slice: what is built says so below. The decisions and copy are in
 `.longclaw/tickets/LC-291a/ticket.md` (§ Keyboard, § Tabs, § Review decisions).
 This section is appended so that no cited line above it moves.
 
 - **The project rail** (1.1, built behind the flag) is one Tab stop with the
-  `Projects` landmark's name. The stop is the active project's tile, and goes
+  `Projects` landmark's name, and with the flag on it is the window's first,
+  ahead of the gear; the project rows and footer pair of rule 1 are gone. The stop is the active project's tile, and goes
   back to it whenever focus leaves the rail. `↑` / `↓` move between tiles, `Home`
   / `End` go to the ends, and the ends hold rather than wrap. `Return` or `Space`
   opens the project. `⌥↑` / `⌥↓` move the focused tile, as the sidebar's rows
