@@ -9,6 +9,7 @@
 //! the one-host claim, the lock and the peer check (2.2). The handover between
 //! builds (2.3) and launchd (2.4) come next.
 
+pub mod agent;
 pub mod claim;
 pub mod handoff;
 pub mod host;

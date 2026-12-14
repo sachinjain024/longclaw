@@ -2,7 +2,8 @@
  * `npm run probe:terminal` — the terminal host against real processes over
  * real time (LC-291a, spec § Testing Decisions). The cases live in
  * `src-tauri/terminal-host/tests/terminal_probe.rs`; this picks the builds
- * they run against. Quote each run in the PR.
+ * they run against. Quote each run in the PR. The launchd case loads a job in
+ * your own `gui` domain, under a label of its own, and boots it out after.
  *
  *   --old <path>   the host build handing over (default: this checkout's)
  *   --new <path>   the host build receiving (default: this checkout's)

@@ -1,8 +1,10 @@
-//! `longclaw-terminal-host --dir <folder> [--receive] [--shell <program>]`
+//! `longclaw-terminal-host [--dir <folder>] [--receive] [--shell <program>]`
 //!
-//! Claims the host's endpoint in `<folder>` and serves it. Exits 3 when
-//! another host already has it, so whatever started this one can tell that
-//! apart from a failure.
+//! Claims the host's endpoint in `<folder>` and serves it. The folder defaults
+//! to [`default_dir`], which launchd's job uses, since a job's arguments
+//! cannot name the user's own folders. Exits 0, saying why, when another host
+//! already has it: launchd restarts the host only after a failure (`agent.rs`),
+//! and a host that steps aside has not failed.
 //!
 //! With `--receive`, an update's new host first takes every terminal from the
 //! host running there, if one is (`handoff.rs`), then claims the endpoint as
@@ -13,6 +15,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use longclaw_terminal_host::agent::default_dir;
 use longclaw_terminal_host::claim::{claim_within, ClaimError, LOCK_PATIENCE, SOCKET};
 use longclaw_terminal_host::handoff::receive;
 use longclaw_terminal_host::host::{serve, Options};
@@ -37,8 +40,10 @@ fn main() -> ExitCode {
             }
         }
     }
-    let Some(dir) = dir else {
-        eprintln!("usage: longclaw-terminal-host --dir <folder> [--receive] [--shell <program>]");
+    let Some(dir) = dir.or_else(default_dir) else {
+        eprintln!(
+            "longclaw-terminal-host: no --dir, and no per-user temporary folder to default to"
+        );
         return ExitCode::from(2);
     };
     let (adopted, patience) = if receiving {
@@ -57,10 +62,10 @@ fn main() -> ExitCode {
         Ok(claim) => claim,
         Err(error) => {
             eprintln!("longclaw-terminal-host: {error}");
-            return ExitCode::from(match error {
-                ClaimError::AlreadyRunning => 3,
-                _ => 1,
-            });
+            return match error {
+                ClaimError::AlreadyRunning => ExitCode::SUCCESS,
+                _ => ExitCode::FAILURE,
+            };
         }
     };
     let options = Options {

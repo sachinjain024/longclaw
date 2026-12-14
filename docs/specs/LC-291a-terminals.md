@@ -431,10 +431,18 @@ checklist as a small pie.
 
 ### The host
 
-- **One host per user, launched by launchd.** It is registered as a per-user
-  LaunchAgent through `SMAppService.agent` (macOS 13+), so it is not the app's
-  child and dies at logout. _Quit and Stop All Terminals_ unregisters it. After
-  a crash, launchd restarts it with throttling.
+- **One host per user, launched by launchd.** It is a per-user LaunchAgent in
+  the `gui/<uid>` domain, loaded with `launchctl bootstrap` from a plist the app
+  writes, so it is not the app's child and dies at logout. Not `SMAppService`:
+  that ties the job's approval to the code signature, and LongClaw is signed ad
+  hoc (2.4). The job runs a copy of the host kept under a content-hash folder in
+  Application Support, so an update never moves the binary from under it, and
+  always starts it with `--receive`. Its folder (lock and socket) is
+  `longclaw-terminals` in the user's own temporary folder, short enough for a
+  socket path. _Quit and Stop All Terminals_ boots the job out. `KeepAlive` is
+  `SuccessfulExit = false`: launchd restarts a crashed host with throttling, and
+  leaves down one that exited 0 after a handover or because another host had
+  its place.
 - **Exactly one host.** The host holds a locked file and one well-known Unix
   socket in a `0700` directory, and checks the peer uid on every connection. It
   claims the socket like this:

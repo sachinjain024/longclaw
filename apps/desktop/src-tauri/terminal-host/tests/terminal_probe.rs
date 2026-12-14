@@ -9,6 +9,15 @@
 //!   host exits cleanly, one host serves the socket, and the counter carries
 //!   on with no tick lost or repeated between the snapshot and the stream.
 //!
+//! - **launchd** (checklist 2.4): the host as the LaunchAgent the app loads,
+//!   in this user's real `gui` domain under a label of the probe's own. A host
+//!   killed with `SIGKILL` is restarted; a host that exits 0 after a handover
+//!   stays down, and the shell it handed over survives the job's host going.
+//!   The two halves vouch for each other: "stays down" means something only
+//!   because the same run saw the job restart a crash. Logging out cannot be
+//!   driven from a test, so the case checks the job is in `gui/<uid>`, the
+//!   domain launchd tears down at logout. Not run by `--self-test`.
+//!
 //! The builds come from `LONGCLAW_PROBE_OLD_HOST` and `LONGCLAW_PROBE_NEW_HOST`,
 //! both this build by default. With `LONGCLAW_PROBE_SELF_TEST=1` the old host
 //! closes each PTY before sending it, and a case passes only if it sees the
@@ -20,7 +29,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-use common::{wait_for, wait_until_listening, Client};
+use common::{wait_for, wait_until_listening, Client, TIMEOUT};
+use longclaw_terminal_host::agent::{self, Job};
 use longclaw_terminal_host::claim::SOCKET;
 use longclaw_terminal_host::process::ProcessIdentity;
 use longclaw_terminal_host::protocol::{Message, Request};
@@ -29,6 +39,31 @@ fn build(variable: &str) -> PathBuf {
     std::env::var_os(variable)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_longclaw-terminal-host")))
+}
+
+/// The checks a case made: each prints, and each failure is kept.
+#[derive(Default)]
+struct Checks(Vec<String>);
+
+impl Checks {
+    fn check(&mut self, ok: bool, what: &str) {
+        println!("  {} {what}", if ok { "pass" } else { "FAIL" });
+        if !ok {
+            self.0.push(what.to_owned());
+        }
+    }
+}
+
+/// Wait up to `wait` for `condition`, saying whether it came true.
+fn eventually(wait: Duration, mut condition: impl FnMut() -> bool) -> bool {
+    let started = Instant::now();
+    while started.elapsed() < wait {
+        if condition() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    condition()
 }
 
 fn self_test() -> bool {
@@ -131,13 +166,8 @@ fn handover() -> Vec<String> {
         .pid;
     let shell = ProcessIdentity::of(pid).expect("the shell is running");
 
-    let mut findings = Vec::new();
-    let mut check = |ok: bool, what: &str| {
-        println!("  {} {what}", if ok { "pass" } else { "FAIL" });
-        if !ok {
-            findings.push(what.to_owned());
-        }
-    };
+    let mut checks = Checks::default();
+    let mut check = |ok: bool, what: &str| checks.check(ok, what);
 
     run.hosts
         .push(host(&new_build, &dir).arg("--receive").spawn().unwrap());
@@ -182,7 +212,108 @@ fn handover() -> Vec<String> {
              (screen ended at {last_on_screen:?}, the stream began at {first_streamed:?})"
         ),
     );
-    findings
+    checks.0
+}
+
+/// The job, loaded under the probe's own label, and everything it made.
+struct Loaded {
+    label: String,
+    root: PathBuf,
+    others: Vec<Child>,
+}
+
+impl Drop for Loaded {
+    fn drop(&mut self) {
+        let _ = agent::bootout(&self.label);
+        for other in &mut self.others {
+            let _ = other.kill();
+            let _ = other.wait();
+        }
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+/// The launchd case: each check that failed, as a sentence.
+fn launchd() -> Vec<String> {
+    let build = build("LONGCLAW_PROBE_NEW_HOST");
+    let root = std::env::temp_dir().join(format!("lctpa-{}", std::process::id()));
+    let dir = root.join("h");
+    let socket = dir.join(SOCKET);
+    let mut loaded = Loaded {
+        label: format!("{}.probe-{}", agent::LABEL, std::process::id()),
+        root: root.clone(),
+        others: Vec::new(),
+    };
+    let program = agent::install(&build, &root.join("bin")).unwrap();
+    let job = Job {
+        label: loaded.label.clone(),
+        dir: Some(dir.clone()),
+        shell: Some(PathBuf::from("/bin/sh")),
+        // Short, so the case can tell "stays down" from "not restarted yet".
+        throttle: 1,
+        ..Job::new(program, &root)
+    };
+    println!("launchd: {} as {}", build.display(), job.label);
+    agent::bootstrap(&job, &root.join("job.plist")).unwrap();
+    wait_until_listening(&socket);
+
+    let mut checks = Checks::default();
+    let description = agent::describe(&job.label).unwrap_or_default();
+    checks.check(
+        description.contains(&format!("domain = {}", agent::domain())),
+        "the job is in the login session's domain, which ends at logout",
+    );
+    let first = agent::running_pid(&job.label);
+    checks.check(first.is_some(), "launchd started the host");
+    let Some(first) = first else {
+        return checks.0;
+    };
+
+    // SAFETY: kill takes no pointers; the pid is the job's running host.
+    unsafe { libc::kill(first as libc::pid_t, libc::SIGKILL) };
+    let restarted = eventually(TIMEOUT, || {
+        agent::running_pid(&job.label).is_some_and(|pid| pid != first)
+            && std::os::unix::net::UnixStream::connect(&socket).is_ok()
+    });
+    checks.check(restarted, "launchd restarted the host after it was killed");
+
+    let mut client = Client::connect(&socket);
+    let id = client.create();
+    let pid = client.list().into_iter().find(|t| t.id == id).unwrap().pid;
+    let shell = ProcessIdentity::of(pid).expect("the shell is running");
+
+    loaded
+        .others
+        .push(host(&build, &dir).arg("--receive").spawn().unwrap());
+    let stopped = eventually(TIMEOUT, || agent::running_pid(&job.label).is_none());
+    checks.check(stopped, "the job's host exited after handing over");
+    // Three throttle intervals: long enough for a restart, had one been due.
+    std::thread::sleep(Duration::from_secs(3));
+    checks.check(
+        agent::running_pid(&job.label).is_none(),
+        "a host that exited 0 stayed down",
+    );
+    checks.check(
+        shell.is_alive(),
+        "the shell survived the job's host exiting",
+    );
+    let adopted = Client::connect(&socket)
+        .list()
+        .into_iter()
+        .any(|t| t.id == id && t.pid == pid && !t.exited);
+    checks.check(adopted, "the new host has the terminal");
+    checks.0
+}
+
+#[test]
+#[ignore = "run by `npm run probe:terminal`"]
+fn probe_launchd() {
+    if self_test() {
+        println!("launchd: not part of the self-test");
+        return;
+    }
+    let findings = launchd();
+    assert!(findings.is_empty(), "launchd failed: {findings:#?}");
 }
 
 #[test]
