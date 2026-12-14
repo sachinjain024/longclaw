@@ -10,6 +10,13 @@
  * with, so a pane that unmounts before it is attached still lets go, and a
  * detach that arrives late never takes a newer pane's terminal.
  *
+ * Nor does an older pane's attach overtake a newer one's. Each command runs
+ * on a worker of its own in the app, so two attaches to one terminal in
+ * flight at once could start in either order, and the host gives the terminal
+ * to whichever reaches it last. A pane asks for a terminal only once the
+ * attach before it to that terminal has answered, and not at all if it let
+ * go while it waited.
+ *
  * The commands are a parameter so a test can stand in for Tauri; the app
  * passes nothing and gets Tauri's.
  */
@@ -34,6 +41,22 @@ const tauriIpc: TerminalIpc = {
     return channel;
   },
 };
+
+/**
+ * Per channel maker, per terminal: the latest attach asked for, settling once
+ * it has answered either way. Keyed by the IPC so one test's attach left
+ * unanswered never holds up another's.
+ */
+const attaching = new WeakMap<TerminalIpc, Map<string, Promise<unknown>>>();
+
+function attachesTo(ipc: TerminalIpc): Map<string, Promise<unknown>> {
+  let terminals = attaching.get(ipc);
+  if (!terminals) {
+    terminals = new Map();
+    attaching.set(ipc, terminals);
+  }
+  return terminals;
+}
 
 /**
  * The session for terminal `id`. A command the app refuses — the host is
@@ -76,18 +99,28 @@ export function terminalSession(
       const onFrameChannel = ipc.channel((frame) => {
         if (attachment.live) onFrame(frame);
       });
-      const attachment = {
-        live: true,
-        queue: ipc
-          .invoke("terminal_attach", { id, onFrame: onFrameChannel })
-          .then(
-            (number) => (typeof number === "number" ? number : undefined),
-            (error: unknown) => {
-              if (attachment.live) onError(normalizeError(error));
-              return undefined;
-            },
-          ),
-      };
+      const ask = () =>
+        attachment.live
+          ? ipc.invoke("terminal_attach", { id, onFrame: onFrameChannel })
+          : Promise.resolve(undefined);
+      const terminals = attachesTo(ipc);
+      const before = terminals.get(id);
+      const attachment: {
+        live: boolean;
+        queue: Promise<number | undefined>;
+      } = { live: true, queue: Promise.resolve(undefined) };
+      attachment.queue = (before ? before.then(ask) : ask()).then(
+        (number) => (typeof number === "number" ? number : undefined),
+        (error: unknown) => {
+          if (attachment.live) onError(normalizeError(error));
+          return undefined;
+        },
+      );
+      const answered = attachment.queue.then(() => undefined);
+      terminals.set(id, answered);
+      void answered.then(() => {
+        if (terminals.get(id) === answered) terminals.delete(id);
+      });
       current = attachment;
       return () => {
         attachment.live = false;

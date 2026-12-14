@@ -56,6 +56,12 @@ pub async fn terminal_create(
 /// Attach the pane whose frames go to `on_frame`, and answer its attachment,
 /// for `terminal_detach`. The snapshot is sent before this answers; the
 /// stream follows until the shell exits or the pane detaches.
+///
+/// Each call runs on a worker of its own, so two attaches to one terminal in
+/// flight at once could start in either order. The webview never sends
+/// those: a pane asks only once the attach before it to that terminal has
+/// answered (`terminalSession.ts`), so attachments are numbered, and reach
+/// the host, in the order panes asked.
 #[tauri::command]
 pub async fn terminal_attach(
     id: String,

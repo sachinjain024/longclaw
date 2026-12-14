@@ -169,6 +169,44 @@ describe("a pane's session over the terminal commands (LC-291a)", () => {
     expect(created).toEqual({ id: "t1", pid: 4242 });
   });
 
+  it("asks for a terminal another pane is attaching to only once that attach has answered", async () => {
+    const { ipc, calls, answer } = deferredIpc();
+    const older = terminalSession("t1", () => {}, ipc).attach(() => {});
+    older();
+    terminalSession("t1", () => {}, ipc).attach(() => {});
+    terminalSession("t2", () => {}, ipc).attach(() => {});
+    await settle();
+    // The newer pane's attach waits; another terminal's does not.
+    expect(calls.map(({ command, args }) => [command, args.id])).toEqual([
+      ["terminal_attach", "t1"],
+      ["terminal_attach", "t2"],
+    ]);
+
+    answer(0, 3);
+    await settle();
+    expect(calls.slice(2).map(({ command, args }) => [command, args])).toEqual([
+      ["terminal_detach", { id: "t1", attachment: 3 }],
+      ["terminal_attach", { id: "t1", onFrame: "the-channel" }],
+    ]);
+  });
+
+  it("asks for a terminal after a refused attach, and not at all once let go", async () => {
+    const { ipc, calls, refuse, answer } = deferredIpc();
+    terminalSession("t1", () => {}, ipc).attach(() => {});
+    const waiting = terminalSession("t1", () => {}, ipc).attach(() => {});
+    waiting();
+    terminalSession("t1", () => {}, ipc).attach(() => {});
+    refuse(0, contract.terminalErrors.reconnecting);
+    await settle();
+    expect(calls.map(({ command }) => command)).toEqual([
+      "terminal_attach",
+      "terminal_attach",
+    ]);
+    answer(1, 5);
+    await settle();
+    expect(calls).toHaveLength(2);
+  });
+
   it("has nothing to detach when the attach was refused", async () => {
     const { ipc, calls } = fakeIpc({
       terminal_attach: contract.terminalErrors.reconnecting,
