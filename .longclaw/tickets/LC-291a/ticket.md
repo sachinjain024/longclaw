@@ -8,7 +8,7 @@ priority: none
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-14T12:05:03.802Z
+updated_at: 2026-12-14T13:09:21.898Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -474,6 +474,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 - [x] 2.2 Host spike: endpoint claim (link then rename), flock, peer-uid check, can't-tell-is-alive; unit tests <!-- longclaw:item=ck_09e599ce -->
 - [x] 2.3 Host spike: SCM_RIGHTS handover between two builds with start-time check; probe:terminal handover case with --self-test <!-- longclaw:item=ck_5ba6a6f4 -->
 - [x] 2.4 Host spike: launchd LaunchAgent (launchctl bootstrap) with KeepAlive on crash; dies at logout <!-- longclaw:item=ck_6605cdb5 -->
+- [ ] 2.5 Host: fix the flaky claim.rs unit tests (a_dead_hosts_socket_is_replaced_and_never_left_missing, a_host_that_holds_the_lock_but_does_not_answer_is_unreachable_not_gone), which under verify's load see a dropped socket still accepting, likely a forked child holding the listener between fork and exec; reproduce, fix, and prove it with repeated runs <!-- longclaw:item=ck_2f0d99df -->
 - [x] 3.1 Terminals: xterm.js (WebGL, fit, search, unicode11, web-links) over a Tauri Channel; one fixed dark palette as tokens, not themed; npm run matrix <!-- longclaw:item=ck_7b7eb668 -->
 - [ ] 3.2 Terminals: ⌘T, palette New terminal, the Terminals heading's + and the empty state's New Terminal (deferred from 1.3), open in project root, login shell and environment, longclaw appended to PATH <!-- longclaw:item=ck_6a2863f2 -->
 - [ ] 3.3 Terminals: sidebar list, automatic names, rename, reorder, row menu, pane menu, Clear terminal <!-- longclaw:item=ck_626541b6 -->
@@ -485,7 +486,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 - [ ] 3.9 Terminals: removing a project stops its terminals; unreachable project keeps live shells, blocks new ones <!-- longclaw:item=ck_6d4b7394 -->
 - [ ] 4.1 Restart: reattach on launch, restore project, tab, focus, splits and sizes, scrollback; TerminalStore <!-- longclaw:item=ck_1912329a -->
 - [ ] 4.2 Restart: logout/reboot restores fresh shells in place; host crash banner with Resume or Restart shell and Show log <!-- longclaw:item=ck_c2b29bee -->
-- [ ] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals <!-- longclaw:item=ck_b5c96ca0 -->
+- [ ] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals, and typing latency now that a pane sends input one command at a time (batch input if it shows; PR #125) <!-- longclaw:item=ck_b5c96ca0 -->
 - [ ] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers <!-- longclaw:item=ck_401f4b87 -->
 - [ ] 6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only <!-- longclaw:item=ck_269e6b8f -->
 - [ ] 6.2 Agents: one hook adapter per agent (Claude Code, Codex, Grok, Gemini CLI; Antigravity status only); install automatically; verify and repair on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches; clean removal <!-- longclaw:item=ck_05b350be -->
@@ -1956,4 +1957,51 @@ changes:
 ### Claude Code updated this ticket
 
 3.1 done on PR #125: 3.1a the xterm.js view, its Channel frames, one fixed dark palette and the matrix rows; 3.1b the host client (adopts a live host, starts one through launchd only when it is proven gone, never beside one it cannot reach), a connection per pane for its frames, input and resize, the commands over it, terminalSession for the webview, and terminal_open_link, which opens http and https only. Nothing mounts a terminal yet: ⌘T and New terminal (3.2) are the first to call createTerminal and terminalSession and to pass openTerminalLink to the view. The host is built for npm run dev (build:host) and is not in the release bundle, which has no terminals until 8.3.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3a759ab1
+kind: update
+occurred_at: 2026-12-14T13:09:14.555Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_2f0d99df.added
+    to: "2.5 Host: fix the flaky claim.rs unit tests (a_dead_hosts_socket_is_replaced_and_never_left_missing, a_host_that_holds_the_lock_but_does_not_answer_is_unreachable_not_gone), which under verify's load see a dropped socket still accepting, likely a forked child holding the listener between fork and exec; reproduce, fix, and prove it with repeated runs"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_02e4d98c
+kind: update
+occurred_at: 2026-12-14T13:09:14.622Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b5c96ca0.text
+    from: "4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals"
+    to: "4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals, and typing latency now that a pane sends input one command at a time (batch input if it shows; PR #125)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f0cc2cb8
+kind: update
+occurred_at: 2026-12-14T13:09:21.898Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_2f0d99df.moved
+    from: "33"
+    to: "11"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
