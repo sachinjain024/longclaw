@@ -305,8 +305,9 @@ This section is appended so that no cited line above it moves.
 
 - **The project rail** (1.1, built behind the flag) is one Tab stop with the
   `Projects` landmark's name, and with the flag on it is the window's first,
-  ahead of the gear; the project rows and footer pair of rule 1 are gone. The stop is the active project's tile, and goes
-  back to it whenever focus leaves the rail. `↑` / `↓` move between tiles, `Home`
+  ahead of the gear; the project rows and footer pair of rule 1 are gone. The
+  stop is the active project's tile, and goes back to it whenever focus leaves
+  the rail. `↑` / `↓` move between tiles, `Home`
   / `End` go to the ends, and the ends hold rather than wrap. `Return` or `Space`
   opens the project. `⌥↑` / `⌥↓` move the focused tile, as the sidebar's rows
   do (LC-260j), and focus stays on it. A tile has no menu, so `⇧F10` and the
@@ -314,6 +315,12 @@ This section is appended so that no cited line above it moves.
   `Return` or `Space` opens its menu (_Create Project_, _Open Folder_) with the
   app's menu keys, and the menu hands focus back to the + when it closes. The
   create form's _Cancel_ puts focus on the + too.
+- **The project column** (1.3, built behind the flag) follows the identity
+  header as a landmark named for the project. Its tabs are rows: _Board_ first,
+  then the Terminals section. Until a terminal can be opened (3.2) Board is the
+  only row, always the current one and the column's one Tab stop, so Tab goes
+  from the identity header's controls to Board and then on to the content
+  header. The Terminals section's + and _New Terminal_ arrive with ⌘T.
 - **Inside a terminal pane every key goes to the shell** except ⌘K, ⌘T, ⌘W,
   ⌘D, ⇧⌘D, ⌘1–9, ⇧⌘[ / ⇧⌘], ⌃Tab / ⌃⇧Tab, ⌘Q, ⌥⌘Q, ⌘C / ⌘V / ⌘A, ⌘+ / ⌘− /
   ⌘0, ⌥⌘ + arrows and ⌘F (scrollback search). Every ⌃+letter goes to the

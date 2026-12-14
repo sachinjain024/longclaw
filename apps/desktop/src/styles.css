@@ -7869,3 +7869,27 @@ html.theme-transition *::after {
 .app-shell.has-rail .quick-create .form-actions > button {
   white-space: nowrap;
 }
+
+/* The project column's tab rows (LC-291a 1.3): today's `.project-link`, with a
+   fixed-width glyph cell so every tab's name starts on one line, and the name
+   shortening rather than wrapping, as a project's did. */
+.tab-link .tab-glyph {
+  display: grid;
+  width: 16px;
+  flex: none;
+  color: var(--lc-ink-3);
+  place-items: center;
+}
+
+.tab-link.selected .tab-glyph {
+  color: var(--lc-ink-2);
+}
+
+.tab-link .tab-name {
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  font-size: var(--lc-type-ui-size);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

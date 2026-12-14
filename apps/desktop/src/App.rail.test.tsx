@@ -123,7 +123,8 @@ describe("the project rail in the app (LC-291a 1.1)", () => {
     expect(
       screen.getAllByRole("navigation", { name: "Projects" }),
     ).toHaveLength(1);
-    expect(document.querySelector(".project-section")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Starred" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Local" })).toBeNull();
     expect(screen.queryByRole("button", { name: /menu$/ })).toBeNull();
     expect(
       within(rail)
@@ -173,6 +174,35 @@ describe("the project rail in the app (LC-291a 1.1)", () => {
     ).toEqual(["Bravo, ⌘1", "Alpha, ⌘2", "Charlie, ⌘3"]);
     fireEvent.keyDown(document, { key: "2", metaKey: true });
     expect(api.openProject).toHaveBeenCalledWith("project-1");
+  });
+});
+
+describe("the project column in the app (LC-291a 1.3)", () => {
+  it("follows the identity header with Board and Terminals, named for the project", async () => {
+    await openApp();
+    const column = await screen.findByRole("navigation", { name: "Alpha" });
+    expect(column.closest(".side-panel")).toBeTruthy();
+    const board = within(column).getByRole("button", { name: "Board" });
+    expect(board.getAttribute("aria-current")).toBe("page");
+    within(column).getByRole("heading", { name: "Terminals" });
+    // The window's order: the rail, then the identity header's gear, then the
+    // column's Board row.
+    const gear = screen.getByRole("button", { name: "Project settings" });
+    const rail = screen.getByRole("navigation", { name: "Projects" });
+    expect(
+      rail.compareDocumentPosition(gear) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      gear.compareDocumentPosition(board) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("is renamed for the project the rail opens", async () => {
+    const rail = await openApp();
+    fireEvent.click(within(rail).getByRole("button", { name: "Bravo, ⌘2" }));
+    const column = await screen.findByRole("navigation", { name: "Bravo" });
+    within(column).getByRole("button", { name: "Board" });
+    expect(screen.queryByRole("navigation", { name: "Alpha" })).toBeNull();
   });
 });
 
