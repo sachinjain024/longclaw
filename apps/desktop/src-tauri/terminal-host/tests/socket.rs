@@ -6,16 +6,18 @@
 //! not depend on whoever's profile is on the machine. Commands compute their
 //! marker (`$((40+2))`) so the echo of what was typed never matches it.
 
-use std::os::unix::net::UnixStream;
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use common::{wait_for, wait_until_listening, Client, SIZE, TIMEOUT};
 use longclaw_terminal_host::claim::{probe, HostState, SOCKET};
 use longclaw_terminal_host::protocol::{
-    read_frame, write_frame, ErrorCode, Message, Request, Size, TerminalId, TerminalInfo,
+    write_frame, ErrorCode, Message, Request, Size, TerminalId,
 };
 
 /// The host binary, serving `dir` with `/bin/sh` as the shell.
@@ -25,9 +27,6 @@ fn host_process(dir: &Path) -> Command {
     command
 }
 
-const TIMEOUT: Duration = Duration::from_secs(10);
-const SIZE: Size = Size { cols: 80, rows: 24 };
-
 struct Host {
     process: Child,
     socket: PathBuf,
@@ -36,6 +35,11 @@ struct Host {
 
 impl Host {
     fn start() -> Host {
+        Host::start_with(|_| {})
+    }
+
+    /// Start a host, with `adjust` applied to its command first.
+    fn start_with(adjust: impl FnOnce(&mut Command)) -> Host {
         static COUNT: AtomicUsize = AtomicUsize::new(0);
         // Short: a socket path has to fit in 104 bytes.
         let dir = std::env::temp_dir().join(format!(
@@ -44,12 +48,10 @@ impl Host {
             COUNT.fetch_add(1, Ordering::SeqCst)
         ));
         let socket = dir.join(SOCKET);
-        let process = host_process(&dir).spawn().unwrap();
-        let started = Instant::now();
-        while UnixStream::connect(&socket).is_err() {
-            assert!(started.elapsed() < TIMEOUT, "the host never listened");
-            thread::sleep(Duration::from_millis(20));
-        }
+        let mut command = host_process(&dir);
+        adjust(&mut command);
+        let process = command.spawn().unwrap();
+        wait_until_listening(&socket);
         Host {
             process,
             socket,
@@ -58,9 +60,7 @@ impl Host {
     }
 
     fn client(&self) -> Client {
-        let stream = UnixStream::connect(&self.socket).unwrap();
-        stream.set_read_timeout(Some(TIMEOUT)).unwrap();
-        Client { stream }
+        Client::connect(&self.socket)
     }
 }
 
@@ -74,11 +74,26 @@ impl Host {
     /// Start a host again on the same folder.
     fn restart(&mut self) {
         self.process = host_process(&self.dir).spawn().unwrap();
-        let started = Instant::now();
-        while UnixStream::connect(&self.socket).is_err() {
-            assert!(started.elapsed() < TIMEOUT, "the host never listened");
-            thread::sleep(Duration::from_millis(20));
-        }
+        wait_until_listening(&self.socket);
+    }
+
+    /// Start a receiving host on the same folder, as an update does, and
+    /// return it running alongside this one.
+    fn receiver(&self, adjust: impl FnOnce(&mut Command)) -> Child {
+        let mut command = host_process(&self.dir);
+        command.arg("--receive");
+        adjust(&mut command);
+        command.spawn().unwrap()
+    }
+
+    /// Hand over to a new host: this one exits, cleanly, and the new one is
+    /// serving at the same socket.
+    fn hand_over(&mut self) {
+        let receiver = self.receiver(|_| {});
+        let status = wait_for(&mut self.process);
+        assert!(status.success(), "the old host exited {status}");
+        self.process = receiver;
+        wait_until_listening(&self.socket);
     }
 }
 
@@ -90,117 +105,17 @@ impl Drop for Host {
     }
 }
 
-struct Client {
-    stream: UnixStream,
-}
-
-impl Client {
-    fn send(&mut self, request: Request) {
-        write_frame(&mut self.stream, &request, b"").unwrap();
-    }
-
-    fn recv(&mut self) -> (Message, Vec<u8>) {
-        let frame = read_frame(&mut self.stream)
-            .expect("a frame before the timeout")
-            .expect("the host is still there");
-        let message = frame
-            .decode::<Message>()
-            .unwrap_or_else(|error| panic!("{error}: {}", frame.header));
-        (message, frame.payload)
-    }
-
-    fn type_line(&mut self, id: &TerminalId, line: &str) {
-        let request = Request::Input { id: id.clone() };
-        write_frame(&mut self.stream, &request, format!("{line}\n").as_bytes()).unwrap();
-    }
-
-    fn create(&mut self) -> TerminalId {
-        self.create_with(None, None)
-    }
-
-    fn create_with(&mut self, cwd: Option<&Path>, ticket: Option<&str>) -> TerminalId {
-        self.send(Request::Create {
-            size: SIZE,
-            cwd: cwd.map(Path::to_path_buf),
-            ticket: ticket.map(str::to_owned),
-        });
-        match self.recv() {
-            (Message::Created { id, pid }, _) => {
-                assert!(pid > 0);
-                id
-            }
-            other => panic!("expected created, got {other:?}"),
-        }
-    }
-
-    /// Attach, returning the snapshot's size and repaint.
-    fn attach(&mut self, id: &TerminalId) -> (Size, String) {
-        self.send(Request::Attach { id: id.clone() });
-        match self.recv() {
-            (Message::Snapshot { id: of, size }, repaint) => {
-                assert_eq!(&of, id);
-                (size, String::from_utf8_lossy(&repaint).into_owned())
-            }
-            other => panic!("expected a snapshot, got {other:?}"),
-        }
-    }
-
-    /// Read output frames until their bytes contain `needle`.
-    fn output_until(&mut self, needle: &str) -> String {
-        let mut seen = Vec::new();
-        let started = Instant::now();
-        while !String::from_utf8_lossy(&seen).contains(needle) {
-            assert!(
-                started.elapsed() < TIMEOUT,
-                "never saw {needle:?} in {:?}",
-                String::from_utf8_lossy(&seen)
-            );
-            match self.recv() {
-                (Message::Output { .. }, bytes) => seen.extend_from_slice(&bytes),
-                other => panic!("expected output, got {other:?}"),
-            }
-        }
-        String::from_utf8_lossy(&seen).into_owned()
-    }
-
-    /// Read until the exit frame: `(code, signal)`.
-    fn exit(&mut self) -> (Option<i32>, Option<i32>) {
-        let started = Instant::now();
-        loop {
-            assert!(started.elapsed() < TIMEOUT, "the shell never exited");
-            if let (Message::Exit { code, signal, .. }, _) = self.recv() {
-                return (code, signal);
-            }
-        }
-    }
-
-    fn list(&mut self) -> Vec<TerminalInfo> {
-        self.send(Request::List);
-        match self.recv() {
-            (Message::Terminals { terminals }, _) => terminals,
-            other => panic!("expected terminals, got {other:?}"),
-        }
-    }
-
-    fn error(&mut self) -> ErrorCode {
-        match self.recv() {
-            (Message::Error(error), _) => error.code,
-            other => panic!("expected an error, got {other:?}"),
-        }
-    }
-}
-
 #[test]
 fn hello_reports_the_protocol_and_no_handoff() {
     let host = Host::start();
     let mut client = host.client();
     client.send(Request::Hello {
-        protocol_version: 1,
+        protocol_version: 2,
     });
     assert_eq!(
         client.recv().0,
         Message::Hello {
-            protocol_version: 1,
+            protocol_version: 2,
             handoff: false
         }
     );
@@ -459,7 +374,7 @@ fn a_refused_request_says_why_by_code_and_the_connection_lives() {
     .unwrap();
     assert_eq!(client.error(), ErrorCode::BadRequest, "an unknown request");
     client.send(Request::Hello {
-        protocol_version: 1,
+        protocol_version: 2,
     });
     assert!(matches!(client.recv().0, Message::Hello { .. }));
 }
@@ -496,4 +411,121 @@ fn a_host_that_crashed_leaves_its_socket_and_the_next_one_claims_it() {
     client.attach(&id);
     client.type_line(&id, "echo fresh-$((40+2))");
     client.output_until("fresh-42");
+}
+
+/// Wait until `id` is listed as exited.
+fn wait_until_exited(client: &mut Client, id: &TerminalId) {
+    let started = Instant::now();
+    while !client.list().iter().any(|t| &t.id == id && t.exited) {
+        assert!(started.elapsed() < TIMEOUT, "{id} never exited");
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn a_handover_keeps_every_shell_its_screen_and_its_id() {
+    let mut host = Host::start();
+    let mut client = host.client();
+    let first = client.create();
+    let second = client.create();
+    client.attach(&first);
+    client.type_line(&first, "echo before-$((40+2))");
+    client.output_until("before-42");
+    // A client of its own: the attached one is still streaming the prompt.
+    let before = host.client().list();
+
+    host.hand_over();
+
+    let mut client = host.client();
+    let mut after = client.list();
+    after.sort_by(|a, b| a.id.0.cmp(&b.id.0));
+    let mut before = before;
+    before.sort_by(|a, b| a.id.0.cmp(&b.id.0));
+    assert_eq!(
+        after
+            .iter()
+            .map(|t| (&t.id, t.pid, t.exited))
+            .collect::<Vec<_>>(),
+        before
+            .iter()
+            .map(|t| (&t.id, t.pid, false))
+            .collect::<Vec<_>>(),
+        "the same shells, under the same ids, still running"
+    );
+    let (size, repaint) = client.attach(&first);
+    assert_eq!(size, SIZE);
+    assert!(
+        repaint.contains("before-42"),
+        "the screen came along: {repaint:?}"
+    );
+    client.type_line(&first, "echo after-$((40+2))");
+    client.output_until("after-42");
+    let mut other = host.client();
+    other.attach(&second);
+    other.type_line(&second, "echo second-$((40+2))");
+    other.output_until("second-42");
+    let third = host.client().create();
+    assert_eq!(third.0, "t3", "ids carry on after the adopted ones");
+}
+
+#[test]
+fn an_adopted_shell_reports_its_exit() {
+    let mut host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    host.hand_over();
+
+    let mut client = host.client();
+    client.attach(&id);
+    client.type_line(&id, "exit 7");
+    // Not our child, so no status: the exit says the shell went, not how.
+    assert_eq!(client.exit(), (None, None));
+}
+
+#[test]
+fn a_receiver_that_dies_mid_handover_leaves_every_shell_with_the_old_host() {
+    let mut host = Host::start();
+    let mut client = host.client();
+    let first = client.create();
+    let second = client.create();
+
+    let mut receiver = host.receiver(|command| {
+        command.env("LONGCLAW_TERMINAL_HOST_SABOTAGE", "exit-after-first");
+    });
+    assert!(!wait_for(&mut receiver).success());
+
+    assert!(
+        host.process.try_wait().unwrap().is_none(),
+        "the old host stayed"
+    );
+    assert!(client.list().iter().all(|t| !t.exited));
+    for (id, marker) in [(&first, "one"), (&second, "two")] {
+        let mut attached = host.client();
+        attached.attach(id);
+        attached.type_line(id, &format!("echo {marker}-$((40+2))"));
+        attached.output_until(&format!("{marker}-42"));
+    }
+    client.create();
+}
+
+#[test]
+fn a_shell_lost_in_the_handover_shows_as_exited() {
+    // The control for the two tests above: break the handoff so the shell
+    // dies, and the list must say so.
+    let mut host = Host::start_with(|command| {
+        command.env("LONGCLAW_TERMINAL_HOST_SABOTAGE", "close-before-send");
+    });
+    let id = host.client().create();
+    host.hand_over();
+    wait_until_exited(&mut host.client(), &id);
+}
+
+#[test]
+fn a_receiver_with_nothing_to_receive_just_starts() {
+    let host = Host::start_with(|command| {
+        command.arg("--receive");
+    });
+    let mut client = host.client();
+    let id = client.create();
+    assert_eq!(id.0, "t1");
 }

@@ -1,0 +1,60 @@
+/**
+ * `npm run probe:terminal` — the terminal host against real processes over
+ * real time (LC-291a, spec § Testing Decisions). The cases live in
+ * `src-tauri/terminal-host/tests/terminal_probe.rs`; this picks the builds
+ * they run against. Quote each run in the PR.
+ *
+ *   --old <path>   the host build handing over (default: this checkout's)
+ *   --new <path>   the host build receiving (default: this checkout's)
+ *   --self-test    the old host closes each PTY before sending it; passes
+ *                  only if the probe sees the shell lost. Needs a debug build
+ *                  as the old host, since release builds ignore the sabotage.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const tauriRoot = join(
+  resolve(dirname(fileURLToPath(import.meta.url)), ".."),
+  "src-tauri",
+);
+const args = process.argv.slice(2);
+const option = (name) => {
+  const at = args.indexOf(name);
+  return at >= 0 ? args[at + 1] : undefined;
+};
+
+const env = { ...process.env };
+for (const [flag, variable] of [
+  ["--old", "LONGCLAW_PROBE_OLD_HOST"],
+  ["--new", "LONGCLAW_PROBE_NEW_HOST"],
+]) {
+  const path = option(flag);
+  if (path === undefined) continue;
+  if (!existsSync(path)) {
+    console.error(`probe:terminal: no host build at ${path}.`);
+    process.exit(1);
+  }
+  env[variable] = resolve(path);
+}
+if (args.includes("--self-test")) env.LONGCLAW_PROBE_SELF_TEST = "1";
+
+const run = spawnSync(
+  "cargo",
+  [
+    "test",
+    "--manifest-path",
+    join(tauriRoot, "Cargo.toml"),
+    "-p",
+    "longclaw-terminal-host",
+    "--test",
+    "terminal_probe",
+    "--",
+    "--ignored",
+    "--nocapture",
+    "--test-threads=1",
+  ],
+  { env, stdio: "inherit" },
+);
+process.exit(run.status ?? 1);

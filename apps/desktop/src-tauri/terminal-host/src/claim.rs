@@ -41,7 +41,7 @@ pub const LOCK: &str = "host.lock";
 /// How long a starting host keeps trying for the lock. A client's [`probe`]
 /// holds it shared for an instant, and a host must not mistake that for
 /// another host.
-const LOCK_PATIENCE: Duration = Duration::from_millis(500);
+pub const LOCK_PATIENCE: Duration = Duration::from_millis(500);
 
 /// How many times a claim starts over when another claimer changed the entry
 /// under it.
@@ -89,8 +89,15 @@ impl From<io::Error> for ClaimError {
 
 /// Claim the endpoint in `dir`, creating the folder if it is missing.
 pub fn claim(dir: &Path) -> Result<Claim, ClaimError> {
+    claim_within(dir, LOCK_PATIENCE)
+}
+
+/// [`claim`], waiting up to `patience` for the lock. A host that has just
+/// received another's terminals waits for that host to exit, which it does
+/// as soon as it has heard `received`.
+pub fn claim_within(dir: &Path, patience: Duration) -> Result<Claim, ClaimError> {
     private_folder(dir)?;
-    let lock = take_lock(&dir.join(LOCK))?;
+    let lock = take_lock(&dir.join(LOCK), patience)?;
     let socket = dir.join(SOCKET);
     for _ in 0..CLAIM_ATTEMPTS {
         if let Some(listener) = claim_socket(dir, &socket)? {
@@ -151,14 +158,14 @@ fn open_lock(path: &Path, create: bool) -> io::Result<File> {
         .open(path)
 }
 
-fn take_lock(path: &Path) -> Result<File, ClaimError> {
+fn take_lock(path: &Path, patience: Duration) -> Result<File, ClaimError> {
     let file = open_lock(path, true)?;
     let started = Instant::now();
     loop {
         match flock(&file, libc::LOCK_EX | libc::LOCK_NB) {
             Ok(()) => return Ok(file),
             Err(error) if error.raw_os_error() == Some(libc::EWOULDBLOCK) => {
-                if started.elapsed() >= LOCK_PATIENCE {
+                if started.elapsed() >= patience {
                     return Err(ClaimError::AlreadyRunning);
                 }
                 thread::sleep(Duration::from_millis(20));
@@ -406,7 +413,7 @@ mod tests {
     fn a_host_that_holds_the_lock_but_does_not_answer_is_unreachable_not_gone() {
         let dir = folder();
         private_folder(&dir).unwrap();
-        let lock = take_lock(&dir.join(LOCK)).unwrap();
+        let lock = take_lock(&dir.join(LOCK), LOCK_PATIENCE).unwrap();
         assert_eq!(probe(&dir), HostState::Unreachable, "no socket yet");
         let stale = UnixListener::bind(dir.join(SOCKET)).unwrap();
         drop(stale);
@@ -422,7 +429,7 @@ mod tests {
     fn a_refusing_socket_is_not_taken_while_another_host_holds_the_lock() {
         let dir = folder();
         private_folder(&dir).unwrap();
-        let lock = take_lock(&dir.join(LOCK)).unwrap();
+        let lock = take_lock(&dir.join(LOCK), LOCK_PATIENCE).unwrap();
         drop(UnixListener::bind(dir.join(SOCKET)).unwrap());
         let before = identity(&dir.join(SOCKET)).unwrap();
         assert!(matches!(claim(&dir), Err(ClaimError::AlreadyRunning)));

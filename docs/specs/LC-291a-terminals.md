@@ -466,8 +466,10 @@ checklist as a small pie.
     zero-fd end marker closes the stream.
   - The new host acknowledges each session. The old host then releases the lock
     and exits, and the new one claims the socket.
-  - Adopted shells are tracked by `kqueue` process-exit events plus EOF on the
-    master.
+  - Adopted shells are tracked by EOF on the master, as the host's own are:
+    macOS revokes the terminal when the shell exits, so EOF cannot be held off
+    by a leftover job. Their exit status belongs to launchd, so their exit
+    carries none. (2.3 found `kqueue` adds nothing to this.)
   - A process's start time is verified before it is ever signalled, so a
     recycled PID is never killed.
   - If the handover fails, the old host and its shells keep running, and the app
