@@ -1383,7 +1383,7 @@ export function App() {
    * the fall-through lands in it with the folder already answered — the same
    * two screens the welcome column runs, in the space the sidebar has.
    */
-  function openFolderFromSidebar() {
+  function openFolderOrOfferCreate() {
     void chooseOpenProject().then((folder) => {
       if (folder) {
         setQuickCreateFolder(folder);
@@ -2271,7 +2271,7 @@ export function App() {
               moveWithin(localProjects, projectId, landing)
             }
             onCreateProject={() => setQuickCreateOpen(true)}
-            onOpenFolder={openFolderFromSidebar}
+            onOpenFolder={openFolderOrOfferCreate}
             addRef={railAddButton}
           />
         )}
@@ -2530,7 +2530,7 @@ export function App() {
                 <button
                   tabIndex={0}
                   className="ghost"
-                  onClick={openFolderFromSidebar}
+                  onClick={openFolderOrOfferCreate}
                 >
                   Open folder
                 </button>

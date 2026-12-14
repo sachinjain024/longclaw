@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type {
   DragEvent,
   KeyboardEvent as ReactKeyboardEvent,
@@ -69,6 +69,21 @@ export function ProjectRail(props: {
   const [focusId, setFocusId] = useState<string>();
   const [addOpen, setAddOpen] = useState(false);
   const [addAnchor, setAddAnchor] = useState<HTMLButtonElement | null>(null);
+  const { addRef } = props;
+  /**
+   * The + tile's ref, stable so React calls it on mount and unmount only: an
+   * inline callback is a new function every render, and React would run it
+   * twice per commit, setting the anchor's state each time.
+   */
+  const setAddButton = useCallback(
+    (element: HTMLButtonElement | null) => {
+      if (element) tileRefs.current.set(ADD_STOP, element);
+      else tileRefs.current.delete(ADD_STOP);
+      if (addRef) addRef.current = element;
+      setAddAnchor(element);
+    },
+    [addRef],
+  );
   const [dragId, setDragId] = useState<string>();
   const [dropGap, setDropGap] = useState<number>();
   const reorderable = props.projects.length > 1;
@@ -242,12 +257,7 @@ export function ProjectRail(props: {
       <hr className="rail-rule" />
       <div className="rail-item">
         <button
-          ref={(element) => {
-            if (element) tileRefs.current.set(ADD_STOP, element);
-            else tileRefs.current.delete(ADD_STOP);
-            if (props.addRef) props.addRef.current = element;
-            setAddAnchor(element);
-          }}
+          ref={setAddButton}
           type="button"
           data-rail-stop={ADD_STOP}
           tabIndex={stopId === ADD_STOP ? 0 : -1}

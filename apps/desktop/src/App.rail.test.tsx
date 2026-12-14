@@ -48,7 +48,11 @@ vi.mock("./api", () => ({
   writePreferences: vi.fn(),
 }));
 
-afterEach(() => {
+afterEach(async () => {
+  // A `⌘n` chord focuses the board a frame later when focus was lost. Drained
+  // here, while its own test is still mounted, so it cannot land in the next
+  // test's window and take focus from whatever that test is asserting about.
+  await new Promise((settle) => requestAnimationFrame(settle));
   cleanup();
   vi.clearAllMocks();
 });
