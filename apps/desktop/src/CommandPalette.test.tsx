@@ -112,6 +112,12 @@ function renderPalette(
 }
 
 describe("command palette", () => {
+  it("offers no star without a star to toggle (LC-291a 1.2, the rail has no Starred)", () => {
+    renderPalette({ onToggleStar: undefined });
+    expect(screen.getAllByRole("option")).toHaveLength(11);
+    expect(screen.queryByRole("option", { name: /star project/i })).toBeNull();
+  });
+
   it("renders the twelve root commands and status glyphs", () => {
     const { container } = renderPalette();
     expect(screen.getAllByRole("option")).toHaveLength(12);
