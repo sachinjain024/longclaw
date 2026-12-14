@@ -7,9 +7,8 @@
  * back to xterm's DOM renderer where a context cannot be had or is lost; the
  * pane says which it is drawing with in `data-renderer`.
  *
- * The palette is the `--lc-terminal-*` tokens, which mix toward the theme's
- * accent in CSS, so the pane reads what they resolve to and reads again when
- * `App` re-stamps the theme or the appearance on `<html>` (`subscribeToTheme`).
+ * The palette is the `--lc-terminal-*` tokens: one fixed dark theme, the same
+ * whatever the app's theme or appearance, so the pane reads them once.
  *
  * There is deliberately no seam between this and xterm.js (spec § Testing
  * Decisions): the renderer is a library, checked in a real WebKit by `npm run
@@ -25,7 +24,6 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { subscribeToTheme } from "./appearance";
 import {
   applyFrame,
   linkActivator,
@@ -124,12 +122,8 @@ export function TerminalView(props: {
 
       const resizing = new ResizeObserver(() => fitAddon.fit());
       resizing.observe(element);
-      const restyled = subscribeToTheme(() => {
-        term.options.theme = terminalTheme(tokens.colour);
-      });
 
       return () => {
-        restyled();
         resizing.disconnect();
         detach();
         typed.dispose();

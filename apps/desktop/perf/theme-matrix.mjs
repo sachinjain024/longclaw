@@ -536,15 +536,16 @@ const SAMPLER = `(() => {
  * real `TerminalView` on its own page (`perf/terminal.tsx`), whose stub
  * snapshot is a test card: row i is ANSI colour i, a block of its background
  * and then its name. What is checked is what xterm.js **drew** — the pixels,
- * read back off a screenshot — against what the token resolves to on this
- * axis, so a palette that did not follow the theme switch, a token xterm could
- * not parse, or a renderer that fell back all fail here.
+ * read back off a screenshot — against the palette's hex in the token file.
+ * The palette is one fixed dark theme, so the expectation is the same on every
+ * axis: a palette that started following the theme or the appearance, a token
+ * xterm could not parse, or a renderer that fell back all fail here.
  *
  * The block is what is read, not the name beside it: a glyph's pixels are
- * antialiased into the tile, while a block is the palette entry solid. Both are
- * the same entry (`\e[31m` and `\e[41m` are colour 1), and xterm leaves an
- * ink as given at its default `minimumContrastRatio` of 1, so the block's
- * colour is the ink's, and its AA on the tile is the ink's. */
+ * antialiased into the background, while a block is the palette entry solid.
+ * Both are the same entry (`\e[31m` and `\e[41m` are colour 1), and xterm
+ * leaves an ink as given at its default `minimumContrastRatio` of 1, so the
+ * block's colour is the ink's, and its AA on the background is the ink's. */
 
 const TERMINAL_PALETTE = JSON.parse(
   readFileSync(resolve(here, "../src/tokens/design-tokens.json"), "utf8"),
@@ -555,6 +556,7 @@ const TERMINAL_COLOURS = Object.keys(TERMINAL_PALETTE.colours);
 const PIXEL_TOLERANCE = 3;
 /** Block colours for reverse video, not inks: the tokens exempt them from AA. */
 const TERMINAL_EXEMPT = new Set(TERMINAL_PALETTE.exempt);
+const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
 /** The screenshot's pixel at each point, read in the page through a canvas. */
 const PIXELS = `async (args) => {
@@ -580,35 +582,20 @@ async function checkTerminal(theme, appearance) {
     reducedMotion: "reduce",
   });
   try {
-    await page.goto(`${preview.origin}/terminal.html`);
+    // The page stamps the axis on `<html>` before the pane mounts, so the pane
+    // reads its tokens under it: a palette that took any value from the theme
+    // or the appearance draws differently somewhere.
+    await page.goto(
+      `${preview.origin}/terminal.html?theme=${theme}&appearance=${appearance}`,
+    );
     await page.waitForSelector(".terminal-view[data-renderer] .xterm-screen");
-    // Stamped after the pane has drawn, as `App` does when the person picks a
-    // theme: the pane has to follow, not just start right.
-    await page.evaluate(
-      ([theme, appearance]) => {
-        document.documentElement.dataset.lcTheme = theme;
-        document.documentElement.dataset.theme = appearance;
-      },
-      [theme, appearance],
-    );
-    await page.evaluate(SAMPLER);
-    // Two frames: the observer's repaint is scheduled, not synchronous.
-    await page.evaluate(
-      () =>
-        new Promise((done) =>
-          requestAnimationFrame(() => requestAnimationFrame(done)),
-        ),
-    );
 
-    const layout = await page.evaluate((names) => {
+    const layout = await page.evaluate(() => {
       const view = document.querySelector(".terminal-view");
       const screen = view
         .querySelector(".xterm-screen")
         .getBoundingClientRect();
       const { size, block } = window.__longclawTerminal;
-      const expected = names.map((name) =>
-        window.__matrixColor("--lc-terminal-" + name),
-      );
       return {
         renderer: view.dataset.renderer,
         screen: {
@@ -619,10 +606,8 @@ async function checkTerminal(theme, appearance) {
         },
         size,
         block,
-        tile: window.__matrixColor("--lc-tile"),
-        expected,
       };
-    }, TERMINAL_COLOURS);
+    });
 
     if (layout.renderer !== "webgl") {
       failures.push(
@@ -636,7 +621,7 @@ async function checkTerminal(theme, appearance) {
       layout.screen.top + cellHeight * (row + 0.5),
     ];
     // Each colour's block, and a cell on the first row well past its name,
-    // which is the tile itself.
+    // which is the background itself.
     const points = [
       ...TERMINAL_COLOURS.map((_, row) =>
         cell(Math.floor(layout.block / 2), row),
@@ -655,33 +640,24 @@ async function checkTerminal(theme, appearance) {
 
     const near = (a, b) =>
       a.every((channel, i) => Math.abs(channel - b[i]) <= PIXEL_TOLERANCE);
-    const tile = layout.tile.value ? rgb(layout.tile.value) : undefined;
-    if (!tile)
-      failures.push(label(`--lc-tile did not resolve (${layout.tile.raw})`));
-    else if (!near(drawn.at(-1), tile)) {
-      failures.push(label(`the pane is ${drawn.at(-1)}, not the tile ${tile}`));
+    const background = hexRgb(TERMINAL_PALETTE.background);
+    if (!near(drawn.at(-1), background)) {
+      failures.push(
+        label(`the pane is ${drawn.at(-1)}, not the background ${background}`),
+      );
     }
     TERMINAL_COLOURS.forEach((name, row) => {
-      const token = layout.expected[row];
-      if (!token.value) {
-        failures.push(
-          label(`--lc-terminal-${name} did not resolve (${token.raw})`),
-        );
-        return;
-      }
-      const want = rgb(token.value);
+      const want = hexRgb(TERMINAL_PALETTE.colours[name]);
       const got = drawn[row];
       if (!near(got, want)) {
-        failures.push(
-          label(`${name} drew ${got}, but its token is ${want} on this axis`),
-        );
+        failures.push(label(`${name} drew ${got}, but the palette is ${want}`));
       }
-      if (!tile || TERMINAL_EXEMPT.has(name)) return;
-      const ratio = contrast(got, tile);
+      if (TERMINAL_EXEMPT.has(name)) return;
+      const ratio = contrast(got, background);
       if (ratio < AA_TEXT) {
         failures.push(
           label(
-            `${name} is ${ratio.toFixed(2)}:1 on the tile, under ${AA_TEXT}`,
+            `${name} is ${ratio.toFixed(2)}:1 on the background, under ${AA_TEXT}`,
           ),
         );
       }

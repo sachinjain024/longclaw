@@ -7,6 +7,9 @@
  * The stub's snapshot is a test card: one row per ANSI colour, a block of its
  * background and then its name in its foreground, so the matrix can read each
  * colour back off the rendered pixels. Typing echoes, as a shell would.
+ *
+ * `?theme=&appearance=` stamp an axis on `<html>` before the view mounts, so
+ * the matrix can mount it under every theme and appearance.
  */
 
 import { StrictMode } from "react";
@@ -70,6 +73,11 @@ const session: TerminalSession = {
     harness.size = size;
   },
 };
+
+const axis = new URLSearchParams(location.search);
+const root = document.documentElement;
+root.dataset.lcTheme = axis.get("theme") ?? root.dataset.lcTheme;
+root.dataset.theme = axis.get("appearance") ?? root.dataset.theme;
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

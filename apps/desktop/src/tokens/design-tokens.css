@@ -116,6 +116,25 @@
   --lc-z-modal: 4;
   --lc-z-toast: 5;
   --lc-z-popover: 6;
+  --lc-terminal-background: #171923;
+  --lc-terminal-foreground: #e9eaf2;
+  --lc-terminal-selection: rgba(148, 192, 250, 0.35);
+  --lc-terminal-black: #2a2d3a;
+  --lc-terminal-red: #f0717a;
+  --lc-terminal-green: #7fd39a;
+  --lc-terminal-yellow: #e8c46a;
+  --lc-terminal-blue: #6fa8f5;
+  --lc-terminal-magenta: #c990f0;
+  --lc-terminal-cyan: #5fcfd0;
+  --lc-terminal-white: #c4c7d3;
+  --lc-terminal-bright-black: #8a8fa3;
+  --lc-terminal-bright-red: #ff8f95;
+  --lc-terminal-bright-green: #9be5b1;
+  --lc-terminal-bright-yellow: #f5d98c;
+  --lc-terminal-bright-blue: #94c0fa;
+  --lc-terminal-bright-magenta: #dbadf6;
+  --lc-terminal-bright-cyan: #8de2e2;
+  --lc-terminal-bright-white: #e9eaf2;
 }
 
 /* Fallbacks so a bare document renders as light Indigo (the defaults). */
@@ -171,70 +190,6 @@
   --lc-avatar-1-fg: #4043b8;
   --lc-avatar-2-bg: #f3dfd2;
   --lc-avatar-2-fg: #9a5a22;
-  --lc-terminal-black: #3a3e50;
-  --lc-terminal-red: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #f0717a
-  );
-  --lc-terminal-green: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #7fd39a
-  );
-  --lc-terminal-yellow: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #e8c46a
-  );
-  --lc-terminal-blue: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #6fa8f5
-  );
-  --lc-terminal-magenta: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #c990f0
-  );
-  --lc-terminal-cyan: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #5fcfd0
-  );
-  --lc-terminal-white: #c9ccd8;
-  --lc-terminal-bright-black: #8a8fa3;
-  --lc-terminal-bright-red: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #ff8f95
-  );
-  --lc-terminal-bright-green: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #9be5b1
-  );
-  --lc-terminal-bright-yellow: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #f5d98c
-  );
-  --lc-terminal-bright-blue: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #94c0fa
-  );
-  --lc-terminal-bright-magenta: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #dbadf6
-  );
-  --lc-terminal-bright-cyan: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #8de2e2
-  );
-  --lc-terminal-bright-white: #ffffff;
   --lc-shadow-card: 0 1px 2px rgba(23, 25, 35, 0.04);
   --lc-shadow-raised: 0 1px 3px rgba(23, 25, 35, 0.1);
   --lc-shadow-menu: 0 6px 18px rgba(23, 25, 35, 0.14);
@@ -250,8 +205,6 @@
   --lc-mix-pulse: 38%;
   --lc-mix-hover: 90%;
   --lc-mix-active: 82%;
-  --lc-mix-terminal-tint: 12%;
-  --lc-mix-terminal-selection: 40%;
   --lc-accent-human: #5b4def;
   --lc-accent-human-text: #5b4def;
   --lc-on-accent-human: #ffffff;
@@ -312,70 +265,6 @@
   --lc-avatar-1-fg: #4043b8;
   --lc-avatar-2-bg: #f3dfd2;
   --lc-avatar-2-fg: #9a5a22;
-  --lc-terminal-black: #3a3e50;
-  --lc-terminal-red: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #f0717a
-  );
-  --lc-terminal-green: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #7fd39a
-  );
-  --lc-terminal-yellow: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #e8c46a
-  );
-  --lc-terminal-blue: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #6fa8f5
-  );
-  --lc-terminal-magenta: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #c990f0
-  );
-  --lc-terminal-cyan: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #5fcfd0
-  );
-  --lc-terminal-white: #c9ccd8;
-  --lc-terminal-bright-black: #8a8fa3;
-  --lc-terminal-bright-red: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #ff8f95
-  );
-  --lc-terminal-bright-green: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #9be5b1
-  );
-  --lc-terminal-bright-yellow: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #f5d98c
-  );
-  --lc-terminal-bright-blue: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #94c0fa
-  );
-  --lc-terminal-bright-magenta: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #dbadf6
-  );
-  --lc-terminal-bright-cyan: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #8de2e2
-  );
-  --lc-terminal-bright-white: #ffffff;
   --lc-shadow-card: 0 1px 2px rgba(23, 25, 35, 0.04);
   --lc-shadow-raised: 0 1px 3px rgba(23, 25, 35, 0.1);
   --lc-shadow-menu: 0 6px 18px rgba(23, 25, 35, 0.14);
@@ -391,8 +280,6 @@
   --lc-mix-pulse: 38%;
   --lc-mix-hover: 90%;
   --lc-mix-active: 82%;
-  --lc-mix-terminal-tint: 12%;
-  --lc-mix-terminal-selection: 40%;
 }
 
 [data-theme="dark"] {
@@ -447,70 +334,6 @@
   --lc-avatar-1-fg: #b9bcf3;
   --lc-avatar-2-bg: #4a3524;
   --lc-avatar-2-fg: #e5b98a;
-  --lc-terminal-black: #2a2d3a;
-  --lc-terminal-red: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #f0717a
-  );
-  --lc-terminal-green: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #7fd39a
-  );
-  --lc-terminal-yellow: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #e8c46a
-  );
-  --lc-terminal-blue: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #6fa8f5
-  );
-  --lc-terminal-magenta: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #c990f0
-  );
-  --lc-terminal-cyan: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #5fcfd0
-  );
-  --lc-terminal-white: #c4c7d3;
-  --lc-terminal-bright-black: #8a8fa3;
-  --lc-terminal-bright-red: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #ff8f95
-  );
-  --lc-terminal-bright-green: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #9be5b1
-  );
-  --lc-terminal-bright-yellow: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #f5d98c
-  );
-  --lc-terminal-bright-blue: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #94c0fa
-  );
-  --lc-terminal-bright-magenta: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #dbadf6
-  );
-  --lc-terminal-bright-cyan: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-tint),
-    #8de2e2
-  );
-  --lc-terminal-bright-white: #e9eaf2;
   --lc-shadow-card: none;
   --lc-shadow-raised: 0 1px 3px rgba(0, 0, 0, 0.4);
   --lc-shadow-menu: 0 6px 18px rgba(0, 0, 0, 0.4);
@@ -526,8 +349,6 @@
   --lc-mix-pulse: 38%;
   --lc-mix-hover: 90%;
   --lc-mix-active: 82%;
-  --lc-mix-terminal-tint: 12%;
-  --lc-mix-terminal-selection: 40%;
 }
 
 [data-theme="light"][data-lc-theme="indigo"] {
@@ -739,11 +560,6 @@
     transparent
   );
   --lc-status-done: var(--lc-accent-human);
-  --lc-terminal-selection: color-mix(
-    in oklab,
-    var(--lc-accent-human) var(--lc-mix-terminal-selection),
-    transparent
-  );
   --lc-code-surface: var(--lc-wash);
   --lc-code-ink: var(--lc-ink);
   --lc-focus-ring: 0 0 0 var(--lc-border-focus) var(--lc-accent-human-ring);

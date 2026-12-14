@@ -192,9 +192,7 @@
       "avatar-ring": "65%",
       "pulse": "38%",
       "hover": "90%",
-      "active": "82%",
-      "terminal-tint": "12%",
-      "terminal-selection": "40%"
+      "active": "82%"
     },
     "dark": {
       "soft": "15%",
@@ -206,9 +204,7 @@
       "avatar-ring": "70%",
       "pulse": "38%",
       "hover": "90%",
-      "active": "82%",
-      "terminal-tint": "12%",
-      "terminal-selection": "40%"
+      "active": "82%"
     }
   },
 
@@ -401,26 +397,28 @@
       "2-fg": { "light": "#9A5A22", "dark": "#E5B98A" }
     },
     "terminal": {
-      "note": "The terminal's 16 ANSI colours (LC-291a), painted on `tile` — near-black in both appearances — so both columns are light inks. The eight hues and their brights are mixed toward the human accent by `mix.terminal-tint`, which is how the palette follows the theme while a preset still supplies only its accents; the four `greys` are not, so `bright-white` stays `tile-ink`'s neighbour. Every colour but `black` clears AA 4.5:1 on the tile after the mix, in every theme (a11y-check.mjs). `black` is a block colour for reverse video and `\\e[40m`, not an ink, and is deliberately `exempt`.",
-      "greys": ["black", "white", "bright-black", "bright-white"],
+      "note": "The terminal's palette (LC-291a): one fixed dark theme, the same in every theme and appearance — the app's theme colours the rail and the board, not the shell (decided 2026-12-14). Emitted on :root as static tokens. Every colour but `black` clears AA 4.5:1 on `background` (a11y-check.mjs); `black` is a block colour for reverse video and `\\e[40m`, not an ink, and is deliberately `exempt`.",
+      "background": "#171923",
+      "foreground": "#E9EAF2",
+      "selection": "rgba(148, 192, 250, 0.35)",
       "exempt": ["black"],
       "colours": {
-        "black": { "light": "#3A3E50", "dark": "#2A2D3A" },
-        "red": { "light": "#F0717A", "dark": "#F0717A" },
-        "green": { "light": "#7FD39A", "dark": "#7FD39A" },
-        "yellow": { "light": "#E8C46A", "dark": "#E8C46A" },
-        "blue": { "light": "#6FA8F5", "dark": "#6FA8F5" },
-        "magenta": { "light": "#C990F0", "dark": "#C990F0" },
-        "cyan": { "light": "#5FCFD0", "dark": "#5FCFD0" },
-        "white": { "light": "#C9CCD8", "dark": "#C4C7D3" },
-        "bright-black": { "light": "#8A8FA3", "dark": "#8A8FA3" },
-        "bright-red": { "light": "#FF8F95", "dark": "#FF8F95" },
-        "bright-green": { "light": "#9BE5B1", "dark": "#9BE5B1" },
-        "bright-yellow": { "light": "#F5D98C", "dark": "#F5D98C" },
-        "bright-blue": { "light": "#94C0FA", "dark": "#94C0FA" },
-        "bright-magenta": { "light": "#DBADF6", "dark": "#DBADF6" },
-        "bright-cyan": { "light": "#8DE2E2", "dark": "#8DE2E2" },
-        "bright-white": { "light": "#FFFFFF", "dark": "#E9EAF2" }
+        "black": "#2A2D3A",
+        "red": "#F0717A",
+        "green": "#7FD39A",
+        "yellow": "#E8C46A",
+        "blue": "#6FA8F5",
+        "magenta": "#C990F0",
+        "cyan": "#5FCFD0",
+        "white": "#C4C7D3",
+        "bright-black": "#8A8FA3",
+        "bright-red": "#FF8F95",
+        "bright-green": "#9BE5B1",
+        "bright-yellow": "#F5D98C",
+        "bright-blue": "#94C0FA",
+        "bright-magenta": "#DBADF6",
+        "bright-cyan": "#8DE2E2",
+        "bright-white": "#E9EAF2"
       }
     }
   },

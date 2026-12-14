@@ -58,11 +58,11 @@ describe("a pane's output frames (LC-291a)", () => {
 describe("the terminal theme (LC-291a)", () => {
   const theme = terminalTheme((token) => `<${token}>`);
 
-  it("paints the tile with its ink, the cursor included", () => {
-    expect(theme.background).toBe("<tile>");
-    expect(theme.foreground).toBe("<tile-ink>");
-    expect(theme.cursor).toBe("<tile-ink>");
-    expect(theme.cursorAccent).toBe("<tile>");
+  it("paints its own fixed background and ink, the cursor included", () => {
+    expect(theme.background).toBe("<terminal-background>");
+    expect(theme.foreground).toBe("<terminal-foreground>");
+    expect(theme.cursor).toBe("<terminal-foreground>");
+    expect(theme.cursorAccent).toBe("<terminal-background>");
     expect(theme.selectionBackground).toBe("<terminal-selection>");
   });
 

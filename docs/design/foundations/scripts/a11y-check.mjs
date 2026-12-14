@@ -188,6 +188,18 @@ for (const app of APPEARANCES) {
   );
 }
 
+/* The terminal palette (LC-291a): one fixed dark theme, so it is checked
+   once, outside the themes. `exempt` is `black`: a block colour, not an ink. */
+{
+  const { background, foreground, exempt, colours } = tokens.color.terminal;
+  const scope = "terminal";
+  check("text", scope, foreground, background, "terminal ink on its background", 4.5);
+  for (const [name, value] of Object.entries(colours)) {
+    if (exempt.includes(name)) continue;
+    check("text", scope, value, background, `terminal ${name} on its background`, 4.5);
+  }
+}
+
 /* per-theme accent checks */
 for (const theme of THEMES) {
   const T = tokens.themes[theme];
@@ -214,18 +226,6 @@ for (const theme of THEMES) {
     check("nonText", scope, T["on-agent"][app], agent, "agent check mark on fill", 3);
     check("nonText", scope, agent, N("tile", app), "agent ❯ prompt on avatar tile", 3);
     check("nonText", scope, human, surface, "focus border (1px accent) on surface", 3);
-
-    /* The terminal palette (LC-291a): every ANSI ink on the tile, after the
-       mix toward this theme's accent that build.mjs emits. `exempt` is `black`:
-       a block colour, not an ink. */
-    const { greys, exempt, colours } = tokens.color.terminal;
-    for (const [name, value] of Object.entries(colours)) {
-      if (exempt.includes(name)) continue;
-      const ink = greys.includes(name)
-        ? value[app]
-        : mixOklab(human, value[app], pct(app, "terminal-tint"));
-      check("text", scope, ink, N("tile", app), `terminal ${name} on tile`, 4.5);
-    }
 
     /* CVD distinction: the brand-critical pair */
     for (const kind of ["normal", "protanopia", "deuteranopia", "tritanopia"]) {

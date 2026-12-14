@@ -7915,8 +7915,8 @@ html.theme-transition *::after {
   min-height: 0;
   height: 100%;
   padding: var(--lc-space-2) var(--lc-space-3);
-  background: var(--lc-tile);
-  color: var(--lc-tile-ink);
+  background: var(--lc-terminal-background);
+  color: var(--lc-terminal-foreground);
 }
 
 .terminal-view {

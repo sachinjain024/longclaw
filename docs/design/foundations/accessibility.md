@@ -58,216 +58,82 @@
 | system · dark | danger text on raised | `#E06C6C` on `#1C1E27` | 5.17 | pass |
 | system · dark | priority P1–P4 chip text on bg | `#9DA2B5` on `#0F1015` | 7.48 | pass |
 | system · dark | priority P1–P4 chip text on surface | `#9DA2B5` on `#16171E` | 7.03 | pass |
+| terminal | terminal ink on its background | `#E9EAF2` on `#171923` | 14.60 | pass |
+| terminal | terminal red on its background | `#F0717A` on `#171923` | 6.12 | pass |
+| terminal | terminal green on its background | `#7FD39A` on `#171923` | 9.74 | pass |
+| terminal | terminal yellow on its background | `#E8C46A` on `#171923` | 10.45 | pass |
+| terminal | terminal blue on its background | `#6FA8F5` on `#171923` | 7.16 | pass |
+| terminal | terminal magenta on its background | `#C990F0` on `#171923` | 7.28 | pass |
+| terminal | terminal cyan on its background | `#5FCFD0` on `#171923` | 9.44 | pass |
+| terminal | terminal white on its background | `#C4C7D3` on `#171923` | 10.38 | pass |
+| terminal | terminal bright-black on its background | `#8A8FA3` on `#171923` | 5.45 | pass |
+| terminal | terminal bright-red on its background | `#FF8F95` on `#171923` | 8.01 | pass |
+| terminal | terminal bright-green on its background | `#9BE5B1` on `#171923` | 11.87 | pass |
+| terminal | terminal bright-yellow on its background | `#F5D98C` on `#171923` | 12.66 | pass |
+| terminal | terminal bright-blue on its background | `#94C0FA` on `#171923` | 9.32 | pass |
+| terminal | terminal bright-magenta on its background | `#DBADF6` on `#171923` | 9.44 | pass |
+| terminal | terminal bright-cyan on its background | `#8DE2E2` on `#171923` | 11.76 | pass |
+| terminal | terminal bright-white on its background | `#E9EAF2` on `#171923` | 14.60 | pass |
 | indigo · light | button label on human accent | `#FFFFFF` on `#5B4DEF` | 5.60 | pass |
 | indigo · light | human accent text on surface | `#5B4DEF` on `#FFFFFF` | 5.60 | pass |
 | indigo · light | human accent text on soft chip | `#5B4DEF` on `#ECEFFF` | 4.89 | pass |
 | indigo · light | agent accent text on surface | `#0B7D59` on `#FFFFFF` | 5.13 | pass |
 | indigo · light | agent accent text on soft chip | `#0B7D59` on `#EBF4EF` | 4.57 | pass |
 | indigo · light | agent accent text on checklist wash | `#0B7D59` on `#F1F7F4` | 4.73 | pass |
-| indigo · light | terminal red on tile | `#DE728C` on `#171923` | 5.74 | pass |
-| indigo · light | terminal green on tile | `#78C6A9` on `#171923` | 8.71 | pass |
-| indigo · light | terminal yellow on tile | `#D4B985` on `#171923` | 9.23 | pass |
-| indigo · light | terminal blue on tile | `#6C9EF5` on `#171923` | 6.54 | pass |
-| indigo · light | terminal magenta on tile | `#BB89F0` on `#171923` | 6.63 | pass |
-| indigo · light | terminal cyan on tile | `#5EC1D5` on `#171923` | 8.39 | pass |
-| indigo · light | terminal white on tile | `#C9CCD8` on `#171923` | 10.93 | pass |
-| indigo · light | terminal bright-black on tile | `#8A8FA3` on `#171923` | 5.45 | pass |
-| indigo · light | terminal bright-red on tile | `#EA8BA3` on `#171923` | 7.27 | pass |
-| indigo · light | terminal bright-green on tile | `#90D5BD` on `#171923` | 10.37 | pass |
-| indigo · light | terminal bright-yellow on tile | `#DFCBA0` on `#171923` | 10.99 | pass |
-| indigo · light | terminal bright-blue on tile | `#8CB3FA` on `#171923` | 8.29 | pass |
-| indigo · light | terminal bright-magenta on tile | `#CAA3F6` on `#171923` | 8.40 | pass |
-| indigo · light | terminal bright-cyan on tile | `#85D2E6` on `#171923` | 10.30 | pass |
-| indigo · light | terminal bright-white on tile | `#FFFFFF` on `#171923` | 17.50 | pass |
 | indigo · dark | button label on human accent | `#101116` on `#887DF2` | 5.62 | pass |
 | indigo · dark | human accent text on surface | `#9C93F4` on `#16171E` | 6.72 | pass |
 | indigo · dark | human accent text on soft chip | `#9C93F4` on `#252539` | 5.63 | pass |
 | indigo · dark | agent accent text on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
 | indigo · dark | agent accent text on soft chip | `#66D4A1` on `#232F30` | 7.56 | pass |
 | indigo · dark | agent accent text on checklist wash | `#66D4A1` on `#1E272A` | 8.34 | pass |
-| indigo · dark | terminal red on tile | `#E4758B` on `#060709` | 6.92 | pass |
-| indigo · dark | terminal green on tile | `#80CAA7` on `#060709` | 10.48 | pass |
-| indigo · dark | terminal yellow on tile | `#DBBD83` on `#060709` | 11.15 | pass |
-| indigo · dark | terminal blue on tile | `#73A3F5` on `#060709` | 7.95 | pass |
-| indigo · dark | terminal magenta on tile | `#C18EF0` on `#060709` | 8.06 | pass |
-| indigo · dark | terminal cyan on tile | `#67C6D5` on `#060709` | 10.19 | pass |
-| indigo · dark | terminal white on tile | `#C4C7D3` on `#060709` | 11.95 | pass |
-| indigo · dark | terminal bright-black on tile | `#8A8FA3` on `#060709` | 6.27 | pass |
-| indigo · dark | terminal bright-red on tile | `#F18FA2` on `#060709` | 8.82 | pass |
-| indigo · dark | terminal bright-green on tile | `#98DABB` on `#060709` | 12.55 | pass |
-| indigo · dark | terminal bright-yellow on tile | `#E6D09E` on `#060709` | 13.32 | pass |
-| indigo · dark | terminal bright-blue on tile | `#93B8F9` on `#060709` | 10.04 | pass |
-| indigo · dark | terminal bright-magenta on tile | `#D1A8F6` on `#060709` | 10.21 | pass |
-| indigo · dark | terminal bright-cyan on tile | `#8DD6E5` on `#060709` | 12.36 | pass |
-| indigo · dark | terminal bright-white on tile | `#E9EAF2` on `#060709` | 16.81 | pass |
 | clay · light | button label on human accent | `#FFFFFF` on `#A9482C` | 5.75 | pass |
 | clay · light | human accent text on surface | `#A9482C` on `#FFFFFF` | 5.75 | pass |
 | clay · light | human accent text on soft chip | `#A9482C` on `#F8ECE9` | 4.98 | pass |
 | clay · light | agent accent text on surface | `#0B7D59` on `#FFFFFF` | 5.13 | pass |
 | clay · light | agent accent text on soft chip | `#0B7D59` on `#EBF4EF` | 4.57 | pass |
 | clay · light | agent accent text on checklist wash | `#0B7D59` on `#F1F7F4` | 4.73 | pass |
-| clay · light | terminal red on tile | `#E76C71` on `#171923` | 5.65 | pass |
-| clay · light | terminal green on tile | `#8CC38D` on `#171923` | 8.59 | pass |
-| clay · light | terminal yellow on tile | `#E1B562` on `#171923` | 9.16 | pass |
-| clay · light | terminal blue on tile | `#7C9FDD` on `#171923` | 6.55 | pass |
-| clay · light | terminal magenta on tile | `#C589D9` on `#171923` | 6.63 | pass |
-| clay · light | terminal cyan on tile | `#75C0BC` on `#171923` | 8.35 | pass |
-| clay · light | terminal white on tile | `#C9CCD8` on `#171923` | 10.93 | pass |
-| clay · light | terminal bright-black on tile | `#8A8FA3` on `#171923` | 5.45 | pass |
-| clay · light | terminal bright-red on tile | `#F48688` on `#171923` | 7.18 | pass |
-| clay · light | terminal bright-green on tile | `#A3D3A1` on `#171923` | 10.33 | pass |
-| clay · light | terminal bright-yellow on tile | `#EDC780` on `#171923` | 10.90 | pass |
-| clay · light | terminal bright-blue on tile | `#9BB3E1` on `#171923` | 8.28 | pass |
-| clay · light | terminal bright-magenta on tile | `#D6A2DE` on `#171923` | 8.40 | pass |
-| clay · light | terminal bright-cyan on tile | `#98D0CC` on `#171923` | 10.19 | pass |
-| clay · light | terminal bright-white on tile | `#FFFFFF` on `#171923` | 17.50 | pass |
 | clay · dark | button label on human accent | `#101116` on `#DD8A6C` | 7.12 | pass |
 | clay · dark | human accent text on surface | `#DD8A6C` on `#16171E` | 6.74 | pass |
 | clay · dark | human accent text on soft chip | `#DD8A6C` on `#30272A` | 5.47 | pass |
 | clay · dark | agent accent text on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
 | clay · dark | agent accent text on soft chip | `#66D4A1` on `#232F30` | 7.56 | pass |
 | clay · dark | agent accent text on checklist wash | `#66D4A1` on `#1E272A` | 8.34 | pass |
-| clay · dark | terminal red on tile | `#EE7478` on `#060709` | 7.11 | pass |
-| clay · dark | terminal green on tile | `#91CB94` on `#060709` | 10.72 | pass |
-| clay · dark | terminal yellow on tile | `#E7BD6B` on `#060709` | 11.41 | pass |
-| clay · dark | terminal blue on tile | `#81A6E6` on `#060709` | 8.19 | pass |
-| clay · dark | terminal magenta on tile | `#CB90E1` on `#060709` | 8.27 | pass |
-| clay · dark | terminal cyan on tile | `#7AC8C4` on `#060709` | 10.45 | pass |
-| clay · dark | terminal white on tile | `#C4C7D3` on `#060709` | 11.95 | pass |
-| clay · dark | terminal bright-black on tile | `#8A8FA3` on `#060709` | 6.27 | pass |
-| clay · dark | terminal bright-red on tile | `#FB8E90` on `#060709` | 9.00 | pass |
-| clay · dark | terminal bright-green on tile | `#A8DBA9` on `#060709` | 12.83 | pass |
-| clay · dark | terminal bright-yellow on tile | `#F3D088` on `#060709` | 13.62 | pass |
-| clay · dark | terminal bright-blue on tile | `#A0BBEA` on `#060709` | 10.36 | pass |
-| clay · dark | terminal bright-magenta on tile | `#DBAAE6` on `#060709` | 10.46 | pass |
-| clay · dark | terminal bright-cyan on tile | `#9DD8D4` on `#060709` | 12.67 | pass |
-| clay · dark | terminal bright-white on tile | `#E9EAF2` on `#060709` | 16.81 | pass |
 | slate · light | button label on human accent | `#FFFFFF` on `#3A62BE` | 5.72 | pass |
 | slate · light | human accent text on surface | `#3A62BE` on `#FFFFFF` | 5.72 | pass |
 | slate · light | human accent text on soft chip | `#3A62BE` on `#EAEFFA` | 4.97 | pass |
 | slate · light | agent accent text on surface | `#0B7D59` on `#FFFFFF` | 5.13 | pass |
 | slate · light | agent accent text on soft chip | `#0B7D59` on `#EBF4EF` | 4.57 | pass |
 | slate · light | agent accent text on checklist wash | `#0B7D59` on `#F1F7F4` | 4.73 | pass |
-| slate · light | terminal red on tile | `#DC7385` on `#171923` | 5.70 | pass |
-| slate · light | terminal green on tile | `#75C6A1` on `#171923` | 8.63 | pass |
-| slate · light | terminal yellow on tile | `#D2BA7C` on `#171923` | 9.21 | pass |
-| slate · light | terminal blue on tile | `#689FEE` on `#171923` | 6.49 | pass |
-| slate · light | terminal magenta on tile | `#B98BEA` on `#171923` | 6.62 | pass |
-| slate · light | terminal cyan on tile | `#59C2CF` on `#171923` | 8.37 | pass |
-| slate · light | terminal white on tile | `#C9CCD8` on `#171923` | 10.93 | pass |
-| slate · light | terminal bright-black on tile | `#8A8FA3` on `#171923` | 5.45 | pass |
-| slate · light | terminal bright-red on tile | `#E88C9C` on `#171923` | 7.22 | pass |
-| slate · light | terminal bright-green on tile | `#8DD6B5` on `#171923` | 10.35 | pass |
-| slate · light | terminal bright-yellow on tile | `#DDCC98` on `#171923` | 10.97 | pass |
-| slate · light | terminal bright-blue on tile | `#88B5F3` on `#171923` | 8.29 | pass |
-| slate · light | terminal bright-magenta on tile | `#C8A4F0` on `#171923` | 8.36 | pass |
-| slate · light | terminal bright-cyan on tile | `#81D3DF` on `#171923` | 10.27 | pass |
-| slate · light | terminal bright-white on tile | `#FFFFFF` on `#171923` | 17.50 | pass |
 | slate · dark | button label on human accent | `#101116` on `#85A7EC` | 7.84 | pass |
 | slate · dark | human accent text on surface | `#93B0EE` on `#16171E` | 8.24 | pass |
 | slate · dark | human accent text on soft chip | `#93B0EE` on `#252A38` | 6.60 | pass |
 | slate · dark | agent accent text on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
 | slate · dark | agent accent text on soft chip | `#66D4A1` on `#232F30` | 7.56 | pass |
 | slate · dark | agent accent text on checklist wash | `#66D4A1` on `#1E272A` | 8.34 | pass |
-| slate · dark | terminal red on tile | `#E67A89` on `#060709` | 7.21 | pass |
-| slate · dark | terminal green on tile | `#7FCEA5` on `#060709` | 10.82 | pass |
-| slate · dark | terminal yellow on tile | `#DCC280` on `#060709` | 11.58 | pass |
-| slate · dark | terminal blue on tile | `#72A8F4` on `#060709` | 8.27 | pass |
-| slate · dark | terminal magenta on tile | `#C293F0` on `#060709` | 8.37 | pass |
-| slate · dark | terminal cyan on tile | `#65CAD4` on `#060709` | 10.51 | pass |
-| slate · dark | terminal white on tile | `#C4C7D3` on `#060709` | 11.95 | pass |
-| slate · dark | terminal bright-black on tile | `#8A8FA3` on `#060709` | 6.27 | pass |
-| slate · dark | terminal bright-red on tile | `#F294A1` on `#060709` | 9.14 | pass |
-| slate · dark | terminal bright-green on tile | `#98DEBA` on `#060709` | 12.95 | pass |
-| slate · dark | terminal bright-yellow on tile | `#E7D49C` on `#060709` | 13.72 | pass |
-| slate · dark | terminal bright-blue on tile | `#92BDF8` on `#060709` | 10.42 | pass |
-| slate · dark | terminal bright-magenta on tile | `#D1ADF5` on `#060709` | 10.56 | pass |
-| slate · dark | terminal bright-cyan on tile | `#8CDBE4` on `#060709` | 12.83 | pass |
-| slate · dark | terminal bright-white on tile | `#E9EAF2` on `#060709` | 16.81 | pass |
 | plum · light | button label on human accent | `#FFFFFF` on `#A23F9C` | 5.63 | pass |
 | plum · light | human accent text on surface | `#9C3B96` on `#FFFFFF` | 6.04 | pass |
 | plum · light | human accent text on soft chip | `#9C3B96` on `#F7ECF5` | 5.25 | pass |
 | plum · light | agent accent text on surface | `#0B7D59` on `#FFFFFF` | 5.13 | pass |
 | plum · light | agent accent text on soft chip | `#0B7D59` on `#EBF4EF` | 4.57 | pass |
 | plum · light | agent accent text on checklist wash | `#0B7D59` on `#F1F7F4` | 4.73 | pass |
-| plum · light | terminal red on tile | `#E66C80` on `#171923` | 5.69 | pass |
-| plum · light | terminal green on tile | `#8AC39C` on `#171923` | 8.64 | pass |
-| plum · light | terminal yellow on tile | `#E0B576` on `#171923` | 9.20 | pass |
-| plum · light | terminal blue on tile | `#7C9DEA` on `#171923` | 6.56 | pass |
-| plum · light | terminal magenta on tile | `#C587E6` on `#171923` | 6.65 | pass |
-| plum · light | terminal cyan on tile | `#73BFCA` on `#171923` | 8.36 | pass |
-| plum · light | terminal white on tile | `#C9CCD8` on `#171923` | 10.93 | pass |
-| plum · light | terminal bright-black on tile | `#8A8FA3` on `#171923` | 5.45 | pass |
-| plum · light | terminal bright-red on tile | `#F38697` on `#171923` | 7.22 | pass |
-| plum · light | terminal bright-green on tile | `#A1D2B0` on `#171923` | 10.30 | pass |
-| plum · light | terminal bright-yellow on tile | `#EBC792` on `#171923` | 10.93 | pass |
-| plum · light | terminal bright-blue on tile | `#9AB1EE` on `#171923` | 8.25 | pass |
-| plum · light | terminal bright-magenta on tile | `#D5A0EB` on `#171923` | 8.38 | pass |
-| plum · light | terminal bright-cyan on tile | `#97CFDA` on `#171923` | 10.21 | pass |
-| plum · light | terminal bright-white on tile | `#FFFFFF` on `#171923` | 17.50 | pass |
 | plum · dark | button label on human accent | `#101116` on `#D48BD0` | 7.54 | pass |
 | plum · dark | human accent text on surface | `#D897D5` on `#16171E` | 7.92 | pass |
 | plum · dark | human accent text on soft chip | `#D897D5` on `#2E2735` | 6.38 | pass |
 | plum · dark | agent accent text on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
 | plum · dark | agent accent text on soft chip | `#66D4A1` on `#232F30` | 7.56 | pass |
 | plum · dark | agent accent text on checklist wash | `#66D4A1` on `#1E272A` | 8.34 | pass |
-| plum · dark | terminal red on tile | `#ED7585` on `#060709` | 7.18 | pass |
-| plum · dark | terminal green on tile | `#8ECCA2` on `#060709` | 10.85 | pass |
-| plum · dark | terminal yellow on tile | `#E5BE7B` on `#060709` | 11.50 | pass |
-| plum · dark | terminal blue on tile | `#7FA5F1` on `#060709` | 8.21 | pass |
-| plum · dark | terminal magenta on tile | `#CA8FEC` on `#060709` | 8.30 | pass |
-| plum · dark | terminal cyan on tile | `#77C8D0` on `#060709` | 10.51 | pass |
-| plum · dark | terminal white on tile | `#C4C7D3` on `#060709` | 11.95 | pass |
-| plum · dark | terminal bright-black on tile | `#8A8FA3` on `#060709` | 6.27 | pass |
-| plum · dark | terminal bright-red on tile | `#FA8F9D` on `#060709` | 9.10 | pass |
-| plum · dark | terminal bright-green on tile | `#A6DBB6` on `#060709` | 12.89 | pass |
-| plum · dark | terminal bright-yellow on tile | `#F1D097` on `#060709` | 13.64 | pass |
-| plum · dark | terminal bright-blue on tile | `#9EBAF5` on `#060709` | 10.36 | pass |
-| plum · dark | terminal bright-magenta on tile | `#DAA9F1` on `#060709` | 10.49 | pass |
-| plum · dark | terminal bright-cyan on tile | `#9BD8E0` on `#060709` | 12.76 | pass |
-| plum · dark | terminal bright-white on tile | `#E9EAF2` on `#060709` | 16.81 | pass |
 | graphite · light | button label on human accent | `#FFFFFF` on `#525A6E` | 6.89 | pass |
 | graphite · light | human accent text on surface | `#525A6E` on `#FFFFFF` | 6.89 | pass |
 | graphite · light | human accent text on soft chip | `#525A6E` on `#ECEDF0` | 5.89 | pass |
 | graphite · light | agent accent text on surface | `#0B7D59` on `#FFFFFF` | 5.13 | pass |
 | graphite · light | agent accent text on soft chip | `#0B7D59` on `#EBF4EF` | 4.57 | pass |
 | graphite · light | agent accent text on checklist wash | `#0B7D59` on `#F1F7F4` | 4.73 | pass |
-| graphite · light | terminal red on tile | `#DD7079` on `#171923` | 5.56 | pass |
-| graphite · light | terminal green on tile | `#7AC495` on `#171923` | 8.47 | pass |
-| graphite · light | terminal yellow on tile | `#D5B76E` on `#171923` | 9.03 | pass |
-| graphite · light | terminal blue on tile | `#6C9EE4` on `#171923` | 6.38 | pass |
-| graphite · light | terminal magenta on tile | `#BA8AE0` on `#171923` | 6.50 | pass |
-| graphite · light | terminal cyan on tile | `#60C0C4` on `#171923` | 8.20 | pass |
-| graphite · light | terminal white on tile | `#C9CCD8` on `#171923` | 10.93 | pass |
-| graphite · light | terminal bright-black on tile | `#8A8FA3` on `#171923` | 5.45 | pass |
-| graphite · light | terminal bright-red on tile | `#EA8991` on `#171923` | 7.07 | pass |
-| graphite · light | terminal bright-green on tile | `#92D3A9` on `#171923` | 10.10 | pass |
-| graphite · light | terminal bright-yellow on tile | `#E0C98A` on `#171923` | 10.74 | pass |
-| graphite · light | terminal bright-blue on tile | `#8CB3E8` on `#171923` | 8.11 | pass |
-| graphite · light | terminal bright-magenta on tile | `#CAA3E5` on `#171923` | 8.24 | pass |
-| graphite · light | terminal bright-cyan on tile | `#86D1D3` on `#171923` | 10.06 | pass |
-| graphite · light | terminal bright-white on tile | `#FFFFFF` on `#171923` | 17.50 | pass |
 | graphite · dark | button label on human accent | `#101116` on `#A9AFC4` | 8.63 | pass |
 | graphite · dark | human accent text on surface | `#A9AFC4` on `#16171E` | 8.18 | pass |
 | graphite · dark | human accent text on soft chip | `#A9AFC4` on `#292B33` | 6.46 | pass |
 | graphite · dark | agent accent text on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
 | graphite · dark | agent accent text on soft chip | `#66D4A1` on `#232F30` | 7.56 | pass |
 | graphite · dark | agent accent text on checklist wash | `#66D4A1` on `#1E272A` | 8.34 | pass |
-| graphite · dark | terminal red on tile | `#E97A83` on `#060709` | 7.27 | pass |
-| graphite · dark | terminal green on tile | `#85CFA0` on `#060709` | 10.97 | pass |
-| graphite · dark | terminal yellow on tile | `#E0C278` on `#060709` | 11.67 | pass |
-| graphite · dark | terminal blue on tile | `#77A9EF` on `#060709` | 8.35 | pass |
-| graphite · dark | terminal magenta on tile | `#C594EB` on `#060709` | 8.45 | pass |
-| graphite · dark | terminal cyan on tile | `#6CCBCF` on `#060709` | 10.63 | pass |
-| graphite · dark | terminal white on tile | `#C4C7D3` on `#060709` | 11.95 | pass |
-| graphite · dark | terminal bright-black on tile | `#8A8FA3` on `#060709` | 6.27 | pass |
-| graphite · dark | terminal bright-red on tile | `#F6949B` on `#060709` | 9.24 | pass |
-| graphite · dark | terminal bright-green on tile | `#9DDFB4` on `#060709` | 13.10 | pass |
-| graphite · dark | terminal bright-yellow on tile | `#ECD495` on `#060709` | 13.84 | pass |
-| graphite · dark | terminal bright-blue on tile | `#97BEF4` on `#060709` | 10.54 | pass |
-| graphite · dark | terminal bright-magenta on tile | `#D5ADF0` on `#060709` | 10.62 | pass |
-| graphite · dark | terminal bright-cyan on tile | `#92DCDE` on `#060709` | 12.97 | pass |
-| graphite · dark | terminal bright-white on tile | `#E9EAF2` on `#060709` | 16.81 | pass |
 
 ## Non-text contrast (AA ≥ 3:1)
 

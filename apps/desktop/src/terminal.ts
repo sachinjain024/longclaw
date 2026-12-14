@@ -117,18 +117,17 @@ const THEME_KEYS: Record<TerminalColour, ThemeColourKey> = {
 
 /**
  * The xterm.js theme, from the tokens. `resolve` turns a token's name (no
- * `--lc-` prefix) into a colour xterm can parse; the palette mixes toward the
- * theme's accent in CSS, so only the browser can say what a token is now.
+ * `--lc-` prefix) into a colour xterm can parse.
  *
- * The pane is the tile, near-black in both appearances, and its ink is the
- * tile's, so the cursor is too (spec § Design tokens).
+ * The palette is one fixed dark theme, the same whatever the app's theme or
+ * appearance (decided 2026-12-14); the cursor is the ink.
  */
 export function terminalTheme(resolve: (token: string) => string): ITheme {
   const theme: ITheme = {
-    background: resolve("tile"),
-    foreground: resolve("tile-ink"),
-    cursor: resolve("tile-ink"),
-    cursorAccent: resolve("tile"),
+    background: resolve("terminal-background"),
+    foreground: resolve("terminal-foreground"),
+    cursor: resolve("terminal-foreground"),
+    cursorAccent: resolve("terminal-background"),
     selectionBackground: resolve("terminal-selection"),
   };
   for (const name of TERMINAL_COLOURS) {

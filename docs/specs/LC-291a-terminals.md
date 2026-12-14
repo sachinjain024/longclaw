@@ -347,8 +347,8 @@ checklist as a small pie.
 96. As a keyboard-only user, I want every new control (rail, tabs, terminal list,
     menus, dialogs) reachable and operable without a pointer, so that terminals do
     not break the keyboard contract.
-97. As someone using a theme, I want the terminal palette to follow the project's
-    theme and appearance, so that terminals match the app.
+97. As someone using a theme, I want the terminal in one fixed dark palette
+    whatever the theme and appearance, so that a shell reads the same everywhere.
 98. As someone who checks what software does, I want no network traffic from the
     terminal host and no loopback HTTP, so that terminals add nothing to the
     network audit.
@@ -425,8 +425,9 @@ checklist as a small pie.
 
   Frontend state stays a thin cache over Rust (ADR 0006).
 
-- **Design tokens.** Each theme × appearance gets a 16-colour terminal palette as
-  tokens, and the terminal uses `--lc-font-mono`. The card's properties-row
+- **Design tokens.** The terminal gets one fixed dark palette as tokens (its
+  background, ink, selection and 16 colours), the same in every theme and
+  appearance, and it uses `--lc-font-mono`. The card's properties-row
   heights are removed from the tokens.
 
 ### The host
@@ -726,7 +727,7 @@ library, and it is checked in a real WebKit by the gates below.
 - **`a11y:audit`.** New rows for the rail, tabs, terminal list, menus and dialogs,
   keyboard-only.
 - **`probe:header`.** The terminal header stays one row at every window width.
-- **`npm run matrix`.** The terminal palettes across theme × appearance.
+- **`npm run matrix`.** The terminal palette, unchanged across theme × appearance.
 - **`audit:network`.** The host adds no peer.
 - **`card-height-guard`.** It learns the new card rows. `perf:board` and
   `perf:list` are quoted when the card changes.
