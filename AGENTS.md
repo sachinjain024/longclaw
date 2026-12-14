@@ -217,6 +217,7 @@ npm run probe:terminal                # whether a shell survives a host handover
 npm run matrix                        # theme × appearance visual regression
 npm run a11y:audit                    # accessibility Part A, keyboard-only, in WebKit
 npm run a11y:audit -- --self-test     # the same, expecting every row to go red
+npm run a11y:audit:terminals          # its A10 row, over a build with the terminals flag on
 npm run audit:network                 # runtime network audit, needs a built app
 npm run audit:network -- --self-test  # the same, expecting an injected peer to be caught
 ```

@@ -98,6 +98,7 @@ import { OwlMark } from "./OwlMark";
 import { splitPath, tildeAbbreviate } from "./pathDisplay";
 import { sectionMoveOf, type ProjectLanding } from "./projectOrder";
 import { keyshortcutsFor, projectInitial } from "./projectDisplay";
+import { ProjectColumn } from "./ProjectColumn";
 import { ProjectRail } from "./ProjectRail";
 import { ProjectSettings } from "./ProjectSettings";
 import { QuickCreate } from "./QuickCreate";
@@ -2408,6 +2409,9 @@ export function App() {
             />
           )}
 
+          {/* With the flag on, the rail is the project list and this is the
+            open project's own tabs (LC-291a 1.3). */}
+          {TERMINALS && project && <ProjectColumn projectName={project.name} />}
           {!TERMINALS && (
             <nav className="project-nav" aria-label="Projects">
               <ProjectSection

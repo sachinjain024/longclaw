@@ -21,9 +21,10 @@
  * a pointer anywhere in a lifecycle step would make that step's pass meaningless.
  *
  * Usage:
- *   npm run a11y:audit                 # the eight Part A rows
+ *   npm run a11y:audit                 # rows A1–A9, over the release build's sidebar
  *   npm run a11y:audit -- --only=A3    # one row while it is being written
  *   npm run a11y:audit -- --self-test  # break the build, expect the rows to fail
+ *   npm run a11y:audit:terminals       # A10–A11, over a build with the terminals flag on
  */
 
 import { mkdirSync } from "node:fs";
@@ -50,7 +51,18 @@ const argument = (name, fallback) => {
  * small enough that a lifecycle step is not waiting on 5,000 rows.
  */
 const TICKETS = Number(argument("tickets", "600"));
-const ONLY = argument("only", "A1,A2,A3,A4,A5,A6,A7,A8,A9").split(",");
+/**
+ * Whether the bundle under test was built with LC-291a's `terminals` flag on.
+ * The npm script builds and runs in one environment, so the variable that
+ * turned the flag on for `vite build` is the one read here. A flag-on build
+ * has the rail where A2 and A8 walk the Starred and Local rows, so it runs its
+ * own rows, A10 and A11, and a flag-off build runs the rest.
+ */
+const TERMINALS_BUILD = process.env.LONGCLAW_TERMINALS === "1";
+const ONLY = argument(
+  "only",
+  TERMINALS_BUILD ? "A10,A11" : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
+).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
 /** 1440×900 is the matrix's window; halving the CSS viewport is A5's 200%. */
 const VIEWPORT = { width: 1_440, height: 900 };
@@ -2250,6 +2262,293 @@ async function auditAttachments(browser) {
   }
 }
 
+/* ---------- A10 and A11: the rail and the project column (LC-291a) ---------- */
+
+const RAIL =
+  "keyboard-focus-map.md:306-308 — the rail is one Tab stop, the window's first";
+const ARROWS =
+  "keyboard-focus-map.md:310-311 — `↑`/`↓` between tiles, `Home`/`End` to the ends";
+const MOVE =
+  "keyboard-focus-map.md:312-313 — `⌥↑`/`⌥↓` move the focused tile and focus stays";
+const ADD =
+  "keyboard-focus-map.md:314-317 — the + is the last stop and opens its menu";
+const COLUMN =
+  "keyboard-focus-map.md:318-323 — the column follows the identity header; Board is its one stop";
+const inRail = (at) => at.className.includes("rail-tile");
+const isAdd = (at) => inRail(at) && at.label === "Add a project";
+const isGear = (at) => at.label === "Project settings";
+const isBoardTab = (at) => at.className.includes("tab-link");
+/** A tile's project name: its label up to the chord (copy deck `rail.tile.aria`). */
+const tileName = (label) => label.split(",")[0];
+/** What a check's detail says focus was on. */
+const where = (at) => at.label || at.text || at.className || at.tag;
+
+/**
+ * Whether the bundle under test has the rail at all. A flag-off bundle would
+ * fail every check below for a reason none of them names, so this says it once.
+ */
+async function builtWithTerminals(page) {
+  const built = await page.evaluate(
+    () => document.querySelector(".project-rail") !== null,
+  );
+  check(
+    "the bundle was built with the terminals flag on",
+    built,
+    built ? "" : "no .project-rail: run `npm run a11y:audit:terminals`",
+  );
+  return built;
+}
+
+/**
+ * The rail walked with the keyboard alone, against a build with the
+ * `terminals` flag on (`npm run a11y:audit:terminals`): the window's first stop
+ * and one stop, its arrows, `⌥↑`, its + menu and the create form's Cancel, and
+ * the + keeping the stop when focus comes back to it from outside the rail.
+ */
+async function auditRail(browser) {
+  row("A10", "The project rail is reachable from the keyboard");
+  const { context, page } = await board(browser, {
+    query: { projects: "3" },
+    // The rail's tiles taken out of the tab order, and nothing else: they are
+    // still drawn and still answer their keys, and no Tab reaches them. That is
+    // what a rail without the roving stop looks like from here.
+    selfTest: (target) =>
+      target.evaluate(() => {
+        for (const tile of document.querySelectorAll(".rail-tile")) {
+          tile.setAttribute("tabindex", "-1");
+        }
+      }),
+  });
+  /** The rail's tiles as they read: name and whether each is the current one. */
+  const tiles = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(".rail-list .rail-tile")].map((tile) => ({
+        label: tile.getAttribute("aria-label") ?? "",
+        current: tile.getAttribute("aria-current") === "true",
+        stop: tile.tabIndex === 0,
+      })),
+    );
+  try {
+    if (!(await builtWithTerminals(page))) return;
+
+    // From the page as it loads, as a reader arriving by keyboard meets it.
+    await page.keyboard.press("Tab");
+    const first = await focused(page);
+    const before = await tiles();
+    const active = before.find((one) => one.current);
+    check(
+      "the first Tab lands on the rail, on the current project's tile",
+      inRail(first) && first.label === active?.label,
+      `focus=${first.label || first.className || first.tag}; current=${active?.label ?? "(none)"}`,
+      RAIL,
+    );
+    if (!inRail(first)) return;
+
+    await page.keyboard.press("Tab");
+    const afterRail = await focused(page);
+    check(
+      "the rail is one stop: the next Tab leaves it for the identity header's gear",
+      isGear(afterRail),
+      `focus=${afterRail.label || afterRail.className || afterRail.tag}`,
+      RAIL,
+    );
+
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("ArrowDown");
+    const second = await focused(page);
+    check(
+      "`↓` moves to the next tile",
+      inRail(second) && second.label === before[1]?.label,
+      `focus=${second.label || second.tag}`,
+      ARROWS,
+    );
+    await page.keyboard.press("Alt+ArrowUp");
+    await settle(page);
+    const moved = await tiles();
+    const stayed = await focused(page);
+    check(
+      "`⌥↑` moves the focused tile up the rail, and focus stays on it",
+      tileName(moved[0]?.label ?? "") === tileName(before[1]?.label ?? "?") &&
+        tileName(stayed.label) === tileName(before[1]?.label ?? "?"),
+      `${before.map((one) => one.label).join(" | ")} → ` +
+        `${moved.map((one) => one.label).join(" | ")}; focus=${stayed.label}`,
+      MOVE,
+    );
+
+    await page.keyboard.press("End");
+    const add = await focused(page);
+    check(
+      "`End` reaches the + at the foot of the rail",
+      isAdd(add),
+      `focus=${add.label || add.tag}`,
+      ADD,
+    );
+    await page.keyboard.press("Enter");
+    await settle(page);
+    const inMenu = await focused(page);
+    check(
+      "`Return` on the + opens its menu, on Create Project",
+      inMenu.role === "menuitem" && inMenu.text === "Create Project",
+      `focus=${inMenu.role}:${inMenu.text}`,
+      ADD,
+    );
+    await page.keyboard.press("Escape");
+    await settle(page);
+    const back = await focused(page);
+    check(
+      "`Esc` closes the menu and hands focus back to the +",
+      isAdd(back),
+      `focus=${back.label || back.tag}`,
+      ADD,
+    );
+    // The stop moves with focus, so Shift+Tab from the + leaves the rail
+    // rather than stopping on a tile on the way out (the review of 1.2 found
+    // the stop left on the current tile). Coming back in finds the current
+    // tile again: the stop goes home whenever focus leaves the rail.
+    await page.keyboard.press("Shift+Tab");
+    const out = await focused(page);
+    check(
+      "Shift+Tab from the + leaves the rail",
+      !inRail(out),
+      `focus=${out.label || out.className || out.tag}`,
+      RAIL,
+    );
+    await page.keyboard.press("Tab");
+    const home = await focused(page);
+    const nowCurrent = (await tiles()).find((one) => one.current);
+    check(
+      "Tab back in finds the current project's tile",
+      inRail(home) && home.label === nowCurrent?.label,
+      `focus=${home.label || home.tag}; current=${nowCurrent?.label ?? "(none)"}`,
+      "keyboard-focus-map.md:308-310 — the stop goes back to the active tile when focus leaves",
+    );
+    await page.keyboard.press("End");
+
+    // Create Project opens the form in the column, and Cancel comes home.
+    await page.keyboard.press("Enter");
+    await settle(page);
+    await page.keyboard.press("Enter");
+    await settle(page);
+    const formOpen = await visible(page, ".side-panel .create-region");
+    const columnHidden = !(await visible(page, ".project-column"));
+    check(
+      "Create Project opens the create form in the column, in place of its tabs",
+      formOpen && columnHidden,
+      `form=${formOpen} column hidden=${columnHidden}`,
+      ADD,
+    );
+    const cancel = await tabTo(
+      page,
+      (at) => at.tag === "button" && at.text === "Cancel",
+      30,
+    );
+    check(
+      "the form's Cancel is reachable by Tab",
+      cancel.found,
+      `${cancel.presses} presses → ${cancel.at.text || cancel.at.tag}`,
+      ADD,
+    );
+    if (cancel.found) {
+      await page.keyboard.press("Enter");
+      await settle(page);
+      const landed = await focused(page);
+      const columnBack = await visible(page, ".project-column");
+      check(
+        "Cancel closes the form, puts the column back and focus on the +",
+        isAdd(landed) && columnBack,
+        `focus=${landed.label || landed.tag}; column=${columnBack}`,
+        ADD,
+      );
+      // Cancel hands focus to the + from outside the rail, so this is the
+      // path where the + has to take the stop for itself: left on the current
+      // tile, Shift+Tab from the + would stop there on its way out.
+      await page.keyboard.press("Shift+Tab");
+      const outAgain = await focused(page);
+      check(
+        "Shift+Tab from the + that Cancel focused leaves the rail too",
+        !inRail(outAgain),
+        `focus=${outAgain.label || outAgain.className || outAgain.tag}`,
+        RAIL,
+      );
+      await page.keyboard.press("Tab");
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * The project column under the identity header (1.3): Board as the column's one
+ * stop and the current tab, between the identity header's controls and the
+ * content header, in a landmark named for the project.
+ *
+ * Opening another project is not here: the harness answers every
+ * `open_project` with its one fixture, so the column could not be renamed. The
+ * vitest suite (`App.rail.test.tsx`) holds that.
+ */
+async function auditColumn(browser) {
+  row("A11", "The project column is reachable from the keyboard");
+  const { context, page } = await board(browser, {
+    query: { projects: "3" },
+    // Board taken out of the tab order, and nothing else: the row is still
+    // drawn, still current and still in its landmark, and no Tab reaches it.
+    selfTest: (target) =>
+      target.evaluate(() => {
+        for (const tab of document.querySelectorAll(".tab-link")) {
+          tab.setAttribute("tabindex", "-1");
+        }
+      }),
+  });
+  try {
+    if (!(await builtWithTerminals(page))) return;
+    // From the page as it loads: the rail, then the identity header.
+    await page.keyboard.press("Tab");
+    const toGear = await tabTo(page, (at) => isBoardTab(at) || isGear(at), 4);
+    check(
+      "Tab from the rail reaches the identity header's gear first",
+      isGear(toGear.at),
+      `focus=${where(toGear.at)}`,
+      COLUMN,
+    );
+    const boardTab = await tabTo(page, isBoardTab, 6);
+    const current = await page.evaluate(() =>
+      document.activeElement?.getAttribute("aria-current"),
+    );
+    const landmark = await page.evaluate(
+      () =>
+        document.activeElement?.closest("nav")?.getAttribute("aria-label") ??
+        "",
+    );
+    const projectName = await textOf(page, ".project-identity h1");
+    check(
+      "Board is reachable by Tab after the identity header, as the current tab",
+      boardTab.found && current === "page",
+      `${boardTab.presses} presses → ${where(boardTab.at)}; aria-current=${current}`,
+      COLUMN,
+    );
+    check(
+      "the column is a landmark named for the project",
+      landmark !== "" && landmark === projectName,
+      `nav=${JSON.stringify(landmark)} project=${JSON.stringify(projectName)}`,
+      COLUMN,
+    );
+    await page.keyboard.press("Tab");
+    const pastBoard = await page.evaluate(
+      () =>
+        document.activeElement !== document.body &&
+        !document.activeElement?.closest(".project-column"),
+    );
+    check(
+      "the column has no other stop yet: the next Tab leaves it",
+      boardTab.found && pastBoard,
+      `focus=${where(await focused(page))}`,
+      COLUMN,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 const AUDITS = [
   ["A1", auditLifecycle],
   ["A2", auditFocusOrder],
@@ -2260,6 +2559,8 @@ const AUDITS = [
   ["A7", auditUpdates],
   ["A8", auditSidebarOrder],
   ["A9", auditAttachments],
+  ["A10", auditRail],
+  ["A11", auditColumn],
 ];
 
 async function main() {

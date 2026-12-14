@@ -50,6 +50,7 @@
     "perf:rust": "cargo test --manifest-path src-tauri/Cargo.toml performance_budgets -- --ignored --nocapture",
     "perf:startup": "node perf/startup-trace.mjs",
     "a11y:audit": "vite build --config perf/vite.config.ts && node perf/a11y-audit.mjs",
+    "a11y:audit:terminals": "LONGCLAW_TERMINALS=1 npm run a11y:audit --",
     "a11y:tab-order": "node scripts/tab-order-guard.mjs",
     "probe:header": "vite build --config perf/vite.config.ts && node perf/header-probe.mjs",
     "probe:drag": "vite build --config perf/vite.config.ts && node perf/drag-probe.mjs",

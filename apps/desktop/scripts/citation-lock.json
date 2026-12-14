@@ -207,7 +207,17 @@
     "288": "stop; **Add** after it is a menu button (_Attach a file…_, _Add a",
     "289": "reference…_).",
     "290": "- Each References row is one Tab stop: its **⋮** menu button, which opens the",
-    "291": "row's menu with the app's menu keys. _Added in a comment_ is a second stop on"
+    "291": "row's menu with the app's menu keys. _Added in a comment_ is a second stop on",
+    "306": "- **The project rail** (1.1, built behind the flag) is one Tab stop with the",
+    "308": "ahead of the gear; the project rows and footer pair of rule 1 are gone. The",
+    "310": "the rail. `↑` / `↓` move between tiles, `Home`",
+    "311": "/ `End` go to the ends, and the ends hold rather than wrap. `Return` or `Space`",
+    "312": "opens the project. `⌥↑` / `⌥↓` move the focused tile, as the sidebar's rows",
+    "313": "do (LC-260j), and focus stays on it. A tile has no menu, so `⇧F10` and the",
+    "314": "context-menu key do nothing there. The **+** tile (1.2) is the last stop:",
+    "317": "create form's _Cancel_ puts focus on the + too.",
+    "318": "- **The project column** (1.3, built behind the flag) follows the identity",
+    "323": "header. The Terminals section's + and _New Terminal_ arrive with ⌘T."
   },
   "components.md": {
     "3": "> Phase 0, Step 1 deliverable. Everything below consumes `--lc-*` tokens from",

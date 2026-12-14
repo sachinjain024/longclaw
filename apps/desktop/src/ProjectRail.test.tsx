@@ -17,6 +17,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { projectInitial } from "./projectDisplay";
+import { NO_PROPERTIES } from "./properties";
 import { ProjectRail } from "./ProjectRail";
 import type { ProjectReference } from "./types";
 
@@ -37,8 +38,9 @@ function project(
     reachable: true,
     order: 0,
     labels: {},
+    properties: NO_PROPERTIES,
     ...extra,
-  } as ProjectReference;
+  };
 }
 
 const THREE = [
@@ -234,6 +236,27 @@ describe("ProjectRail", () => {
     fireEvent(c, dropEvent);
     expect(onMove).toHaveBeenCalledWith("a", 2);
     expect(rail.querySelector(".drop-below")).toBeNull();
+  });
+
+  it("reorders by letting a tile go above another, to the top of the rail", () => {
+    const { onMove } = renderRail({ activeProjectId: "a" });
+    const [a, , c] = tiles();
+    const rail = screen.getByRole("navigation", { name: "Projects" });
+    const target = a.closest<HTMLElement>(".rail-item")!;
+    target.getBoundingClientRect = () =>
+      ({ top: 0, bottom: 36, height: 36 }) as DOMRect;
+    fireEvent.dragStart(c);
+    const overEvent = createEvent.dragOver(a);
+    Object.defineProperty(overEvent, "clientY", { value: 6 });
+    fireEvent(a, overEvent);
+    // The line is drawn above the tile it will land in front of.
+    expect(rail.querySelector(".drop-above")).toBe(target);
+    expect(rail.querySelector(".drop-below")).toBeNull();
+    const dropEvent = createEvent.drop(a);
+    Object.defineProperty(dropEvent, "clientY", { value: 6 });
+    fireEvent(a, dropEvent);
+    expect(onMove).toHaveBeenCalledWith("c", 0);
+    expect(rail.querySelector(".drop-above")).toBeNull();
   });
 
   it("does not drag a lone tile", () => {
