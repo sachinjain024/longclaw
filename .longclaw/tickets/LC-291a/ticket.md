@@ -8,7 +8,7 @@ priority: none
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-14T03:18:10.120Z
+updated_at: 2026-12-14T04:06:15.520Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -467,7 +467,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 - [x] 0.1 UX prototype with copy deck (lc-build-prototype): rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, Settings → Agents, every board card; all twelve scenes approved on PR #113 <!-- longclaw:item=ck_877a1053 -->
 - [x] 0.2 Spec at docs/specs/LC-291a-terminals.md, written after the prototype review: decisions and review changes, pointing at the copy deck on this ticket; the agent facts left unconfirmed are settled by the host spike (2.1); recorded with ticket reference <!-- longclaw:item=ck_02955e0f -->
 - [x] 0.3 terminals build flag: Vite define + optional Cargo feature, off in release, on in npm run dev <!-- longclaw:item=ck_9c293f08 -->
-- [ ] 1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, no right-click menu (Rename moves to Settings), ⚠, tooltip, roving focus (flagged) <!-- longclaw:item=ck_f1f96e69 -->
+- [x] 1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, no right-click menu (Rename moves to Settings), ⚠, tooltip, roving focus (flagged) <!-- longclaw:item=ck_f1f96e69 -->
 - [ ] 1.2 Sidebar: + tile replaces footer pair; create form opens in the options column; Starred removed (flagged) <!-- longclaw:item=ck_1b07f2d3 -->
 - [ ] 1.3 Sidebar: options column with identity header, Board and an empty Terminals section; a11y:audit rows <!-- longclaw:item=ck_265f0c1f -->
 - [x] 2.1 Host spike: longclaw-terminal-host crate, one PTY, alacritty_terminal screen model, snapshot on reattach <!-- longclaw:item=ck_8fea5f4c -->
@@ -1835,4 +1835,22 @@ changes:
 ### Claude Code updated this ticket
 
 2.4 (host under launchd) is done, and the route changed from the spec. Orca, read from its installed app, loads its terminal daemons with launchctl rather than SMAppService. It runs a copy of the daemon outside the app bundle, keeps one job per protocol version and does no handover: six of its old-version daemons are running on this Mac. SMAppService ties a job's approval to the code signature, and LongClaw is ad-hoc signed, so we follow the launchctl route as the user chose: agent.rs copies the host to Application Support/io.longclaw.desktop/terminal-host/<content hash>/, writes a plist and runs launchctl bootstrap gui/<uid>. The label is io.longclaw.terminal-host, and the plist is kept on disk. KeepAlive is {SuccessfulExit: false} with ThrottleInterval 10 and ProcessType Interactive; the job always passes --receive. A host that finds another in its place now exits 0, not 3, so launchd does not restart it in a loop. Its default folder is longclaw-terminals in the per-user temp dir (confstr _CS_DARWIN_USER_TEMP_DIR). probe:terminal's new launchd case runs in the real gui domain under a probe label. It shows that a SIGKILLed host is restarted, a host that exits 0 after a handover stays down, and the shell survives. Mutations: KeepAlive=true and no KeepAlive each turn a check red. Finding: AbandonProcessGroup is not needed, because the shells lead their own sessions, so it is left out. Dies at logout is checked through the job's domain (gui/<uid>), since a logout can't be driven from a test. For 7.x: in the probe the receiver ran outside launchd, so the update flow still has to make the new host the job. The candidate is two alternating labels: bootstrap B with --receive, B takes over from A, A exits 0, boot A out. Old content-hash copies also need pruning. A crash loses that host's terminals (4.x shows it).
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_57b0d4fa
+kind: update
+occurred_at: 2026-12-14T04:06:15.520Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f1f96e69.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+1.1 built behind the terminals flag: ProjectRail.tsx draws the registry as one flat list of theme-coloured initial tiles, replacing the Starred and Local sections and the row's ⋮ menu. Drag and ⌥↑/⌥↓ reorder through moveWithin, ⌘1–9 reads the same chords, the active tile has the edge bar and fill, an unreachable one shows ⚠ and says so in its name, the name is the tooltip, and the rail is one Tab stop with arrows, Home and End. Rename and Remove from app were already in Settings. Starred removal elsewhere and the + tile are 1.2.
 <!-- /longclaw:event -->

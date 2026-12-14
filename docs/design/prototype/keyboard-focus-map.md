@@ -303,6 +303,13 @@ behind the `terminals` flag, slice by slice. The decisions and copy are in
 `.longclaw/tickets/LC-291a/ticket.md` (§ Keyboard, § Tabs, § Review decisions).
 This section is appended so that no cited line above it moves.
 
+- **The project rail** (1.1, built behind the flag) is one Tab stop with the
+  `Projects` landmark's name. The stop is the active project's tile, and goes
+  back to it whenever focus leaves the rail. `↑` / `↓` move between tiles, `Home`
+  / `End` go to the ends, and the ends hold rather than wrap. `Return` or `Space`
+  opens the project. `⌥↑` / `⌥↓` move the focused tile, as the sidebar's rows
+  do (LC-260j), and focus stays on it. A tile has no menu, so `⇧F10` and the
+  context-menu key do nothing there.
 - **Inside a terminal pane every key goes to the shell** except ⌘K, ⌘T, ⌘W,
   ⌘D, ⇧⌘D, ⌘1–9, ⇧⌘[ / ⇧⌘], ⌃Tab / ⌃⇧Tab, ⌘Q, ⌥⌘Q, ⌘C / ⌘V / ⌘A, ⌘+ / ⌘− /
   ⌘0, ⌥⌘ + arrows and ⌘F (scrollback search). Every ⌃+letter goes to the
