@@ -8,7 +8,7 @@ priority: none
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-14T04:26:53.014Z
+updated_at: 2026-12-14T07:21:56.805Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -469,13 +469,13 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 - [x] 0.3 terminals build flag: Vite define + optional Cargo feature, off in release, on in npm run dev <!-- longclaw:item=ck_9c293f08 -->
 - [x] 1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, no right-click menu (Rename moves to Settings), ⚠, tooltip, roving focus (flagged) <!-- longclaw:item=ck_f1f96e69 -->
 - [x] 1.2 Sidebar: + tile replaces footer pair; create form opens in the options column; Starred removed (flagged) <!-- longclaw:item=ck_1b07f2d3 -->
-- [ ] 1.3 Sidebar: options column with identity header, Board and an empty Terminals section; a11y:audit rows <!-- longclaw:item=ck_265f0c1f -->
+- [x] 1.3 Sidebar: options column with identity header, Board and an empty Terminals section; a11y:audit rows <!-- longclaw:item=ck_265f0c1f -->
 - [x] 2.1 Host spike: longclaw-terminal-host crate, one PTY, alacritty_terminal screen model, snapshot on reattach <!-- longclaw:item=ck_8fea5f4c -->
 - [x] 2.2 Host spike: endpoint claim (link then rename), flock, peer-uid check, can't-tell-is-alive; unit tests <!-- longclaw:item=ck_09e599ce -->
 - [x] 2.3 Host spike: SCM_RIGHTS handover between two builds with start-time check; probe:terminal handover case with --self-test <!-- longclaw:item=ck_5ba6a6f4 -->
 - [x] 2.4 Host spike: launchd LaunchAgent (launchctl bootstrap) with KeepAlive on crash; dies at logout <!-- longclaw:item=ck_6605cdb5 -->
 - [ ] 3.1 Terminals: xterm.js (WebGL, fit, search, unicode11, web-links) over a Tauri Channel; token palettes; npm run matrix <!-- longclaw:item=ck_7b7eb668 -->
-- [ ] 3.2 Terminals: ⌘T, palette New terminal, open in project root, login shell and environment, longclaw appended to PATH <!-- longclaw:item=ck_6a2863f2 -->
+- [ ] 3.2 Terminals: ⌘T, palette New terminal, the Terminals heading's + and the empty state's New Terminal (deferred from 1.3), open in project root, login shell and environment, longclaw appended to PATH <!-- longclaw:item=ck_6a2863f2 -->
 - [ ] 3.3 Terminals: sidebar list, automatic names, rename, reorder, row menu, pane menu, Clear terminal <!-- longclaw:item=ck_626541b6 -->
 - [ ] 3.4 Terminals: tabs (⌃Tab, ⌘⇧[ ], ⌘K Tabs group), one-row terminal header, ticket panel beside a terminal; probe:header <!-- longclaw:item=ck_e48bef39 -->
 - [ ] 3.5 Terminals: keyboard ownership (fixed app list, Ctrl and Esc to the shell, Option types characters) <!-- longclaw:item=ck_e1482749 -->
@@ -1871,4 +1871,25 @@ changes:
 ### Claude Code updated this ticket
 
 1.2 built behind the terminals flag: a + tile at the foot of the rail, outside its scrolling list and the last stop of its arrow keys, opens Create Project and Open Folder, replacing the side panel's footer pair. Create Project opens the quick create form in the options column; its Cancel puts focus back on the +. The palette offers no Star or Unstar; the starred field is ignored, not deleted. The quick create's Choose folder no longer wraps in the 232px column.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_51ca1c75
+kind: update
+occurred_at: 2026-12-14T07:21:56.805Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_265f0c1f.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_6a2863f2.text
+    from: "3.2 Terminals: ⌘T, palette New terminal, open in project root, login shell and environment, longclaw appended to PATH"
+    to: "3.2 Terminals: ⌘T, palette New terminal, the Terminals heading's + and the empty state's New Terminal (deferred from 1.3), open in project root, login shell and environment, longclaw appended to PATH"
+-->
+### Claude Code updated this ticket
+
+1.3 built behind the terminals flag: the project column under the identity header (a landmark named for the project, Board as the current tab, a Terminals section reading 'No terminals yet.'), and a11y:audit rows A10 (the rail) and A11 (the column), run with npm run a11y:audit:terminals. The heading's + and the empty state's New Terminal are deferred to 3.2, which brings the ⌘T they run; item 3.2 now names them.
 <!-- /longclaw:event -->
