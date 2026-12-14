@@ -318,6 +318,12 @@ export function App() {
   const [now, setNow] = useState(() => Date.now());
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   /**
+   * The rail's + tile, where the create form's Cancel puts focus back: the
+   * form was what focus was on, and with the footer pair gone the + is the
+   * control that opened it (LC-291a 1.2).
+   */
+  const railAddButton = useRef<HTMLButtonElement>(null);
+  /**
    * The folder quick create was handed, which is only ever `Open folder`
    * falling through to it after the picker answered with a plain one (LC-170).
    * Its own button leaves this unset: that flow is form first, folder second,
@@ -1370,6 +1376,22 @@ export function App() {
     pickFolderAndOpenIfProject(chooseProjectFolder);
   const chooseOpenProject = () => pickFolderAndOpenIfProject(chooseOpenFolder);
 
+  /**
+   * The side panel's _Open folder_, and the rail's _Open Folder_ (LC-291a
+   * 1.2). A plain folder is an offer to create one there rather than a
+   * refusal (LC-170): the quick create form is this surface's create step, so
+   * the fall-through lands in it with the folder already answered — the same
+   * two screens the welcome column runs, in the space the sidebar has.
+   */
+  function openFolderFromSidebar() {
+    void chooseOpenProject().then((folder) => {
+      if (folder) {
+        setQuickCreateFolder(folder);
+        setQuickCreateOpen(true);
+      }
+    });
+  }
+
   /** Create in the folder the picker already answered with (D-11). */
   async function createProjectIn(rootPath: string, draft: ProjectDraft) {
     try {
@@ -2248,6 +2270,9 @@ export function App() {
             onMove={(projectId, landing) =>
               moveWithin(localProjects, projectId, landing)
             }
+            onCreateProject={() => setQuickCreateOpen(true)}
+            onOpenFolder={openFolderFromSidebar}
+            addRef={railAddButton}
           />
         )}
         <aside className={classes("side-panel", quickCreateOpen && "creating")}>
@@ -2461,7 +2486,10 @@ export function App() {
                 // form already renders this slot; the sidebar is the first caller
                 // to hand it one.
                 backLabel="Cancel"
-                onBack={closeQuickCreate}
+                onBack={() => {
+                  closeQuickCreate();
+                  railAddButton.current?.focus();
+                }}
               />
             </div>
           )}
@@ -2483,41 +2511,31 @@ export function App() {
             only OS chrome left in the sidebar (LC-72). Until the settings modal
             carries the segment (LC-127), the palette's `Toggle appearance`
             command is the control. */}
-          <div className="side-panel-footer">
-            <section className="project-actions">
-              {/* Open, not toggle. This was a toggle while the form rendered
+          {/* The rail's + tile carries this pair with the flag on (LC-291a 1.2). */}
+          {!TERMINALS && (
+            <div className="side-panel-footer">
+              <section className="project-actions">
+                {/* Open, not toggle. This was a toggle while the form rendered
                 under it; the form is the panel's body now and this pair is
                 `display: none` for as long as it is up, so the closing arm was
                 a branch nothing could reach. The way out is the form's own
                 `Cancel`. */}
-              <button
-                tabIndex={0}
-                className="secondary"
-                onClick={() => setQuickCreateOpen(true)}
-              >
-                Create project
-              </button>
-              <button
-                tabIndex={0}
-                className="ghost"
-                onClick={() =>
-                  void chooseOpenProject().then((folder) => {
-                    // A plain folder is an offer to create one there rather than
-                    // a refusal (LC-170). The form above is this surface's create
-                    // step, so the fall-through lands in it with the folder
-                    // already answered — the same two screens the welcome column
-                    // runs, in the space the sidebar has.
-                    if (folder) {
-                      setQuickCreateFolder(folder);
-                      setQuickCreateOpen(true);
-                    }
-                  })
-                }
-              >
-                Open folder
-              </button>
-            </section>
-            {/* The version and the update news used to stand here, under the
+                <button
+                  tabIndex={0}
+                  className="secondary"
+                  onClick={() => setQuickCreateOpen(true)}
+                >
+                  Create project
+                </button>
+                <button
+                  tabIndex={0}
+                  className="ghost"
+                  onClick={openFolderFromSidebar}
+                >
+                  Open folder
+                </button>
+              </section>
+              {/* The version and the update news used to stand here, under the
               project actions (LC-256a). They are in the status bar now, at
               the foot of the window, because the star control needed a place
               that is always visible and this panel had no room for the pair:
@@ -2525,7 +2543,8 @@ export function App() {
               thing left in 216px and it wraps (LC-257s). The strings did not
               change — `UPDATE_COPY.footer` is still their one spelling — only
               their address did. */}
-          </div>
+            </div>
+          )}
         </aside>
 
         <section className="main-panel">
@@ -3026,7 +3045,11 @@ export function App() {
             onChangePriority={(next) => {
               if (commandTarget) changePriority(commandTarget, next);
             }}
-            onToggleStar={() => void toggleStar(project)}
+            // The rail has no Starred, so the palette offers no star (LC-291a
+            // 1.2). The field stays in the registry, ignored rather than deleted.
+            onToggleStar={
+              TERMINALS ? undefined : () => void toggleStar(project)
+            }
             onToggleAppearance={() =>
               setAppearance(
                 appearance === "system"

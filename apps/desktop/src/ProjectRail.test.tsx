@@ -12,6 +12,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { projectInitial } from "./projectDisplay";
@@ -55,16 +56,20 @@ function renderRail(props: Partial<Parameters<typeof ProjectRail>[0]> = {}) {
   const projects = props.projects ?? THREE;
   const onOpen = vi.fn();
   const onMove = vi.fn();
+  const onCreateProject = vi.fn();
+  const onOpenFolder = vi.fn();
   render(
     <ProjectRail
       projects={projects}
       chords={chordsFor(projects)}
       onOpen={onOpen}
       onMove={onMove}
+      onCreateProject={onCreateProject}
+      onOpenFolder={onOpenFolder}
       {...props}
     />,
   );
-  return { onOpen, onMove };
+  return { onOpen, onMove, onCreateProject, onOpenFolder };
 }
 
 /** The rail with only its active project changing between renders. */
@@ -76,14 +81,23 @@ function renderRailWithRerender(activeProjectId: string) {
       chords={chordsFor(THREE)}
       onOpen={() => {}}
       onMove={() => {}}
+      onCreateProject={() => {}}
+      onOpenFolder={() => {}}
     />
   );
   const { rerender } = render(element(activeProjectId));
   return { rerender: (active: string) => rerender(element(active)) };
 }
 
+/** The project tiles, without the + at the foot of the rail. */
 function tiles() {
-  return screen.getAllByRole("button");
+  return screen
+    .getAllByRole("button")
+    .filter((button) => !button.classList.contains("rail-add"));
+}
+
+function addTile() {
+  return screen.getByRole("button", { name: "Add a project" });
 }
 
 describe("ProjectRail", () => {
@@ -156,12 +170,15 @@ describe("ProjectRail", () => {
     fireEvent.keyDown(a, { key: "ArrowDown" });
     expect(document.activeElement).toBe(b);
     expect([a.tabIndex, b.tabIndex, c.tabIndex]).toEqual([-1, 0, -1]);
-    fireEvent.keyDown(b, { key: "End" });
+    fireEvent.keyDown(b, { key: "ArrowDown" });
     expect(document.activeElement).toBe(c);
-    // The ends hold rather than wrap, as the board's and the list's do.
-    fireEvent.keyDown(c, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(c);
-    fireEvent.keyDown(c, { key: "Home" });
+    // The + is the last stop (1.2), and the ends hold rather than wrap, as the
+    // board's and the list's do.
+    fireEvent.keyDown(c, { key: "End" });
+    expect(document.activeElement).toBe(addTile());
+    fireEvent.keyDown(addTile(), { key: "ArrowDown" });
+    expect(document.activeElement).toBe(addTile());
+    fireEvent.keyDown(addTile(), { key: "Home" });
     expect(document.activeElement).toBe(a);
     fireEvent.keyDown(a, { key: "ArrowUp" });
     expect(document.activeElement).toBe(a);
@@ -230,6 +247,74 @@ describe("ProjectRail", () => {
     expect(tiles().some((tile) => tile.hasAttribute("aria-haspopup"))).toBe(
       false,
     );
+  });
+});
+
+describe("the + tile (LC-291a 1.2)", () => {
+  it("sits after the project tiles as a menu button, outside the scrolling list", () => {
+    renderRail({ activeProjectId: "a" });
+    const add = addTile();
+    expect(add.getAttribute("title")).toBe("Add a project");
+    expect(add.getAttribute("aria-haspopup")).toBe("menu");
+    expect(add.getAttribute("aria-expanded")).toBe("false");
+    expect(add.tabIndex).toBe(-1);
+    expect(add.closest(".rail-list")).toBeNull();
+  });
+
+  it("is the last stop of the rail's arrow keys and moves nothing", () => {
+    const { onMove } = renderRail({ activeProjectId: "a" });
+    const [, , c] = tiles();
+    c.focus();
+    fireEvent.keyDown(c, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(addTile());
+    expect(addTile().tabIndex).toBe(0);
+    expect(c.tabIndex).toBe(-1);
+    fireEvent.keyDown(addTile(), { key: "ArrowDown", altKey: true });
+    expect(onMove).not.toHaveBeenCalled();
+    fireEvent.keyDown(addTile(), { key: "ArrowUp" });
+    expect(document.activeElement).toBe(c);
+    fireEvent.keyDown(c, { key: "End" });
+    expect(document.activeElement).toBe(addTile());
+  });
+
+  it("offers Create Project and Open Folder, and closes on a pick", () => {
+    const { onCreateProject, onOpenFolder } = renderRail({
+      activeProjectId: "a",
+    });
+    fireEvent.click(addTile());
+    expect(addTile().getAttribute("aria-expanded")).toBe("true");
+    const menu = screen.getByRole("menu", { name: "Add a project" });
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((row) => row.textContent),
+    ).toEqual(["Create Project", "Open Folder"]);
+    fireEvent.click(
+      within(menu).getByRole("menuitem", { name: "Create Project" }),
+    );
+    expect(onCreateProject).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(addTile().getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(addTile());
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open Folder" }));
+    expect(onOpenFolder).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes its menu back down when pressed again", () => {
+    renderRail({ activeProjectId: "a" });
+    fireEvent.click(addTile());
+    fireEvent.click(addTile());
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("does not let the menu's arrow keys move the rail's stop", () => {
+    renderRail({ activeProjectId: "a" });
+    fireEvent.click(addTile());
+    const first = screen.getByRole("menuitem", { name: "Create Project" });
+    fireEvent.keyDown(first, { key: "End" });
+    expect(addTile().tabIndex).toBe(-1);
+    expect(tiles()[0].tabIndex).toBe(0);
   });
 });
 

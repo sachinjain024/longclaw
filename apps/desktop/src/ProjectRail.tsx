@@ -1,8 +1,14 @@
 import { useRef, useState } from "react";
-import type { DragEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
+import type {
+  DragEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+  RefObject,
+} from "react";
 import { useResolvedAppearance } from "./appearance";
 import { dropEdge, gapUnder, landingFor } from "./checklistOrder";
 import { classes } from "./classes";
+import { MenuList, type MenuItem } from "./MenuList";
+import { POPOVER_GAP, useFocusReturn, usePointPlacement } from "./popover";
 import { keyshortcutsFor, projectInitial } from "./projectDisplay";
 import type { ProjectReference } from "./types";
 
@@ -17,9 +23,15 @@ import type { ProjectReference } from "./types";
  * registry — the rail draws every row, so it is the case where the section and
  * Local are the same list.
  *
- * **No menu.** The row's `⋮` went with the rows: Star goes with Starred, and
- * Rename and Remove from app are in the project's Settings (its Name field and
- * its danger zone), settled in the spec's review (pull request 113).
+ * **No menu on a tile.** The row's `⋮` went with the rows: Star goes with
+ * Starred, and Rename and Remove from app are in the project's Settings (its
+ * Name field and its danger zone), settled in the spec's review (pull request
+ * 113).
+ *
+ * **The + tile** at the foot (1.2) offers _Create Project_ and _Open Folder_,
+ * replacing the side panel's footer pair. It is outside the scrolling list, so
+ * at fourteen projects it is still where it was at two, and it is the last stop
+ * of the rail's arrow keys.
  *
  * **One Tab stop.** The rail uses roving focus: the active project's tile holds
  * the stop, the tile focus is on holds it while focus is in the rail, and it
@@ -41,22 +53,35 @@ export function ProjectRail(props: {
    * taken out** — the shape `moveWithin` takes from either gesture.
    */
   onMove: (projectId: string, landing: number) => void;
+  /** The + menu's _Create Project_: the create form, in the options column. */
+  onCreateProject: () => void;
+  /** The + menu's _Open Folder_: the folder picker. */
+  onOpenFolder: () => void;
+  /**
+   * The + tile, for a caller that has to put focus back on it — the create
+   * form's Cancel, which takes away the thing focus was on.
+   */
+  addRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const appearance = useResolvedAppearance();
   const tileRefs = useRef(new Map<string, HTMLButtonElement>());
-  /** The tile the arrow keys last moved the stop to, if it is still here. */
+  /** The stop the arrow keys last moved to, if it is still here. */
   const [focusId, setFocusId] = useState<string>();
+  const [addOpen, setAddOpen] = useState(false);
+  const [addAnchor, setAddAnchor] = useState<HTMLButtonElement | null>(null);
   const [dragId, setDragId] = useState<string>();
   const [dropGap, setDropGap] = useState<number>();
   const reorderable = props.projects.length > 1;
 
   const ids = props.projects.map((item) => item.id);
+  /** Every stop of the rail's arrow keys, in order: the tiles, then the +. */
+  const stops = [...ids, ADD_STOP];
   const stopId =
-    (focusId !== undefined && ids.includes(focusId) && focusId) ||
+    (focusId !== undefined && stops.includes(focusId) && focusId) ||
     (props.activeProjectId !== undefined &&
       ids.includes(props.activeProjectId) &&
       props.activeProjectId) ||
-    ids[0];
+    stops[0];
 
   function focusTile(id: string) {
     setFocusId(id);
@@ -71,7 +96,12 @@ export function ProjectRail(props: {
 
   function onKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
     if (event.metaKey || event.ctrlKey) return;
-    const from = indexAt(event.target);
+    // Only a stop's own keys: the + menu's rows are inside the rail too, and
+    // their arrow keys are the menu's.
+    const stop = (event.target as HTMLElement).closest?.<HTMLElement>(
+      "[data-rail-stop]",
+    )?.dataset.railStop;
+    const from = stop === undefined ? -1 : stops.indexOf(stop);
     if (from < 0) return;
     if (event.altKey) {
       // `⌥↑` / `⌥↓`, the sidebar's keyboard reorder since LC-260j. The tile
@@ -79,7 +109,9 @@ export function ProjectRail(props: {
       const step =
         event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
       const to = from + step;
-      if (step === 0 || !reorderable || to < 0 || to >= ids.length) return;
+      // `from` past the tiles is the +, which is not a project to move.
+      if (step === 0 || !reorderable || from >= ids.length) return;
+      if (to < 0 || to >= ids.length) return;
       event.preventDefault();
       props.onMove(ids[from], to);
       return;
@@ -92,12 +124,12 @@ export function ProjectRail(props: {
           : event.key === "Home"
             ? 0
             : event.key === "End"
-              ? ids.length - 1
+              ? stops.length - 1
               : undefined;
     if (to === undefined) return;
     event.preventDefault();
     // The ends hold rather than wrap, as the board's and the list's do.
-    focusTile(ids[Math.max(0, Math.min(ids.length - 1, to))]);
+    focusTile(stops[Math.max(0, Math.min(stops.length - 1, to))]);
   }
 
   function pickUp(event: DragEvent<HTMLElement>) {
@@ -178,6 +210,7 @@ export function ProjectRail(props: {
                   else tileRefs.current.delete(item.id);
                 }}
                 type="button"
+                data-rail-stop={item.id}
                 tabIndex={item.id === stopId ? 0 : -1}
                 className={classes(
                   "rail-tile",
@@ -206,7 +239,105 @@ export function ProjectRail(props: {
           );
         })}
       </div>
+      <hr className="rail-rule" />
+      <div className="rail-item">
+        <button
+          ref={(element) => {
+            if (element) tileRefs.current.set(ADD_STOP, element);
+            else tileRefs.current.delete(ADD_STOP);
+            if (props.addRef) props.addRef.current = element;
+            setAddAnchor(element);
+          }}
+          type="button"
+          data-rail-stop={ADD_STOP}
+          tabIndex={stopId === ADD_STOP ? 0 : -1}
+          className="rail-tile rail-add"
+          aria-label="Add a project"
+          title="Add a project"
+          aria-haspopup="menu"
+          aria-expanded={addOpen}
+          // A toggle, as the gear is: click-away excludes the anchor
+          // (`popover.ts`), so pressing it again is what takes the menu down.
+          onClick={() => setAddOpen((open) => !open)}
+        >
+          <span className="project-tile" aria-hidden="true">
+            <PlusGlyph />
+          </span>
+        </button>
+      </div>
+      {addOpen && (
+        <AddProjectMenu
+          anchor={addAnchor}
+          onCreateProject={props.onCreateProject}
+          onOpenFolder={props.onOpenFolder}
+          onClose={() => setAddOpen(false)}
+        />
+      )}
     </nav>
+  );
+}
+
+/** The + tile's key among the rail's stops; no project id has this shape. */
+const ADD_STOP = "rail:add";
+
+/**
+ * The + tile's menu (copy deck `rail.add.create`, `rail.add.open`): the side
+ * panel footer's pair, moved, with no ellipsis on either
+ * (`docs/design/copy-guidelines.md`). It opens beside the tile rather than
+ * under it, because under a tile at the foot of the rail is off the window.
+ */
+function AddProjectMenu(props: {
+  anchor: HTMLElement | null;
+  onCreateProject: () => void;
+  onOpenFolder: () => void;
+  onClose: () => void;
+}) {
+  useFocusReturn(props.anchor);
+  const popover = useRef<HTMLDivElement>(null);
+  // Read once, on open: a menu that followed its anchor would walk out from
+  // under the pointer using it.
+  const [point] = useState(() => {
+    const box = props.anchor?.getBoundingClientRect();
+    return box ? { x: box.right + POPOVER_GAP, y: box.bottom } : { x: 0, y: 0 };
+  });
+  const position = usePointPlacement(point, popover);
+  const items: MenuItem[] = [
+    {
+      kind: "action",
+      id: "create",
+      label: "Create Project",
+      run: props.onCreateProject,
+    },
+    {
+      kind: "action",
+      id: "open",
+      label: "Open Folder",
+      run: props.onOpenFolder,
+    },
+  ];
+  return (
+    <MenuList
+      label="Add a project"
+      items={items}
+      position={position}
+      anchor={props.anchor}
+      popoverRef={popover}
+      onDismiss={props.onClose}
+    />
+  );
+}
+
+/** The + on the add tile, drawn in the tile's ink. */
+function PlusGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+      <path
+        d="M7 2v10M2 7h10"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
   );
 }
 

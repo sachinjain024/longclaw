@@ -309,7 +309,10 @@ This section is appended so that no cited line above it moves.
   / `End` go to the ends, and the ends hold rather than wrap. `Return` or `Space`
   opens the project. `⌥↑` / `⌥↓` move the focused tile, as the sidebar's rows
   do (LC-260j), and focus stays on it. A tile has no menu, so `⇧F10` and the
-  context-menu key do nothing there.
+  context-menu key do nothing there. The **+** tile (1.2) is the last stop:
+  `Return` or `Space` opens its menu (_Create Project_, _Open Folder_) with the
+  app's menu keys, and the menu hands focus back to the + when it closes. The
+  create form's _Cancel_ puts focus on the + too.
 - **Inside a terminal pane every key goes to the shell** except ⌘K, ⌘T, ⌘W,
   ⌘D, ⇧⌘D, ⌘1–9, ⇧⌘[ / ⇧⌘], ⌃Tab / ⌃⇧Tab, ⌘Q, ⌥⌘Q, ⌘C / ⌘V / ⌘A, ⌘+ / ⌘− /
   ⌘0, ⌥⌘ + arrows and ⌘F (scrollback search). Every ⌃+letter goes to the

@@ -7838,3 +7838,34 @@ html.theme-transition *::after {
   color: var(--lc-warn-ink);
   background: var(--lc-warn-surface);
 }
+
+/* The rule between the tiles and the + (LC-291a 1.2). The + is outside the
+   scrolling list, so it stays reachable however many projects there are. */
+.rail-rule {
+  width: 24px;
+  flex: none;
+  margin: var(--lc-space-1) 0;
+  border: 0;
+  border-top: var(--lc-border-hairline) solid var(--lc-line);
+}
+
+/* The + tile: an outlined tile in the rail's quiet ink, so it reads as an
+   action rather than a project. */
+.rail-add .project-tile {
+  color: var(--lc-ink-3);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--lc-line-strong);
+}
+
+.rail-add:hover .project-tile,
+.rail-add[aria-expanded="true"] .project-tile {
+  color: var(--lc-ink);
+  background: var(--lc-raised-hover);
+}
+
+/* The options column is 8px narrower than the side panel it replaces, which
+   was enough to break the quick create's `Choose folder` onto two lines beside
+   `Cancel`. The pair still fits on one line; it only needs telling not to wrap. */
+.app-shell.has-rail .quick-create .form-actions > button {
+  white-space: nowrap;
+}

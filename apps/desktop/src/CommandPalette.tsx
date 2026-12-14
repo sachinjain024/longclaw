@@ -265,7 +265,11 @@ export function CommandPalette(props: {
   onProject: (projectId: string) => void;
   onChangeStatus: (status: TicketStatus) => void;
   onChangePriority: (priority: TicketPriority) => void;
-  onToggleStar: () => void;
+  /**
+   * Star or unstar the open project. Absent with the `terminals` flag on: the
+   * rail has no Starred, so the palette offers no star (LC-291a 1.2).
+   */
+  onToggleStar?: () => void;
   onToggleAppearance: () => void;
   onTheme: (theme: string) => void;
   onView: (view: ViewMode) => void;
@@ -287,6 +291,7 @@ export function CommandPalette(props: {
   initialMode?: Mode;
 }) {
   const targetTicket = props.ticket;
+  const { onToggleStar } = props;
   const [mode, setMode] = useState<Mode>(props.initialMode ?? "root");
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -556,15 +561,19 @@ export function CommandPalette(props: {
       glyph: <RootGlyph>⌕</RootGlyph>,
       opens: "search",
     },
-    {
-      id: "star",
-      label: props.project.starred ? "Unstar project" : "Star project",
-      glyph: <RootGlyph>★</RootGlyph>,
-      run: () => {
-        props.onToggleStar();
-        props.onClose();
-      },
-    },
+    ...(onToggleStar
+      ? [
+          {
+            id: "star",
+            label: props.project.starred ? "Unstar project" : "Star project",
+            glyph: <RootGlyph>★</RootGlyph>,
+            run: () => {
+              onToggleStar();
+              props.onClose();
+            },
+          },
+        ]
+      : []),
     {
       id: "appearance",
       label: `Toggle appearance (${props.appearance})`,

@@ -8,7 +8,7 @@ priority: none
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-14T04:06:15.520Z
+updated_at: 2026-12-14T04:26:53.014Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -468,7 +468,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 - [x] 0.2 Spec at docs/specs/LC-291a-terminals.md, written after the prototype review: decisions and review changes, pointing at the copy deck on this ticket; the agent facts left unconfirmed are settled by the host spike (2.1); recorded with ticket reference <!-- longclaw:item=ck_02955e0f -->
 - [x] 0.3 terminals build flag: Vite define + optional Cargo feature, off in release, on in npm run dev <!-- longclaw:item=ck_9c293f08 -->
 - [x] 1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, no right-click menu (Rename moves to Settings), ⚠, tooltip, roving focus (flagged) <!-- longclaw:item=ck_f1f96e69 -->
-- [ ] 1.2 Sidebar: + tile replaces footer pair; create form opens in the options column; Starred removed (flagged) <!-- longclaw:item=ck_1b07f2d3 -->
+- [x] 1.2 Sidebar: + tile replaces footer pair; create form opens in the options column; Starred removed (flagged) <!-- longclaw:item=ck_1b07f2d3 -->
 - [ ] 1.3 Sidebar: options column with identity header, Board and an empty Terminals section; a11y:audit rows <!-- longclaw:item=ck_265f0c1f -->
 - [x] 2.1 Host spike: longclaw-terminal-host crate, one PTY, alacritty_terminal screen model, snapshot on reattach <!-- longclaw:item=ck_8fea5f4c -->
 - [x] 2.2 Host spike: endpoint claim (link then rename), flock, peer-uid check, can't-tell-is-alive; unit tests <!-- longclaw:item=ck_09e599ce -->
@@ -1853,4 +1853,22 @@ changes:
 ### Claude Code updated this ticket
 
 1.1 built behind the terminals flag: ProjectRail.tsx draws the registry as one flat list of theme-coloured initial tiles, replacing the Starred and Local sections and the row's ⋮ menu. Drag and ⌥↑/⌥↓ reorder through moveWithin, ⌘1–9 reads the same chords, the active tile has the edge bar and fill, an unreachable one shows ⚠ and says so in its name, the name is the tooltip, and the rail is one Tab stop with arrows, Home and End. Rename and Remove from app were already in Settings. Starred removal elsewhere and the + tile are 1.2.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2bb61a2c
+kind: update
+occurred_at: 2026-12-14T04:26:53.014Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1b07f2d3.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+1.2 built behind the terminals flag: a + tile at the foot of the rail, outside its scrolling list and the last stop of its arrow keys, opens Create Project and Open Folder, replacing the side panel's footer pair. Create Project opens the quick create form in the options column; its Cancel puts focus back on the +. The palette offers no Star or Unstar; the starred field is ignored, not deleted. The quick create's Choose folder no longer wraps in the 232px column.
 <!-- /longclaw:event -->

@@ -31,6 +31,9 @@ vi.mock("./features", () => ({ TERMINALS: true }));
 
 vi.mock("./api", () => ({
   checkForUpdate: vi.fn(),
+  chooseOpenFolder: vi.fn(),
+  chooseProjectFolder: vi.fn(),
+  searchTickets: vi.fn(),
   commandLineStatus: vi.fn(),
   folderHoldsProject: vi.fn(),
   homeDir: vi.fn(),
@@ -121,6 +124,7 @@ describe("the project rail in the app (LC-291a 1.1)", () => {
     expect(
       within(rail)
         .getAllByRole("button")
+        .filter((tile) => !tile.classList.contains("rail-add"))
         .map((tile) => tile.getAttribute("aria-label")),
     ).toEqual(["Alpha, ⌘1", "Bravo, ⌘2", "Charlie, ⌘3"]);
     expect(document.querySelector(".app-shell.has-rail")).toBeTruthy();
@@ -160,9 +164,69 @@ describe("the project rail in the app (LC-291a 1.1)", () => {
     expect(
       within(rail)
         .getAllByRole("button")
+        .filter((tile) => !tile.classList.contains("rail-add"))
         .map((tile) => tile.getAttribute("aria-label")),
     ).toEqual(["Bravo, ⌘1", "Alpha, ⌘2", "Charlie, ⌘3"]);
     fireEvent.keyDown(document, { key: "2", metaKey: true });
     expect(api.openProject).toHaveBeenCalledWith("project-1");
+  });
+});
+
+describe("the rail's + tile in the app (LC-291a 1.2)", () => {
+  function addTile() {
+    return screen.getByRole("button", { name: "Add a project" });
+  }
+
+  it("replaces the side panel's footer pair", async () => {
+    await openApp();
+    expect(document.querySelector(".side-panel-footer")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create project" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open folder" })).toBeNull();
+  });
+
+  it("opens the create form in the options column, and Cancel puts focus back on the +", async () => {
+    await openApp();
+    fireEvent.click(addTile());
+    fireEvent.click(screen.getByRole("menuitem", { name: "Create Project" }));
+    const region = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>(
+        ".side-panel .create-region",
+      );
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    // Quick create does not take the caret (`CreateProjectForm.tsx`, it would
+    // steal it from the board), so the menu hands focus back to the +.
+    expect(document.activeElement).toBe(addTile());
+    const cancel = within(region).getByRole("button", { name: "Cancel" });
+    cancel.focus();
+    fireEvent.click(cancel);
+    expect(document.querySelector(".create-region")).toBeNull();
+    expect(document.activeElement).toBe(addTile());
+  });
+
+  it("runs the folder picker from Open Folder, and a plain folder lands in the form", async () => {
+    await openApp();
+    vi.mocked(api.chooseOpenFolder).mockResolvedValue("/tmp/Delta");
+    fireEvent.click(addTile());
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open Folder" }));
+    expect(api.chooseOpenFolder).toHaveBeenCalledTimes(1);
+    const region = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>(
+        ".side-panel .create-region",
+      );
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    expect(
+      within(region).getByRole("button", { name: "Create project" }),
+    ).toBeTruthy();
+  });
+
+  it("offers no star in the palette", async () => {
+    await openApp();
+    fireEvent.keyDown(document, { key: "k", metaKey: true });
+    await screen.findByRole("dialog", { name: "Command palette" });
+    expect(screen.queryByRole("option", { name: /star project/i })).toBeNull();
   });
 });
