@@ -96,12 +96,17 @@ export function terminalSession(
 
   return {
     attach(onFrame) {
-      const onFrameChannel = ipc.channel((frame) => {
-        if (attachment.live) onFrame(frame);
-      });
+      // The channel is made only for an attach that is sent: Tauri keeps its
+      // callback until the app ends the channel, and the app never sees one
+      // a pane let go of while it waited.
       const ask = () =>
         attachment.live
-          ? ipc.invoke("terminal_attach", { id, onFrame: onFrameChannel })
+          ? ipc.invoke("terminal_attach", {
+              id,
+              onFrame: ipc.channel((frame) => {
+                if (attachment.live) onFrame(frame);
+              }),
+            })
           : Promise.resolve(undefined);
       const terminals = attachesTo(ipc);
       const before = terminals.get(id);

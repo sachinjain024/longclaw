@@ -46,16 +46,21 @@ function deferredIpc() {
     resolve: (value: unknown) => void;
     reject: (error: unknown) => void;
   }[] = [];
+  const channels = { made: 0 };
   const ipc: TerminalIpc = {
     invoke: (command, args) =>
       new Promise((resolve, reject) =>
         calls.push({ command, args, resolve, reject }),
       ),
-    channel: () => "the-channel",
+    channel: () => {
+      channels.made += 1;
+      return "the-channel";
+    },
   };
   return {
     ipc,
     calls,
+    channels,
     answer: (call: number, value?: unknown) => calls[call].resolve(value),
     refuse: (call: number, error: AppError) => calls[call].reject(error),
   };
@@ -191,7 +196,7 @@ describe("a pane's session over the terminal commands (LC-291a)", () => {
   });
 
   it("asks for a terminal after a refused attach, and not at all once let go", async () => {
-    const { ipc, calls, refuse, answer } = deferredIpc();
+    const { ipc, calls, channels, refuse, answer } = deferredIpc();
     terminalSession("t1", () => {}, ipc).attach(() => {});
     const waiting = terminalSession("t1", () => {}, ipc).attach(() => {});
     waiting();
@@ -205,6 +210,9 @@ describe("a pane's session over the terminal commands (LC-291a)", () => {
     answer(1, 5);
     await settle();
     expect(calls).toHaveLength(2);
+    // A channel nobody passes to the app is never closed by it: the pane that
+    // let go while waiting made none.
+    expect(channels.made).toBe(2);
   });
 
   it("has nothing to detach when the attach was refused", async () => {
