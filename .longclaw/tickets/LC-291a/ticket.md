@@ -8,7 +8,7 @@ priority: none
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-14T03:53:35.689Z
+updated_at: 2026-12-14T04:06:15.520Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -182,9 +182,9 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 
 - **Repaint by snapshot, not raw replay:** on reattach the host sends the current screen (alternate screen included), cursor and modes, plus the last N lines of scrollback, then the live stream. Raw replay would draw garbage when the saved bytes start after a switch to the alternate screen. Snapshots are also what a handover carries and what is saved to disk.
 - **It answers the terminal's own queries** (e.g. primary device attributes) while no app is attached, so a TUI starting in a background terminal does not hang.
-- **Launched as a per-user LaunchAgent** through `SMAppService.agent` (macOS 13+). launchd owns it: it is not the app's child, it dies at logout, and _Quit and Stop All Terminals_ unregisters it.
+- **Launched as a per-user LaunchAgent** in the `gui/<uid>` domain, loaded with `launchctl bootstrap` from a plist the app writes (not `SMAppService`, which ties approval to the code signature of an ad-hoc-signed app; 2.4). launchd owns it: it is not the app's child, it dies at logout, it restarts after a crash but not after a clean exit, and _Quit and Stop All Terminals_ boots it out. It runs a copy of the host under a content-hash folder, so an update never moves the binary from under it.
 - **Exactly one host per user:**
-  - It holds a `flock`ed lock file and one well-known Unix socket in a `0700` directory under Application Support, and checks the peer uid on every connection.
+  - It holds a `flock`ed lock file and one well-known Unix socket in a `0700` directory (`longclaw-terminals` in the user's own temporary folder, short enough for a socket path), and checks the peer uid on every connection.
   - **Claiming the socket:** bind a private name, exclusive `link` into place, and on `EEXIST` prove the incumbent dead by connecting. Re-check the entry, then `rename` into place in one syscall.
   - Never unlink-then-link. Never remove a name you did not create. Never delete the endpoint on shutdown.
 - **"Can't tell" is never "dead."** Only a refused or missing connection proves death. A timeout or `EPERM` proves nothing. An unreachable host whose lock is held means _reconnecting_, never _resume_.
@@ -473,7 +473,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 - [x] 2.1 Host spike: longclaw-terminal-host crate, one PTY, alacritty_terminal screen model, snapshot on reattach <!-- longclaw:item=ck_8fea5f4c -->
 - [x] 2.2 Host spike: endpoint claim (link then rename), flock, peer-uid check, can't-tell-is-alive; unit tests <!-- longclaw:item=ck_09e599ce -->
 - [x] 2.3 Host spike: SCM_RIGHTS handover between two builds with start-time check; probe:terminal handover case with --self-test <!-- longclaw:item=ck_5ba6a6f4 -->
-- [ ] 2.4 Host spike: SMAppService LaunchAgent with KeepAlive on crash; dies at logout <!-- longclaw:item=ck_6605cdb5 -->
+- [x] 2.4 Host spike: launchd LaunchAgent (launchctl bootstrap) with KeepAlive on crash; dies at logout <!-- longclaw:item=ck_6605cdb5 -->
 - [ ] 3.1 Terminals: xterm.js (WebGL, fit, search, unicode11, web-links) over a Tauri Channel; token palettes; npm run matrix <!-- longclaw:item=ck_7b7eb668 -->
 - [ ] 3.2 Terminals: ⌘T, palette New terminal, open in project root, login shell and environment, longclaw appended to PATH <!-- longclaw:item=ck_6a2863f2 -->
 - [ ] 3.3 Terminals: sidebar list, automatic names, rename, reorder, row menu, pane menu, Clear terminal <!-- longclaw:item=ck_626541b6 -->
@@ -1816,9 +1816,31 @@ changes:
 <!-- /longclaw:event -->
 
 <!-- longclaw:event
-id: evt_934c4a3c
+id: evt_f77b364c
 kind: update
-occurred_at: 2026-12-14T03:53:35.689Z
+occurred_at: 2026-12-14T03:18:10.120Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_6605cdb5.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_6605cdb5.text
+    from: "2.4 Host spike: SMAppService LaunchAgent with KeepAlive on crash; dies at logout"
+    to: "2.4 Host spike: launchd LaunchAgent (launchctl bootstrap) with KeepAlive on crash; dies at logout"
+-->
+### Claude Code updated this ticket
+
+2.4 (host under launchd) is done, and the route changed from the spec. Orca, read from its installed app, loads its terminal daemons with launchctl rather than SMAppService. It runs a copy of the daemon outside the app bundle, keeps one job per protocol version and does no handover: six of its old-version daemons are running on this Mac. SMAppService ties a job's approval to the code signature, and LongClaw is ad-hoc signed, so we follow the launchctl route as the user chose: agent.rs copies the host to Application Support/io.longclaw.desktop/terminal-host/<content hash>/, writes a plist and runs launchctl bootstrap gui/<uid>. The label is io.longclaw.terminal-host, and the plist is kept on disk. KeepAlive is {SuccessfulExit: false} with ThrottleInterval 10 and ProcessType Interactive; the job always passes --receive. A host that finds another in its place now exits 0, not 3, so launchd does not restart it in a loop. Its default folder is longclaw-terminals in the per-user temp dir (confstr _CS_DARWIN_USER_TEMP_DIR). probe:terminal's new launchd case runs in the real gui domain under a probe label. It shows that a SIGKILLed host is restarted, a host that exits 0 after a handover stays down, and the shell survives. Mutations: KeepAlive=true and no KeepAlive each turn a check red. Finding: AbandonProcessGroup is not needed, because the shells lead their own sessions, so it is left out. Dies at logout is checked through the job's domain (gui/<uid>), since a logout can't be driven from a test. For 7.x: in the probe the receiver ran outside launchd, so the update flow still has to make the new host the job. The candidate is two alternating labels: bootstrap B with --receive, B takes over from A, A exits 0, boot A out. Old content-hash copies also need pruning. A crash loses that host's terminals (4.x shows it).
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_57b0d4fa
+kind: update
+occurred_at: 2026-12-14T04:06:15.520Z
 actor:
   type: agent
   id: claude-code

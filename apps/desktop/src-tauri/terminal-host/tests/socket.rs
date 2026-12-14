@@ -385,7 +385,9 @@ fn a_second_host_on_the_same_folder_steps_aside() {
     let mut client = host.client();
     let id = client.create();
     let second = host_process(&host.dir).output().unwrap();
-    assert_eq!(second.status.code(), Some(3), "{second:?}");
+    // Success: launchd restarts the host only on a failure, and a host that
+    // finds another in its place has nothing to restart for.
+    assert!(second.status.success(), "{second:?}");
     assert!(String::from_utf8_lossy(&second.stderr).contains("already running"));
     assert_eq!(probe(&host.dir), HostState::Alive);
     client.attach(&id);
