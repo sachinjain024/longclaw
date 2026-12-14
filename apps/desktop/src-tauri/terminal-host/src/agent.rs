@@ -150,12 +150,14 @@ fn escape(text: &str) -> String {
 }
 
 /// Copy the host at `build` to `<root>/<content hash>/longclaw-terminal-host`,
-/// unless that copy is already there, and return the copy's path.
+/// unless an intact copy is already there, and return the copy's path. A copy
+/// whose contents no longer match its folder's name is replaced: the name is
+/// a promise about the bytes, and a job must not start whatever is there.
 pub fn install(build: &Path, root: &Path) -> io::Result<PathBuf> {
     let hash = content_hash(build)?;
     let folder = root.join(format!("{hash:016x}"));
     let program = folder.join("longclaw-terminal-host");
-    if program.is_file() {
+    if program.is_file() && content_hash(&program)? == hash {
         return Ok(program);
     }
     fs::create_dir_all(&folder)?;
@@ -193,8 +195,25 @@ pub fn domain() -> String {
     format!("gui/{}", unsafe { libc::getuid() })
 }
 
+/// What [`bootstrap`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bootstrap {
+    /// The job was loaded, which started the host.
+    Loaded,
+    /// A job under this label was loaded already, and was left as it is.
+    AlreadyLoaded,
+}
+
 /// Write `job`'s plist to `path` and load it, which starts the host.
-pub fn bootstrap(job: &Job, path: &Path) -> io::Result<()> {
+///
+/// A job already loaded under the label is left alone, plist and all:
+/// replacing it would mean booting it out, which ends its host and every
+/// shell in it. Moving to a new host is a handover (`handoff.rs`), not a
+/// reload.
+pub fn bootstrap(job: &Job, path: &Path) -> io::Result<Bootstrap> {
+    if describe(&job.label).is_some() {
+        return Ok(Bootstrap::AlreadyLoaded);
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -202,7 +221,8 @@ pub fn bootstrap(job: &Job, path: &Path) -> io::Result<()> {
         fs::create_dir_all(parent)?;
     }
     fs::write(path, job.plist())?;
-    launchctl(&["bootstrap", &domain(), &path.display().to_string()])
+    launchctl(&["bootstrap", &domain(), &path.display().to_string()])?;
+    Ok(Bootstrap::Loaded)
 }
 
 /// Unload the job, which ends its host if it is running.
@@ -304,6 +324,12 @@ mod tests {
             b"one",
             "the old copy is left alone"
         );
+
+        // A copy changed after it was made is made again.
+        fs::write(&first, b"tampered").unwrap();
+        fs::write(&build, b"one").unwrap();
+        assert_eq!(install(&build, &root.join("bin")).unwrap(), first);
+        assert_eq!(fs::read(&first).unwrap(), b"one");
         let _ = fs::remove_dir_all(&root);
     }
 

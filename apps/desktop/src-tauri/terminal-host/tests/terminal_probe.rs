@@ -30,7 +30,7 @@ use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
 use common::{wait_for, wait_until_listening, Client, TIMEOUT};
-use longclaw_terminal_host::agent::{self, Job};
+use longclaw_terminal_host::agent::{self, Bootstrap, Job};
 use longclaw_terminal_host::claim::SOCKET;
 use longclaw_terminal_host::process::ProcessIdentity;
 use longclaw_terminal_host::protocol::{Message, Request};
@@ -254,7 +254,8 @@ fn launchd() -> Vec<String> {
         ..Job::new(program, &root)
     };
     println!("launchd: {} as {}", build.display(), job.label);
-    agent::bootstrap(&job, &root.join("job.plist")).unwrap();
+    let plist = root.join("job.plist");
+    let loaded_first = agent::bootstrap(&job, &plist).unwrap();
     wait_until_listening(&socket);
 
     let mut checks = Checks::default();
@@ -264,10 +265,18 @@ fn launchd() -> Vec<String> {
         "the job is in the login session's domain, which ends at logout",
     );
     let first = agent::running_pid(&job.label);
-    checks.check(first.is_some(), "launchd started the host");
+    checks.check(
+        loaded_first == Bootstrap::Loaded && first.is_some(),
+        "launchd started the host",
+    );
     let Some(first) = first else {
         return checks.0;
     };
+    let again = agent::bootstrap(&job, &plist).unwrap();
+    checks.check(
+        again == Bootstrap::AlreadyLoaded && agent::running_pid(&job.label) == Some(first),
+        "loading the job again leaves the running host alone",
+    );
 
     // SAFETY: kill takes no pointers; the pid is the job's running host.
     unsafe { libc::kill(first as libc::pid_t, libc::SIGKILL) };
