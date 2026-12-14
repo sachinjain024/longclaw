@@ -482,6 +482,31 @@ export async function runStreamProbe(
   await invoke("stream_probe", { onEvent });
 }
 
+/** A terminal the host has just started (LC-291a): its id, for a session. */
+export interface CreatedTerminal {
+  id: string;
+  pid: number;
+}
+
+/**
+ * Start a shell of this size in the terminal host, which the app starts first
+ * when it is not running (LC-291a). Attach a pane with `terminalSession`.
+ */
+export async function createTerminal(size: {
+  cols: number;
+  rows: number;
+}): Promise<CreatedTerminal> {
+  return invoke("terminal_create", size);
+}
+
+/**
+ * Open a link a pane was ⌘-clicked on. Rust opens only a web address
+ * (`terminal::link_to_open`) and refuses anything else.
+ */
+export async function openTerminalLink(url: string): Promise<void> {
+  return invoke("terminal_open_link", { url });
+}
+
 export async function reportVisibleUi(probe: VisibleUiProbe): Promise<void> {
   await invoke("report_visible_ui", { probe });
 }

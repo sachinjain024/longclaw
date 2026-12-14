@@ -1,0 +1,694 @@
+//! The host client (LC-291a, checklist 3.1; spec § Modules, the host client).
+//!
+//! The app's one way to the terminal host. It finds the host in its folder,
+//! starts one when the host is **proven** gone, and gives each attached pane a
+//! connection of its own: the pane's frames come in on it, and its input and
+//! resizes go out on it. The webview never opens a socket; the commands in
+//! `commands.rs` turn a pane's frames into a Tauri `Channel`.
+//!
+//! **A pane owns its connection.** The host answers a refused request with an
+//! `error` on the connection that sent it and nothing at all to one it
+//! accepts, so a connection shared between panes could not tell whose input
+//! had been refused. A refusal on a pane's own connection belongs to that
+//! pane, and is logged: input to a shell that has just ended is refused, and
+//! that is not the human's problem.
+//!
+//! **"Can't tell" is never "gone"** (spec § The host). A host that does not
+//! answer but holds its lock is reconnecting: the client says so, and never
+//! starts a second one beside it.
+
+use std::collections::HashMap;
+use std::io;
+use std::net::Shutdown;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use longclaw_terminal_host::claim::{probe, HostState, SOCKET};
+use longclaw_terminal_host::protocol::{
+    read_frame, write_frame, ErrorCode as HostCode, HostError, Message, Request, Size, TerminalId,
+    PROTOCOL_VERSION,
+};
+use serde::Serialize;
+
+use super::TerminalFrame;
+use crate::core::{AppError, AppResult, ErrorCode};
+
+/// How long a host the client started has to answer.
+const LAUNCH_PATIENCE: Duration = Duration::from_secs(5);
+/// How long a host has to answer `hello` or a request.
+const ANSWER_PATIENCE: Duration = Duration::from_secs(5);
+
+/// Starts a host in the client's folder. The app's loads the launchd job
+/// ([`launch_with_launchd`]); a test's serves one in-process.
+pub type Launcher = Box<dyn Fn() -> io::Result<()> + Send + Sync>;
+
+/// Where a pane's frames go. `false` means nobody is listening any more: the
+/// pane's window closed, so its connection is let go.
+pub type FrameSink = Box<dyn FnMut(TerminalFrame) -> bool + Send>;
+
+/// A terminal the host has just started.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatedTerminal {
+    pub id: String,
+    pub pid: u32,
+}
+
+/// One attached pane: the writing half of its connection, behind a lock of its
+/// own, so a host slow to read one pane's input never holds up another's.
+/// `attachment` tells this pane from a later one on the same terminal, so the
+/// old reader's clean-up never removes its successor.
+struct Pane {
+    attachment: u64,
+    writer: Arc<Mutex<UnixStream>>,
+}
+
+pub struct HostClient {
+    dir: PathBuf,
+    launch: Launcher,
+    /// Held from the probe to the host answering, so two panes opening at
+    /// once against a gone host start one host, not two.
+    launching: Mutex<()>,
+    panes: Arc<Mutex<HashMap<TerminalId, Pane>>>,
+    next_attachment: AtomicU64,
+}
+
+impl HostClient {
+    pub fn new(dir: PathBuf, launch: Launcher) -> Self {
+        HostClient {
+            dir,
+            launch,
+            launching: Mutex::new(()),
+            panes: Arc::new(Mutex::new(HashMap::new())),
+            next_attachment: AtomicU64::new(1),
+        }
+    }
+
+    /// Start a shell of `size` in `cwd`, the project's root.
+    pub fn create(&self, size: Size, cwd: Option<PathBuf>) -> AppResult<CreatedTerminal> {
+        valid(size)?;
+        let mut stream = self.connect()?;
+        send(
+            &mut stream,
+            &Request::Create {
+                size,
+                cwd,
+                ticket: None,
+            },
+            b"",
+        )?;
+        match answer(&mut stream)? {
+            (Message::Created { id, pid }, _) => Ok(CreatedTerminal { id: id.0, pid }),
+            (Message::Error(error), _) => Err(refused(error)),
+            (other, _) => Err(unexpected(&other)),
+        }
+    }
+
+    /// Attach a pane to terminal `id`: its snapshot reaches `sink` before this
+    /// returns, then the live stream follows on a thread of its own until the
+    /// shell exits, the pane detaches or `sink` stops listening. A pane that
+    /// attaches to a terminal another pane holds takes it over.
+    ///
+    /// Answers the attachment, which [`HostClient::detach`] names: a detach
+    /// that arrives after a newer pane took the terminal over leaves it be.
+    pub fn attach(&self, id: &str, mut sink: FrameSink) -> AppResult<u64> {
+        let id = TerminalId(id.to_owned());
+        let mut stream = self.connect()?;
+        send(&mut stream, &Request::Attach { id: id.clone() }, b"")?;
+        let snapshot = match answer(&mut stream)? {
+            (Message::Snapshot { size, .. }, bytes) => TerminalFrame::Snapshot {
+                cols: size.cols,
+                rows: size.rows,
+                bytes,
+            },
+            (Message::Error(error), _) => return Err(refused(error)),
+            (other, _) => return Err(unexpected(&other)),
+        };
+        // The stream has no end the client can wait for: a quiet shell is not
+        // a gone host.
+        stream.set_read_timeout(None).map_err(io_error)?;
+        let attachment = self.next_attachment.fetch_add(1, Ordering::SeqCst);
+        if !sink(snapshot) {
+            return Ok(attachment);
+        }
+
+        let writer = stream.try_clone().map_err(io_error)?;
+        if let Some(previous) = self.panes.lock().unwrap().insert(
+            id.clone(),
+            Pane {
+                attachment,
+                writer: Arc::new(Mutex::new(writer)),
+            },
+        ) {
+            let _ = previous.writer.lock().unwrap().shutdown(Shutdown::Both);
+        }
+        let panes = Arc::clone(&self.panes);
+        thread::spawn(move || {
+            stream_frames(&mut stream, &mut sink);
+            let _ = stream.shutdown(Shutdown::Both);
+            let mut panes = panes.lock().unwrap();
+            if panes
+                .get(&id)
+                .is_some_and(|pane| pane.attachment == attachment)
+            {
+                panes.remove(&id);
+            }
+        });
+        Ok(attachment)
+    }
+
+    /// Write `bytes` to terminal `id`'s shell, through its pane.
+    pub fn input(&self, id: &str, bytes: &[u8]) -> AppResult<()> {
+        let id = TerminalId(id.to_owned());
+        self.with_pane(&id, |writer| {
+            write_frame(writer, &Request::Input { id: id.clone() }, bytes)
+        })
+    }
+
+    /// Resize terminal `id` to the pane's size.
+    pub fn resize(&self, id: &str, size: Size) -> AppResult<()> {
+        valid(size)?;
+        let id = TerminalId(id.to_owned());
+        self.with_pane(&id, |writer| {
+            write_frame(
+                writer,
+                &Request::Resize {
+                    id: id.clone(),
+                    size,
+                },
+                b"",
+            )
+        })
+    }
+
+    /// Let go of `attachment`, terminal `id`'s pane. The shell runs on in
+    /// the host; a pane that attaches again gets its screen back. Detaching
+    /// twice, or after another pane took the terminal over, is no error.
+    pub fn detach(&self, id: &str, attachment: u64) {
+        let id = TerminalId(id.to_owned());
+        let pane = {
+            let mut panes = self.panes.lock().unwrap();
+            match panes.get(&id) {
+                Some(pane) if pane.attachment == attachment => panes.remove(&id),
+                _ => None,
+            }
+        };
+        if let Some(pane) = pane {
+            let mut writer = pane.writer.lock().unwrap();
+            let _ = write_frame(&mut *writer, &Request::Detach { id }, b"");
+            let _ = writer.shutdown(Shutdown::Both);
+        }
+    }
+
+    fn with_pane(
+        &self,
+        id: &TerminalId,
+        write: impl FnOnce(&mut UnixStream) -> io::Result<()>,
+    ) -> AppResult<()> {
+        // The map's lock is let go before the write: only this pane's waits.
+        let writer = self
+            .panes
+            .lock()
+            .unwrap()
+            .get(id)
+            .map(|pane| Arc::clone(&pane.writer))
+            .ok_or_else(|| not_attached(id))?;
+        let mut writer = writer.lock().unwrap();
+        write(&mut writer).map_err(io_error)
+    }
+
+    /// A connection to the host, said hello on: the one there, or one this
+    /// starts when the host is proven gone.
+    fn connect(&self) -> AppResult<UnixStream> {
+        let launching = self.launching.lock().unwrap();
+        match probe(&self.dir) {
+            HostState::Alive => {}
+            HostState::Unreachable => return Err(reconnecting()),
+            HostState::Gone => {
+                (self.launch)().map_err(|error| {
+                    AppError::new(
+                        ErrorCode::Io,
+                        format!("The terminal host could not be started: {error}"),
+                        true,
+                    )
+                })?;
+                if !answers_within(&self.dir, LAUNCH_PATIENCE) {
+                    return Err(reconnecting());
+                }
+            }
+        }
+        drop(launching);
+        let mut stream = UnixStream::connect(self.dir.join(SOCKET)).map_err(|_| reconnecting())?;
+        stream
+            .set_read_timeout(Some(ANSWER_PATIENCE))
+            .map_err(io_error)?;
+        send(
+            &mut stream,
+            &Request::Hello {
+                protocol_version: PROTOCOL_VERSION,
+            },
+            b"",
+        )?;
+        match answer(&mut stream)? {
+            (Message::Hello { handoff: true, .. }, _) => Err(reconnecting()),
+            (
+                Message::Hello {
+                    protocol_version, ..
+                },
+                _,
+            ) if protocol_version == PROTOCOL_VERSION => Ok(stream),
+            (
+                Message::Hello {
+                    protocol_version, ..
+                },
+                _,
+            ) => Err(other_version(protocol_version)),
+            (other, _) => Err(unexpected(&other)),
+        }
+    }
+}
+
+/// Forward a pane's stream to `sink` until the shell exits, the connection
+/// ends or nobody is listening.
+fn stream_frames(stream: &mut UnixStream, sink: &mut FrameSink) {
+    while let Ok(Some(frame)) = read_frame(stream) {
+        let frame = match frame.decode::<Message>() {
+            Ok(Message::Output { .. }) => TerminalFrame::Output {
+                bytes: frame.payload,
+            },
+            Ok(Message::Exit { code, signal, .. }) => {
+                sink(TerminalFrame::Exit { code, signal });
+                return;
+            }
+            Ok(Message::Error(error)) => {
+                eprintln!("longclaw: the terminal host refused a pane's request: {error:?}");
+                continue;
+            }
+            Ok(_) | Err(_) => continue,
+        };
+        if !sink(frame) {
+            return;
+        }
+    }
+}
+
+fn answers_within(dir: &Path, patience: Duration) -> bool {
+    let started = Instant::now();
+    while started.elapsed() < patience {
+        if probe(dir) == HostState::Alive {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    false
+}
+
+fn send(stream: &mut UnixStream, request: &Request, payload: &[u8]) -> AppResult<()> {
+    write_frame(stream, request, payload).map_err(|_| reconnecting())
+}
+
+/// The host's next frame, as a message. A host that closed or went quiet is
+/// one the client cannot reach.
+fn answer(stream: &mut UnixStream) -> AppResult<(Message, Vec<u8>)> {
+    let frame = read_frame(stream)
+        .map_err(|_| reconnecting())?
+        .ok_or_else(reconnecting)?;
+    let message = frame.decode::<Message>().map_err(|error| {
+        AppError::new(
+            ErrorCode::Internal,
+            format!("The terminal host sent a frame LongClaw cannot read: {error}"),
+            false,
+        )
+    })?;
+    Ok((message, frame.payload))
+}
+
+fn valid(size: Size) -> AppResult<()> {
+    if size.is_valid() {
+        return Ok(());
+    }
+    Err(AppError::new(
+        ErrorCode::Internal,
+        format!(
+            "A terminal is {} to {} cells a side, not {}×{}.",
+            Size::RANGE.start(),
+            Size::RANGE.end(),
+            size.cols,
+            size.rows
+        ),
+        false,
+    ))
+}
+
+/// A host from another build of LongClaw. It outlives the app, so reopening
+/// the app does not change it; moving its terminals to this build's host is
+/// the update's handover (checklist 7.1).
+pub(crate) fn other_version(host_protocol: u32) -> AppError {
+    AppError::new(
+        ErrorCode::UnsupportedVersion,
+        "The terminal host running is from another version of LongClaw, and this version cannot use it yet.",
+        false,
+    )
+    .with_context("hostProtocol", host_protocol.to_string())
+    .with_context("appProtocol", PROTOCOL_VERSION.to_string())
+}
+
+pub(crate) fn reconnecting() -> AppError {
+    AppError::new(
+        ErrorCode::Io,
+        "Reconnecting to the terminal host. Try again in a moment.",
+        true,
+    )
+    .with_context("host", "unreachable")
+}
+
+/// A refusal from the host, in the app's error shape (ADR 0010). A host
+/// handing over reads as the client's own reconnecting, which is what a
+/// `hello` that says `handoff` reads as too.
+fn refused(error: HostError) -> AppError {
+    let code = match error.code {
+        HostCode::HandingOff => return reconnecting(),
+        HostCode::UnknownTerminal => ErrorCode::NotFound,
+        HostCode::SpawnFailed | HostCode::TerminalIo => ErrorCode::Io,
+        HostCode::BadRequest => ErrorCode::Internal,
+    };
+    let mut app = AppError::new(code, error.message, error.recoverable);
+    for (key, value) in error.context {
+        app = app.with_context(key, value);
+    }
+    app
+}
+
+pub(crate) fn not_attached(id: &TerminalId) -> AppError {
+    AppError::new(
+        ErrorCode::NotFound,
+        "That terminal is not open in a pane.",
+        false,
+    )
+    .with_context("terminalId", id.0.clone())
+}
+
+fn unexpected(message: &Message) -> AppError {
+    AppError::new(
+        ErrorCode::Internal,
+        "The terminal host answered out of turn.",
+        false,
+    )
+    .with_context("answer", format!("{message:?}"))
+}
+
+fn io_error(error: io::Error) -> AppError {
+    AppError::new(
+        ErrorCode::Io,
+        format!("The terminal host connection failed: {error}"),
+        true,
+    )
+}
+
+/// The app's launcher: copies the host built beside the app into Application
+/// Support and loads its launchd job (`agent.rs`, checklist 2.4). A job that
+/// is loaded but whose host is down — one that stepped aside and exited 0,
+/// which launchd leaves down — is kicked to start again.
+pub fn launch_with_launchd() -> io::Result<()> {
+    use longclaw_terminal_host::agent::{self, Bootstrap, Job, LABEL};
+
+    let build = std::env::current_exe()?.with_file_name("longclaw-terminal-host");
+    if !build.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("no host is built at {}", build.display()),
+        ));
+    }
+    let support = agent::support_dir()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no home folder"))?;
+    let program = agent::install(&build, &support.join("bin"))?;
+    let job = Job::new(program, &support);
+    match agent::bootstrap(&job, &support.join(format!("{LABEL}.plist")))? {
+        Bootstrap::Loaded => Ok(()),
+        Bootstrap::AlreadyLoaded if agent::running_pid(LABEL).is_some() => Ok(()),
+        Bootstrap::AlreadyLoaded => agent::kickstart(LABEL),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::mpsc;
+
+    use longclaw_terminal_host::claim::claim;
+    use longclaw_terminal_host::host::{serve, Options};
+
+    const SIZE: Size = Size { cols: 80, rows: 24 };
+    const WAIT: Duration = Duration::from_secs(10);
+
+    /// A fresh folder, short enough for a socket path.
+    fn folder() -> PathBuf {
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "lchc-{}-{}",
+            std::process::id(),
+            COUNT.fetch_add(1, Ordering::SeqCst)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
+    /// Serves a real host in `dir`, in-process, with `/bin/sh` for a shell.
+    fn serve_in(dir: &Path) {
+        let dir = dir.to_path_buf();
+        let (ready, started) = mpsc::channel();
+        thread::spawn(move || {
+            let claim = claim(&dir).expect("the folder is ours");
+            let options = Options {
+                socket: claim.socket.clone(),
+                shell: Some(PathBuf::from("/bin/sh")),
+            };
+            ready.send(()).unwrap();
+            let _ = serve(&claim.listener, options, Vec::new());
+        });
+        started.recv().unwrap();
+    }
+
+    /// A client whose launcher serves a host and counts how often it ran.
+    fn client() -> (HostClient, Arc<AtomicUsize>) {
+        let dir = folder();
+        let launches = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&launches);
+        let served = dir.clone();
+        let launch: Launcher = Box::new(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            serve_in(&served);
+            Ok(())
+        });
+        (HostClient::new(dir, launch), launches)
+    }
+
+    /// A sink that hands frames to the test.
+    fn frame_sink() -> (FrameSink, mpsc::Receiver<TerminalFrame>) {
+        let (sender, frames) = mpsc::channel();
+        (Box::new(move |frame| sender.send(frame).is_ok()), frames)
+    }
+
+    /// Everything the shell printed until `text` appears.
+    fn output_until(frames: &mpsc::Receiver<TerminalFrame>, text: &str) -> String {
+        let started = Instant::now();
+        let mut seen = String::new();
+        while !seen.contains(text) {
+            let left = WAIT.saturating_sub(started.elapsed());
+            match frames.recv_timeout(left) {
+                Ok(TerminalFrame::Output { bytes }) => {
+                    seen.push_str(&String::from_utf8_lossy(&bytes))
+                }
+                Ok(other) => panic!("{other:?} before {text:?}; saw {seen:?}"),
+                Err(_) => panic!("never saw {text:?}; saw {seen:?}"),
+            }
+        }
+        seen
+    }
+
+    #[test]
+    fn a_gone_host_is_started_once_and_a_live_one_is_used() {
+        let (client, launches) = client();
+        client.create(SIZE, None).unwrap();
+        client.create(SIZE, None).unwrap();
+        assert_eq!(launches.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_pane_gets_the_snapshot_then_its_shells_output() {
+        let (client, _) = client();
+        let terminal = client.create(SIZE, None).unwrap();
+        let (sink, frames) = frame_sink();
+        client.attach(&terminal.id, sink).unwrap();
+        match frames.recv_timeout(WAIT).unwrap() {
+            TerminalFrame::Snapshot { cols, rows, .. } => assert_eq!((cols, rows), (80, 24)),
+            other => panic!("the first frame was {other:?}"),
+        }
+        client.input(&terminal.id, b"echo lc-$((40+2))\n").unwrap();
+        output_until(&frames, "lc-42");
+    }
+
+    #[test]
+    fn a_resize_reaches_the_shell() {
+        let (client, _) = client();
+        let terminal = client.create(SIZE, None).unwrap();
+        let (sink, frames) = frame_sink();
+        client.attach(&terminal.id, sink).unwrap();
+        assert!(matches!(
+            frames.recv_timeout(WAIT),
+            Ok(TerminalFrame::Snapshot { .. })
+        ));
+        client
+            .resize(
+                &terminal.id,
+                Size {
+                    cols: 101,
+                    rows: 33,
+                },
+            )
+            .unwrap();
+        client
+            .input(&terminal.id, b"echo size-$(stty size | tr ' ' x)\n")
+            .unwrap();
+        output_until(&frames, "size-33x101");
+    }
+
+    #[test]
+    fn the_exit_is_the_last_frame() {
+        let (client, _) = client();
+        let terminal = client.create(SIZE, None).unwrap();
+        let (sink, frames) = frame_sink();
+        client.attach(&terminal.id, sink).unwrap();
+        client.input(&terminal.id, b"exit 3\n").unwrap();
+        let started = Instant::now();
+        let exit = loop {
+            match frames.recv_timeout(WAIT.saturating_sub(started.elapsed())) {
+                Ok(TerminalFrame::Exit { code, .. }) => break code,
+                Ok(_) => continue,
+                Err(_) => panic!("no exit frame"),
+            }
+        };
+        assert_eq!(exit, Some(3));
+        assert!(
+            frames.recv_timeout(Duration::from_millis(200)).is_err(),
+            "nothing follows the exit"
+        );
+    }
+
+    #[test]
+    fn a_detached_shell_keeps_running_and_reattaches_with_its_screen() {
+        let (client, _) = client();
+        let terminal = client.create(SIZE, None).unwrap();
+        let (sink, frames) = frame_sink();
+        let first = client.attach(&terminal.id, sink).unwrap();
+        assert!(matches!(
+            frames.recv_timeout(WAIT),
+            Ok(TerminalFrame::Snapshot { .. })
+        ));
+        client
+            .input(&terminal.id, b"echo before-$((1+1))\n")
+            .unwrap();
+        output_until(&frames, "before-2");
+        client.detach(&terminal.id, first);
+        client.detach(&terminal.id, first);
+
+        let (sink, frames) = frame_sink();
+        client.attach(&terminal.id, sink).unwrap();
+        match frames.recv_timeout(WAIT).unwrap() {
+            TerminalFrame::Snapshot { bytes, .. } => {
+                assert!(String::from_utf8_lossy(&bytes).contains("before-2"))
+            }
+            other => panic!("the first frame was {other:?}"),
+        }
+        client
+            .input(&terminal.id, b"echo after-$((2+1))\n")
+            .unwrap();
+        output_until(&frames, "after-3");
+    }
+
+    #[test]
+    fn a_late_detach_leaves_the_pane_that_took_over() {
+        let (client, _) = client();
+        let terminal = client.create(SIZE, None).unwrap();
+        let (sink, _old) = frame_sink();
+        let first = client.attach(&terminal.id, sink).unwrap();
+        let (sink, frames) = frame_sink();
+        client.attach(&terminal.id, sink).unwrap();
+        assert!(matches!(
+            frames.recv_timeout(WAIT),
+            Ok(TerminalFrame::Snapshot { .. })
+        ));
+        client.detach(&terminal.id, first);
+        client
+            .input(&terminal.id, b"echo still-$((3+4))\n")
+            .unwrap();
+        output_until(&frames, "still-7");
+    }
+
+    #[test]
+    fn input_to_a_terminal_no_pane_holds_is_refused() {
+        let (client, _) = client();
+        let terminal = client.create(SIZE, None).unwrap();
+        let error = client.input(&terminal.id, b"x").unwrap_err();
+        assert!(matches!(error.code, ErrorCode::NotFound), "{error:?}");
+    }
+
+    #[test]
+    fn attaching_to_an_unknown_terminal_is_the_hosts_refusal() {
+        let (client, _) = client();
+        let (sink, _frames) = frame_sink();
+        let error = client.attach("t999", sink).unwrap_err();
+        assert!(matches!(error.code, ErrorCode::NotFound), "{error:?}");
+        assert!(!error.recoverable);
+    }
+
+    #[test]
+    fn a_size_out_of_range_never_reaches_the_host() {
+        let (client, launches) = client();
+        assert!(client.create(Size { cols: 1, rows: 24 }, None).is_err());
+        assert_eq!(launches.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_host_that_holds_its_lock_but_does_not_answer_is_never_replaced() {
+        let dir = folder();
+        // A host that has the folder but no socket in place: alive, as far as
+        // anyone can prove, and not answering.
+        let held = claim(&dir).expect("the folder is ours");
+        std::fs::remove_file(dir.join(SOCKET)).unwrap();
+        let launches = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&launches);
+        let client = HostClient::new(
+            dir,
+            Box::new(move || {
+                counted.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            }),
+        );
+        let error = client.create(SIZE, None).unwrap_err();
+        assert!(error.recoverable, "{error:?}");
+        assert_eq!(
+            error.context.get("host").map(String::as_str),
+            Some("unreachable")
+        );
+        assert_eq!(
+            launches.load(Ordering::SeqCst),
+            0,
+            "a second host was started"
+        );
+        drop(held);
+    }
+
+    #[test]
+    fn a_host_that_cannot_be_started_is_an_error_to_retry() {
+        let launch: Launcher = Box::new(|| Err(io::Error::other("no build")));
+        let client = HostClient::new(folder(), launch);
+        let error = client.create(SIZE, None).unwrap_err();
+        assert!(error.recoverable, "{error:?}");
+    }
+}

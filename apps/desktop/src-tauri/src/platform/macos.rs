@@ -85,12 +85,13 @@ pub fn reveal_in_finder(path: &Path) -> bool {
         .selectFile_inFileViewerRootedAtPath(Some(&NSString::from_str(text)), &NSString::new())
 }
 
-/// Hands one `https:` URL to the default browser.
+/// Hands one web URL to the default browser.
 ///
-/// The webview names no URL to reach this: the caller is `open_download_page`,
-/// which has one constant to offer and no parameter, the same shape
-/// `open_ticket_file` takes with a ticket key. A surface that could pass a URL
-/// here would be a surface with a network capability spelled differently.
+/// Two callers. `open_download_page` has one constant to offer and no
+/// parameter, the same shape `open_ticket_file` takes with a ticket key. A
+/// terminal's ⌘-clicked link (LC-291a) is the one URL the webview names, and
+/// `terminal::link_to_open` holds it to `http` and `https` first. Opening a
+/// browser is not the app reaching the network: the browser is another app.
 pub fn open_web_url(url: &str) -> bool {
     match NSURL::URLWithString(&NSString::from_str(url)) {
         Some(url) => NSWorkspace::sharedWorkspace().openURL(&url),

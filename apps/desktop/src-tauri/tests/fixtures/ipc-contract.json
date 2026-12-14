@@ -353,6 +353,35 @@
       }
     }
   },
+  "terminalCreated": {
+    "id": "t1",
+    "pid": 4242
+  },
+  "terminalErrors": {
+    "reconnecting": {
+      "code": "io",
+      "message": "Reconnecting to the terminal host. Try again in a moment.",
+      "recoverable": true,
+      "context": { "host": "unreachable" }
+    },
+    "otherVersion": {
+      "code": "unsupported_version",
+      "message": "The terminal host running is from another version of LongClaw, and this version cannot use it yet.",
+      "recoverable": false,
+      "context": { "appProtocol": "2", "hostProtocol": "1" }
+    },
+    "notAttached": {
+      "code": "not_found",
+      "message": "That terminal is not open in a pane.",
+      "recoverable": false,
+      "context": { "terminalId": "t1" }
+    },
+    "linkRefused": {
+      "code": "permission_denied",
+      "message": "LongClaw opens web links from a terminal, and that is not one.",
+      "recoverable": false
+    }
+  },
   "terminalFrames": {
     "snapshot": {
       "event": "snapshot",

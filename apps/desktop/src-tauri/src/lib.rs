@@ -651,7 +651,7 @@ async fn star_count(stars: State<'_, Arc<StarCount>>) -> AppResult<Option<u64>> 
 /// Every update command goes through here, so "nothing that draws a frame waits
 /// on a socket" is one line rather than a convention four commands remember;
 /// so does the command install's password sheet, which waits on a person.
-async fn run_off_thread<T, F>(work: F) -> AppResult<T>
+pub(crate) async fn run_off_thread<T, F>(work: F) -> AppResult<T>
 where
     F: FnOnce() -> AppResult<T> + Send + 'static,
     T: Send + 'static,
@@ -1136,6 +1136,10 @@ pub fn run() {
             }
             app.manage(state);
             app.manage(Zoom::default());
+            // The host client (LC-291a). Always managed: without a folder for
+            // the host's socket, each terminal command says so itself.
+            #[cfg(feature = "terminals")]
+            app.manage(terminal::commands::Terminals::for_this_user());
             // Tauri installs its default menu on macOS on its own; this is that
             // menu with the zoom items added to View (LC-258c).
             #[cfg(target_os = "macos")]
@@ -1186,6 +1190,18 @@ pub fn run() {
             edit_ticket,
             create_ticket,
             stream_probe,
+            #[cfg(feature = "terminals")]
+            terminal::commands::terminal_create,
+            #[cfg(feature = "terminals")]
+            terminal::commands::terminal_attach,
+            #[cfg(feature = "terminals")]
+            terminal::commands::terminal_input,
+            #[cfg(feature = "terminals")]
+            terminal::commands::terminal_resize,
+            #[cfg(feature = "terminals")]
+            terminal::commands::terminal_detach,
+            #[cfg(feature = "terminals")]
+            terminal::commands::terminal_open_link,
             report_visible_ui,
             read_preferences,
             write_preferences,

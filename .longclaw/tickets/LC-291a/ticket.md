@@ -8,7 +8,7 @@ priority: none
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-14T11:27:01.052Z
+updated_at: 2026-12-14T12:05:03.802Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -474,7 +474,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 - [x] 2.2 Host spike: endpoint claim (link then rename), flock, peer-uid check, can't-tell-is-alive; unit tests <!-- longclaw:item=ck_09e599ce -->
 - [x] 2.3 Host spike: SCM_RIGHTS handover between two builds with start-time check; probe:terminal handover case with --self-test <!-- longclaw:item=ck_5ba6a6f4 -->
 - [x] 2.4 Host spike: launchd LaunchAgent (launchctl bootstrap) with KeepAlive on crash; dies at logout <!-- longclaw:item=ck_6605cdb5 -->
-- [ ] 3.1 Terminals: xterm.js (WebGL, fit, search, unicode11, web-links) over a Tauri Channel; one fixed dark palette as tokens, not themed; npm run matrix <!-- longclaw:item=ck_7b7eb668 -->
+- [x] 3.1 Terminals: xterm.js (WebGL, fit, search, unicode11, web-links) over a Tauri Channel; one fixed dark palette as tokens, not themed; npm run matrix <!-- longclaw:item=ck_7b7eb668 -->
 - [ ] 3.2 Terminals: ⌘T, palette New terminal, the Terminals heading's + and the empty state's New Terminal (deferred from 1.3), open in project root, login shell and environment, longclaw appended to PATH <!-- longclaw:item=ck_6a2863f2 -->
 - [ ] 3.3 Terminals: sidebar list, automatic names, rename, reorder, row menu, pane menu, Clear terminal <!-- longclaw:item=ck_626541b6 -->
 - [ ] 3.4 Terminals: tabs (⌃Tab, ⌘⇧[ ], ⌘K Tabs group), one-row terminal header, ticket panel beside a terminal; probe:header <!-- longclaw:item=ck_e48bef39 -->
@@ -1938,4 +1938,22 @@ actor:
 ### Claude Code commented
 
 3.1a (the xterm.js view, its Channel frames, its palette and the matrix rows) is on branch lc-291a-3.1-xterm; 3.1b, the host client and the link-open command, follows. Two decisions from review: the terminal is one fixed dark palette, the same in every theme and appearance, since the theme colours the rail and the board rather than the shell (item 3.1 and the spec's story 97 now say so); and ⌘F, whose search add-on 3.1 loads, is bound with the rest of the terminal's keys in 3.5 (item 3.5 now names it).
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b9df21fb
+kind: update
+occurred_at: 2026-12-14T12:05:03.802Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_7b7eb668.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+3.1 done on PR #125: 3.1a the xterm.js view, its Channel frames, one fixed dark palette and the matrix rows; 3.1b the host client (adopts a live host, starts one through launchd only when it is proven gone, never beside one it cannot reach), a connection per pane for its frames, input and resize, the commands over it, terminalSession for the webview, and terminal_open_link, which opens http and https only. Nothing mounts a terminal yet: ⌘T and New terminal (3.2) are the first to call createTerminal and terminalSession and to pass openTerminalLink to the view. The host is built for npm run dev (build:host) and is not in the release bundle, which has no terminals until 8.3.
 <!-- /longclaw:event -->
