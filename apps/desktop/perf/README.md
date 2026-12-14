@@ -200,7 +200,11 @@ the same failure and passes only if the probe sees the app lost.
 build to another (`--old`, `--new`, both this checkout's by default), and the
 run passes only if the shell kept its pid, the old host exited cleanly, the new
 one serves the socket, and the counter carried on with no tick lost or repeated
-between the snapshot and the stream. The cases are ignored tests in
+between the snapshot and the stream. A second case loads the host as the
+LaunchAgent the app will, in your own `gui` domain under a label of the probe's
+own, and passes only if launchd restarts a host killed with `SIGKILL`, leaves
+down one that exited 0 after a handover, and the handed-over shell survives;
+it boots the job out when it is done. The cases are ignored tests in
 `src-tauri/terminal-host/tests/terminal_probe.rs`. `--self-test` has the old
 host close each PTY before sending it, and passes only if the probe sees the
 shell lost.

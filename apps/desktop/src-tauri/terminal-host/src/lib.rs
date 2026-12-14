@@ -5,10 +5,11 @@
 //! terminal and repaints an attaching client from it. It knows nothing of
 //! names, layout or tabs: those stay in the app.
 //!
-//! Built so far: its socket protocol, PTYs and snapshots (checklist 2.1), and
-//! the one-host claim, the lock and the peer check (2.2). The handover between
-//! builds (2.3) and launchd (2.4) come next.
+//! Built so far: its socket protocol, PTYs and snapshots (checklist 2.1); the
+//! one-host claim, the lock and the peer check (2.2); the handover between
+//! builds (2.3); and the launchd job that runs it (2.4).
 
+pub mod agent;
 pub mod claim;
 pub mod handoff;
 pub mod host;
