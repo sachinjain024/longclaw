@@ -7745,7 +7745,7 @@ html.theme-transition *::after {
   align-items: center;
   gap: var(--lc-space-2);
   overflow-y: auto;
-  padding: 4px 0;
+  padding: var(--lc-space-1) 0;
   scrollbar-width: none;
 }
 

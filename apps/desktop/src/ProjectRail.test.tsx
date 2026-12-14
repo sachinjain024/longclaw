@@ -14,7 +14,8 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ProjectRail, projectInitial } from "./ProjectRail";
+import { projectInitial } from "./projectDisplay";
+import { ProjectRail } from "./ProjectRail";
 import type { ProjectReference } from "./types";
 
 afterEach(cleanup);
@@ -64,6 +65,21 @@ function renderRail(props: Partial<Parameters<typeof ProjectRail>[0]> = {}) {
     />,
   );
   return { onOpen, onMove };
+}
+
+/** The rail with only its active project changing between renders. */
+function renderRailWithRerender(activeProjectId: string) {
+  const element = (active: string) => (
+    <ProjectRail
+      projects={THREE}
+      activeProjectId={active}
+      chords={chordsFor(THREE)}
+      onOpen={() => {}}
+      onMove={() => {}}
+    />
+  );
+  const { rerender } = render(element(activeProjectId));
+  return { rerender: (active: string) => rerender(element(active)) };
 }
 
 function tiles() {
@@ -149,6 +165,18 @@ describe("ProjectRail", () => {
     expect(document.activeElement).toBe(a);
     fireEvent.keyDown(a, { key: "ArrowUp" });
     expect(document.activeElement).toBe(a);
+  });
+
+  it("hands the tab stop back to the active project once focus leaves the rail", () => {
+    const { rerender } = renderRailWithRerender("a");
+    const [a, b] = tiles();
+    a.focus();
+    fireEvent.keyDown(a, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(b);
+    // Focus goes elsewhere, and `⌘3` makes another project active.
+    fireEvent.blur(b, { relatedTarget: document.body });
+    rerender("c");
+    expect(tiles().map((tile) => tile.tabIndex)).toEqual([-1, -1, 0]);
   });
 
   it("opens a project on click", () => {

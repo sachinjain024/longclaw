@@ -3,6 +3,7 @@ import type { DragEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useResolvedAppearance } from "./appearance";
 import { dropEdge, gapUnder, landingFor } from "./checklistOrder";
 import { classes } from "./classes";
+import { keyshortcutsFor, projectInitial } from "./projectDisplay";
 import type { ProjectReference } from "./types";
 
 /**
@@ -21,8 +22,13 @@ import type { ProjectReference } from "./types";
  * its danger zone), settled in the spec's review (pull request 113).
  *
  * **One Tab stop.** The rail uses roving focus: the active project's tile holds
- * the stop until the arrow keys move it, and focus moves only when a key asks
- * for it, never because the list changed (`rovingFocus.ts` records why).
+ * the stop, the tile focus is on holds it while focus is in the rail, and it
+ * goes back to the active tile when focus leaves. Focus itself moves only when
+ * a key asks for it, never because the list changed (`rovingFocus.ts`).
+ *
+ * The drag wiring below is the **fourth** copy of the pointer half that
+ * `ProjectSection` in `App.tsx`, `TicketPanel.tsx` and `CreatePanel.tsx` carry;
+ * LC-263v's `useRowDrag` is where all four collapse.
  */
 export function ProjectRail(props: {
   projects: readonly ProjectReference[];
@@ -133,6 +139,13 @@ export function ProjectRail(props: {
       className="project-rail"
       aria-label="Projects"
       onKeyDown={onKeyDown}
+      // Leaving the rail hands the stop back to the active project, so Tab
+      // into the rail after `⌘n` lands on the project that is open, not on
+      // whichever tile the arrows last visited.
+      onBlur={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node)) return;
+        setFocusId(undefined);
+      }}
       onDragStart={pickUp}
       onDragOver={over}
       onDrop={drop}
@@ -205,34 +218,4 @@ export function ProjectRail(props: {
 function tileLabel(item: ProjectReference, chord: number | undefined) {
   if (!item.reachable) return `${item.name}, unreachable`;
   return chord === undefined ? item.name : `${item.name}, ⌘${chord}`;
-}
-
-/**
- * What a project row or tile advertises to a screen reader: its `⌘n` where it
- * has one, and the two keys that move it where there is somewhere to move it.
- *
- * Both in one attribute rather than two channels, for the reason the chord is
- * in this one at all — a row may not say a key it does not answer, and these
- * are the keys this row answers.
- */
-export function keyshortcutsFor(
-  chord: number | undefined,
-  reorderable: boolean,
-) {
-  const keys = [
-    ...(chord === undefined ? [] : [`Meta+${chord}`]),
-    ...(reorderable ? ["Alt+ArrowUp", "Alt+ArrowDown"] : []),
-  ];
-  return keys.length === 0 ? undefined : keys.join(" ");
-}
-
-/**
- * A project's first letter, for its tile.
- *
- * `Array.from` rather than `charAt`, because the first character of a name is
- * not always the first code unit of one — a project called `🦉 Owl` has a
- * surrogate pair there, and half of one renders as the replacement glyph.
- */
-export function projectInitial(name: string): string {
-  return (Array.from(name.trim())[0] ?? "").toUpperCase();
 }
