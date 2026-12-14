@@ -7711,3 +7711,130 @@ html.theme-transition *::after {
   font-size: 11.5px;
   line-height: 1.55;
 }
+
+/* ------------------------------------------------- the project rail (LC-291a)
+   Behind the `terminals` flag: `App` adds `has-rail` only when it is on. The
+   rules are the prototype's (`LC-291a-Terminals-And-Project-Rail.html`,
+   `<style id="proposed">`), tokens only.
+
+   The shell gains a column. The rail is fixed and narrow; the options column
+   keeps the side panel's 240px less the 8px the rail's own border and gap
+   already separate, so the main region loses 56px at every width. */
+.app-shell.has-rail {
+  grid-template-columns: 56px 232px minmax(0, 1fr) auto;
+}
+
+.project-rail {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  border-right: var(--lc-border-hairline) solid var(--lc-line);
+  padding: var(--lc-space-4) 0 var(--lc-space-3);
+  background: var(--lc-wash);
+}
+
+/* The tiles scroll inside the rail, so fourteen projects never push the window
+   taller than the screen (the side panel's LC-73 lesson, one column over). */
+.rail-list {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--lc-space-2);
+  overflow-y: auto;
+  padding: 4px 0;
+  scrollbar-width: none;
+}
+
+.rail-item {
+  position: relative;
+  display: grid;
+  width: 56px;
+  place-items: center;
+}
+
+.rail-item[draggable="true"] {
+  cursor: grab;
+}
+
+.rail-item.dragging {
+  opacity: 0.4;
+  cursor: grabbing;
+}
+
+/* Where letting go would put the tile: the same 2px insertion line the
+   sidebar's rows draw (`components.md:201`), centred in the gap between two
+   tiles. On `::after` for both edges, because `::before` is the active bar. */
+.rail-item.drop-above::after,
+.rail-item.drop-below::after {
+  position: absolute;
+  right: var(--lc-space-3);
+  left: var(--lc-space-3);
+  z-index: var(--lc-z-drag);
+  height: 2px;
+  border-radius: var(--lc-radius-full);
+  background: var(--lc-accent-human);
+  content: "";
+}
+
+.rail-item.drop-above::after {
+  top: calc(var(--lc-space-2) / -2 - 1px);
+}
+
+.rail-item.drop-below::after {
+  bottom: calc(var(--lc-space-2) / -2 - 1px);
+}
+
+/* Each tile is a button wrapping the identity block's `.project-tile`. The
+   tile carries its own project's `data-theme` / `data-lc-theme` pair, so the
+   theme tokens resolve per tile and the rail reads as several projects rather
+   than one accent repeated. No new colour tokens. */
+.rail-tile {
+  position: relative;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.rail-tile .project-tile {
+  width: 36px;
+  height: 36px;
+  font-size: 15px;
+  transition: border-radius var(--lc-motion-fast) var(--lc-motion-ease);
+}
+
+/* Active: two signals, a bar on the rail's edge and a filled tile. Either alone
+   is too quiet at 36px — the bar is 3px, and a tinted tile and a filled one
+   differ only in saturation for a reader who sees colour poorly. */
+.rail-item.active::before {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 var(--lc-radius-full) var(--lc-radius-full) 0;
+  background: var(--lc-ink);
+  content: "";
+}
+
+.rail-tile[aria-current="true"] .project-tile {
+  color: var(--lc-on-accent-human);
+  background: var(--lc-accent-human);
+}
+
+.rail-tile:focus-visible {
+  outline: none;
+}
+
+.rail-tile:focus-visible .project-tile {
+  box-shadow: 0 0 0 2px var(--lc-focus-ring);
+}
+
+.rail-tile.unreachable .project-tile {
+  color: var(--lc-warn-ink);
+  background: var(--lc-warn-surface);
+}

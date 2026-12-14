@@ -8,7 +8,7 @@ priority: none
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-14T02:21:31.708Z
+updated_at: 2026-12-14T03:53:35.689Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -467,7 +467,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 - [x] 0.1 UX prototype with copy deck (lc-build-prototype): rail, tabs, terminal header, menus, ⌘W and Quit and Stop dialogs, Settings → Agents, every board card; all twelve scenes approved on PR #113 <!-- longclaw:item=ck_877a1053 -->
 - [x] 0.2 Spec at docs/specs/LC-291a-terminals.md, written after the prototype review: decisions and review changes, pointing at the copy deck on this ticket; the agent facts left unconfirmed are settled by the host spike (2.1); recorded with ticket reference <!-- longclaw:item=ck_02955e0f -->
 - [x] 0.3 terminals build flag: Vite define + optional Cargo feature, off in release, on in npm run dev <!-- longclaw:item=ck_9c293f08 -->
-- [ ] 1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, no right-click menu (Rename moves to Settings), ⚠, tooltip, roving focus (flagged) <!-- longclaw:item=ck_f1f96e69 -->
+- [x] 1.1 Sidebar: project rail with theme-coloured initial tiles, flat list, drag to reorder, ⌘1–9, no right-click menu (Rename moves to Settings), ⚠, tooltip, roving focus (flagged) <!-- longclaw:item=ck_f1f96e69 -->
 - [ ] 1.2 Sidebar: + tile replaces footer pair; create form opens in the options column; Starred removed (flagged) <!-- longclaw:item=ck_1b07f2d3 -->
 - [ ] 1.3 Sidebar: options column with identity header, Board and an empty Terminals section; a11y:audit rows <!-- longclaw:item=ck_265f0c1f -->
 - [x] 2.1 Host spike: longclaw-terminal-host crate, one PTY, alacritty_terminal screen model, snapshot on reattach <!-- longclaw:item=ck_8fea5f4c -->
@@ -1813,4 +1813,22 @@ changes:
 ### Claude Code updated this ticket
 
 2.3 (host handover) done. A host started with --receive connects to the running one and asks for a handoff. The old host stops every reader at a gate (poll on the PTY plus a wake pipe), so no byte is read that the snapshot misses. Then, per terminal, it sends the PTY master over SCM_RIGHTS followed by a Session frame (id, size, shell pid and start time, title) with the snapshot as payload, and waits for adopted. After an end marker and received it exits; the new host claims the socket with a 10s lock wait. If anything fails, the old host resumes every reader and keeps every shell. While a handoff runs, create is refused with the new recoverable handing_off code. PROTOCOL_VERSION is now 2. Adopted shells are tracked by EOF alone: macOS revokes the terminal on exit, and the status belongs to launchd. The spec line naming kqueue was corrected. probe:terminal is new and has a handover case between two builds (--old/--new) with --self-test; the self-test closes the PTY before sending, and the probe sees the shell lost. Exited terminals are not handed over.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_934c4a3c
+kind: update
+occurred_at: 2026-12-14T03:53:35.689Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f1f96e69.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+1.1 built behind the terminals flag: ProjectRail.tsx draws the registry as one flat list of theme-coloured initial tiles, replacing the Starred and Local sections and the row's ⋮ menu. Drag and ⌥↑/⌥↓ reorder through moveWithin, ⌘1–9 reads the same chords, the active tile has the edge bar and fill, an unreachable one shows ⚠ and says so in its name, the name is the tooltip, and the rail is one Tab stop with arrows, Home and End. Rename and Remove from app were already in Settings. Starred removal elsewhere and the + tile are 1.2.
 <!-- /longclaw:event -->

@@ -45,6 +45,7 @@ import {
 } from "./properties";
 import { dropEdge, gapUnder, landingFor } from "./checklistOrder";
 import { classes } from "./classes";
+import { TERMINALS } from "./features";
 import { copyToClipboard } from "./clipboard";
 import { CommandPalette } from "./CommandPalette";
 import {
@@ -96,6 +97,7 @@ import { ORDERINGS, type OrderingMode } from "./ordering";
 import { OwlMark } from "./OwlMark";
 import { splitPath, tildeAbbreviate } from "./pathDisplay";
 import { sectionMoveOf, type ProjectLanding } from "./projectOrder";
+import { keyshortcutsFor, ProjectRail, projectInitial } from "./ProjectRail";
 import { ProjectSettings } from "./ProjectSettings";
 import { QuickCreate } from "./QuickCreate";
 import type { FocusRequest } from "./rovingFocus";
@@ -2232,7 +2234,21 @@ export function App() {
   // than across the foot of the window (LC-257s).
   return (
     <div className="app-frame">
-      <main className="app-shell">
+      <main className={classes("app-shell", TERMINALS && "has-rail")}>
+        {/* LC-291a 1.1: the rail replaces the Starred and Local sections below,
+          as its own column of the shell. It is the Local list drawn narrow, so
+          it is handed the same chords and the same move. */}
+        {TERMINALS && (
+          <ProjectRail
+            projects={localProjects}
+            activeProjectId={activeProjectId}
+            chords={projectChords}
+            onOpen={(id) => void loadProject(id)}
+            onMove={(projectId, landing) =>
+              moveWithin(localProjects, projectId, landing)
+            }
+          />
+        )}
         <aside className={classes("side-panel", quickCreateOpen && "creating")}>
           {/* What the lockup used to be, answering a better question. The window's
             own title bar says LongClaw — `tauri.conf.json` sets the title and no
@@ -2366,44 +2382,46 @@ export function App() {
             />
           )}
 
-          <nav className="project-nav" aria-label="Projects">
-            <ProjectSection
-              title="Starred"
-              empty="No starred projects"
-              chords={projectChords}
-              projects={starredProjects}
-              activeProjectId={activeProjectId}
-              // The place a drop in **Starred** decides is a place in Local, and
-              // `moveWithin` is what works it out: a starred row is the same row
-              // pinned to the top, so it carries one number and that number is
-              // its Local row's (LC-259y).
-              onMove={(projectId, landing) =>
-                moveWithin(starredProjects, projectId, landing)
-              }
-              onOpen={(id) => void loadProject(id)}
-              menuFor={projectMenu?.projectId}
-              onMenu={(project, anchor) =>
-                setProjectMenu({ projectId: project.id, anchor })
-              }
-              onCloseMenu={() => setProjectMenu(undefined)}
-            />
-            <ProjectSection
-              title="Local"
-              empty="No local projects"
-              chords={projectChords}
-              projects={localProjects}
-              activeProjectId={activeProjectId}
-              onMove={(projectId, landing) =>
-                moveWithin(localProjects, projectId, landing)
-              }
-              onOpen={(id) => void loadProject(id)}
-              menuFor={projectMenu?.projectId}
-              onMenu={(project, anchor) =>
-                setProjectMenu({ projectId: project.id, anchor })
-              }
-              onCloseMenu={() => setProjectMenu(undefined)}
-            />
-          </nav>
+          {!TERMINALS && (
+            <nav className="project-nav" aria-label="Projects">
+              <ProjectSection
+                title="Starred"
+                empty="No starred projects"
+                chords={projectChords}
+                projects={starredProjects}
+                activeProjectId={activeProjectId}
+                // The place a drop in **Starred** decides is a place in Local, and
+                // `moveWithin` is what works it out: a starred row is the same row
+                // pinned to the top, so it carries one number and that number is
+                // its Local row's (LC-259y).
+                onMove={(projectId, landing) =>
+                  moveWithin(starredProjects, projectId, landing)
+                }
+                onOpen={(id) => void loadProject(id)}
+                menuFor={projectMenu?.projectId}
+                onMenu={(project, anchor) =>
+                  setProjectMenu({ projectId: project.id, anchor })
+                }
+                onCloseMenu={() => setProjectMenu(undefined)}
+              />
+              <ProjectSection
+                title="Local"
+                empty="No local projects"
+                chords={projectChords}
+                projects={localProjects}
+                activeProjectId={activeProjectId}
+                onMove={(projectId, landing) =>
+                  moveWithin(localProjects, projectId, landing)
+                }
+                onOpen={(id) => void loadProject(id)}
+                menuFor={projectMenu?.projectId}
+                onMenu={(project, anchor) =>
+                  setProjectMenu({ projectId: project.id, anchor })
+                }
+                onCloseMenu={() => setProjectMenu(undefined)}
+              />
+            </nav>
+          )}
 
           {/* The form is the panel's body while it is open, not a thing hanging
             off the pair — which is what the measurement forced. It is ~520px
@@ -3090,17 +3108,6 @@ function ViewSegment(props: {
 }
 
 /**
- * The letter on the side panel's project tile.
- *
- * `Array.from` rather than `charAt`, because the first character of a name is
- * not always the first code unit of one — a project called `🦉 Owl` has a
- * surrogate pair there, and half of one renders as the replacement glyph.
- */
-function projectInitial(name: string): string {
-  return (Array.from(name.trim())[0] ?? "").toUpperCase();
-}
-
-/**
  * The project path as a chip (`screen-specs.md` § Project identity, D-06): mono
  * 10.5px in the side panel's identity block, elided in the middle, and a click
  * that copies the full path and says so with a toast. The bare wrapping
@@ -3149,22 +3156,6 @@ function PathChip(props: { path: string; homePath: string | null }) {
       </span>
     </button>
   );
-}
-
-/**
- * What a project row advertises to a screen reader: its `⌘n` where it has one,
- * and the two keys that move it where the section has somewhere to move it to.
- *
- * Both in one attribute rather than two channels, for the reason the chord is
- * in this one at all — a row may not say a key it does not answer, and these
- * are the keys this row answers.
- */
-function keyshortcutsFor(chord: number | undefined, reorderable: boolean) {
-  const keys = [
-    ...(chord === undefined ? [] : [`Meta+${chord}`]),
-    ...(reorderable ? ["Alt+ArrowUp", "Alt+ArrowDown"] : []),
-  ];
-  return keys.length === 0 ? undefined : keys.join(" ");
 }
 
 /**

@@ -1,0 +1,213 @@
+// @vitest-environment jsdom
+
+/**
+ * The project rail (LC-291a 1.1): one flat list of square tiles in the
+ * registry's order, each in its own project's theme, one Tab stop with the
+ * arrow keys between tiles, and no menu of its own.
+ */
+
+import {
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ProjectRail, projectInitial } from "./ProjectRail";
+import type { ProjectReference } from "./types";
+
+afterEach(cleanup);
+
+function project(
+  id: string,
+  name: string,
+  extra: Partial<ProjectReference> = {},
+): ProjectReference {
+  return {
+    id,
+    name,
+    rootPath: `/Users/me/${id}`,
+    key: id.toUpperCase(),
+    theme: "clay",
+    starred: false,
+    reachable: true,
+    order: 0,
+    labels: {},
+    ...extra,
+  } as ProjectReference;
+}
+
+const THREE = [
+  project("a", "alpha", { theme: "clay" }),
+  project("b", "bravo", { theme: "plum" }),
+  project("c", "charlie", { theme: "moss" }),
+];
+
+function chordsFor(projects: readonly ProjectReference[]) {
+  return new Map(
+    projects.slice(0, 9).map((item, index) => [item.id, index + 1] as const),
+  );
+}
+
+function renderRail(props: Partial<Parameters<typeof ProjectRail>[0]> = {}) {
+  const projects = props.projects ?? THREE;
+  const onOpen = vi.fn();
+  const onMove = vi.fn();
+  render(
+    <ProjectRail
+      projects={projects}
+      chords={chordsFor(projects)}
+      onOpen={onOpen}
+      onMove={onMove}
+      {...props}
+    />,
+  );
+  return { onOpen, onMove };
+}
+
+function tiles() {
+  return screen.getAllByRole("button");
+}
+
+describe("ProjectRail", () => {
+  it("is the Projects landmark, one tile per project in registry order", () => {
+    renderRail({ activeProjectId: "a" });
+    expect(screen.getByRole("navigation", { name: "Projects" })).toBeTruthy();
+    expect(tiles().map((tile) => tile.getAttribute("aria-label"))).toEqual([
+      "alpha, ⌘1",
+      "bravo, ⌘2",
+      "charlie, ⌘3",
+    ]);
+  });
+
+  it("shows the initial, names the project in its tooltip, and wears its own theme", () => {
+    renderRail({ activeProjectId: "a" });
+    const bravo = screen.getByRole("button", { name: "bravo, ⌘2" });
+    expect(bravo.getAttribute("title")).toBe("bravo");
+    expect(bravo.textContent).toBe("B");
+    const tile = bravo.querySelector(".project-tile");
+    expect(tile?.getAttribute("data-lc-theme")).toBe("plum");
+    expect(tile?.hasAttribute("data-theme")).toBe(true);
+  });
+
+  it("says no shortcut past the ninth tile", () => {
+    const many = Array.from({ length: 10 }, (_, index) =>
+      project(`p${index}`, `project ${index}`),
+    );
+    renderRail({ projects: many });
+    const tenth = tiles()[9];
+    expect(tenth.getAttribute("aria-label")).toBe("project 9");
+    expect(tenth.getAttribute("aria-keyshortcuts")).toBe(
+      "Alt+ArrowUp Alt+ArrowDown",
+    );
+    expect(tiles()[0].getAttribute("aria-keyshortcuts")).toBe(
+      "Meta+1 Alt+ArrowUp Alt+ArrowDown",
+    );
+  });
+
+  it("puts the warn triangle on an unreachable project and says so in its name", () => {
+    renderRail({
+      projects: [
+        project("a", "alpha"),
+        project("g", "gone", { reachable: false }),
+      ],
+    });
+    const gone = screen.getByRole("button", { name: "gone, unreachable" });
+    expect(gone.textContent).toBe("⚠");
+    expect(gone.classList.contains("unreachable")).toBe(true);
+    expect(gone.getAttribute("title")).toBe("gone");
+  });
+
+  it("marks the active project and makes it the rail's one tab stop", () => {
+    renderRail({ activeProjectId: "b" });
+    const [a, b, c] = tiles();
+    expect(b.getAttribute("aria-current")).toBe("true");
+    expect(a.hasAttribute("aria-current")).toBe(false);
+    expect([a.tabIndex, b.tabIndex, c.tabIndex]).toEqual([-1, 0, -1]);
+    expect(b.closest(".rail-item")?.classList.contains("active")).toBe(true);
+  });
+
+  it("falls back to the first tile as the tab stop with no active project", () => {
+    renderRail({ activeProjectId: undefined });
+    expect(tiles().map((tile) => tile.tabIndex)).toEqual([0, -1, -1]);
+  });
+
+  it("moves focus and the tab stop with the arrow keys, Home and End", () => {
+    renderRail({ activeProjectId: "a" });
+    const [a, b, c] = tiles();
+    a.focus();
+    fireEvent.keyDown(a, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(b);
+    expect([a.tabIndex, b.tabIndex, c.tabIndex]).toEqual([-1, 0, -1]);
+    fireEvent.keyDown(b, { key: "End" });
+    expect(document.activeElement).toBe(c);
+    // The ends hold rather than wrap, as the board's and the list's do.
+    fireEvent.keyDown(c, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(c);
+    fireEvent.keyDown(c, { key: "Home" });
+    expect(document.activeElement).toBe(a);
+    fireEvent.keyDown(a, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(a);
+  });
+
+  it("opens a project on click", () => {
+    const { onOpen } = renderRail({ activeProjectId: "a" });
+    fireEvent.click(screen.getByRole("button", { name: "charlie, ⌘3" }));
+    expect(onOpen).toHaveBeenCalledWith("c");
+  });
+
+  it("reorders with ⌥↑ and ⌥↓, naming the landing with the tile taken out", () => {
+    const { onMove } = renderRail({ activeProjectId: "a" });
+    const [a, b] = tiles();
+    fireEvent.keyDown(b, { key: "ArrowDown", altKey: true });
+    expect(onMove).toHaveBeenLastCalledWith("b", 2);
+    fireEvent.keyDown(b, { key: "ArrowUp", altKey: true });
+    expect(onMove).toHaveBeenLastCalledWith("b", 0);
+    onMove.mockClear();
+    fireEvent.keyDown(a, { key: "ArrowUp", altKey: true });
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
+  it("reorders by dragging a tile and letting it go past another", () => {
+    const { onMove } = renderRail({ activeProjectId: "a" });
+    const [a, , c] = tiles();
+    const rail = screen.getByRole("navigation", { name: "Projects" });
+    // jsdom lays nothing out and has no `DragEvent`, so the target's box and
+    // the pointer are both stated, as the sidebar's own drag tests do.
+    const target = c.closest<HTMLElement>(".rail-item")!;
+    target.getBoundingClientRect = () =>
+      ({ top: 0, bottom: 36, height: 36 }) as DOMRect;
+    fireEvent.dragStart(a);
+    const overEvent = createEvent.dragOver(c);
+    Object.defineProperty(overEvent, "clientY", { value: 30 });
+    fireEvent(c, overEvent);
+    expect(rail.querySelector(".drop-below")).toBeTruthy();
+    const dropEvent = createEvent.drop(c);
+    Object.defineProperty(dropEvent, "clientY", { value: 30 });
+    fireEvent(c, dropEvent);
+    expect(onMove).toHaveBeenCalledWith("a", 2);
+    expect(rail.querySelector(".drop-below")).toBeNull();
+  });
+
+  it("does not drag a lone tile", () => {
+    renderRail({ projects: [project("a", "alpha")], activeProjectId: "a" });
+    expect(tiles()[0].closest(".rail-item")?.getAttribute("draggable")).toBe(
+      "false",
+    );
+  });
+
+  it("has no menu of its own", () => {
+    renderRail({ activeProjectId: "a" });
+    expect(tiles().some((tile) => tile.hasAttribute("aria-haspopup"))).toBe(
+      false,
+    );
+  });
+});
+
+describe("projectInitial", () => {
+  it("takes the first character, not the first code unit, upper-cased", () => {
+    expect(projectInitial("  longclaw")).toBe("L");
+    expect(projectInitial("🦉 Owl")).toBe("🦉");
+  });
+});
