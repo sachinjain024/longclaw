@@ -115,8 +115,12 @@ impl HostClient {
     ///
     /// Answers the attachment, which [`HostClient::detach`] names: a detach
     /// that arrives after a newer pane took the terminal over leaves it be.
+    /// Attachments are numbered when the attach is asked for, so an older one
+    /// that finishes late finds the newer pane in place and leaves it there:
+    /// its sink has the snapshot and then nothing, as a pane taken over does.
     pub fn attach(&self, id: &str, mut sink: FrameSink) -> AppResult<u64> {
         let id = TerminalId(id.to_owned());
+        let attachment = self.next_attachment.fetch_add(1, Ordering::SeqCst);
         let mut stream = self.connect()?;
         send(&mut stream, &Request::Attach { id: id.clone() }, b"")?;
         let snapshot = match answer(&mut stream)? {
@@ -131,20 +135,33 @@ impl HostClient {
         // The stream has no end the client can wait for: a quiet shell is not
         // a gone host.
         stream.set_read_timeout(None).map_err(io_error)?;
-        let attachment = self.next_attachment.fetch_add(1, Ordering::SeqCst);
         if !sink(snapshot) {
             return Ok(attachment);
         }
 
         let writer = stream.try_clone().map_err(io_error)?;
-        if let Some(previous) = self.panes.lock().unwrap().insert(
-            id.clone(),
-            Pane {
-                attachment,
-                writer: Arc::new(Mutex::new(writer)),
-            },
-        ) {
-            let _ = previous.writer.lock().unwrap().shutdown(Shutdown::Both);
+        let pane = Pane {
+            attachment,
+            writer: Arc::new(Mutex::new(writer)),
+        };
+        // Whichever pane loses is shut down after the map's lock is let go:
+        // its writer may be mid-write to a slow host, and only it should wait.
+        let replaced = {
+            let mut panes = self.panes.lock().unwrap();
+            match panes.get(&id) {
+                Some(newer) if newer.attachment > attachment => Err(pane),
+                _ => Ok(panes.insert(id.clone(), pane)),
+            }
+        };
+        match replaced {
+            Err(_superseded) => {
+                let _ = stream.shutdown(Shutdown::Both);
+                return Ok(attachment);
+            }
+            Ok(Some(previous)) => {
+                let _ = previous.writer.lock().unwrap().shutdown(Shutdown::Both);
+            }
+            Ok(None) => {}
         }
         let panes = Arc::clone(&self.panes);
         thread::spawn(move || {
@@ -628,6 +645,45 @@ mod tests {
             .input(&terminal.id, b"echo still-$((3+4))\n")
             .unwrap();
         output_until(&frames, "still-7");
+    }
+
+    #[test]
+    fn an_older_attach_that_finishes_late_leaves_the_newer_pane() {
+        let (client, _) = client();
+        let client = Arc::new(client);
+        let terminal = client.create(SIZE, None).unwrap();
+
+        // The older pane's attach stops at its snapshot until the newer pane
+        // has attached; then it finishes.
+        let (reached, at_snapshot) = mpsc::channel();
+        let (release, released) = mpsc::channel::<()>();
+        let older: FrameSink = Box::new(move |_| {
+            let _ = reached.send(());
+            let _ = released.recv();
+            true
+        });
+        let late = {
+            let client = Arc::clone(&client);
+            let id = terminal.id.clone();
+            thread::spawn(move || client.attach(&id, older).unwrap())
+        };
+        at_snapshot.recv_timeout(WAIT).unwrap();
+
+        let (sink, frames) = frame_sink();
+        let newer = client.attach(&terminal.id, sink).unwrap();
+        assert!(matches!(
+            frames.recv_timeout(WAIT),
+            Ok(TerminalFrame::Snapshot { .. })
+        ));
+        release.send(()).unwrap();
+        let older = late.join().unwrap();
+        assert!(older < newer, "attachments count up in request order");
+
+        client.detach(&terminal.id, older);
+        client
+            .input(&terminal.id, b"echo newer-$((5+6))\n")
+            .unwrap();
+        output_until(&frames, "newer-11");
     }
 
     #[test]
