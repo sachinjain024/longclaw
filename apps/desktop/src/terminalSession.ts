@@ -4,9 +4,11 @@
  * `terminal_input`, `terminal_resize` and, when the pane lets go,
  * `terminal_detach`. The shell runs on in the host after a detach.
  *
- * The detach waits for the attach to answer and names the attachment it
- * answered with, so a pane that unmounts before it is attached still lets go,
- * and a detach that arrives late never takes a newer pane's terminal.
+ * Nothing overtakes the attach: input and resizes wait for it to answer and
+ * then go one at a time, in order, and are dropped if it was refused or the
+ * pane let go meanwhile. The detach names the attachment the attach answered
+ * with, so a pane that unmounts before it is attached still lets go, and a
+ * detach that arrives late never takes a newer pane's terminal.
  *
  * The commands are a parameter so a test can stand in for Tauri; the app
  * passes nothing and gets Tauri's.
@@ -47,27 +49,60 @@ export function terminalSession(
     ipc.invoke(command, { id, ...args }).catch((error: unknown) => {
       onError(normalizeError(error));
     });
+
+  /**
+   * The pane's current attachment: `queue` settles to its number once the
+   * attach has answered (`undefined` if it was refused) and after every
+   * command queued behind it. Input and resizes wait on it and run one at a
+   * time, in the order the pane sent them: each is a command of its own, and
+   * two commands in flight may reach the host in either order.
+   */
+  let current: { live: boolean; queue: Promise<number | undefined> } | null =
+    null;
+
+  const enqueue = (command: string, args: Record<string, unknown>) => {
+    const attachment = current;
+    if (!attachment) return;
+    attachment.queue = attachment.queue.then(async (number) => {
+      // Refused, or detached while waiting: the pane's input goes nowhere.
+      if (number === undefined || !attachment.live) return number;
+      await run(command, args);
+      return number;
+    });
+  };
+
   return {
     attach(onFrame) {
-      let attached = true;
       const onFrameChannel = ipc.channel((frame) => {
-        if (attached) onFrame(frame);
+        if (attachment.live) onFrame(frame);
       });
-      const attaching = run("terminal_attach", { onFrame: onFrameChannel });
+      const attachment = {
+        live: true,
+        queue: ipc
+          .invoke("terminal_attach", { id, onFrame: onFrameChannel })
+          .then(
+            (number) => (typeof number === "number" ? number : undefined),
+            (error: unknown) => {
+              if (attachment.live) onError(normalizeError(error));
+              return undefined;
+            },
+          ),
+      };
+      current = attachment;
       return () => {
-        attached = false;
-        void attaching.then((attachment) => {
-          if (typeof attachment === "number") {
-            void run("terminal_detach", { attachment });
-          }
+        attachment.live = false;
+        if (current === attachment) current = null;
+        void attachment.queue.then((number) => {
+          if (number !== undefined)
+            void run("terminal_detach", { attachment: number });
         });
       };
     },
     input(bytes) {
-      void run("terminal_input", { bytes: Array.from(bytes) });
+      enqueue("terminal_input", { bytes: Array.from(bytes) });
     },
     resize({ cols, rows }) {
-      void run("terminal_resize", { cols, rows });
+      enqueue("terminal_resize", { cols, rows });
     },
   };
 }

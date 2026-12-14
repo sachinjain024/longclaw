@@ -41,30 +41,54 @@ export interface TerminalSession {
 export interface FrameTarget {
   reset(): void;
   resize(cols: number, rows: number): void;
-  write(data: Uint8Array): void;
+  /** `drawn` runs once xterm has parsed the bytes, which is not on return. */
+  write(data: Uint8Array, drawn?: () => void): void;
+}
+
+/** Plays a pane's frames into xterm, and decides when the pane may fit. */
+export interface FramePlayer {
+  /** Applies one frame; `exited` says the stream is over. */
+  play(frame: TerminalFrame): "open" | "exited";
+  /** Fits the pane to its box, unless a snapshot is still being drawn. */
+  fit(): void;
 }
 
 /**
- * Applies one frame. A snapshot repaints a fresh terminal of its size, which
- * the view then fits to the pane; `exit` writes nothing, and says the stream
- * is over so the view can stop taking input.
+ * The player for one pane. `fit` sizes xterm to its box, which tells the host.
+ *
+ * A snapshot repaints a fresh terminal **at the host's size**, and xterm
+ * parses a write later than it returns. A fit before the parse would change
+ * the grid under bytes that position the cursor for the old one — a snapshot
+ * drawn at 100 columns and fitted to 80 halfway through leaves row 1's tail on
+ * row 2 — so while one is drawing, every fit waits, and the snapshot's own
+ * fit runs once it is drawn. `output` and `exit` need no such care: the
+ * host sends them for the size it was last told.
  */
-export function applyFrame(
-  target: FrameTarget,
-  frame: TerminalFrame,
-): "open" | "exited" {
-  switch (frame.event) {
-    case "snapshot":
-      target.reset();
-      target.resize(frame.data.cols, frame.data.rows);
-      target.write(Uint8Array.from(frame.data.bytes));
-      return "open";
-    case "output":
-      target.write(Uint8Array.from(frame.data.bytes));
-      return "open";
-    case "exit":
-      return "exited";
-  }
+export function framePlayer(target: FrameTarget, fit: () => void): FramePlayer {
+  let drawing = 0;
+  return {
+    play(frame) {
+      switch (frame.event) {
+        case "snapshot":
+          drawing += 1;
+          target.reset();
+          target.resize(frame.data.cols, frame.data.rows);
+          target.write(Uint8Array.from(frame.data.bytes), () => {
+            drawing -= 1;
+            if (drawing === 0) fit();
+          });
+          return "open";
+        case "output":
+          target.write(Uint8Array.from(frame.data.bytes));
+          return "open";
+        case "exit":
+          return "exited";
+      }
+    },
+    fit() {
+      if (drawing === 0) fit();
+    },
+  };
 }
 
 /** The sixteen ANSI colours, in xterm's order: `--lc-terminal-<name>`. */

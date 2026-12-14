@@ -25,7 +25,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import {
-  applyFrame,
+  framePlayer,
   linkActivator,
   terminalTheme,
   type TerminalSession,
@@ -110,17 +110,17 @@ export function TerminalView(props: {
         session.resize({ cols, rows }),
       );
 
+      // Every fit goes through the player, which holds it while a snapshot
+      // is drawing at the host's size and fits once it is drawn.
+      const player = framePlayer(term, () => fitAddon.fit());
       const detach = session.attach((frame) => {
-        if (applyFrame(term, frame) === "exited") {
+        if (player.play(frame) === "exited") {
           term.options.disableStdin = true;
-        } else if (frame.event === "snapshot") {
-          // The snapshot is drawn at the host's size; the pane's own follows.
-          fitAddon.fit();
         }
       });
-      fitAddon.fit();
+      player.fit();
 
-      const resizing = new ResizeObserver(() => fitAddon.fit());
+      const resizing = new ResizeObserver(() => player.fit());
       resizing.observe(element);
 
       return () => {

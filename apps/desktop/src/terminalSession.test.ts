@@ -38,6 +38,29 @@ function fakeIpc(
 
 const settle = () => new Promise((done) => setTimeout(done, 0));
 
+/** Commands that answer only when the test says, so it can order them. */
+function deferredIpc() {
+  const calls: {
+    command: string;
+    args: Record<string, unknown>;
+    resolve: (value: unknown) => void;
+    reject: (error: unknown) => void;
+  }[] = [];
+  const ipc: TerminalIpc = {
+    invoke: (command, args) =>
+      new Promise((resolve, reject) =>
+        calls.push({ command, args, resolve, reject }),
+      ),
+    channel: () => "the-channel",
+  };
+  return {
+    ipc,
+    calls,
+    answer: (call: number, value?: unknown) => calls[call].resolve(value),
+    refuse: (call: number, error: AppError) => calls[call].reject(error),
+  };
+}
+
 describe("a pane's session over the terminal commands (LC-291a)", () => {
   it("attaches with its channel and hands on each frame", () => {
     const { ipc, calls, play } = fakeIpc();
@@ -73,14 +96,71 @@ describe("a pane's session over the terminal commands (LC-291a)", () => {
     });
   });
 
-  it("sends input as bytes and a resize as the size alone", () => {
-    const { ipc, calls } = fakeIpc();
+  it("holds input and resizes until the attach answers, then sends them in order", async () => {
+    const { ipc, calls, answer } = deferredIpc();
     const session = terminalSession("t1", () => {}, ipc);
-    session.input(new Uint8Array([108, 115, 13]));
+    session.attach(() => {});
     session.resize({ cols: 120, rows: 40 });
-    expect(calls).toEqual([
-      { command: "terminal_input", args: { id: "t1", bytes: [108, 115, 13] } },
-      { command: "terminal_resize", args: { id: "t1", cols: 120, rows: 40 } },
+    session.input(new Uint8Array([108, 115, 13]));
+    await settle();
+    expect(calls.map((call) => call.command)).toEqual(["terminal_attach"]);
+
+    answer(0, 7);
+    await settle();
+    expect(calls[1]).toMatchObject({
+      command: "terminal_resize",
+      args: { id: "t1", cols: 120, rows: 40 },
+    });
+    expect(calls).toHaveLength(2);
+    answer(1);
+    await settle();
+    expect(calls[2]).toMatchObject({
+      command: "terminal_input",
+      args: { id: "t1", bytes: [108, 115, 13] },
+    });
+  });
+
+  it("sends each keystroke only once the one before has answered", async () => {
+    const { ipc, calls, answer } = deferredIpc();
+    const session = terminalSession("t1", () => {}, ipc);
+    session.attach(() => {});
+    answer(0, 7);
+    session.input(new Uint8Array([97]));
+    session.input(new Uint8Array([98]));
+    await settle();
+    expect(calls.map((call) => call.args.bytes)).toEqual([undefined, [97]]);
+    answer(1);
+    await settle();
+    expect(calls.map((call) => call.args.bytes)).toEqual([
+      undefined,
+      [97],
+      [98],
+    ]);
+  });
+
+  it("drops what was queued when the attach is refused", async () => {
+    const { ipc, calls, refuse } = deferredIpc();
+    const errors: AppError[] = [];
+    const session = terminalSession("t1", (error) => errors.push(error), ipc);
+    session.attach(() => {});
+    session.input(new Uint8Array([97]));
+    refuse(0, contract.terminalErrors.reconnecting);
+    await settle();
+    expect(calls.map((call) => call.command)).toEqual(["terminal_attach"]);
+    expect(errors).toEqual([contract.terminalErrors.reconnecting]);
+  });
+
+  it("drops what was queued when the pane lets go, and detaches", async () => {
+    const { ipc, calls, answer } = deferredIpc();
+    const session = terminalSession("t1", () => {}, ipc);
+    const detach = session.attach(() => {});
+    session.input(new Uint8Array([97]));
+    detach();
+    answer(0, 7);
+    await settle();
+    expect(calls.map((call) => call.command)).toEqual([
+      "terminal_attach",
+      "terminal_detach",
     ]);
   });
 
