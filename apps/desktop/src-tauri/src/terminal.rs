@@ -148,6 +148,36 @@ mod json_contract_tests {
     }
 
     #[test]
+    fn json_contract_terminal_list() {
+        use super::client::TerminalSummary;
+
+        let fixture: Value =
+            serde_json::from_str(include_str!("../tests/fixtures/ipc-contract.json"))
+                .expect("IPC contract fixture must be valid JSON");
+        let list = vec![
+            TerminalSummary {
+                id: "t1".to_owned(),
+                exited: false,
+                title: None,
+                cwd: Some("/Users/me/longclaw".to_owned()),
+                command: Some("npm run dev".to_owned()),
+            },
+            TerminalSummary {
+                id: "t2".to_owned(),
+                exited: true,
+                title: Some("build".to_owned()),
+                cwd: None,
+                command: None,
+            },
+        ];
+        assert_eq!(
+            serde_json::to_value(list).unwrap(),
+            fixture["terminalList"],
+            "terminal_list's JSON contract changed"
+        );
+    }
+
+    #[test]
     fn json_contract_terminal_errors() {
         use longclaw_terminal_host::protocol::TerminalId;
 

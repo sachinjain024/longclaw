@@ -58,6 +58,18 @@ pub struct CreatedTerminal {
     pub pid: u32,
 }
 
+/// One terminal as the sidebar names it (LC-291a 3.3): whether its shell has
+/// ended, and what its automatic name is made of.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalSummary {
+    pub id: String,
+    pub exited: bool,
+    pub title: Option<String>,
+    pub cwd: Option<String>,
+    pub command: Option<String>,
+}
+
 /// One attached pane: the writing half of its connection, behind a lock of its
 /// own, so a host slow to read one pane's input never holds up another's.
 /// `attachment` tells this pane from a later one on the same terminal, so the
@@ -107,6 +119,26 @@ impl HostClient {
         )?;
         match answer(&mut stream)? {
             (Message::Created { id, pid }, _) => Ok(CreatedTerminal { id: id.0, pid }),
+            (Message::Error(error), _) => Err(refused(error)),
+            (other, _) => Err(unexpected(&other)),
+        }
+    }
+
+    /// Every terminal the host holds, with what each is running.
+    pub fn list(&self) -> AppResult<Vec<TerminalSummary>> {
+        let mut stream = self.connect()?;
+        send(&mut stream, &Request::List, b"")?;
+        match answer(&mut stream)? {
+            (Message::Terminals { terminals }, _) => Ok(terminals
+                .into_iter()
+                .map(|info| TerminalSummary {
+                    id: info.id.0,
+                    exited: info.exited,
+                    title: info.title,
+                    cwd: info.cwd.map(|path| path.to_string_lossy().into_owned()),
+                    command: info.command,
+                })
+                .collect()),
             (Message::Error(error), _) => Err(refused(error)),
             (other, _) => Err(unexpected(&other)),
         }
@@ -203,6 +235,15 @@ impl HostClient {
                 },
                 b"",
             )
+        })
+    }
+
+    /// _Clear Terminal_ on terminal `id`, through its pane: the cleared screen
+    /// comes back on the pane's own stream.
+    pub fn clear(&self, id: &str) -> AppResult<()> {
+        let id = TerminalId(id.to_owned());
+        self.with_pane(&id, |writer| {
+            write_frame(writer, &Request::Clear { id: id.clone() }, b"")
         })
     }
 
@@ -688,6 +729,62 @@ mod tests {
             .input(&terminal.id, b"echo newer-$((5+6))\n")
             .unwrap();
         output_until(&frames, "newer-11");
+    }
+
+    #[test]
+    fn the_list_says_what_each_terminal_is_running_and_where() {
+        let (client, _) = client();
+        let folder = tempfile::tempdir().unwrap();
+        let terminal = client
+            .create(SIZE, Some(folder.path().to_path_buf()))
+            .unwrap();
+        let (sink, frames) = frame_sink();
+        client.attach(&terminal.id, sink).unwrap();
+        frames.recv_timeout(WAIT).unwrap(); // the snapshot
+        client
+            .input(&terminal.id, b"echo lc-ready; sleep 30\n")
+            .unwrap();
+        output_until(&frames, "lc-ready");
+        let started = Instant::now();
+        let summary = loop {
+            let summary = client
+                .list()
+                .unwrap()
+                .into_iter()
+                .find(|summary| summary.id == terminal.id)
+                .expect("the terminal is listed");
+            if summary.command.as_deref() == Some("sleep 30") {
+                break summary;
+            }
+            assert!(started.elapsed() < WAIT, "never saw sleep: {summary:?}");
+            thread::sleep(Duration::from_millis(20));
+        };
+        assert!(!summary.exited);
+        assert_eq!(
+            summary
+                .cwd
+                .map(|cwd| PathBuf::from(cwd).canonicalize().unwrap()),
+            Some(folder.path().canonicalize().unwrap())
+        );
+    }
+
+    #[test]
+    fn clearing_comes_back_on_the_panes_stream() {
+        let (client, _) = client();
+        let terminal = client.create(SIZE, None).unwrap();
+        let (sink, frames) = frame_sink();
+        client.attach(&terminal.id, sink).unwrap();
+        frames.recv_timeout(WAIT).unwrap(); // the snapshot
+        client.clear(&terminal.id).unwrap();
+        output_until(&frames, "\x1b[3J");
+    }
+
+    #[test]
+    fn clearing_a_terminal_no_pane_holds_is_refused() {
+        let (client, _) = client();
+        let terminal = client.create(SIZE, None).unwrap();
+        let error = client.clear(&terminal.id).unwrap_err();
+        assert!(matches!(error.code, ErrorCode::NotFound), "{error:?}");
     }
 
     #[test]

@@ -41,6 +41,7 @@ use alacritty_terminal::term::{Config, Term};
 use alacritty_terminal::vte::ansi::Processor;
 
 use crate::claim::peer_allowed;
+use crate::foreground;
 use crate::handoff::{self, Adoption, Session, PATIENCE};
 use crate::process::ProcessIdentity;
 use crate::protocol::{
@@ -453,6 +454,7 @@ impl Host {
                     .collect();
                 let _ = sender.send((Message::Terminals { terminals }, Vec::new()));
             }
+            Request::Clear { id } => self.terminal(&id)?.clear(),
             Request::Handoff | Request::Adopted { .. } | Request::Received => {
                 return Err(HostError::new(
                     ErrorCode::BadRequest,
@@ -774,12 +776,54 @@ impl Terminal {
     }
 
     fn info(&self) -> TerminalInfo {
+        let exited = self.state.lock().unwrap().exit.is_some();
+        let running = if exited {
+            None
+        } else {
+            foreground::of(&self.master)
+        };
+        let (cwd, command) = running.map_or((None, None), |now| (now.cwd, now.command));
         TerminalInfo {
             id: self.id.clone(),
             pid: self.shell.pid,
-            exited: self.state.lock().unwrap().exit.is_some(),
+            exited,
             attached: self.attached.load(Ordering::SeqCst),
+            title: self
+                .title
+                .lock()
+                .unwrap()
+                .as_deref()
+                .map(|title| title.chars().take(TITLE_CHARS).collect()),
+            cwd,
+            command,
         }
+    }
+
+    /// _Clear Terminal_: what xterm's own `clear` does, made in the host so
+    /// that the model and every client agree, and a reattach does not bring
+    /// the scrollback back. The cursor's line becomes the top one, every line
+    /// above it and the scrollback go, and the shell is told nothing.
+    ///
+    /// It is said as bytes — scroll up, follow with the cursor, erase the
+    /// saved lines — fed to the model and sent as an output frame under the
+    /// lock the reader takes, so it lands between two reads, never inside one.
+    fn clear(&self) {
+        let mut state = self.state.lock().unwrap();
+        if state.exit.is_some() {
+            return;
+        }
+        let above = state.term.grid().cursor.point.line.0.max(0);
+        let mut bytes = String::new();
+        if above > 0 {
+            bytes.push_str(&format!("\x1b[{above}S\x1b[{above}A"));
+        }
+        bytes.push_str("\x1b[3J");
+        let State { term, parser, .. } = &mut *state;
+        parser.advance(term, bytes.as_bytes());
+        let output = Message::Output {
+            id: self.id.clone(),
+        };
+        self.broadcast(&mut state, (output, bytes.into_bytes()));
     }
 
     /// What the new host needs besides the PTY: the session, and the

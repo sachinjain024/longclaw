@@ -21,6 +21,7 @@
 //! | `input`  | none; the payload is written to the shell          |
 //! | `resize` | none                                               |
 //! | `list`   | `terminals`                                        |
+//! | `clear`  | none; the stream carries the cleared screen        |
 //! | `handoff` | the handoff stream (`handoff.rs`), then the host exits |
 //!
 //! A request the host refuses is answered with an `error`, in ADR 0010's shape
@@ -41,8 +42,9 @@ use serde_json::Value;
 
 /// The version `hello` reports. A change to any shape other than `hello`
 /// raises it. 2 added the handoff (`handoff`, `adopted`, `received`).
-/// 3 adds the app's CLI directory to create.
-pub const PROTOCOL_VERSION: u32 = 3;
+/// 3 adds the app's CLI directory to create. 4 adds `clear`, and each
+/// terminal's title, folder and command to `terminals`.
+pub const PROTOCOL_VERSION: u32 = 4;
 
 /// The largest header or payload either side accepts.
 pub const MAX_FRAME: u32 = 16 * 1024 * 1024;
@@ -115,6 +117,11 @@ pub enum Request {
         size: Size,
     },
     List,
+    /// Clear the screen above the cursor's line and the scrollback, in the
+    /// host's model and in every attached client's, as one output frame.
+    Clear {
+        id: TerminalId,
+    },
     /// From a newer host in receive mode: send me your terminals
     /// (`handoff.rs`). The answer is the handoff stream, not a frame.
     Handoff,
@@ -178,6 +185,15 @@ pub struct TerminalInfo {
     pub exited: bool,
     /// How many clients are receiving its stream.
     pub attached: usize,
+    /// The last title the shell set, if it set one.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// The working folder of the process in the foreground.
+    #[serde(default)]
+    pub cwd: Option<PathBuf>,
+    /// The foreground process's command line, as its name shows it.
+    #[serde(default)]
+    pub command: Option<String>,
 }
 
 /// A refused request, in ADR 0010's shape.

@@ -1,6 +1,6 @@
 //! The terminal's commands (LC-291a, spec § IPC), behind the `terminals`
-//! feature: create, attach (a pane's `Channel`), input, resize, detach, and
-//! opening a link a pane was ⌘-clicked on.
+//! feature: create, list, attach (a pane's `Channel`), input, resize, clear,
+//! detach, and opening a link a pane was ⌘-clicked on.
 //!
 //! Each runs its work through `run_off_thread`: a plain Tauri command runs on
 //! the main thread, and these wait on the host's socket — or, for the first,
@@ -13,7 +13,7 @@ use longclaw_terminal_host::protocol::Size;
 use tauri::ipc::Channel;
 use tauri::State;
 
-use super::client::{launch_with_launchd, CreatedTerminal, HostClient};
+use super::client::{launch_with_launchd, CreatedTerminal, HostClient, TerminalSummary};
 use super::{link_to_open, TerminalFrame};
 use crate::core::{AppError, AppResult, ErrorCode};
 use crate::run_off_thread;
@@ -63,6 +63,21 @@ pub async fn terminal_create(
         ));
     }
     run_off_thread(move || client.create(Size { cols, rows }, Some(project.root_path.into()))).await
+}
+
+/// Every terminal the host holds, with what its automatic name is made of
+/// (LC-291a 3.3). The sidebar asks while it has terminals to name.
+#[tauri::command]
+pub async fn terminal_list(terminals: State<'_, Terminals>) -> AppResult<Vec<TerminalSummary>> {
+    let client = terminals.client()?;
+    run_off_thread(move || client.list()).await
+}
+
+/// _Clear Terminal_, from the palette or the pane's menu (LC-291a 3.3).
+#[tauri::command]
+pub async fn terminal_clear(id: String, terminals: State<'_, Terminals>) -> AppResult<()> {
+    let client = terminals.client()?;
+    run_off_thread(move || client.clear(&id)).await
 }
 
 /// Attach the pane whose frames go to `on_frame`, and answer its attachment,

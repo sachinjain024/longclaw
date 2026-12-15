@@ -1193,6 +1193,10 @@ pub fn run() {
             #[cfg(feature = "terminals")]
             terminal::commands::terminal_create,
             #[cfg(feature = "terminals")]
+            terminal::commands::terminal_list,
+            #[cfg(feature = "terminals")]
+            terminal::commands::terminal_clear,
+            #[cfg(feature = "terminals")]
             terminal::commands::terminal_attach,
             #[cfg(feature = "terminals")]
             terminal::commands::terminal_input,
