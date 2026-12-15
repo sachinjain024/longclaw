@@ -1,7 +1,10 @@
+// @vitest-environment jsdom
+
 import { describe, expect, it } from "vitest";
 import {
   DOCKED_PANEL_PX,
   isDockCloseChord,
+  layerIsOpen,
   RAIL_SIDEBAR_PX,
   TERMINAL_COLUMN_FALLBACK_PX,
   TERMINAL_COLUMN_FLOOR,
@@ -123,5 +126,20 @@ describe("isDockCloseChord", () => {
     );
     expect(isDockCloseChord({ ...plain, shiftKey: true })).toBe(false);
     expect(isDockCloseChord({ ...plain, altKey: true })).toBe(false);
+  });
+});
+
+describe("layerIsOpen", () => {
+  it("sees a dialog or a menu anywhere under the root", () => {
+    const root = document.createElement("div");
+    expect(layerIsOpen(root)).toBe(false);
+    const viewer = document.createElement("div");
+    viewer.setAttribute("role", "dialog");
+    root.appendChild(viewer);
+    expect(layerIsOpen(root)).toBe(true);
+    viewer.setAttribute("role", "menu");
+    expect(layerIsOpen(root)).toBe(true);
+    viewer.setAttribute("role", "group");
+    expect(layerIsOpen(root)).toBe(false);
   });
 });

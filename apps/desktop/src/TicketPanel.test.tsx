@@ -273,11 +273,13 @@ function panel(props?: {
   hidden?: boolean;
   /** Beside a terminal (LC-291a 3.4). */
   docked?: boolean;
+  dockCloseActive?: boolean;
 }) {
   return (
     <TicketPanel
       hidden={props?.hidden}
       docked={props?.docked}
+      dockCloseActive={props?.dockCloseActive}
       projectId="project-1"
       ticketKey={props?.ticketKey ?? "LC-1"}
       projectPath={PROJECT_PATH}
@@ -1736,7 +1738,7 @@ describe("the panel's honesty about the file", () => {
   it("closes a docked panel on ⌘L and never on Escape", async () => {
     readTicketMock.mockResolvedValue(detail());
     const onClose = vi.fn();
-    render(panel({ onClose, docked: true }));
+    render(panel({ onClose, docked: true, dockCloseActive: true }));
     await screen.findByLabelText("Title");
 
     fireEvent.keyDown(document, { key: "Escape" });
@@ -1765,15 +1767,53 @@ describe("the panel's honesty about the file", () => {
     ).toBe("Meta+L");
   });
 
-  it("leaves ⌘L alone under a palette or a modal", async () => {
+  it("leaves ⌘L alone while App says a layer is up", async () => {
     readTicketMock.mockResolvedValue(detail());
     const onClose = vi.fn();
-    render(panel({ onClose, docked: true, shortcutsActive: false }));
+    render(panel({ onClose, docked: true, dockCloseActive: false }));
     await screen.findByLabelText("Title");
 
     fireEvent.keyDown(document, { key: "l", metaKey: true });
 
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  // The viewer, a confirm and the links menu are portalled out of the panel,
+  // so App does not know they are up. Closing the dock under one strands it.
+  it("leaves ⌘L alone while a dialog or a menu is open", async () => {
+    readTicketMock.mockResolvedValue(detail());
+    const onClose = vi.fn();
+    render(panel({ onClose, docked: true, dockCloseActive: true }));
+    await screen.findByLabelText("Title");
+
+    for (const role of ["dialog", "menu"]) {
+      const layer = document.createElement("div");
+      layer.setAttribute("role", role);
+      document.body.appendChild(layer);
+      fireEvent.keyDown(document, { key: "l", metaKey: true });
+      layer.remove();
+    }
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  // ⌘L has its own switch: turning `S`/`P` off does not turn it off.
+  it("keeps ⌘L when S and P are off", async () => {
+    readTicketMock.mockResolvedValue(detail());
+    const onClose = vi.fn();
+    render(
+      panel({
+        onClose,
+        docked: true,
+        dockCloseActive: true,
+        shortcutsActive: false,
+      }),
+    );
+    await screen.findByLabelText("Title");
+
+    fireEvent.keyDown(document, { key: "l", metaKey: true });
+
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   // `keyboard-focus-map.md:75-78`: "`S`/`P` still work (they target the open

@@ -54,6 +54,7 @@ import { TerminalHeader } from "./TerminalHeader";
 import {
   canDockTicketPanel,
   cycleTab,
+  layerIsOpen,
   measureTerminalColumn,
   tabCycleDirection,
   TERMINAL_COLUMN_FALLBACK_PX,
@@ -1171,21 +1172,25 @@ export function App() {
     unreachable,
   ]);
 
+  /**
+   * The app's layers that a tab switch, and ⌘L on the dock, refuse to act
+   * out from under: the same ones ⌘1–9 refuse to switch under.
+   */
+  const appLayerOpen =
+    createSurface !== undefined ||
+    paletteOpen ||
+    settingsMenuOpen ||
+    projectMenu !== undefined ||
+    settingsOpen;
   useEffect(() => {
     if (!TERMINALS) return;
     const onCycle = (event: KeyboardEvent) => {
       if (!project) return;
-      // The same layers ⌘1–9 refuse to switch out from under.
-      if (
-        createSurface !== undefined ||
-        paletteOpen ||
-        settingsMenuOpen ||
-        projectMenu !== undefined ||
-        settingsOpen
-      )
-        return;
       const direction = tabCycleDirection(event);
       if (direction === undefined) return;
+      // The panel's own dialogs and menus are not state here; the document
+      // knows they are up (LC-291a 3.4).
+      if (appLayerOpen || layerIsOpen()) return;
       // Capture, so a pane's xterm never sees a key that belongs to the app.
       event.preventDefault();
       event.stopPropagation();
@@ -1195,17 +1200,7 @@ export function App() {
     };
     document.addEventListener("keydown", onCycle, true);
     return () => document.removeEventListener("keydown", onCycle, true);
-  }, [
-    createSurface,
-    paletteOpen,
-    project,
-    projectMenu,
-    selectTab,
-    selectedTerminal,
-    settingsMenuOpen,
-    settingsOpen,
-    tabs?.ids,
-  ]);
+  }, [appLayerOpen, project, selectTab, selectedTerminal, tabs?.ids]);
 
   /**
    * Takes the palette down. The results belong to a query that is gone — kept,
@@ -3243,6 +3238,8 @@ export function App() {
                   !settingsOpen &&
                   createSurface === undefined
                 }
+                // Its own gate, not `S`/`P`'s: ⌘L follows the tab switch's rule.
+                dockCloseActive={docked && !hidden && !appLayerOpen}
                 onClose={() =>
                   docked ? closeDockedTicket() : closeTicket(panelKey)
                 }

@@ -96,6 +96,18 @@ export function isDockCloseChord(event: {
 }
 
 /**
+ * Whether a dialog or a menu is up anywhere in the document. The app's own
+ * layers are state in `App`, but the ticket panel's are not: the attachment
+ * viewer, a confirm, the raw file view and the links menu are portalled to
+ * the body, so hiding the panel does not hide them. Switching tabs or closing
+ * the dock out from under one strands it, and its focus return lands in a
+ * panel nobody can see (LC-291a 3.4).
+ */
+export function layerIsOpen(root: ParentNode = document): boolean {
+  return root.querySelector('[role="dialog"], [role="menu"]') !== null;
+}
+
+/**
  * Whether `windowWidth` can hold the sidebar, a 60-column terminal and the
  * docked panel. A window at the 760px minimum cannot.
  */

@@ -366,5 +366,8 @@ This section is appended so that no cited line above it moves.
   Terminal_, in its banner.
 - **A docked ticket panel** (3.4) never closes on `Esc`: beside a terminal,
   `Esc` is the shell's and the panel's own fields'. **⌘L** closes it, from the
-  panel or from the pane beside it, so ⌘L joins the keys a pane keeps. Under
-  the palette or a modal it does nothing. The panel's ✕ carries the chord.
+  panel or from the pane beside it, so ⌘L joins the keys a pane keeps. The
+  panel's ✕ carries the chord. Neither ⌘L nor a tab switch acts while a
+  dialog or a menu is up, the panel's portalled ones included (its attachment
+  viewer, a confirm, the links menu): either would strand it over a tab
+  nobody can see.

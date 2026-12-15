@@ -59,7 +59,7 @@ import {
 } from "./checklistOrder";
 import { RowActions, RowEditor } from "./ChecklistRow";
 import { classes } from "./classes";
-import { isDockCloseChord } from "./tabs";
+import { isDockCloseChord, layerIsOpen } from "./tabs";
 import { copyToClipboard } from "./clipboard";
 import { ConflictBanner } from "./ConflictBanner";
 import { DescriptionEditor } from "./DescriptionEditor";
@@ -389,6 +389,12 @@ interface TicketPanelProps {
    * showing.
    */
   hidden?: boolean;
+  /**
+   * Whether ⌘L closes this docked panel now. `App` decides it by the rule a
+   * tab switch follows, apart from `shortcutsActive`, so a change to when
+   * `S`/`P` work does not move ⌘L with it.
+   */
+  dockCloseActive?: boolean;
 }
 
 export function TicketPanel(props: TicketPanelProps) {
@@ -745,7 +751,7 @@ export function TicketPanel(props: TicketPanelProps) {
   }, [ticketKey]);
   const hidden = props.hidden;
   const docked = props.docked;
-  const dockKeysLive = props.shortcutsActive;
+  const dockKeysLive = props.dockCloseActive ?? false;
   useEffect(() => {
     if (hidden) return;
     if (docked) {
@@ -756,6 +762,8 @@ export function TicketPanel(props: TicketPanelProps) {
       if (!dockKeysLive) return;
       const onKeyDown = (event: KeyboardEvent) => {
         if (!isDockCloseChord(event)) return;
+        // Not out from under the panel's own viewer, confirm or menu.
+        if (layerIsOpen()) return;
         event.preventDefault();
         event.stopPropagation();
         onClose();

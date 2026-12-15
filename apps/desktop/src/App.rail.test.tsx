@@ -956,5 +956,48 @@ describe("tabs and the terminal header (LC-291a 3.4)", () => {
         document.querySelectorAll("aside[aria-label='Ticket LC-1']"),
       ).toHaveLength(1);
     });
+
+    // The attachment viewer is portalled out of the panel, so hiding the
+    // panel would leave it up over the terminal, holding focus for a panel
+    // nobody can see. Stood in for here: the panel is a stub.
+    it("does not switch tabs while a dialog is open over Board's panel", async () => {
+      await openOne();
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      fireEvent.click(document.querySelector("[data-ticket-key='LC-1']")!);
+      await screen.findByRole("complementary", { name: "Ticket LC-1" });
+      const viewer = document.createElement("div");
+      viewer.setAttribute("role", "dialog");
+      viewer.setAttribute("aria-modal", "true");
+      document.body.appendChild(viewer);
+      const stillOnBoard = () => {
+        expect(screen.queryByRole("group", { name: "Terminal" })).toBeNull();
+        expect(
+          screen.getByRole("complementary", { name: "Ticket LC-1" }),
+        ).toBeTruthy();
+      };
+      try {
+        // Each chord on its own: with one terminal, two cycles wrap to Board.
+        fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+        stillOnBoard();
+        fireEvent.keyDown(document, {
+          key: "]",
+          code: "BracketRight",
+          metaKey: true,
+          shiftKey: true,
+        });
+        stillOnBoard();
+      } finally {
+        viewer.remove();
+      }
+      fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+      expect(
+        await screen.findByRole("group", { name: "Terminal" }),
+      ).toBeTruthy();
+    });
   });
 });
