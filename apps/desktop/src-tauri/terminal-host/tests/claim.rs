@@ -2,17 +2,10 @@
 //! A concurrent fork can keep a listener or flock alive until exec, even
 //! after this process drops its last handle (LC-291a 2.5).
 
-use longclaw_terminal_host::claim::{claim, probe, ClaimError, HostState, LOCK, SOCKET};
-use std::fs::{self, File};
+use longclaw_terminal_host::claim::{claim, probe, ClaimError, HostState};
+use std::fs;
 use std::os::unix::fs::MetadataExt;
-use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::Path;
-
-fn hold_lock(dir: &Path) -> File {
-    let lock = File::create_new(dir.join(LOCK)).unwrap();
-    lock.try_lock().unwrap();
-    lock
-}
+use std::os::unix::net::UnixStream;
 
 #[test]
 fn a_dead_hosts_socket_is_replaced_and_never_left_missing() {
@@ -38,12 +31,16 @@ fn a_dead_hosts_socket_is_replaced_and_never_left_missing() {
 fn a_host_that_holds_the_lock_but_does_not_answer_is_unreachable_not_gone() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
-    let lock = hold_lock(dir);
-    assert_eq!(probe(dir), HostState::Unreachable, "no socket yet");
-    let stale = UnixListener::bind(dir.join(SOCKET)).unwrap();
-    drop(stale);
-    assert_eq!(probe(dir), HostState::Unreachable, "a socket that refuses");
-    drop(lock);
+    {
+        let host = claim(dir).unwrap();
+        // Dropping just the listener leaves the claim's lock held until scope exit.
+        drop(host.listener);
+        let private = dir.join("private.sock");
+        fs::rename(&host.socket, &private).unwrap();
+        assert_eq!(probe(dir), HostState::Unreachable, "no socket yet");
+        fs::rename(private, &host.socket).unwrap();
+        assert_eq!(probe(dir), HostState::Unreachable, "a socket that refuses");
+    }
     assert_eq!(probe(dir), HostState::Gone);
 }
 
@@ -54,15 +51,16 @@ fn a_host_that_holds_the_lock_but_does_not_answer_is_unreachable_not_gone() {
 fn a_refusing_socket_is_not_taken_while_another_host_holds_the_lock() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
-    let lock = hold_lock(dir);
-    drop(UnixListener::bind(dir.join(SOCKET)).unwrap());
-    let identity = || {
-        let socket = fs::symlink_metadata(dir.join(SOCKET)).unwrap();
-        (socket.dev(), socket.ino())
-    };
-    let before = identity();
-    assert!(matches!(claim(dir), Err(ClaimError::AlreadyRunning)));
-    assert_eq!(identity(), before, "untouched");
-    drop(lock);
+    {
+        let host = claim(dir).unwrap();
+        drop(host.listener);
+        let identity = || {
+            let socket = fs::symlink_metadata(&host.socket).unwrap();
+            (socket.dev(), socket.ino())
+        };
+        let before = identity();
+        assert!(matches!(claim(dir), Err(ClaimError::AlreadyRunning)));
+        assert_eq!(identity(), before, "untouched");
+    }
     assert!(claim(dir).is_ok(), "and taken once that host is gone");
 }
