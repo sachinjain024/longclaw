@@ -164,6 +164,24 @@ describe("installZoom", () => {
     await vi.waitFor(() => expect(readZoom()).toBe(90));
   });
 
+  /** ⌃- is the shell's undo; inside a terminal only ⌘ zooms (LC-291a 3.5). */
+  it("leaves ⌃ to the shell inside a terminal, and zooms on ⌘ there", async () => {
+    uninstall = installZoom();
+    const view = document.createElement("div");
+    view.className = "terminal-view";
+    const textarea = document.createElement("textarea");
+    view.append(textarea);
+    document.body.append(view);
+
+    const ctrl = press("-", { ctrlKey: true }, textarea);
+    expect(ctrl.defaultPrevented).toBe(false);
+    expect(api.zoomApp).not.toHaveBeenCalled();
+
+    const command = press("-", { metaKey: true }, textarea);
+    expect(command.defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(readZoom()).toBe(90));
+  });
+
   /** Capture phase: a surface that stops its own keys cannot swallow zoom. */
   it("is not stopped by a surface that stops propagation", async () => {
     uninstall = installZoom();

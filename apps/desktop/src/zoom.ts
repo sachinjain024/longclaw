@@ -24,6 +24,7 @@ import {
 } from "./api";
 import { forgetZoom, readZoom, rememberZoom } from "./devicePreferences";
 import { isChord } from "./keyContext";
+import { appKeepsTerminalKey, insideTerminal } from "./terminalKeys";
 
 /**
  * The zoom a keypress asks for, or `undefined` for one that is not a zoom chord.
@@ -100,6 +101,9 @@ export async function restoreZoom(): Promise<void> {
  */
 export function installZoom(): () => void {
   const onKeyDown = (event: KeyboardEvent) => {
+    // Inside a terminal ⌃ is the shell's (⌃- is its undo), and only ⌘ zooms:
+    // this runs in capture, ahead of the pane's fence (LC-291a 3.5).
+    if (insideTerminal(event.target) && !appKeepsTerminalKey(event)) return;
     const intent = zoomIntent(event);
     if (!intent) return;
     event.preventDefault();

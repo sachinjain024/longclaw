@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-15T11:55:49.449Z
+updated_at: 2026-12-15T15:35:53.123Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -114,6 +114,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 - **Every Ctrl+letter goes to the shell.** The Ctrl-as-⌘ rule in `keyContext.ts` is off inside a terminal.
 - **Esc goes to the shell** and never closes or clears app UI from inside a terminal.
 - **Option+key types the macOS character.** An "Option sends Esc+" setting can come later.
+- **⌘F opens the scrollback search** over the pane's top right (built in 3.5). Typing finds as it goes, Return and ⇧Return step through the matches, and Esc in its field closes it and gives focus back to the shell. It floats rather than taking a row, so opening it never resizes the PTY.
 - **⌘W:**
   - It closes the focused pane, and closing the last pane closes the terminal.
   - If nothing is running, it closes at once. Otherwise a warning says, in one generic sentence whatever it is (an agent, a command, a background job, or a pane's process), _A process is still running here. Closing stops it._ and offers _Close_ or _Cancel_ (settled in review of scene E).
@@ -314,7 +315,7 @@ The prototype review ran on PR #113 and settled on 2026-12-03 with all twelve sc
 
 ## Copy deck
 
-The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
+The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3 and the scrollback search's nine strings added in 3.5 (for review), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
 
 | id | kind | where | text | status |
 | --- | --- | --- | --- | --- |
@@ -362,6 +363,15 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `term.header.close.title.single` | title | Header action, a terminal with one pane | Close Terminal ⌘W | new |
 | `term.pane.aria` | aria-label | Each pane of a split terminal | {name}, pane {n} of {total} | new |
 | `term.pane.aria.single` | aria-label | An unsplit terminal's only pane | {name} | new |
+| `term.find.field` | placeholder | Scrollback search, over the pane's top right on ⌘F | Find | new |
+| `term.find.aria` | aria-label | The scrollback search's field | Find in {name} | new |
+| `term.find.none` | note (live region) | Beside the field when the scrollback has no match | No matches | new |
+| `term.find.previous` | aria-label | Scrollback search button | Previous match | new |
+| `term.find.previous.title` | title | Scrollback search button | Previous Match ⇧↵ | new |
+| `term.find.next` | aria-label | Scrollback search button | Next match | new |
+| `term.find.next.title` | title | Scrollback search button | Next Match ↵ | new |
+| `term.find.close` | aria-label | Scrollback search button | Close find | new |
+| `term.find.close.title` | title | Scrollback search button | Close Find Esc | new |
 | `menu.row.aria` | aria-label | A terminal row's context menu | {name} actions | new |
 | `menu.row.rename` | menu row | Terminal row menu | Rename | new |
 | `menu.row.splitv` | menu row | Terminal row menu, pane menu | Split Vertically | new |
@@ -482,7 +492,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 3.2 Terminals: ⌘T, palette New terminal, the Terminals heading's + and the empty state's New Terminal (deferred from 1.3), open in project root, login shell and environment, longclaw appended to PATH <!-- longclaw:item=ck_6a2863f2 -->
 - [x] 3.3 Terminals: sidebar list, automatic names, rename, reorder, row menu, pane menu, Clear terminal <!-- longclaw:item=ck_626541b6 -->
 - [x] 3.4 Terminals: tabs (⌃Tab, ⌘⇧[ ], ⌘K Tabs group), one-row terminal header, ticket panel beside a terminal; probe:header <!-- longclaw:item=ck_e48bef39 -->
-- [ ] 3.5 Terminals: keyboard ownership (fixed app list, Ctrl and Esc to the shell, Option types characters); ⌘F finds in the scrollback (the search add-on is loaded in 3.1) <!-- longclaw:item=ck_e1482749 -->
+- [x] 3.5 Terminals: keyboard ownership (fixed app list, Ctrl and Esc to the shell, Option types characters); ⌘F finds in the scrollback (the search add-on is loaded in 3.1) <!-- longclaw:item=ck_e1482749 -->
 - [ ] 3.6 Terminals: ⌘W pane/terminal close with running warning; Board not closable; Close Window loses ⌘W; ⌘⌥Q Quit and Stop All Terminals <!-- longclaw:item=ck_00d0318c -->
 - [ ] 3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (type icon, points, checklist pie) and labels row <!-- longclaw:item=ck_03c4e070 -->
 - [ ] 3.8 Terminals: row statuses (needs you, working, running, exited) and the rail's needs-you badge <!-- longclaw:item=ck_6497018b -->
@@ -2091,4 +2101,23 @@ changes:
     to: "true"
 -->
 ### Grok updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_66aeef24
+kind: update
+occurred_at: 2026-12-15T15:35:53.123Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_e1482749.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+3.5 done: inside a pane every key is the shell's but the fixed list (one rule, terminalKeys.ts), so ⌃+letter, Esc and ⌥+key reach the shell and no app handler; ⌘F opens a floating scrollback search. Its nine strings are new in the copy deck and want review.
 <!-- /longclaw:event -->

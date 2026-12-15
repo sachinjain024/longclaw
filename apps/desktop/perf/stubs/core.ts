@@ -449,16 +449,26 @@ export async function invoke<T>(
       return { id: `t${++terminalCount}`, pid: terminalCount } as T;
     }
     if (command === "terminal_attach") {
+      // One line of output, so ⌘F has scrollback to find in (3.5).
       (args?.onFrame as Channel<TerminalFrame>).onmessage({
         event: "snapshot",
-        data: { cols: 80, rows: 24, bytes: [] },
+        data: {
+          cols: 80,
+          rows: 24,
+          bytes: Array.from(new TextEncoder().encode("ready\r\n$ ")),
+        },
       });
       return terminalCount as T;
+    }
+    // What reached the shell, so `a11y:audit` can say a key went there (3.5).
+    if (command === "terminal_input") {
+      const sent = window as unknown as { terminalInput?: number[][] };
+      (sent.terminalInput ??= []).push(args?.bytes as number[]);
+      return undefined as T;
     }
     if (
       command === "terminal_resize" ||
       command === "terminal_detach" ||
-      command === "terminal_input" ||
       command === "terminal_clear"
     )
       return undefined as T;

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   chordDigit,
+  isComposing,
   PROJECT_CHORD_COUNT,
   singleKeyShortcutAllowed,
   textFieldAt,
@@ -134,5 +135,21 @@ describe("the project chord's digit", () => {
   it("refuses the shifted press and anything longer than a digit", () => {
     expect(press({ key: "!", metaKey: true, shiftKey: true })).toBeUndefined();
     expect(press({ key: "F1", metaKey: true })).toBeUndefined();
+  });
+});
+
+describe("isComposing", () => {
+  it("reads isComposing, and WebKit's keyCode 229 after compositionend", () => {
+    expect(
+      isComposing(
+        new KeyboardEvent("keydown", { key: "Enter", isComposing: true }),
+      ),
+    ).toBe(true);
+    expect(
+      isComposing(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229 })),
+    ).toBe(true);
+    expect(isComposing(new KeyboardEvent("keydown", { key: "Enter" }))).toBe(
+      false,
+    );
   });
 });

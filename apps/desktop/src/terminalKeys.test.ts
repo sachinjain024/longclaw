@@ -1,0 +1,161 @@
+// @vitest-environment jsdom
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  appKeepsTerminalKey,
+  fenceTerminalKeys,
+  insideTerminal,
+  isFindChord,
+  xtermSkipsKey,
+  type KeyPress,
+} from "./terminalKeys";
+
+function key(
+  name: string,
+  modifiers: Partial<Omit<KeyPress, "key">> = {},
+): KeyPress {
+  return {
+    key: name,
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    ...modifiers,
+  };
+}
+
+const cmd = (name: string, more: Partial<KeyPress> = {}) =>
+  key(name, { metaKey: true, ...more });
+
+describe("the keys a terminal pane leaves to the app (LC-291a 3.5)", () => {
+  it("keeps the fixed list", () => {
+    const kept = [
+      ...["k", "t", "w", "d", "q", "c", "v", "a", "f", "l"].map((k) => cmd(k)),
+      cmd("D", { shiftKey: true }),
+      ...["1", "5", "9"].map((k) => cmd(k)),
+      cmd("}", { shiftKey: true, code: "BracketRight" }),
+      cmd("{", { shiftKey: true, code: "BracketLeft" }),
+      key("Tab", { ctrlKey: true }),
+      key("Tab", { ctrlKey: true, shiftKey: true }),
+      cmd("œ", { altKey: true, code: "KeyQ" }),
+      cmd("=", {}),
+      cmd("+", { shiftKey: true }),
+      cmd("-"),
+      cmd("0"),
+      ...["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].map((k) =>
+        cmd(k, { altKey: true }),
+      ),
+    ];
+    for (const press of kept) {
+      expect(appKeepsTerminalKey(press), JSON.stringify(press)).toBe(true);
+    }
+  });
+
+  it("gives every ⌃+letter to the shell: Ctrl is not ⌘ there", () => {
+    for (const letter of "abcdefghijklmnopqrstuvwxyz") {
+      expect(appKeepsTerminalKey(key(letter, { ctrlKey: true }))).toBe(false);
+    }
+    for (const other of ["1", "9", "-", "=", "0", "[", "]"]) {
+      expect(appKeepsTerminalKey(key(other, { ctrlKey: true }))).toBe(false);
+    }
+  });
+
+  it("gives Esc, ⌥+key and plain keys to the shell", () => {
+    expect(appKeepsTerminalKey(key("Escape"))).toBe(false);
+    expect(appKeepsTerminalKey(key("é", { altKey: true, code: "KeyE" }))).toBe(
+      false,
+    );
+    expect(appKeepsTerminalKey(key("ArrowUp", { altKey: true }))).toBe(false);
+    expect(appKeepsTerminalKey(key("c"))).toBe(false);
+    expect(appKeepsTerminalKey(key("Tab"))).toBe(false);
+  });
+
+  it("gives the shell the app's other chords", () => {
+    for (const press of [
+      cmd(","),
+      cmd("z"),
+      cmd("Enter"),
+      cmd("p"),
+      cmd("F", { shiftKey: true }),
+      cmd("k", { ctrlKey: true }),
+      cmd("ArrowUp"),
+      cmd("x", { altKey: true, code: "KeyX" }),
+    ]) {
+      expect(appKeepsTerminalKey(press), JSON.stringify(press)).toBe(false);
+    }
+  });
+});
+
+describe("what xterm leaves alone", () => {
+  it("leaves a kept chord to the app, so ⌥⌘← is not also an arrow", () => {
+    expect(xtermSkipsKey(cmd("ArrowLeft", { altKey: true }))).toBe(true);
+    expect(xtermSkipsKey(cmd("k"))).toBe(true);
+    expect(xtermSkipsKey(key("Tab", { ctrlKey: true }))).toBe(true);
+  });
+
+  it("keeps Select All, Copy and Paste, which xterm answers itself", () => {
+    for (const k of ["a", "c", "v"]) expect(xtermSkipsKey(cmd(k))).toBe(false);
+  });
+
+  it("handles everything that is the shell's", () => {
+    expect(xtermSkipsKey(key("c", { ctrlKey: true }))).toBe(false);
+    expect(xtermSkipsKey(key("Escape"))).toBe(false);
+  });
+});
+
+describe("⌘F in a terminal", () => {
+  it("is ⌘F alone", () => {
+    expect(isFindChord(cmd("f"))).toBe(true);
+    expect(isFindChord(key("f", { ctrlKey: true }))).toBe(false);
+    expect(isFindChord(cmd("F", { shiftKey: true }))).toBe(false);
+  });
+});
+
+describe("the pane's fence", () => {
+  let cleanup: (() => void)[] = [];
+  afterEach(() => {
+    for (const undo of cleanup) undo();
+    cleanup = [];
+    document.body.innerHTML = "";
+  });
+
+  function pane() {
+    const view = document.createElement("div");
+    view.className = "terminal-view";
+    const textarea = document.createElement("textarea");
+    view.append(textarea);
+    document.body.append(view);
+    cleanup.push(fenceTerminalKeys(view));
+    const heard = vi.fn();
+    document.addEventListener("keydown", heard);
+    cleanup.push(() => document.removeEventListener("keydown", heard));
+    const press = (init: KeyboardEventInit) =>
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, ...init }),
+      );
+    return { textarea, heard, press };
+  }
+
+  it("stops the shell's keys before the app hears them", () => {
+    const { heard, press } = pane();
+    press({ key: "k", ctrlKey: true });
+    press({ key: "Escape" });
+    press({ key: ",", metaKey: true });
+    press({ key: "1", ctrlKey: true });
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it("lets the kept chords through", () => {
+    const { heard, press } = pane();
+    press({ key: "k", metaKey: true });
+    press({ key: "Tab", ctrlKey: true });
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("says what is inside a terminal", () => {
+    const { textarea } = pane();
+    expect(insideTerminal(textarea)).toBe(true);
+    expect(insideTerminal(document.body)).toBe(false);
+    expect(insideTerminal(null)).toBe(false);
+  });
+});

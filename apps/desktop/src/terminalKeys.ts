@@ -1,0 +1,114 @@
+/**
+ * Who a key pressed in a terminal pane belongs to (LC-291a 3.5; ticket
+ * § Keyboard, `keyboard-focus-map.md`, the terminals section).
+ *
+ * Inside a pane every key is the shell's except one fixed list of app chords.
+ * Everything else, every ⌃+letter and `Esc` included, goes to the shell and
+ * never reaches an app handler: the Ctrl-as-⌘ rule (`isChord`) is off there,
+ * and `Esc` never closes or clears app UI. ⌥+key types the macOS character,
+ * because xterm's `macOptionIsMeta` stays off.
+ *
+ * The list is written once, here, because two places ask it: xterm, which must
+ * not also send a kept chord to the shell (⌥⌘← is an arrow to it), and the
+ * pane's fence, which stops every other key before the app's listeners.
+ */
+
+import { isDockCloseChord, tabCycleDirection } from "./tabs";
+
+/** What these questions read of a key event. */
+export interface KeyPress {
+  key: string;
+  code?: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+}
+
+/** ⌘ and a letter, with nothing else held. */
+const COMMAND_LETTERS = new Set(["k", "t", "w", "d", "q", "c", "v", "a", "f"]);
+
+/** ⌘+ / ⌘− / ⌘0, read as `zoomIntent` reads them: `+` is `⇧=` on a US layout. */
+const ZOOM_KEYS = new Set(["=", "+", "-", "0"]);
+
+const ARROWS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+
+/**
+ * The letter a chord names. With ⌥ held a Mac layout composes the key (⌥Q is
+ * `œ`), so the physical key decides there.
+ */
+function letter(event: KeyPress): string {
+  if (event.altKey && event.code?.startsWith("Key")) {
+    return event.code.slice(3).toLowerCase();
+  }
+  return event.key.toLowerCase();
+}
+
+/**
+ * Whether the app keeps this key while a terminal pane has focus: ⌘K, ⌘T, ⌘W,
+ * ⌘D, ⇧⌘D, ⌘1–9, ⇧⌘[ / ⇧⌘], ⌃Tab / ⌃⇧Tab, ⌘Q, ⌥⌘Q, ⌘C / ⌘V / ⌘A, ⌘+ / ⌘− /
+ * ⌘0, ⌥⌘ + arrows and ⌘F, and ⌘L, which closes a docked ticket (3.4).
+ * Each is ⌘ itself, never ⌃ standing in for it, except ⌃Tab.
+ */
+export function appKeepsTerminalKey(event: KeyPress): boolean {
+  if (tabCycleDirection(event) !== undefined) return true;
+  if (isDockCloseChord(event)) return true;
+  if (!event.metaKey || event.ctrlKey) return false;
+  if (event.altKey) {
+    if (event.shiftKey) return false;
+    return ARROWS.has(event.key) || letter(event) === "q";
+  }
+  if (ZOOM_KEYS.has(event.key) || event.code === "Digit0") return true;
+  const name = letter(event);
+  if (event.shiftKey) return name === "d";
+  return COMMAND_LETTERS.has(name) || /^[1-9]$/.test(event.key);
+}
+
+/**
+ * Whether xterm should leave a key alone. A kept chord is the app's, so the
+ * shell must not see it too — except ⌘A, which is xterm's own Select All, and
+ * ⌘C / ⌘V, which arrive as the clipboard events xterm already answers.
+ */
+export function xtermSkipsKey(event: KeyPress): boolean {
+  if (!appKeepsTerminalKey(event)) return false;
+  if (event.metaKey && !event.altKey && !event.shiftKey && !event.ctrlKey) {
+    return !["a", "c", "v"].includes(event.key.toLowerCase());
+  }
+  return true;
+}
+
+/** ⌘F, which in a terminal finds in the scrollback rather than the board. */
+export function isFindChord(event: KeyPress): boolean {
+  return (
+    event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === "f"
+  );
+}
+
+/** The class of the box xterm draws a pane into: what "inside a terminal" means. */
+export const TERMINAL_VIEW_CLASS = "terminal-view";
+
+/** Whether a key event was aimed at a terminal pane's shell. */
+export function insideTerminal(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    target.closest(`.${TERMINAL_VIEW_CLASS}`) !== null
+  );
+}
+
+/**
+ * Stops every key the app does not keep at the pane, so no listener above it,
+ * the document's, the window's or React's root, sees it bubble. A listener
+ * that runs in capture runs first, and asks `insideTerminal` itself.
+ * Returns the removal.
+ */
+export function fenceTerminalKeys(element: HTMLElement): () => void {
+  const onKey = (event: KeyboardEvent) => {
+    if (!appKeepsTerminalKey(event)) event.stopPropagation();
+  };
+  element.addEventListener("keydown", onKey);
+  return () => element.removeEventListener("keydown", onKey);
+}
