@@ -5718,6 +5718,39 @@ html.theme-transition *::after {
   font-size: 11.5px;
 }
 
+/* What Quit and Stop All Terminals would stop (LC-291a 3.6): a terminal per
+   line, its name then its command, and the count past the first four. */
+.running-list {
+  display: grid;
+  gap: 4px;
+  margin: var(--lc-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.running-list li {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--lc-ink);
+  font-size: var(--lc-type-small-size);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.running-list code {
+  color: var(--lc-ink-2);
+  font: 400 12px var(--lc-font-mono);
+}
+
+.running-list .running-more,
+.confirm-body .running-note {
+  color: var(--lc-ink-3);
+}
+
+.confirm-body .running-note {
+  margin-top: var(--lc-space-2);
+}
+
 .confirm-actions {
   display: flex;
   justify-content: flex-end;

@@ -18,6 +18,14 @@
 //!   driven from a test, so the case checks the job is in `gui/<uid>`, the
 //!   domain launchd tears down at logout. Not run by `--self-test`.
 //!
+//! - **close** (checklist 3.6): the ⌘W rule against real processes. An idle
+//!   shell reads as not running; a foreground job and a background job read
+//!   as running. Closing each stops everything that was on its terminal, the
+//!   background job included, and the terminal leaves the list. Under
+//!   `--self-test` the host closes the shell alone and reads "running" from
+//!   the foreground group, and the case must see the background job missed
+//!   and left behind.
+//!
 //! The builds come from `LONGCLAW_PROBE_OLD_HOST` and `LONGCLAW_PROBE_NEW_HOST`,
 //! both this build by default. With `LONGCLAW_PROBE_SELF_TEST=1` the old host
 //! closes each PTY before sending it, and a case passes only if it sees the
@@ -32,6 +40,7 @@ use std::time::{Duration, Instant};
 use common::{wait_for, wait_until_listening, Client, TIMEOUT};
 use longclaw_terminal_host::agent::{self, Bootstrap, Job};
 use longclaw_terminal_host::claim::SOCKET;
+use longclaw_terminal_host::jobs;
 use longclaw_terminal_host::process::ProcessIdentity;
 use longclaw_terminal_host::protocol::{Message, Request};
 
@@ -312,6 +321,116 @@ fn launchd() -> Vec<String> {
         .any(|t| t.id == id && t.pid == pid && !t.exited);
     checks.check(adopted, "the new host has the terminal");
     checks.0
+}
+
+/// The close case: each check that failed, as a sentence.
+fn close() -> Vec<String> {
+    let build = build("LONGCLAW_PROBE_NEW_HOST");
+    println!("close: {}", build.display());
+    let dir = std::env::temp_dir().join(format!("lctpc-{}", std::process::id()));
+    let socket = dir.join(SOCKET);
+    let mut command = host(&build, &dir);
+    if self_test() {
+        command.env("LONGCLAW_TERMINAL_HOST_SABOTAGE", "close-shell-only");
+    }
+    let run = Run {
+        dir: dir.clone(),
+        hosts: vec![command.spawn().unwrap()],
+    };
+    wait_until_listening(&socket);
+
+    let mut checks = Checks::default();
+    // Everything any case saw on a terminal, killed at the end whatever the
+    // checks said, so a failing run leaves nothing behind.
+    let mut seen: Vec<ProcessIdentity> = Vec::new();
+    let cases = [
+        ("an idle shell", None, false),
+        ("a foreground job", Some("sleep 301"), true),
+        ("a background job", Some("sleep 302 &"), true),
+    ];
+    for (name, line, running) in cases {
+        let mut client = Client::connect(&socket);
+        let id = client.create();
+        client.attach(&id);
+        let expected = 1 + usize::from(running);
+        if let Some(line) = line {
+            client.type_line(&id, line);
+        }
+        let pid = Client::connect(&socket)
+            .list()
+            .into_iter()
+            .find(|t| t.id == id)
+            .unwrap()
+            .pid;
+        let shell = ProcessIdentity::of(pid).expect("the shell is running");
+        // Never the probe's own terminal: a shell just forked still has it,
+        // and what is on it is not this case's to stop.
+        let own = jobs::terminal_of(std::process::id());
+        let mut on_it = Vec::new();
+        eventually(TIMEOUT, || {
+            on_it = jobs::terminal_of(shell.pid)
+                .filter(|device| Some(*device) != own)
+                .map(jobs::on_terminal)
+                .unwrap_or_default();
+            on_it.len() >= expected
+        });
+        seen.extend(on_it.iter().copied());
+        // Settle on what the host says, so the job has had time to start.
+        let said = eventually(Duration::from_secs(3), || {
+            Client::connect(&socket)
+                .list()
+                .into_iter()
+                .any(|t| t.id == id && t.running == running)
+        });
+        checks.check(
+            said,
+            &format!(
+                "{name} reads as {}",
+                if running { "running" } else { "idle" }
+            ),
+        );
+
+        let mut closing = Client::connect(&socket);
+        closing.send(Request::Close { id: id.clone() });
+        checks.check(
+            matches!(closing.recv().0, Message::Closed { .. }),
+            &format!("{name}: the host answers closed"),
+        );
+        checks.check(
+            Client::connect(&socket).list().iter().all(|t| t.id != id),
+            &format!("{name}: the terminal leaves the list"),
+        );
+        let gone = eventually(jobs::GRACE + Duration::from_secs(2), || {
+            on_it.iter().all(|p| !p.is_alive())
+        });
+        checks.check(
+            gone && on_it.len() >= expected,
+            &format!(
+                "{name}: everything on its terminal stopped ({} processes)",
+                on_it.len()
+            ),
+        );
+    }
+    for process in &seen {
+        let _ = process.signal(libc::SIGKILL);
+    }
+    drop(run);
+    checks.0
+}
+
+#[test]
+#[ignore = "run by `npm run probe:terminal`"]
+fn probe_close() {
+    let findings = close();
+    if self_test() {
+        assert!(
+            !findings.is_empty(),
+            "self-test: the host left the background job running and the probe saw nothing wrong"
+        );
+        println!("self-test: the probe saw the background job missed and left running, as it must");
+    } else {
+        assert!(findings.is_empty(), "close failed: {findings:#?}");
+    }
 }
 
 #[test]

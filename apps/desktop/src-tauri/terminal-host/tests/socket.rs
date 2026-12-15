@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 
 use common::{wait_for, wait_until_listening, Client, SIZE, TIMEOUT};
 use longclaw_terminal_host::claim::{probe, HostState, SOCKET};
+use longclaw_terminal_host::jobs;
+use longclaw_terminal_host::process::ProcessIdentity;
 use longclaw_terminal_host::protocol::{
     write_frame, ErrorCode, Message, Request, Size, TerminalId, TerminalInfo, PROTOCOL_VERSION,
 };
@@ -292,6 +294,146 @@ fn a_list_names_what_each_terminal_runs_and_where() {
         info.cwd.map(|path| path.canonicalize().unwrap()),
         Some(folder.path().canonicalize().unwrap())
     );
+}
+
+/// The running rule (3.6): a terminal runs something while any process
+/// besides its shell is on it, in front or behind; alone, its shell is idle.
+#[test]
+fn a_terminal_is_running_while_a_job_is_in_front_or_behind() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    client.attach(&id);
+    client.type_line(&id, "echo ready-$((1+1))");
+    client.output_until("ready-2");
+    listed_when(&host, &id, |info| !info.running);
+
+    // `%1` rather than `$!`, which an interactive shell takes as history.
+    client.type_line(&id, "sleep 30 & echo behind-$((2+3))");
+    client.output_until("behind-5");
+    let info = listed_when(&host, &id, |info| info.running);
+    assert_eq!(info.command.as_deref(), Some("sh"), "the shell is in front");
+
+    client.type_line(&id, "kill %1; wait; echo idle-$((3+4))");
+    client.output_until("idle-7");
+    listed_when(&host, &id, |info| !info.running);
+
+    client.type_line(&id, "sleep 30");
+    listed_when(&host, &id, |info| {
+        info.running && info.command.as_deref() == Some("sleep 30")
+    });
+}
+
+/// Everything on terminal `id` now, the shell included.
+fn on_terminal(host: &Host, id: &TerminalId, at_least: usize) -> Vec<ProcessIdentity> {
+    let started = Instant::now();
+    loop {
+        let info = listed_when(host, id, |_| true);
+        let shell = ProcessIdentity::of(info.pid).expect("the shell is running");
+        // A shell just forked still has the test's own terminal.
+        let device = jobs::terminal_of(shell.pid)
+            .filter(|device| Some(*device) != jobs::terminal_of(std::process::id()));
+        let processes = device.map(jobs::on_terminal).unwrap_or_default();
+        if processes.len() >= at_least {
+            return processes;
+        }
+        assert!(started.elapsed() < TIMEOUT, "only {processes:?}");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn all_gone(processes: &[ProcessIdentity], wait: Duration) -> bool {
+    let started = Instant::now();
+    while processes.iter().any(ProcessIdentity::is_alive) {
+        if started.elapsed() > wait {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    true
+}
+
+/// ⌘W (3.6): closing hangs up the shell, its foreground job and its
+/// background job, answers `closed`, and the terminal leaves the list. Its
+/// pane's stream ends with the exit.
+#[test]
+fn closing_stops_the_shell_and_its_jobs_in_front_and_behind() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    client.attach(&id);
+    client.type_line(&id, "sleep 31 & sleep 32");
+    let processes = on_terminal(&host, &id, 3);
+
+    let mut closing = host.client();
+    closing.send(Request::Close { id: id.clone() });
+    assert_eq!(closing.recv().0, Message::Closed { id: id.clone() });
+    assert!(
+        host.client().list().iter().all(|info| info.id != id),
+        "a closed terminal is not listed"
+    );
+    assert_eq!(client.exit(), (None, Some(libc::SIGHUP)));
+    assert!(
+        all_gone(&processes, Duration::from_secs(1)),
+        "every process on it went with the hang-up: {processes:?}"
+    );
+    closing.send(Request::Close { id });
+    assert_eq!(closing.error(), ErrorCode::UnknownTerminal);
+}
+
+/// A job that ignores the hang-up is killed once the grace is over: closing
+/// stops it either way.
+#[test]
+fn closing_kills_a_job_that_ignores_the_hang_up() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    client.attach(&id);
+    client.type_line(&id, "sh -c \"trap '' HUP; exec sleep 33\" &");
+    let processes = on_terminal(&host, &id, 2);
+    // Time for the trap to be set and `sleep` to take the child's place.
+    thread::sleep(Duration::from_millis(300));
+    client.send(Request::Close { id: id.clone() });
+    // The pane's stream may carry output first; the answer is on its way.
+    let started = Instant::now();
+    loop {
+        if let (Message::Closed { .. }, _) = client.recv() {
+            break;
+        }
+        assert!(started.elapsed() < TIMEOUT);
+    }
+    thread::sleep(Duration::from_millis(500));
+    assert!(
+        processes.iter().any(ProcessIdentity::is_alive),
+        "the job ignored the hang-up"
+    );
+    assert!(
+        all_gone(&processes, jobs::GRACE + Duration::from_secs(2)),
+        "and was killed after the grace: {processes:?}"
+    );
+}
+
+/// _Quit and Stop All Terminals_ (3.6): every terminal is closed, and the
+/// answer waits until every process that was on one has gone.
+#[test]
+fn stopping_closes_every_terminal_and_waits_for_their_processes() {
+    let host = Host::start();
+    let mut client = host.client();
+    let first = client.create();
+    let second = client.create();
+    let mut typing = host.client();
+    typing.attach(&first);
+    typing.type_line(&first, "sleep 34 &");
+    let mut processes = on_terminal(&host, &first, 2);
+    processes.extend(on_terminal(&host, &second, 1));
+
+    client.send(Request::Stop);
+    assert_eq!(client.recv().0, Message::Stopped);
+    assert!(
+        processes.iter().all(|p| !p.is_alive()),
+        "nothing outlived the answer: {processes:?}"
+    );
+    assert!(host.client().list().is_empty());
 }
 
 #[test]

@@ -219,7 +219,9 @@
     "318": "- **The project column** (1.3, built behind the flag) follows the identity",
     "323": "new terminal becomes current and its pane takes keyboard focus.",
     "324": "- **Inside a terminal pane every key goes to the shell** (3.5, built behind the",
-    "334": "focus goes back to the shell."
+    "334": "focus goes back to the shell.",
+    "344": "- **⌘W** closes the focused pane, and the terminal with its last pane. With a",
+    "348": "(_Quit and Stop All Terminals_) asks first, listing what will stop."
   },
   "components.md": {
     "3": "> Phase 0, Step 1 deliverable. Everything below consumes `--lc-*` tokens from",

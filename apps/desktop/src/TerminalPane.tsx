@@ -10,6 +10,7 @@ export default function TerminalPane({
   name,
   active,
   onError,
+  onClose,
   ref,
 }: {
   id: string;
@@ -17,6 +18,8 @@ export default function TerminalPane({
   /** The open tab. A pane that is not showing stays mounted, so its scroll does. */
   active?: boolean;
   onError: (error: AppError) => void;
+  /** The pane menu's _Close Pane_: this terminal's close (3.6). */
+  onClose?: (id: string) => void;
   ref?: Ref<TerminalViewHandle>;
 }) {
   const session = useMemo(() => terminalSession(id, onError), [id, onError]);
@@ -27,6 +30,7 @@ export default function TerminalPane({
       name={name}
       active={active}
       focusOnOpen={active}
+      onClose={onClose && (() => onClose(id))}
       onOpenLink={(url) =>
         void openTerminalLink(url).catch((error) =>
           onError(normalizeError(error)),

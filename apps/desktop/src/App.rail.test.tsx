@@ -102,6 +102,9 @@ vi.mock("./TicketPanel", async (importOriginal) => ({
 }));
 
 vi.mock("./api", () => ({
+  closeTerminal: vi.fn(),
+  listenForQuitAndStop: vi.fn(async () => () => {}),
+  quitAndStopTerminals: vi.fn(),
   createTerminal: vi.fn(),
   editTicket: vi.fn(),
   listTerminals: vi.fn(),
@@ -456,6 +459,7 @@ describe("naming and arranging terminals (LC-291a 3.3)", () => {
         title: null,
         cwd: "/tmp/Bravo",
         command: "zsh",
+        running: false,
       },
     ];
     const column = await openTerminals(1);
@@ -477,6 +481,7 @@ describe("naming and arranging terminals (LC-291a 3.3)", () => {
         title: null,
         cwd: "/tmp/Bravo",
         command: "zsh",
+        running: false,
       },
     ];
     const column = await openTerminals(1);
@@ -999,5 +1004,214 @@ describe("tabs and the terminal header (LC-291a 3.4)", () => {
         await screen.findByRole("group", { name: "Terminal" }),
       ).toBeTruthy();
     });
+  });
+});
+
+describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () => {
+  let summaries: api.TerminalSummary[];
+  const summary = (
+    id: string,
+    running = false,
+    command = "zsh",
+  ): api.TerminalSummary => ({
+    id,
+    exited: false,
+    title: null,
+    cwd: `/tmp/${id}`,
+    command,
+    running,
+  });
+  beforeEach(() => {
+    let created = 0;
+    summaries = [];
+    vi.mocked(api.createTerminal).mockImplementation(async () => {
+      created += 1;
+      summaries = [...summaries, summary(`t${created}`)];
+      return { id: `t${created}`, pid: created };
+    });
+    vi.mocked(api.listTerminals).mockImplementation(async () => summaries);
+    vi.mocked(api.closeTerminal).mockImplementation(async (id) => {
+      summaries = summaries.filter((one) => one.id !== id);
+    });
+    vi.mocked(api.quitAndStopTerminals).mockResolvedValue(undefined);
+  });
+
+  async function openTerminals(count: number) {
+    const rail = await openApp();
+    fireEvent.click(within(rail).getByRole("button", { name: "Alpha, ⌘1" }));
+    const column = await screen.findByRole("navigation", { name: "Alpha" });
+    for (let made = 1; made <= count; made += 1) {
+      fireEvent.keyDown(document, { key: "t", metaKey: true });
+      await waitFor(() =>
+        expect(column.querySelectorAll(".terminal-row")).toHaveLength(made),
+      );
+    }
+    // Named once the sidebar's poll has described every one of them.
+    await waitFor(
+      () =>
+        expect(
+          [...column.querySelectorAll(".terminal-row")].every((row) =>
+            row.textContent?.endsWith("· zsh"),
+          ),
+        ).toBe(true),
+      { timeout: 2500 },
+    );
+    return column;
+  }
+  const rows = (column: HTMLElement) =>
+    column.querySelectorAll(".terminal-row").length;
+  const board = (column: HTMLElement) =>
+    within(column).getByRole("button", { name: "Board" });
+
+  it("closes an idle terminal at once, and the tab goes to the next one", async () => {
+    const column = await openTerminals(2);
+    // Creating selects: t2 is open. Open t1, the first of two.
+    fireEvent.click(
+      await within(column).findByRole("button", { name: "t1 · zsh" }),
+    );
+    fireEvent.keyDown(document, { key: "w", metaKey: true });
+    await waitFor(() => expect(rows(column)).toBe(1));
+    expect(api.closeTerminal).toHaveBeenCalledExactlyOnceWith("t1");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      within(column)
+        .getByRole("button", { name: "t2 · zsh" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+
+    fireEvent.keyDown(document, { key: "w", metaKey: true });
+    await waitFor(() => expect(rows(column)).toBe(0));
+    expect(board(column).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("does nothing on Board, which cannot be closed", async () => {
+    const column = await openTerminals(1);
+    fireEvent.click(board(column));
+    const press = new KeyboardEvent("keydown", {
+      key: "w",
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(press);
+    // Left alone, so the Mac beeps rather than the window closing.
+    expect(press.defaultPrevented).toBe(false);
+    await new Promise((settle) => setTimeout(settle, 20));
+    expect(api.closeTerminal).not.toHaveBeenCalled();
+    expect(rows(column)).toBe(1);
+  });
+
+  it("asks before stopping what runs, and Cancel keeps it", async () => {
+    const column = await openTerminals(1);
+    await within(column).findByRole("button", { name: "t1 · zsh" });
+    // A job behind the prompt: the shell is in front, and it still counts.
+    summaries = [summary("t1", true)];
+    fireEvent.keyDown(document, { key: "w", metaKey: true });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Close “t1 · zsh”?",
+    });
+    expect(dialog.textContent).toContain(
+      "A process is still running here. Closing stops it.",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.closeTerminal).not.toHaveBeenCalled();
+    expect(rows(column)).toBe(1);
+
+    fireEvent.click(
+      document.querySelector(
+        ".terminal-header [aria-label='Close terminal']",
+      ) as HTMLElement,
+    );
+    const again = await screen.findByRole("dialog", {
+      name: "Close “t1 · zsh”?",
+    });
+    fireEvent.click(within(again).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(rows(column)).toBe(0));
+    expect(api.closeTerminal).toHaveBeenCalledExactlyOnceWith("t1");
+  });
+
+  it("closes a row's terminal from its menu", async () => {
+    const column = await openTerminals(2);
+    fireEvent.contextMenu(
+      await within(column).findByRole("button", { name: "t1 · zsh" }),
+    );
+    const menu = await screen.findByRole("menu", { name: "t1 · zsh actions" });
+    fireEvent.click(
+      within(menu).getByRole("menuitem", { name: /Close Terminal/ }),
+    );
+    await waitFor(() => expect(rows(column)).toBe(1));
+    expect(api.closeTerminal).toHaveBeenCalledExactlyOnceWith("t1");
+    // t2 was open, and stays open.
+    expect(
+      within(column)
+        .getByRole("button", { name: "t2 · zsh" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+  });
+
+  it("quits at once with ⌥⌘Q when nothing runs", async () => {
+    await openTerminals(1);
+    fireEvent.keyDown(document, {
+      key: "œ",
+      code: "KeyQ",
+      metaKey: true,
+      altKey: true,
+    });
+    await waitFor(() =>
+      expect(api.quitAndStopTerminals).toHaveBeenCalledOnce(),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("lists what runs before ⌥⌘Q stops it, and Cancel stops nothing", async () => {
+    await openTerminals(1);
+    summaries = [
+      summary("t1", true, "claude"),
+      ...Array.from({ length: 5 }, (_, index) =>
+        summary(`x${index}`, true, "npm run dev"),
+      ),
+    ];
+    fireEvent.keyDown(document, {
+      key: "œ",
+      code: "KeyQ",
+      metaKey: true,
+      altKey: true,
+    });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Quit and stop all terminals?",
+    });
+    const items = [...dialog.querySelectorAll(".running-list li")].map(
+      (item) => item.textContent,
+    );
+    // Named as the sidebar names them, across every project; an automatic
+    // name already says its command.
+    expect(items).toEqual([
+      "t1 · claude",
+      "x0 · npm run dev",
+      "x1 · npm run dev",
+      "x2 · npm run dev",
+      "and 2 more",
+    ]);
+    expect(dialog.textContent).toContain(
+      "Use ⌘Q to only quit the app. The processes keep running and will be here when you open the app again.",
+    );
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.quitAndStopTerminals).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document, {
+      key: "œ",
+      code: "KeyQ",
+      metaKey: true,
+      altKey: true,
+    });
+    const again = await screen.findByRole("dialog", {
+      name: "Quit and stop all terminals?",
+    });
+    fireEvent.click(
+      within(again).getByRole("button", { name: "Quit and Stop" }),
+    );
+    expect(api.quitAndStopTerminals).toHaveBeenCalledOnce();
   });
 });

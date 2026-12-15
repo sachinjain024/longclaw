@@ -11,6 +11,7 @@ function header(
 ) {
   const onRename = vi.fn();
   const onOpenTicket = vi.fn();
+  const onClose = vi.fn();
   render(
     <TerminalHeader
       id="t1"
@@ -20,10 +21,11 @@ function header(
       showTicketChip
       onRename={onRename}
       onOpenTicket={onOpenTicket}
+      onClose={onClose}
       {...overrides}
     />,
   );
-  return { onRename, onOpenTicket };
+  return { onRename, onOpenTicket, onClose };
 }
 
 describe("the terminal header (LC-291a 3.4)", () => {
@@ -37,10 +39,17 @@ describe("the terminal header (LC-291a 3.4)", () => {
     expect(
       screen.getByRole("button", { name: "Split horizontally" }),
     ).toBeTruthy();
-    const close = screen.getByRole("button", { name: "Close terminal" });
-    expect(close.getAttribute("aria-disabled")).toBe("true");
-    expect(close.getAttribute("aria-keyshortcuts")).toBeNull();
     expect(screen.queryByText("Idle")).toBeNull();
+  });
+
+  it("closes the terminal as ⌘W does, and says so (3.6)", () => {
+    const { onClose } = header();
+    const close = screen.getByRole("button", { name: "Close terminal" });
+    expect(close.getAttribute("aria-disabled")).toBeNull();
+    expect(close.getAttribute("title")).toBe("Close Terminal ⌘W");
+    expect(close.getAttribute("aria-keyshortcuts")).toBe("Meta+W");
+    fireEvent.click(close);
+    expect(onClose).toHaveBeenCalledWith("t1");
   });
 
   it("renames in place, and an empty name restores the automatic one", () => {
@@ -96,6 +105,7 @@ describe("the terminal header (LC-291a 3.4)", () => {
       exited: false,
       showTicketChip: false,
       onRename,
+      onClose: vi.fn(),
     };
     const { rerender } = render(<TerminalHeader id="t1" {...props} />);
     fireEvent.doubleClick(screen.getByText("longclaw · zsh"));

@@ -7,9 +7,11 @@
  *
  *   --old <path>   the host build handing over (default: this checkout's)
  *   --new <path>   the host build receiving (default: this checkout's)
- *   --self-test    the old host closes each PTY before sending it; passes
- *                  only if the probe sees the shell lost. Needs a debug build
- *                  as the old host, since release builds ignore the sabotage.
+ *   --self-test    the old host closes each PTY before sending it, and the
+ *                  close case's host closes a shell alone and misses its
+ *                  background job; passes only if the probe sees the shell
+ *                  lost and the job left behind. Needs debug builds, since
+ *                  release builds ignore the sabotage.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";

@@ -17,8 +17,11 @@ import {
   chooseProjectFolder,
   commandLineStatus,
   createProjectInFolder,
+  closeTerminal,
   createTerminal,
+  listenForQuitAndStop,
   listTerminals,
+  quitAndStopTerminals,
   createTicket,
   attachSource,
   editTicket,
@@ -60,6 +63,17 @@ import {
   TERMINAL_COLUMN_FALLBACK_PX,
 } from "./tabs";
 import type { TerminalViewHandle } from "./TerminalView";
+import {
+  closeNeedsWarning,
+  quitStopLines,
+  tabAfterClose,
+  type RunningLine,
+} from "./terminalClose";
+import {
+  CloseTerminalConfirm,
+  QuitAndStopConfirm,
+} from "./TerminalCloseDialogs";
+import { isCloseChord, isQuitAndStopChord } from "./terminalKeys";
 import { classes } from "./classes";
 import { TERMINALS, loadTerminalPane } from "./features";
 import { copyToClipboard } from "./clipboard";
@@ -779,6 +793,116 @@ export function App() {
     );
   }, [project, setError]);
   /**
+   * ⌘W's close (LC-291a 3.6). A terminal running anything asks first; the
+   * host is asked at the press, so a job started a moment ago counts. What
+   * is closed leaves its project's list and its name, and the tab moves to
+   * the terminal that took its place, or to Board.
+   */
+  const [closing, setClosing] = useState<{ id: string; name: string }>();
+  const finishClose = useCallback(
+    (id: string) => {
+      const projectId = Object.keys(terminals).find((key) =>
+        terminals[key].ids.includes(id),
+      );
+      void closeTerminal(id).then(
+        () => {
+          let next: string | undefined;
+          setTerminals((current) => {
+            const owner = projectId && current[projectId];
+            if (!projectId || !owner) return current;
+            next = tabAfterClose(owner.ids, id, owner.selected);
+            const names = { ...owner.names };
+            delete names[id];
+            return {
+              ...current,
+              [projectId]: {
+                ids: owner.ids.filter((one) => one !== id),
+                selected: next,
+                names,
+              },
+            };
+          });
+          // After the tab it lands on is drawn: a pane, or Board's surface.
+          requestAnimationFrame(() => {
+            if (next !== undefined) terminalPane.current?.focus();
+            else focusSurface();
+          });
+        },
+        (error) => setError(normalizeError(error)),
+      );
+    },
+    [terminals, setError],
+  );
+  const requestClose = useCallback(
+    (id: string) => {
+      if (!TERMINALS) return;
+      const row = terminalRows.find((one) => one.id === id);
+      void listTerminals().then(
+        (list) => {
+          const summary = list.find((one) => one.id === id);
+          if (closeNeedsWarning(summary))
+            setClosing({ id, name: row?.name ?? automaticName(summary) });
+          else finishClose(id);
+        },
+        (error) => setError(normalizeError(error)),
+      );
+    },
+    [finishClose, setError, terminalRows],
+  );
+  /**
+   * _Quit and Stop All Terminals_, ⌥⌘Q or the app menu (LC-291a 3.6). With
+   * anything running, across every project, it lists it and asks; otherwise
+   * it stops the host and quits at once.
+   */
+  const [quitStop, setQuitStop] = useState<{
+    lines: RunningLine[];
+    more: number;
+    stopping: boolean;
+  }>();
+  const nameOf = useCallback(
+    (summary: TerminalSummary) => {
+      for (const group of Object.values(terminals)) {
+        const given = group.names?.[summary.id];
+        if (given) return given;
+      }
+      return automaticName(summary);
+    },
+    [terminals],
+  );
+  const quitAndStop = useCallback(() => {
+    void quitAndStopTerminals().catch((error) =>
+      setError(normalizeError(error)),
+    );
+  }, [setError]);
+  const requestQuitAndStop = useCallback(() => {
+    if (!TERMINALS) return;
+    void listTerminals().then(
+      (list) => {
+        const { shown, more } = quitStopLines(list, nameOf);
+        if (shown.length === 0) quitAndStop();
+        else setQuitStop({ lines: shown, more, stopping: false });
+      },
+      // No host to ask is nothing running to warn about.
+      () => quitAndStop(),
+    );
+  }, [nameOf, quitAndStop]);
+  useEffect(() => {
+    if (!TERMINALS) return;
+    let stop: (() => void) | undefined;
+    let removed = false;
+    listenForQuitAndStop(() => requestQuitAndStop()).then(
+      (unlisten) => {
+        if (removed) unlisten();
+        else stop = unlisten;
+      },
+      () => {},
+    );
+    return () => {
+      removed = true;
+      stop?.();
+    };
+  }, [requestQuitAndStop]);
+  /**
    * The header's ticket chip. Unlike Board and ⌘K, it does not leave the
    * terminal, and it does not touch the ticket Board has open (LC-291a 3.4).
    * The dock is its own key. 3.7 is what first calls this.
@@ -1023,6 +1147,32 @@ export function App() {
         if (!event.repeat) newTerminal();
         return;
       }
+      // ⌥⌘Q from anywhere, a pane included: the page takes it before the
+      // app menu's item, so the two cannot both run (LC-291a 3.6).
+      if (TERMINALS && isQuitAndStopChord(event)) {
+        event.preventDefault();
+        if (!event.repeat && !quitStop) requestQuitAndStop();
+        return;
+      }
+      // ⌘W closes the open terminal. Board cannot be closed: the press is
+      // left alone, and with Close Window no longer holding ⌘W the Mac beeps.
+      // Nor does it reach past a layer, or close the terminal from inside
+      // the ticket docked beside it.
+      if (TERMINALS && isCloseChord(event)) {
+        if (
+          !selectedTerminal ||
+          overlayOpen ||
+          closing ||
+          quitStop ||
+          layerIsOpen() ||
+          (event.target instanceof Element &&
+            event.target.closest(".ticket-panel"))
+        )
+          return;
+        event.preventDefault();
+        if (!event.repeat) requestClose(selectedTerminal);
+        return;
+      }
       if (isChord(event, "k")) {
         event.preventDefault();
         if (paletteOpen) return;
@@ -1158,7 +1308,11 @@ export function App() {
     // found it; `keyboard-focus-map.md:32` is the line it was breaking.
   }, [
     clearFilter,
+    closing,
     newTerminal,
+    quitStop,
+    requestClose,
+    requestQuitAndStop,
     createSurface,
     filtering,
     localProjects,
@@ -2748,6 +2902,7 @@ export function App() {
               onSelect={selectTab}
               onRenameTerminal={renameTerminal}
               onMoveTerminal={moveTerminal}
+              onCloseTerminal={requestClose}
             />
           )}
           {!TERMINALS && (
@@ -3161,6 +3316,7 @@ export function App() {
                         showTicketChip={canDock}
                         onRename={renameTerminal}
                         onOpenTicket={openDockedTicket}
+                        onClose={requestClose}
                       />
                     )}
                     {terminalRows.map((row) => (
@@ -3180,6 +3336,7 @@ export function App() {
                             name={row.name}
                             active={row.id === selectedTerminal}
                             onError={setError}
+                            onClose={requestClose}
                           />
                         </Suspense>
                       </div>
@@ -3344,6 +3501,34 @@ export function App() {
             project={removingProject}
             onCancel={() => setRemovingProject(undefined)}
             onConfirm={() => void forgetProject(removingProject.id)}
+          />
+        )}
+
+        {/* ⌘W on a terminal running anything, and ⌥⌘Q with anything running
+          (LC-291a 3.6, review of scene E). */}
+        {TERMINALS && closing && (
+          <CloseTerminalConfirm
+            name={closing.name}
+            onCancel={() => setClosing(undefined)}
+            onConfirm={() => {
+              setClosing(undefined);
+              finishClose(closing.id);
+            }}
+          />
+        )}
+        {TERMINALS && quitStop && (
+          <QuitAndStopConfirm
+            lines={quitStop.lines}
+            more={quitStop.more}
+            stopping={quitStop.stopping}
+            onCancel={() => setQuitStop(undefined)}
+            onConfirm={() => {
+              setQuitStop({ ...quitStop, stopping: true });
+              void quitAndStopTerminals().catch((error) => {
+                setQuitStop(undefined);
+                setError(normalizeError(error));
+              });
+            }}
           />
         )}
 

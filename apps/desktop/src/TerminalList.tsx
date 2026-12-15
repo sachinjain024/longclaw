@@ -33,9 +33,10 @@ export interface TerminalRow {
  *   automatic name, and focus goes back to the row. Focus is in the sidebar,
  *   not the shell, so `Esc` is the app's.
  * - A drag or `⌥↑` / `⌥↓` reorders; new terminals arrive at the bottom.
- * - Right-click, `⇧F10` or the context-menu key opens the row's menu. Its other
- *   rows arrive with what they do: the splits (5.1), _Open Ticket_ (3.7),
- *   _Restart Shell_ (3.8) and _Close Terminal_ (3.6).
+ * - Right-click, `⇧F10` or the context-menu key opens the row's menu:
+ *   _Rename_, a rule, then _Close Terminal_ (3.6). Its other rows arrive with
+ *   what they do: the splits (5.1), _Open Ticket_ (3.7) and _Restart Shell_
+ *   (3.8).
  */
 export function TerminalList(props: {
   rows: readonly TerminalRow[];
@@ -45,6 +46,8 @@ export function TerminalList(props: {
   onRename: (id: string, name: string | undefined) => void;
   /** Where a row was let go, as an index with the moving row taken out. */
   onMove: (id: string, landing: number) => void;
+  /** _Close Terminal_: ⌘W's close, asking first when anything runs (3.6). */
+  onClose: (id: string) => void;
 }) {
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
   const [focusId, setFocusId] = useState<string>();
@@ -247,6 +250,7 @@ export function TerminalList(props: {
           point={menu.point}
           anchor={rowRefs.current.get(menu.id) ?? null}
           onRename={() => setRenaming(menu.id)}
+          onCloseTerminal={() => props.onClose(menu.id)}
           onClose={() => setMenu(undefined)}
         />
       )}
@@ -301,6 +305,7 @@ function RowMenu(props: {
   point?: Point;
   anchor: HTMLElement | null;
   onRename: () => void;
+  onCloseTerminal: () => void;
   onClose: () => void;
 }) {
   useFocusReturn(props.anchor);
@@ -315,6 +320,15 @@ function RowMenu(props: {
       id: "rename",
       label: "Rename",
       run: props.onRename,
+    },
+    { kind: "rule", id: "close-rule" },
+    {
+      kind: "action",
+      id: "close",
+      label: "Close Terminal",
+      // A terminal has one pane until splits (5.1), so ⌘W closes it.
+      hint: "⌘W",
+      run: props.onCloseTerminal,
     },
   ];
   return (

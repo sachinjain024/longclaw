@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-15T16:39:57.349Z
+updated_at: 2026-12-15T17:11:51.611Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -495,7 +495,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 3.5 Terminals: keyboard ownership (fixed app list, Ctrl and Esc to the shell, Option types characters); ⌘F finds in the scrollback (the search add-on is loaded in 3.1) <!-- longclaw:item=ck_e1482749 -->
 - [ ] 3.5a Terminals: copy review of the nine new term.find.* rows in the copy deck (⌘F search bar, added in 3.5) <!-- longclaw:item=ck_a47e46fc -->
 - [ ] 3.5b Terminals: manual check of the ⌘F field with a real Japanese IME in the built app — Return commits a candidate without stepping, Esc cancels it without closing the bar <!-- longclaw:item=ck_e4f75a5e -->
-- [ ] 3.6 Terminals: ⌘W pane/terminal close with running warning; Board not closable; Close Window loses ⌘W; ⌘⌥Q Quit and Stop All Terminals <!-- longclaw:item=ck_00d0318c -->
+- [x] 3.6 Terminals: ⌘W pane/terminal close with running warning; Board not closable; Close Window loses ⌘W; ⌘⌥Q Quit and Stop All Terminals <!-- longclaw:item=ck_00d0318c -->
 - [ ] 3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (type icon, points, checklist pie) and labels row <!-- longclaw:item=ck_03c4e070 -->
 - [ ] 3.8 Terminals: row statuses (needs you, working, running, exited) and the rail's needs-you badge <!-- longclaw:item=ck_6497018b -->
 - [ ] 3.9 Terminals: removing a project stops its terminals; unreachable project keeps live shells, blocks new ones <!-- longclaw:item=ck_6d4b7394 -->
@@ -2171,4 +2171,22 @@ changes:
     to: "18"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_abad141f
+kind: update
+occurred_at: 2026-12-15T17:11:51.611Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_00d0318c.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+3.6 built behind the terminals flag. ⌘W closes the open terminal: the host is asked at the press whether anything runs (protocol 5's running rule: any process besides the shell on the PTY's device, so a background job counts). An idle shell closes at once; otherwise 'Close “{name}”?' asks, focus on Cancel. Closing hangs up every process on the terminal, the shell included, and kills any still there after 2s; the tab moves to the next terminal or Board. The header's Close (Close Terminal ⌘W), the row menu's Close Terminal and the pane menu's Close Pane do the same; until splits (5.1) a terminal is its one pane, so close.title.pane waits. ⌘W on Board is left alone, and with terminals on the native menu's Close Window (File and Window) has no shortcut, so it beeps. ⌥⌘Q and the new app-menu item Quit and Stop All Terminals list what runs across projects (four, then 'and N more'; the command is left out when the automatic name already ends with it) and ask; with nothing running they quit at once. Confirming stops every terminal in the host, boots the launchd job out and exits. probe:terminal has a close case (idle, foreground job, background job) with a self-test sabotage; a11y:audit A13 walks both dialogs. Not driven here: the native menu in a running app.
 <!-- /longclaw:event -->

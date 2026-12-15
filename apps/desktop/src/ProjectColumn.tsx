@@ -22,6 +22,8 @@ export function ProjectColumn(props: {
   onSelect: (id?: string) => void;
   onRenameTerminal: (id: string, name: string | undefined) => void;
   onMoveTerminal: (id: string, landing: number) => void;
+  /** A row menu's _Close Terminal_ (LC-291a 3.6). */
+  onCloseTerminal: (id: string) => void;
 }) {
   const refusal = props.unreachable ? MISSING_TERMINAL_FOLDER : undefined;
   function board() {
@@ -78,6 +80,7 @@ export function ProjectColumn(props: {
             onSelect={props.onSelect}
             onRename={props.onRenameTerminal}
             onMove={props.onMoveTerminal}
+            onClose={props.onCloseTerminal}
           />
         ) : (
           <>

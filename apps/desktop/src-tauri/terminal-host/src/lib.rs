@@ -7,13 +7,15 @@
 //!
 //! Built so far: its socket protocol, PTYs and snapshots (checklist 2.1); the
 //! one-host claim, the lock and the peer check (2.2); the handover between
-//! builds (2.3); and the launchd job that runs it (2.4).
+//! builds (2.3); the launchd job that runs it (2.4); and what a terminal is
+//! running, and stopping it, for ⌘W and _Quit and Stop All Terminals_ (3.6).
 
 pub mod agent;
 pub mod claim;
 pub mod foreground;
 pub mod handoff;
 pub mod host;
+pub mod jobs;
 pub mod process;
 pub mod protocol;
 pub mod pty;

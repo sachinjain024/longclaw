@@ -12,15 +12,31 @@ export interface PaneActions {
   paste: (text: string) => void;
   selectAll: () => void;
   clear: () => void;
+  /** _Close Pane_: ⌘W's close, asking first when anything runs (3.6). */
+  close?: () => void;
 }
 
 /**
  * A pane's right-click menu (LC-291a 3.3; copy deck `menu.pane.*`): Copy,
- * Paste, Select All and Clear Terminal. The rule and the splits and _Close
- * Pane_ under it arrive with splits (5.1) and ⌘W (3.6).
+ * Paste, Select All and Clear Terminal, then a rule and _Close Pane_ (3.6).
+ * The splits join _Close Pane_ under the rule with 5.1; until then a terminal
+ * has one pane, and closing it closes the terminal, as ⌘W does.
  */
 export function paneMenuItems(actions: PaneActions): MenuItem[] {
   const raise = useMutationStore.getState().raise;
+  const close = actions.close;
+  const closing: MenuItem[] = close
+    ? [
+        { kind: "rule", id: "close-rule" },
+        {
+          kind: "action",
+          id: "close",
+          label: "Close Pane",
+          hint: "⌘W",
+          run: close,
+        },
+      ]
+    : [];
   return [
     {
       kind: "action",
@@ -63,6 +79,7 @@ export function paneMenuItems(actions: PaneActions): MenuItem[] {
       label: "Clear Terminal",
       run: actions.clear,
     },
+    ...closing,
   ];
 }
 

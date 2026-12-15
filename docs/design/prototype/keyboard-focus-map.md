@@ -340,7 +340,7 @@ This section is appended so that no cited line above it moves.
   Board cannot be closed, and each project remembers the tab it was on.
 - **⌘D** splits the focused pane side by side, **⇧⌘D** stacked (5.1); ⌥⌘ +
   arrows move between panes. Split Vertically, Split Horizontally and Close
-  are Tab stops in the header (3.4); a press waits for 5.1 and 3.6.
+  are Tab stops in the header (3.4); Close is ⌘W's (3.6), the splits wait for 5.1.
 - **⌘W** closes the focused pane, and the terminal with its last pane. With a
   process running it asks first (_Close_ / _Cancel_, focus on Cancel). On Board
   it does nothing. _Close Window_ has no shortcut.

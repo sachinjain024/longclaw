@@ -515,11 +515,41 @@ export interface TerminalSummary {
   cwd: string | null;
   /** The foreground process's command line: `zsh`, `npm run dev`. */
   command: string | null;
+  /**
+   * Whether anything besides the shell is on it, in front or behind (the
+   * host's running rule, LC-291a 3.6): ⌘W asks before closing it.
+   */
+  running: boolean;
 }
 
 /** Every terminal the host holds, across projects. */
 export async function listTerminals(): Promise<TerminalSummary[]> {
   return invoke("terminal_list");
+}
+
+/**
+ * Close a terminal: everything on it is stopped, the shell included, and the
+ * host forgets it (LC-291a 3.6). Ask first when it is `running`.
+ */
+export async function closeTerminal(id: string): Promise<void> {
+  return invoke("terminal_close", { id });
+}
+
+/**
+ * _Quit and Stop All Terminals_ (LC-291a 3.6): stop every terminal, stop the
+ * host, and quit. It does not come back.
+ */
+export async function quitAndStopTerminals(): Promise<void> {
+  return invoke("terminal_quit_and_stop");
+}
+
+/** The native menu's _Quit and Stop All Terminals_ (`terminal/menu.rs`). */
+const QUIT_AND_STOP_EVENT_NAME = "longclaw://quit-and-stop";
+
+export async function listenForQuitAndStop(
+  handler: () => void,
+): Promise<UnlistenFn> {
+  return listen(QUIT_AND_STOP_EVENT_NAME, () => handler());
 }
 
 /**

@@ -41,6 +41,8 @@ use crate::core::{AppError, AppResult, ErrorCode};
 const LAUNCH_PATIENCE: Duration = Duration::from_secs(5);
 /// How long a host has to answer `hello` or a request.
 const ANSWER_PATIENCE: Duration = Duration::from_secs(5);
+/// What `stop` may take besides: the grace before the kill, and the kill.
+const STOP_PATIENCE: Duration = Duration::from_secs(5);
 
 /// Starts a host in the client's folder. The app's loads the launchd job
 /// ([`launch_with_launchd`]); a test's serves one in-process.
@@ -68,6 +70,8 @@ pub struct TerminalSummary {
     pub title: Option<String>,
     pub cwd: Option<String>,
     pub command: Option<String>,
+    /// Whether anything besides the shell is on it (LC-291a 3.6): ⌘W warns.
+    pub running: bool,
 }
 
 /// One attached pane: the writing half of its connection, behind a lock of its
@@ -137,8 +141,43 @@ impl HostClient {
                     title: info.title,
                     cwd: info.cwd.map(|path| path.to_string_lossy().into_owned()),
                     command: info.command,
+                    running: info.running,
                 })
                 .collect()),
+            (Message::Error(error), _) => Err(refused(error)),
+            (other, _) => Err(unexpected(&other)),
+        }
+    }
+
+    /// ⌘W (LC-291a 3.6): hang up everything on terminal `id`, the shell
+    /// included, and forget it. A pane attached to it gets the exit next.
+    pub fn close(&self, id: &str) -> AppResult<()> {
+        let id = TerminalId(id.to_owned());
+        let mut stream = self.connect()?;
+        send(&mut stream, &Request::Close { id }, b"")?;
+        match answer(&mut stream)? {
+            (Message::Closed { .. }, _) => Ok(()),
+            (Message::Error(error), _) => Err(refused(error)),
+            (other, _) => Err(unexpected(&other)),
+        }
+    }
+
+    /// _Quit and Stop All Terminals_ (3.6): close every terminal and wait for
+    /// their processes to go. A host that is not running has nothing to stop,
+    /// and is not started to be told so.
+    pub fn stop_all(&self) -> AppResult<()> {
+        if probe(&self.dir) != HostState::Alive {
+            return Ok(());
+        }
+        let mut stream = self.connect()?;
+        // The host answers once every process has gone, after the grace and
+        // the kill: more than the usual patience.
+        stream
+            .set_read_timeout(Some(ANSWER_PATIENCE + STOP_PATIENCE))
+            .map_err(io_error)?;
+        send(&mut stream, &Request::Stop, b"")?;
+        match answer(&mut stream)? {
+            (Message::Stopped, _) => Ok(()),
             (Message::Error(error), _) => Err(refused(error)),
             (other, _) => Err(unexpected(&other)),
         }
@@ -786,6 +825,63 @@ mod tests {
                 other => panic!("expected cleared, got {other:?}"),
             }
         }
+    }
+
+    /// The running rule reaches the sidebar's list, and ⌘W closes the
+    /// terminal: it leaves the list and its pane's stream ends (3.6).
+    #[test]
+    fn a_running_terminal_says_so_and_closing_it_ends_its_pane() {
+        let (client, _) = client();
+        let terminal = client.create(SIZE, None).unwrap();
+        let (sink, frames) = frame_sink();
+        client.attach(&terminal.id, sink).unwrap();
+        frames.recv_timeout(WAIT).unwrap(); // the snapshot
+        let running = || {
+            client
+                .list()
+                .unwrap()
+                .into_iter()
+                .find(|summary| summary.id == terminal.id)
+                .map(|summary| summary.running)
+        };
+        assert_eq!(running(), Some(false), "an idle shell");
+        client
+            .input(&terminal.id, b"echo lc-$((4+5)); sleep 30\n")
+            .unwrap();
+        output_until(&frames, "lc-9");
+        let started = Instant::now();
+        while running() != Some(true) {
+            assert!(started.elapsed() < WAIT, "never running");
+            thread::sleep(Duration::from_millis(20));
+        }
+
+        client.close(&terminal.id).unwrap();
+        assert_eq!(running(), None, "a closed terminal is not listed");
+        let started = Instant::now();
+        loop {
+            match frames.recv_timeout(WAIT.saturating_sub(started.elapsed())) {
+                Ok(TerminalFrame::Exit { .. }) => break,
+                Ok(_) => {}
+                Err(error) => panic!("the pane never saw the exit: {error}"),
+            }
+        }
+        let error = client.close(&terminal.id).unwrap_err();
+        assert!(matches!(error.code, ErrorCode::NotFound), "{error:?}");
+    }
+
+    #[test]
+    fn stopping_every_terminal_leaves_none() {
+        let (client, launches) = client();
+        client.stop_all().unwrap();
+        assert_eq!(
+            launches.load(Ordering::SeqCst),
+            0,
+            "no host is started only to be stopped"
+        );
+        client.create(SIZE, None).unwrap();
+        client.create(SIZE, None).unwrap();
+        client.stop_all().unwrap();
+        assert!(client.list().unwrap().is_empty());
     }
 
     #[test]
