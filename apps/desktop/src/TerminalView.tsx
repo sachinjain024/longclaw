@@ -100,7 +100,8 @@ export function TerminalView(props: {
       : search.current?.findPrevious(query, options)) ?? false;
   // Decorations only. Without the `decorations` option the add-on shows a
   // match by selecting it, and that selection is kept so the match just
-  // found can still be copied with ⌘C after the bar closes.
+  // found can still be copied with ⌘C after the bar closes. Emptying the
+  // query clears the selection as well (the bar's `onClear`, below).
   const clearFind = () => search.current?.clearDecorations();
   useImperativeHandle(
     ref,
@@ -263,7 +264,12 @@ export function TerminalView(props: {
               ref={findField}
               name={props.name}
               onFind={find}
-              onClear={clearFind}
+              onClear={() => {
+                // An emptied query has no match, so the one it selected goes
+                // too. Closing the bar keeps it (`clearFind`).
+                clearFind();
+                terminal.current?.clearSelection();
+              }}
               onClose={closeFind}
             />
           </div>

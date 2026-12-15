@@ -18,6 +18,7 @@ export function TerminalFind(props: {
     direction: "next" | "previous",
     options?: { incremental: boolean },
   ) => boolean;
+  /** The query was emptied: no match should still be showing. */
   onClear: () => void;
   onClose: () => void;
   /** The field, so ⌘F with the bar already open can go back to it. */
@@ -37,6 +38,8 @@ export function TerminalFind(props: {
       role="search"
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
+        // Mid-composition, Esc cancels the IME's candidate, not the search.
+        if (event.nativeEvent.isComposing) return;
         event.preventDefault();
         event.stopPropagation();
         props.onClose();
@@ -67,6 +70,8 @@ export function TerminalFind(props: {
         }}
         onKeyDown={(event) => {
           if (event.key !== "Enter") return;
+          // Mid-composition, Return commits the IME's candidate.
+          if (event.nativeEvent.isComposing) return;
           event.preventDefault();
           step(event.shiftKey ? "previous" : "next");
         }}

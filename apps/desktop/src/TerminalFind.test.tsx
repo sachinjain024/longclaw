@@ -95,6 +95,18 @@ describe("finding in a terminal's scrollback (LC-291a 3.5)", () => {
     expect(heard).not.toHaveBeenCalled();
   });
 
+  it("leaves Esc and Return to an IME that is composing", () => {
+    const { close, find, field, type } = setup();
+    type("日本");
+    find.mockClear();
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(field, { key: "Escape", isComposing: true });
+    expect(find).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(find).toHaveBeenCalledWith("日本", "next");
+  });
+
   it("hands its field to a ref, so ⌘F can go back to it", () => {
     const field = createRef<HTMLInputElement>();
     render(
