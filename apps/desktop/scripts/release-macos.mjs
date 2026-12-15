@@ -82,6 +82,12 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  NO_TICKET,
+  afterAcceptMessage,
+  stapleBySwap,
+  stapleRepair,
+} from "./staple.mjs";
+import {
   archiveComplaints,
   releaseNotesFor,
   tarEntryNames,
@@ -103,27 +109,37 @@ const stapled = (path) =>
   spawnSync("xcrun", ["stapler", "validate", path], { encoding: "utf8" })
     .status === 0;
 
-/**
- * Try to staple, and say whether it worked.
- *
- * `stapler staple` asks Apple for the ticket matching this artefact's CDHash,
- * so a success means "Apple has already notarized exactly this code" and a
- * failure means "it has not" — which is the question worth asking before
- * spending fifteen minutes of the notary queue on a resubmission. Asking
- * instead whether a staple is *currently attached* gets this wrong in the one
- * case that matters: a rebuild re-signs the bundle and strips the staple, and
- * if the code did not change the CDHash is identical and the old ticket still
- * applies. That happened here, and re-uploading would have been the cost of
- * asking the easier question.
- */
-const tryStaple = (path) =>
-  spawnSync("xcrun", ["stapler", "staple", path], { stdio: "inherit" })
-    .status === 0;
+/* Why the app is asked with `stapler staple` and not "is a ticket attached".
+   `stapler staple` asks Apple for the ticket matching this artefact's CDHash,
+   which is the question worth asking before spending fifteen minutes of the
+   notary queue on a resubmission. Asking instead whether a staple is
+   *currently attached* gets this wrong in the one case that matters: a
+   rebuild re-signs the bundle and strips the staple, and if the code did not
+   change the CDHash is identical and the old ticket still applies. That
+   happened here, and re-uploading would have been the cost of asking the
+   easier question.
+
+   A failed staple is not automatically a "no", though (LC-262z). Only exit 65,
+   Apple's "Record not found", earns an upload. Any other failure stops the
+   release, and the staple always lands on a copy, so a failed write cannot
+   strip the ticket the bundle already had. `staple.mjs` holds both rules. */
 
 const die = (message) => {
   console.error(`release-macos: ${message}`);
   process.exit(1);
 };
+
+/** Stop before any upload, on a staple failure that is not Apple saying "no ticket". */
+const dieBeforeSubmit = (status) =>
+  die(
+    `Asking Apple: stapler exited ${status ?? "on a signal"}, which is not Apple's "no ticket" (${NO_TICKET}).\n` +
+      `  Nothing was uploaded, and ${APP_BUNDLE} is exactly as it was found.\n` +
+      `${stapleRepair(APP_BUNDLE)} Then run this again with --no-build.`,
+  );
+
+/** Stop after Apple accepted the submission; `staple.mjs` says why it reads so. */
+const dieAfterAccept = (failure, options) =>
+  die(afterAcceptMessage(APP_BUNDLE, failure, options));
 
 if (!identity) {
   die(
@@ -184,13 +200,30 @@ const readWrite = join(scratch, "rw.dmg");
 const repacked = join(scratch, "repacked.dmg");
 const mountPoint = join(scratch, "mnt");
 
+/* Every stop below is `die`, and `process.exit` does not run `finally` blocks,
+   so the scratch directory is also removed on exit. `exit` handlers run
+   synchronously, which `rmSync` is. A directory still mounted refuses the
+   removal, and that is not worth masking the error the run stopped on. */
+const removeScratch = () => {
+  try {
+    rmSync(scratch, { recursive: true, force: true });
+  } catch {
+    /* left for the system temp directory's own cleanup */
+  }
+};
+process.on("exit", removeScratch);
+
 try {
   console.log("\n▸ Asking Apple whether this exact build is already notarized");
-  if (tryStaple(APP_BUNDLE)) {
+  const asked = stapleBySwap(APP_BUNDLE);
+  if (asked.verdict === "stapled") {
     console.log(
       "  it is — stapled from the existing ticket, with no resubmission",
     );
+  } else if (asked.verdict === "unknown") {
+    dieBeforeSubmit(asked.status);
   } else {
+    console.log("  it is not — Apple has no ticket for this build");
     /* notarytool takes a zip, a DMG or a pkg — never a bare .app — and `ditto`
        is the one archiver that preserves the signature's symlinks and xattrs. */
     step("Archiving the app for submission", "ditto", [
@@ -208,12 +241,22 @@ try {
       profile,
       "--wait",
     ]);
-    step("Stapling the app", "xcrun", ["stapler", "staple", APP_BUNDLE]);
+    console.log("\n▸ Stapling the app");
+    let stapling;
+    try {
+      stapling = stapleBySwap(APP_BUNDLE);
+    } catch (error) {
+      dieAfterAccept(error instanceof Error ? error.message : String(error));
+    }
+    if (stapling.verdict !== "stapled")
+      dieAfterAccept(`stapler exited ${stapling.status ?? "on a signal"}`, {
+        repair: true,
+      });
   }
   if (!stapled(APP_BUNDLE)) die("the app still has no stapled ticket");
 
-  /* `process.exit` here would skip the `finally` below and leak the scratch
-     directory, so what follows is a branch rather than an early return. */
+  /* What follows is a branch rather than an early return, so the run carries
+     on to the update artefacts below once the DMG is done. */
   if (stapled(dmg)) {
     console.log(
       "\n▸ The DMG already has a ticket stapled — nothing left to do",
@@ -276,7 +319,7 @@ try {
     step("Stapling the DMG", "xcrun", ["stapler", "staple", dmg]);
   }
 } finally {
-  rmSync(scratch, { recursive: true, force: true });
+  removeScratch();
 }
 
 /* ---------------------------------------------------- the update artefacts */

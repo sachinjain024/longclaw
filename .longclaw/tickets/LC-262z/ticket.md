@@ -3,14 +3,14 @@ format: longclaw.ticket/v1
 id: 98ec4c45-4cde-47b3-b072-09449535ea5c
 key: LC-262z
 title: release-macos treats a local staple failure as Apple saying no, and resubmits
-status: todo
+status: done
 priority: p2
 labels:
   - platform
   - ready-for-agent
 type: bug
 created_at: 2026-09-20T11:42:49.580Z
-updated_at: 2026-09-20T11:42:49.580Z
+updated_at: 2026-12-15T10:50:52.869Z
 ---
 
 `release-macos.mjs` asks Apple whether a build is already notarized by trying to
@@ -121,4 +121,36 @@ That is the honest case — Apple genuinely has no ticket for this CDHash — an
 That does not make the fix a one-liner. 65 means resubmit, 73 means something local is wrong and the bundle may now be worse than it was found, but neither number is documented as a contract and a third code is not something to guess about. What it does mean is that the script has a signal to read rather than needing an spctl probe invented for it, and that the safe default for an unrecognised failure is to stop and say so rather than to upload.
 
 The rest of that run was clean: app submitted, Accepted, stapled, DMG opened read-write, its inner app stapled, sealed, signed, submitted, Accepted, stapled. Exit 0.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_bd81dc17
+kind: update
+occurred_at: 2026-12-15T05:21:54.329Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: todo
+    to: in_review
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f87c68cb
+kind: update
+occurred_at: 2026-12-15T10:50:52.869Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: in_review
+    to: done
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
