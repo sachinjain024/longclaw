@@ -112,6 +112,47 @@ function renderPalette(
 }
 
 describe("command palette", () => {
+  it("lists the project's tabs ahead of the commands, and a query narrows them (LC-291a 3.4)", () => {
+    const onSelectTab = vi.fn();
+    renderPalette({
+      onToggleStar: undefined,
+      onSelectTab,
+      tabs: [
+        { id: "board", name: "Board", current: false, kind: "board" },
+        { id: "t1", name: "longclaw · zsh", current: true, kind: "terminal" },
+        { id: "t2", name: "notes · vim", current: false, kind: "terminal" },
+      ],
+    });
+    const labels = screen
+      .getAllByRole("option")
+      .map((row) => row.querySelector(".palette-label")?.textContent);
+    expect(labels.slice(0, 3)).toEqual([
+      "Board",
+      "longclaw · zsh",
+      "notes · vim",
+    ]);
+    expect(screen.getByText("Tabs")).toBeTruthy();
+    expect(screen.getByText("Commands")).toBeTruthy();
+    expect(screen.getAllByText("· terminal")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("option", { name: /^Board/ }));
+    expect(onSelectTab).toHaveBeenCalledWith("board");
+
+    cleanup();
+    renderPalette({
+      onToggleStar: undefined,
+      tabs: [
+        { id: "board", name: "Board", current: true, kind: "board" },
+        { id: "t1", name: "longclaw · zsh", current: false, kind: "terminal" },
+      ],
+    });
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "zsh" },
+    });
+    expect(screen.getByRole("option", { name: /longclaw · zsh/ })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /^Board/ })).toBeNull();
+    expect(screen.queryByText("Commands")).toBeNull();
+  });
+
   it("offers no star without a star to toggle (LC-291a 1.2, the rail has no Starred)", () => {
     renderPalette({ onToggleStar: undefined });
     expect(screen.getAllByRole("option")).toHaveLength(11);

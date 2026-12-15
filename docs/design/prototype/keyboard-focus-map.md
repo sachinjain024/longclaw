@@ -330,12 +330,12 @@ This section is appended so that no cited line above it moves.
 - **⌘T** opens a terminal in the current project and selects it; so does the
   **+** on the Terminals heading (scene K, variant A), a Tab stop with an
   explicit `tabIndex`.
-- **Tabs:** Board, then the project's terminals in sidebar order. ⌃Tab / ⌃⇧Tab
-  and ⇧⌘] / ⇧⌘[ cycle them, wrapping; ⌘K lists them in a _Tabs_ group. Board
-  cannot be closed.
-- **⌘D** splits the focused pane side by side, **⇧⌘D** stacked; ⌥⌘ + arrows
-  move focus between panes. The header's Split Vertically, Split Horizontally
-  and Close icon buttons do the same and are Tab stops.
+- **Tabs** (3.4, built behind the flag): Board, then the terminals, in order.
+  ⌃Tab / ⌃⇧Tab and ⇧⌘] / ⇧⌘[ cycle them, wrapping; ⌘K lists a _Tabs_ group.
+  Board cannot be closed, and each project remembers the tab it was on.
+- **⌘D** splits the focused pane side by side, **⇧⌘D** stacked (5.1); ⌥⌘ +
+  arrows move between panes. Split Vertically, Split Horizontally and Close
+  are Tab stops in the header (3.4); a press waits for 5.1 and 3.6.
 - **⌘W** closes the focused pane, and the terminal with its last pane. With a
   process running it asks first (_Close_ / _Cancel_, focus on Cancel). On Board
   it does nothing. _Close Window_ has no shortcut.

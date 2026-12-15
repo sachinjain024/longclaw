@@ -376,6 +376,12 @@ interface TicketPanelProps {
    */
   onReparsed: () => void;
   onError: (error: AppError) => void;
+  /**
+   * Beside a terminal, at 340px, rather than over the board (LC-291a 3.4).
+   * The width is fixed: the terminal gives up the columns, and the drag
+   * handle would be dragging the board's width into a terminal.
+   */
+  docked?: boolean;
 }
 
 export function TicketPanel(props: TicketPanelProps) {
@@ -1653,14 +1659,15 @@ export function TicketPanel(props: TicketPanelProps) {
 
   return (
     <aside
-      className="ticket-panel"
+      className={classes("ticket-panel", props.docked && "docked")}
       aria-label={`Ticket ${ticketKey}`}
       ref={panelRef}
       tabIndex={-1}
     >
       {/* First in the panel, because it is the panel's leftmost edge and the
-          Tab order matches the visual order (`keyboard-focus-map.md:65`). */}
-      <PanelResizeHandle />
+          Tab order matches the visual order (`keyboard-focus-map.md:65`).
+          A docked panel is 340px and does not drag. */}
+      {!props.docked && <PanelResizeHandle />}
       <header className="panel-header">
         <IdChip ticketKey={ticketKey} />
         {detail && <TicketPathChip path={detail.relativePath} />}

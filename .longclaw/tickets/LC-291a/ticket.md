@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-15T10:59:30.301Z
+updated_at: 2026-12-15T11:55:49.449Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -481,7 +481,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 3.1 Terminals: xterm.js (WebGL, fit, search, unicode11, web-links) over a Tauri Channel; one fixed dark palette as tokens, not themed; npm run matrix <!-- longclaw:item=ck_7b7eb668 -->
 - [x] 3.2 Terminals: ⌘T, palette New terminal, the Terminals heading's + and the empty state's New Terminal (deferred from 1.3), open in project root, login shell and environment, longclaw appended to PATH <!-- longclaw:item=ck_6a2863f2 -->
 - [x] 3.3 Terminals: sidebar list, automatic names, rename, reorder, row menu, pane menu, Clear terminal <!-- longclaw:item=ck_626541b6 -->
-- [ ] 3.4 Terminals: tabs (⌃Tab, ⌘⇧[ ], ⌘K Tabs group), one-row terminal header, ticket panel beside a terminal; probe:header <!-- longclaw:item=ck_e48bef39 -->
+- [x] 3.4 Terminals: tabs (⌃Tab, ⌘⇧[ ], ⌘K Tabs group), one-row terminal header, ticket panel beside a terminal; probe:header <!-- longclaw:item=ck_e48bef39 -->
 - [ ] 3.5 Terminals: keyboard ownership (fixed app list, Ctrl and Esc to the shell, Option types characters); ⌘F finds in the scrollback (the search add-on is loaded in 3.1) <!-- longclaw:item=ck_e1482749 -->
 - [ ] 3.6 Terminals: ⌘W pane/terminal close with running warning; Board not closable; Close Window loses ⌘W; ⌘⌥Q Quit and Stop All Terminals <!-- longclaw:item=ck_00d0318c -->
 - [ ] 3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (type icon, points, checklist pie) and labels row <!-- longclaw:item=ck_03c4e070 -->
@@ -2075,4 +2075,20 @@ changes:
 ### Claude Code updated this ticket
 
 3.3 built behind the terminals flag. The host lists each terminal's title, foreground folder and command (proc_pidinfo, KERN_PROCARGS2; no rc edits) and clears a terminal itself so a reattach agrees (protocol 4). The column's terminals are one Tab stop with arrow-key rows, named automatically and polled each second; inline rename (Return, double-click, Rename); drag and ⌥↑/⌥↓ reorder; the row menu (Rename) and the pane menu (Copy, Paste, Select All, Clear Terminal); Clear Terminal in ⌘K. a11y:audit A11 walks the list. The other menu rows arrive with their slices: the splits with 5.1, Close Terminal and Close Pane with 3.6, Open Ticket with 3.7, Restart Shell with 3.8. Names and order live for the app session until the TerminalStore (4.1). Settled in review: a title names a terminal only while the program that set it is in front, falling back to the title when that cannot be told.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_028ce401
+kind: update
+occurred_at: 2026-12-15T11:55:49.449Z
+actor:
+  type: agent
+  id: grok
+  name: Grok
+changes:
+  - field: checklist.ck_e48bef39.checked
+    from: "false"
+    to: "true"
+-->
+### Grok updated this ticket
 <!-- /longclaw:event -->

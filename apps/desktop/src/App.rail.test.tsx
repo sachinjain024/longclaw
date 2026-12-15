@@ -37,12 +37,12 @@ vi.mock("./features", () => ({
  * The pane, stood in for: xterm.js needs a real WebKit (`npm run matrix`).
  * What the app hands it — its name, and its handle — is what is asserted.
  */
-const pane = vi.hoisted(() => ({ clear: vi.fn() }));
+const pane = vi.hoisted(() => ({ clear: vi.fn(), focus: vi.fn() }));
 vi.mock("./TerminalPane", () => ({
   default: (props: { name: string; ref?: Ref<unknown> }) => {
     useImperativeHandle(props.ref, () => ({
       clear: pane.clear,
-      focus: () => {},
+      focus: pane.focus,
       find: () => false,
       clearFind: () => {},
     }));
@@ -446,5 +446,129 @@ describe("naming and arranging terminals (LC-291a 3.3)", () => {
     fireEvent.keyDown(document, { key: "k", metaKey: true });
     await screen.findByRole("dialog", { name: "Command palette" });
     expect(screen.queryByRole("option", { name: /Clear Terminal/ })).toBeNull();
+  });
+});
+
+describe("tabs and the terminal header (LC-291a 3.4)", () => {
+  beforeEach(() => {
+    let created = 0;
+    vi.mocked(api.createTerminal).mockImplementation(async () => ({
+      id: `t${++created}`,
+      pid: created,
+    }));
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+  });
+
+  async function openOne() {
+    const rail = await openApp();
+    // A previous test may have remembered another project. Start from Alpha.
+    fireEvent.click(within(rail).getByRole("button", { name: "Alpha, ⌘1" }));
+    await screen.findByRole("navigation", { name: "Alpha" });
+    fireEvent.keyDown(document, { key: "t", metaKey: true });
+    await screen.findByRole("group", { name: "Terminal" });
+    return document.querySelector(".terminal-header") as HTMLElement;
+  }
+
+  it("cycles Board and the terminals with ⌃Tab and ⇧⌘], wrapping", async () => {
+    await openOne();
+    const column = screen.getByRole("navigation", { name: "Alpha" });
+    const board = () => within(column).getByRole("button", { name: "Board" });
+    // Creating one selects it. ⌃⇧Tab returns to Board; the next wraps.
+    fireEvent.keyDown(document, {
+      key: "Tab",
+      code: "Tab",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    expect(board().getAttribute("aria-current")).toBe("page");
+    fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+    expect(board().getAttribute("aria-current")).toBeNull();
+    fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+    expect(board().getAttribute("aria-current")).toBe("page");
+    fireEvent.keyDown(document, {
+      key: "]",
+      code: "BracketRight",
+      metaKey: true,
+      shiftKey: true,
+    });
+    expect(board().getAttribute("aria-current")).toBeNull();
+    fireEvent.keyDown(document, {
+      key: "[",
+      code: "BracketLeft",
+      metaKey: true,
+      shiftKey: true,
+    });
+    expect(board().getAttribute("aria-current")).toBe("page");
+  });
+
+  it("lists the tabs in ⌘K and keeps the board mounted behind a terminal", async () => {
+    const header = await openOne();
+    const filter = document.querySelector(".filter-field");
+    expect(filter).toBeTruthy();
+    expect(filter?.closest("[hidden]")).toBeTruthy();
+    expect(header.querySelector("h2")?.textContent).toBe("Terminal");
+    expect(header.querySelector(".toolbar-actions")?.childElementCount).toBe(3);
+
+    fireEvent.keyDown(document, { key: "k", metaKey: true });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Command palette",
+    });
+    expect(within(dialog).getByText("Tabs")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("option", { name: /^Board/ }));
+    expect(
+      screen
+        .getByRole("navigation", { name: "Alpha" })
+        .querySelector('[aria-current="page"]')?.textContent,
+    ).toContain("Board");
+    expect(document.querySelector(".filter-field")).toBe(filter);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        document.querySelector(".content-header .primary"),
+      ),
+    );
+
+    fireEvent.keyDown(document, { key: "k", metaKey: true });
+    const again = await screen.findByRole("dialog", {
+      name: "Command palette",
+    });
+    pane.focus.mockClear();
+    fireEvent.click(within(again).getByRole("option", { name: /^Terminal/ }));
+    await waitFor(() => expect(pane.focus).toHaveBeenCalled());
+  });
+
+  it("remembers the tab per project", async () => {
+    const rail = await openApp();
+    fireEvent.click(within(rail).getByRole("button", { name: "Bravo, ⌘2" }));
+    await screen.findByRole("navigation", { name: "Bravo" });
+    fireEvent.keyDown(document, { key: "t", metaKey: true });
+    await screen.findByRole("group", { name: "Terminal" });
+    fireEvent.click(within(rail).getByRole("button", { name: "Alpha, ⌘1" }));
+    const alpha = await screen.findByRole("navigation", { name: "Alpha" });
+    expect(
+      within(alpha)
+        .getByRole("button", { name: "Board" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    fireEvent.click(within(rail).getByRole("button", { name: "Bravo, ⌘2" }));
+    const bravo = await screen.findByRole("navigation", { name: "Bravo" });
+    expect(
+      within(bravo)
+        .getByRole("button", { name: "Board" })
+        .getAttribute("aria-current"),
+    ).toBeNull();
+    expect(screen.getByRole("group", { name: "Terminal" })).toBeTruthy();
+  });
+
+  it("keeps every terminal mounted, showing the one that is open", async () => {
+    await openApp();
+    fireEvent.keyDown(document, { key: "t", metaKey: true });
+    await screen.findByRole("group", { name: "Terminal" });
+    fireEvent.keyDown(document, { key: "t", metaKey: true });
+    await waitFor(() =>
+      expect(document.querySelectorAll(".terminal-stage")).toHaveLength(2),
+    );
+    expect(
+      document.querySelectorAll(".terminal-stage:not([hidden])"),
+    ).toHaveLength(1);
   });
 });

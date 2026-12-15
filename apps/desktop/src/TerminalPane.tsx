@@ -8,11 +8,14 @@ import type { AppError } from "./types";
 export default function TerminalPane({
   id,
   name,
+  active,
   onError,
   ref,
 }: {
   id: string;
   name: string;
+  /** The open tab. A pane that is not showing stays mounted, so its scroll does. */
+  active?: boolean;
   onError: (error: AppError) => void;
   ref?: Ref<TerminalViewHandle>;
 }) {
@@ -22,7 +25,8 @@ export default function TerminalPane({
       ref={ref}
       session={session}
       name={name}
-      focusOnOpen
+      active={active}
+      focusOnOpen={active}
       onOpenLink={(url) =>
         void openTerminalLink(url).catch((error) =>
           onError(normalizeError(error)),

@@ -31,7 +31,14 @@
  * It writes nothing. Every command is raised to `App`, which owns `mutate()`
  * and is therefore the only place a ticket file is written from.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { STATUS_OPTIONS, PRIORITY_OPTIONS, typeOptions } from "./metaOptions";
 import { ticketKeyNames, ticketKeyQuery } from "./tickets";
 import { ORDERINGS, type OrderingMode } from "./ordering";
@@ -54,6 +61,7 @@ import {
 import { StatusDot } from "./StatusDot";
 import { tabStops } from "./tabStops";
 import { ThemeSwatch } from "./ThemeSwatch";
+import { ViewGlyph } from "./ViewGlyph";
 import { TypeGlyph } from "./TicketMenuGlyphs";
 import type {
   IndexedTicket,
@@ -110,6 +118,12 @@ type PaletteRow = {
   value?: string;
   /** What a root row does, including whether it closes the palette. */
   run?: () => void;
+  /**
+   * The caption drawn above the first row of a group (LC-291a 3.4). The
+   * palette's root is one list; Tabs and Commands are captions in it, not
+   * two lists.
+   */
+  group?: string;
 };
 
 /**
@@ -216,8 +230,23 @@ function ticketRow(ticket: TicketRow): PaletteRow {
   };
 }
 
+/** One tab of the open project, as ⌘K lists it (copy deck `palette.group.tabs`). */
+export interface PaletteTab {
+  id: string;
+  name: string;
+  current: boolean;
+  kind: "board" | "terminal";
+}
+
 export function CommandPalette(props: {
   onNewTerminal?: () => void;
+  /**
+   * The open project's tabs, Board first (LC-291a 3.4). Absent is the release
+   * palette, which has no Tabs group. A query narrows them by name along with
+   * the commands.
+   */
+  tabs?: readonly PaletteTab[];
+  onSelectTab?: (id: string) => void;
   /**
    * _Clear Terminal_ (LC-291a 3.3), listed at the root while a terminal is
    * the open tab: ⌘K stays the palette, so clearing is a row here.
@@ -496,7 +525,24 @@ export function CommandPalette(props: {
   }
 
   const unreachable = !props.project.reachable;
-  const root: PaletteRow[] = [
+  const tabGroup = props.tabs?.length ? "Tabs" : undefined;
+  const commandGroup = tabGroup ? "Commands" : undefined;
+  const tabRows: PaletteRow[] = (props.tabs ?? []).map((tab) => ({
+    id: `tab:${tab.id}`,
+    label: tab.name,
+    group: tabGroup,
+    // Beside a terminal in the Tabs group (`palette.tab.terminal`).
+    tag: tab.kind === "terminal" ? "terminal" : undefined,
+    current: tab.current,
+    glyph:
+      tab.kind === "board" ? (
+        <ViewGlyph view="board" />
+      ) : (
+        <RootGlyph>›_</RootGlyph>
+      ),
+    run: () => props.onSelectTab?.(tab.id),
+  }));
+  const commands: PaletteRow[] = [
     {
       id: "create",
       label: "Create ticket",
@@ -644,6 +690,12 @@ export function CommandPalette(props: {
           },
         ]
       : []),
+  ];
+  const root: PaletteRow[] = [
+    ...tabRows,
+    ...commands.map((row) =>
+      commandGroup ? { ...row, group: commandGroup } : row,
+    ),
   ];
 
   /**
@@ -899,33 +951,39 @@ export function CommandPalette(props: {
           aria-label={subMode ? `${subMode.crumb} options` : "Commands"}
         >
           {visibleRows.map((row, index) => (
-            <button
-              // Never a tab stop: the input keeps focus and publishes the active
-              // row through `aria-activedescendant`, so a row in the Tab order
-              // would be a second, contradictory way to move through the list.
-              tabIndex={-1}
-              key={row.id}
-              id={`${rowId}-${index}`}
-              role="option"
-              aria-selected={index === active}
-              disabled={row.disabled}
-              className={index === active ? "active" : ""}
-              onClick={() => activate(row)}
-            >
-              {row.glyph && (
-                <span className="palette-glyph-slot">{row.glyph}</span>
+            <Fragment key={row.id}>
+              {row.group && row.group !== visibleRows[index - 1]?.group && (
+                <div className="palette-group">{row.group}</div>
               )}
-              {row.monoKey && <span className="search-key">{row.monoKey}</span>}
-              <span className="palette-label">{row.label}</span>
-              {row.tag && <small className="palette-tag">· {row.tag}</small>}
-              {row.reason && <small>{row.reason}</small>}
-              {row.hint && <kbd>{row.hint}</kbd>}
-              {row.current && (
-                <span className="palette-check" aria-hidden="true">
-                  ✓
-                </span>
-              )}
-            </button>
+              <button
+                // Never a tab stop: the input keeps focus and publishes the active
+                // row through `aria-activedescendant`, so a row in the Tab order
+                // would be a second, contradictory way to move through the list.
+                tabIndex={-1}
+                id={`${rowId}-${index}`}
+                role="option"
+                aria-selected={index === active}
+                disabled={row.disabled}
+                className={index === active ? "active" : ""}
+                onClick={() => activate(row)}
+              >
+                {row.glyph && (
+                  <span className="palette-glyph-slot">{row.glyph}</span>
+                )}
+                {row.monoKey && (
+                  <span className="search-key">{row.monoKey}</span>
+                )}
+                <span className="palette-label">{row.label}</span>
+                {row.tag && <small className="palette-tag">· {row.tag}</small>}
+                {row.reason && <small>{row.reason}</small>}
+                {row.hint && <kbd>{row.hint}</kbd>}
+                {row.current && (
+                  <span className="palette-check" aria-hidden="true">
+                    ✓
+                  </span>
+                )}
+              </button>
+            </Fragment>
           ))}
           {visibleRows.length === 0 && (
             // Derived from the header filter's no-match state
