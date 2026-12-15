@@ -918,6 +918,8 @@ export function App() {
     // this is a switch and not every load.
     if (projectId !== activeNow) {
       closeTicket();
+      // The dock's key is a ticket of the project being left, too.
+      setDockedKey(undefined);
       setPaletteTicketKey(undefined);
     }
     setActiveProjectId(projectId);
@@ -1058,6 +1060,7 @@ export function App() {
         setSettingsMenuOpen(false);
         setProjectMenu(undefined);
         closeTicket();
+        setDockedKey(undefined);
         setSettingsSection((current) => current ?? LANDING_SECTION);
         return;
       }
@@ -1422,22 +1425,23 @@ export function App() {
 
   // An external change to the open ticket makes the panel re-read the file, so
   // the description, checklist, and timeline it shows are the ones on disk.
+  // The panel showing, which beside a terminal is the dock's (LC-291a 3.4).
   useEffect(() => {
-    if (!selectedKey || !lastEvent) return;
+    if (!panelKey || !lastEvent) return;
     if (
       lastEvent.event.type === "ticketChanged" &&
-      lastEvent.event.data.ticket.key === selectedKey
+      lastEvent.event.data.ticket.key === panelKey
     ) {
       setPanelReload(lastEvent.sequence);
       return;
     }
     if (
       lastEvent.event.type === "ticketRemoved" &&
-      lastEvent.event.data.ticketKey === selectedKey
+      lastEvent.event.data.ticketKey === panelKey
     ) {
       setPanelRemoved(lastEvent.sequence);
     }
-  }, [lastEvent, selectedKey]);
+  }, [lastEvent, panelKey]);
 
   // Acknowledgements age visibly and then decay on their own.
   const hasMarks = Object.keys(externalMarks).length > 0;
@@ -2402,9 +2406,12 @@ export function App() {
     // Archiving hides the ticket, so the panel it was raised from goes with it;
     // unarchiving puts it back on the board and leaves the panel open
     // (`screen-specs.md:233-237`).
+    // The docked panel is a panel it can be raised from too (LC-291a 3.4).
     if (archived) {
+      if (ticket.key === dockedKey) setDockedKey(undefined);
       closeTicket();
-      focusSurface();
+      if (selectedTerminal) terminalPane.current?.focus();
+      else focusSurface();
     }
 
     void mutate(
@@ -2687,6 +2694,7 @@ export function App() {
               onTheme={(theme) => void changeTheme(project, theme)}
               onOpenSection={(section) => {
                 closeTicket();
+                setDockedKey(undefined);
                 setSettingsSection(section);
               }}
               // The board's own re-read (ADR 0006), which the menu is the
@@ -3281,6 +3289,7 @@ export function App() {
               if (menuProject.id !== activeProjectId)
                 void loadProject(menuProject.id);
               closeTicket();
+              setDockedKey(undefined);
               setSettingsSection(section);
             }}
             onStar={() => void toggleStar(menuProject)}

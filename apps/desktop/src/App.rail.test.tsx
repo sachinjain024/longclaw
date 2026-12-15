@@ -12,6 +12,7 @@
  */
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -26,7 +27,9 @@ import * as api from "./api";
 import { resetDevicePreferences } from "./devicePreferences";
 import { NO_PROPERTIES } from "./properties";
 import { resetMutations } from "./mutations";
-import type { ProjectReference } from "./types";
+import type { ProjectReference, StreamEnvelope, TicketRow } from "./types";
+import type * as TerminalHeaderModule from "./TerminalHeader";
+import type * as TicketPanelModule from "./TicketPanel";
 
 vi.mock("./features", () => ({
   TERMINALS: true,
@@ -50,8 +53,53 @@ vi.mock("./TerminalPane", () => ({
   },
 }));
 
+/**
+ * The header, with the ticket chip 3.7 will draw stood in for: nothing in
+ * 3.4 starts a terminal from a ticket, so this is the only way to dock one.
+ */
+vi.mock("./TerminalHeader", async (importOriginal) => {
+  const real = await importOriginal<typeof TerminalHeaderModule>();
+  return {
+    TerminalHeader: (props: Parameters<typeof real.TerminalHeader>[0]) => (
+      <>
+        <real.TerminalHeader {...props} />
+        <button type="button" onClick={() => props.onOpenTicket?.("LC-1")}>
+          Dock LC-1
+        </button>
+      </>
+    ),
+  };
+});
+
+/**
+ * The panel, stood in for: what is asserted is which ticket the app hands
+ * it and the signals that make it re-read, not the panel itself.
+ */
+vi.mock("./TicketPanel", async (importOriginal) => ({
+  ...(await importOriginal<typeof TicketPanelModule>()),
+  TicketPanel: (props: {
+    ticketKey: string;
+    docked?: boolean;
+    reloadSignal: number;
+    removedSignal: number;
+    onArchive: (archived: boolean) => void;
+  }) => (
+    <aside
+      aria-label={`Ticket ${props.ticketKey}`}
+      data-docked={props.docked ? "true" : "false"}
+      data-reload={props.reloadSignal}
+      data-removed={props.removedSignal}
+    >
+      <button type="button" onClick={() => props.onArchive(true)}>
+        Archive
+      </button>
+    </aside>
+  ),
+}));
+
 vi.mock("./api", () => ({
   createTerminal: vi.fn(),
+  editTicket: vi.fn(),
   listTerminals: vi.fn(),
   checkForUpdate: vi.fn(),
   chooseOpenFolder: vi.fn(),
@@ -130,6 +178,35 @@ beforeEach(() => {
     sequence: 1,
   }));
 });
+
+/** One project whose snapshot holds LC-1, for the tests that open a panel. */
+function withTicketLC1() {
+  const row: TicketRow = {
+    state: "indexed",
+    key: "LC-1",
+    id: "id-LC-1",
+    title: "Keep me",
+    status: "todo",
+    priority: "none",
+    labels: [],
+    createdAt: "2026-07-30T09:00:00Z",
+    updatedAt: "2026-07-30T09:00:00Z",
+    checkedCount: 0,
+    checklistCount: 0,
+    commentCount: 0,
+    attachmentCount: 0,
+    contentHash: "hash-LC-1",
+    relativePath: ".longclaw/tickets/LC-1/ticket.md",
+  };
+  vi.mocked(api.openProject).mockImplementation(async (projectId: string) => ({
+    project: registry.find((candidate) => candidate.id === projectId)!,
+    tickets: projectId === "project-1" ? [row] : [],
+    generation: 1,
+    rebuiltInMs: 1,
+    sequence: 1,
+  }));
+  return row;
+}
 
 async function openApp() {
   render(<App />);
@@ -578,33 +655,7 @@ describe("tabs and the terminal header (LC-291a 3.4)", () => {
       configurable: true,
       value: 1440,
     });
-    vi.mocked(api.openProject).mockImplementation(
-      async (projectId: string) => ({
-        project: registry.find((candidate) => candidate.id === projectId)!,
-        tickets: [
-          {
-            state: "indexed",
-            key: "LC-1",
-            id: "id-LC-1",
-            title: "Keep me",
-            status: "todo",
-            priority: "none",
-            labels: [],
-            createdAt: "2026-07-30T09:00:00Z",
-            updatedAt: "2026-07-30T09:00:00Z",
-            checkedCount: 0,
-            checklistCount: 0,
-            commentCount: 0,
-            attachmentCount: 0,
-            contentHash: "hash-LC-1",
-            relativePath: ".longclaw/tickets/LC-1/ticket.md",
-          },
-        ],
-        generation: 1,
-        rebuiltInMs: 1,
-        sequence: 1,
-      }),
-    );
+    withTicketLC1();
     try {
       const rail = await openApp();
       fireEvent.click(within(rail).getByRole("button", { name: "Alpha, ⌘1" }));
@@ -647,5 +698,104 @@ describe("tabs and the terminal header (LC-291a 3.4)", () => {
     } finally {
       if (width) Object.defineProperty(window, "innerWidth", width);
     }
+  });
+
+  describe("the docked ticket", () => {
+    let width: PropertyDescriptor | undefined;
+    let deliver: (envelope: StreamEnvelope) => void = () => {};
+    beforeEach(() => {
+      width = Object.getOwnPropertyDescriptor(window, "innerWidth");
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: 1440,
+      });
+      vi.mocked(api.listenForProjectEvents).mockImplementation(
+        async (handler) => {
+          deliver = handler;
+          return () => {};
+        },
+      );
+      withTicketLC1();
+    });
+    afterEach(() => {
+      if (width) Object.defineProperty(window, "innerWidth", width);
+    });
+
+    async function dock() {
+      await openOne();
+      fireEvent.click(screen.getByRole("button", { name: "Dock LC-1" }));
+      const panel = await screen.findByRole("complementary", {
+        name: "Ticket LC-1",
+      });
+      expect(panel.dataset.docked).toBe("true");
+      return panel;
+    }
+
+    function envelope(
+      sequence: number,
+      event: StreamEnvelope["event"],
+    ): StreamEnvelope {
+      return {
+        contractVersion: 1,
+        sequence,
+        projectId: "project-1",
+        emittedAt: "2026-07-31T10:00:00Z",
+        event,
+      };
+    }
+
+    it("re-reads the docked ticket when its file changes or goes", async () => {
+      const row = withTicketLC1();
+      const panel = await dock();
+      act(() =>
+        deliver(
+          envelope(2, {
+            type: "ticketChanged",
+            data: {
+              ticket: { ...row, contentHash: "hash-LC-1-b" },
+              source: "external",
+              coalescedEvents: 1,
+              detectedInMs: 1,
+            },
+          }),
+        ),
+      );
+      await waitFor(() => expect(panel.dataset.reload).toBe("2"));
+      act(() =>
+        deliver(
+          envelope(3, {
+            type: "ticketRemoved",
+            data: { ticketKey: "LC-1", source: "external" },
+          }),
+        ),
+      );
+      await waitFor(() => expect(panel.dataset.removed).toBe("3"));
+    });
+
+    it("leaves the dock behind when the project changes", async () => {
+      await dock();
+      const rail = screen.getByRole("navigation", { name: "Projects" });
+      fireEvent.click(within(rail).getByRole("button", { name: "Bravo, ⌘2" }));
+      await screen.findByRole("navigation", { name: "Bravo" });
+      fireEvent.keyDown(document, { key: "t", metaKey: true });
+      await screen.findByRole("group", { name: "Terminal" });
+      expect(
+        screen.queryByRole("complementary", { name: "Ticket LC-1" }),
+      ).toBeNull();
+      expect(document.querySelector(".has-docked-ticket")).toBeNull();
+    });
+
+    it("closes the dock when its ticket is archived, and focuses the shell", async () => {
+      vi.mocked(api.editTicket).mockReturnValue(new Promise(() => {}));
+      const panel = await dock();
+      pane.focus.mockClear();
+      fireEvent.click(within(panel).getByRole("button", { name: "Archive" }));
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("complementary", { name: "Ticket LC-1" }),
+        ).toBeNull(),
+      );
+      expect(pane.focus).toHaveBeenCalled();
+    });
   });
 });

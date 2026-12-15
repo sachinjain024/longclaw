@@ -74,12 +74,15 @@ export function TerminalHeader(props: {
       )}
       <HeaderStatus exited={props.exited} />
       <div className="toolbar-actions">
+        {/* The titles leave out the chords while a press does nothing. The
+          copy deck's `Split Vertically ⌘D`, `Split Horizontally ⇧⌘D` and
+          `Close Terminal ⌘W` come back with 5.1 and 3.6. */}
         <button
           type="button"
           tabIndex={0}
           className="icon-button"
           aria-label="Split vertically"
-          title="Split Vertically ⌘D"
+          title="Split Vertically"
           aria-disabled="true"
         >
           <SplitIcon axis="vertical" />
@@ -89,7 +92,7 @@ export function TerminalHeader(props: {
           tabIndex={0}
           className="icon-button"
           aria-label="Split horizontally"
-          title="Split Horizontally ⇧⌘D"
+          title="Split Horizontally"
           aria-disabled="true"
         >
           <SplitIcon axis="horizontal" />
@@ -99,7 +102,7 @@ export function TerminalHeader(props: {
           tabIndex={0}
           className="icon-button"
           aria-label="Close terminal"
-          title="Close Terminal ⌘W"
+          title="Close Terminal"
           aria-disabled="true"
         >
           <CloseIcon />
