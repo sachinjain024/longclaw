@@ -1,4 +1,5 @@
 import { useState, type Ref } from "react";
+import { isComposing } from "./keyContext";
 
 /**
  * ⌘F in a terminal: finds in the pane's scrollback with xterm's search
@@ -39,7 +40,7 @@ export function TerminalFind(props: {
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         // Mid-composition, Esc cancels the IME's candidate, not the search.
-        if (event.nativeEvent.isComposing) return;
+        if (isComposing(event.nativeEvent)) return;
         event.preventDefault();
         event.stopPropagation();
         props.onClose();
@@ -71,7 +72,7 @@ export function TerminalFind(props: {
         onKeyDown={(event) => {
           if (event.key !== "Enter") return;
           // Mid-composition, Return commits the IME's candidate.
-          if (event.nativeEvent.isComposing) return;
+          if (isComposing(event.nativeEvent)) return;
           event.preventDefault();
           step(event.shiftKey ? "previous" : "next");
         }}

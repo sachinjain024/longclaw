@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import ipcContractJson from "../src-tauri/tests/fixtures/ipc-contract.json";
 import designTokens from "./tokens/design-tokens.json";
 import {
+  findClearing,
   framePlayer,
   linkActivator,
   TERMINAL_COLOURS,
@@ -211,5 +212,45 @@ describe("a link in a terminal (LC-291a)", () => {
     const open = vi.fn();
     linkActivator(open)(click(false), "https://longclaw.io");
     expect(open).not.toHaveBeenCalled();
+  });
+});
+
+describe("what ⌘F's search clears (LC-291a 3.5)", () => {
+  function fakes() {
+    const search = { clearDecorations: vi.fn() };
+    const term = { clearSelection: vi.fn() };
+    return {
+      search,
+      term,
+      ...findClearing(
+        () => search,
+        () => term,
+      ),
+    };
+  }
+
+  it("keeps the selected match when the bar closes, so ⌘C can copy it", () => {
+    const { search, term, clearFind } = fakes();
+    clearFind();
+    expect(search.clearDecorations).toHaveBeenCalledOnce();
+    expect(term.clearSelection).not.toHaveBeenCalled();
+  });
+
+  it("drops the match when the query is emptied", () => {
+    const { search, term, dropMatch } = fakes();
+    dropMatch();
+    expect(search.clearDecorations).toHaveBeenCalledOnce();
+    expect(term.clearSelection).toHaveBeenCalledOnce();
+  });
+
+  it("does nothing before the pane has opened", () => {
+    const { clearFind, dropMatch } = findClearing(
+      () => null,
+      () => null,
+    );
+    expect(() => {
+      clearFind();
+      dropMatch();
+    }).not.toThrow();
   });
 });

@@ -18,6 +18,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { LabelChip, LabelDot } from "./LabelChip";
 import { LabelColors } from "./LabelColorPicker";
 import { DerivedKey, useLabelDefinition } from "./LabelDefine";
+import { isComposing } from "./keyContext";
 import { labelOptions, resolveLabels, toggleLabel } from "./labels";
 import type { LabelColor, ResolvedLabel } from "./labels";
 import { Menu } from "./Menu";
@@ -196,7 +197,7 @@ function DefineRow(props: {
             // submit creates the ticket.
             event.preventDefault();
             event.stopPropagation();
-            if (!event.nativeEvent.isComposing) commit();
+            if (!isComposing(event.nativeEvent)) commit();
           }}
         />
         <LabelColors

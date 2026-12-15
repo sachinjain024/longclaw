@@ -187,3 +187,24 @@ export function linkActivator(open: (uri: string) => void) {
     if (event.metaKey) open(uri);
   };
 }
+
+/**
+ * What ⌘F's search clears, in its two cases (LC-291a 3.5). Without the
+ * `decorations` option the search add-on shows a match by selecting it.
+ * Closing the bar clears the decorations only and keeps that selection, so
+ * the match just found can still be copied with ⌘C. Emptying the query drops
+ * the match as well: there is nothing to find, so nothing should be selected.
+ */
+export function findClearing(
+  search: () => { clearDecorations(): void } | null,
+  terminal: () => { clearSelection(): void } | null,
+) {
+  const clearFind = () => search()?.clearDecorations();
+  return {
+    clearFind,
+    dropMatch: () => {
+      clearFind();
+      terminal()?.clearSelection();
+    },
+  };
+}

@@ -39,6 +39,7 @@ import { PaneMenu, type PaneActions } from "./PaneMenu";
 import { TerminalFind } from "./TerminalFind";
 import type { Point } from "./popover";
 import {
+  findClearing,
   framePlayer,
   linkActivator,
   terminalTheme,
@@ -98,11 +99,11 @@ export function TerminalView(props: {
     (direction === "next"
       ? search.current?.findNext(query, options)
       : search.current?.findPrevious(query, options)) ?? false;
-  // Decorations only. Without the `decorations` option the add-on shows a
-  // match by selecting it, and that selection is kept so the match just
-  // found can still be copied with ⌘C after the bar closes. Emptying the
-  // query clears the selection as well (the bar's `onClear`, below).
-  const clearFind = () => search.current?.clearDecorations();
+  // Closing keeps the selected match for ⌘C; emptying the query drops it.
+  const { clearFind, dropMatch } = findClearing(
+    () => search.current,
+    () => terminal.current,
+  );
   useImperativeHandle(
     ref,
     () => ({
@@ -264,12 +265,7 @@ export function TerminalView(props: {
               ref={findField}
               name={props.name}
               onFind={find}
-              onClear={() => {
-                // An emptied query has no match, so the one it selected goes
-                // too. Closing the bar keeps it (`clearFind`).
-                clearFind();
-                terminal.current?.clearSelection();
-              }}
+              onClear={dropMatch}
               onClose={closeFind}
             />
           </div>

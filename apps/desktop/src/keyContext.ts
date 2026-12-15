@@ -104,3 +104,14 @@ export function chordDigit(event: KeyboardEvent): number | undefined {
   if (!CHORD_DIGIT.test(event.key)) return undefined;
   return Number(event.key);
 }
+
+/**
+ * Whether a key belongs to an IME composition (Japanese, Chinese, Korean
+ * input), so Return commits the candidate and Esc cancels it rather than
+ * acting on the field. WebKit can send the key that ends a composition after
+ * `compositionend`, with `isComposing` false and `keyCode` 229, so both are
+ * read, as MDN advises.
+ */
+export function isComposing(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}

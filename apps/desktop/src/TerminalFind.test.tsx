@@ -101,6 +101,9 @@ describe("finding in a terminal's scrollback (LC-291a 3.5)", () => {
     find.mockClear();
     fireEvent.keyDown(field, { key: "Enter", isComposing: true });
     fireEvent.keyDown(field, { key: "Escape", isComposing: true });
+    // WebKit's key that ends a composition: isComposing false, keyCode 229.
+    fireEvent.keyDown(field, { key: "Enter", keyCode: 229 });
+    fireEvent.keyDown(field, { key: "Escape", keyCode: 229 });
     expect(find).not.toHaveBeenCalled();
     expect(close).not.toHaveBeenCalled();
     fireEvent.keyDown(field, { key: "Enter" });
