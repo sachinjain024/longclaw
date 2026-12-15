@@ -799,43 +799,64 @@ export function App() {
    * the terminal that took its place, or to Board.
    */
   const [closing, setClosing] = useState<{ id: string; name: string }>();
+  /**
+   * The terminals a close is under way for, from the press to the host's
+   * answer or a Cancel: a second ⌘W, or the header's Close, in that window
+   * would close it twice, and the host refuses the second as unknown.
+   */
+  const closingIds = useRef(new Set<string>());
+  /** Bumped by each close, for the effect below to move focus after it. */
+  const [closedCount, setClosedCount] = useState(0);
   const finishClose = useCallback(
     (id: string) => {
       const projectId = Object.keys(terminals).find((key) =>
         terminals[key].ids.includes(id),
       );
-      void closeTerminal(id).then(
-        () => {
-          let next: string | undefined;
-          setTerminals((current) => {
-            const owner = projectId && current[projectId];
-            if (!projectId || !owner) return current;
-            next = tabAfterClose(owner.ids, id, owner.selected);
-            const names = { ...owner.names };
-            delete names[id];
-            return {
-              ...current,
-              [projectId]: {
-                ids: owner.ids.filter((one) => one !== id),
-                selected: next,
-                names,
-              },
-            };
-          });
-          // After the tab it lands on is drawn: a pane, or Board's surface.
-          requestAnimationFrame(() => {
-            if (next !== undefined) terminalPane.current?.focus();
-            else focusSurface();
-          });
-        },
-        (error) => setError(normalizeError(error)),
-      );
+      void closeTerminal(id)
+        .then(
+          () => {
+            setTerminals((current) => {
+              const owner = projectId && current[projectId];
+              if (!projectId || !owner) return current;
+              const names = { ...owner.names };
+              delete names[id];
+              return {
+                ...current,
+                [projectId]: {
+                  ids: owner.ids.filter((one) => one !== id),
+                  selected: tabAfterClose(owner.ids, id, owner.selected),
+                  names,
+                },
+              };
+            });
+            setClosedCount((count) => count + 1);
+          },
+          (error) => setError(normalizeError(error)),
+        )
+        .finally(() => closingIds.current.delete(id));
     },
     [terminals, setError],
   );
+  /**
+   * After a close, focus goes to the tab it left open, once that is drawn:
+   * its pane, or Board's surface. Read from the committed tab, not from the
+   * update, which React may not have run yet when the close answers.
+   */
+  useEffect(() => {
+    if (closedCount === 0) return;
+    if (selectedTerminal === undefined) {
+      focusSurface();
+      return;
+    }
+    const frame = requestAnimationFrame(() => terminalPane.current?.focus());
+    return () => cancelAnimationFrame(frame);
+    // Only a close moves focus, so the tab is read and not depended on: a
+    // tab switch has focus rules of its own.
+  }, [closedCount]);
   const requestClose = useCallback(
     (id: string) => {
-      if (!TERMINALS) return;
+      if (!TERMINALS || closingIds.current.has(id)) return;
+      closingIds.current.add(id);
       const row = terminalRows.find((one) => one.id === id);
       void listTerminals().then(
         (list) => {
@@ -844,11 +865,19 @@ export function App() {
             setClosing({ id, name: row?.name ?? automaticName(summary) });
           else finishClose(id);
         },
-        (error) => setError(normalizeError(error)),
+        (error) => {
+          closingIds.current.delete(id);
+          setError(normalizeError(error));
+        },
       );
     },
     [finishClose, setError, terminalRows],
   );
+  /** The warning's Cancel: the terminal stays, and can be closed again. */
+  const cancelClose = useCallback((id: string) => {
+    closingIds.current.delete(id);
+    setClosing(undefined);
+  }, []);
   /**
    * _Quit and Stop All Terminals_, ⌥⌘Q or the app menu (LC-291a 3.6). With
    * anything running, across every project, it lists it and asks; otherwise
@@ -3509,7 +3538,7 @@ export function App() {
         {TERMINALS && closing && (
           <CloseTerminalConfirm
             name={closing.name}
-            onCancel={() => setClosing(undefined)}
+            onCancel={() => cancelClose(closing.id)}
             onConfirm={() => {
               setClosing(undefined);
               finishClose(closing.id);

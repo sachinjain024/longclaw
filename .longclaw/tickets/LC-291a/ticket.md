@@ -2190,3 +2190,17 @@ changes:
 
 3.6 built behind the terminals flag. ⌘W closes the open terminal: the host is asked at the press whether anything runs (protocol 5's running rule: any process besides the shell on the PTY's device, so a background job counts). An idle shell closes at once; otherwise 'Close “{name}”?' asks, focus on Cancel. Closing hangs up every process on the terminal, the shell included, and kills any still there after 2s; the tab moves to the next terminal or Board. The header's Close (Close Terminal ⌘W), the row menu's Close Terminal and the pane menu's Close Pane do the same; until splits (5.1) a terminal is its one pane, so close.title.pane waits. ⌘W on Board is left alone, and with terminals on the native menu's Close Window (File and Window) has no shortcut, so it beeps. ⌥⌘Q and the new app-menu item Quit and Stop All Terminals list what runs across projects (four, then 'and N more'; the command is left out when the automatic name already ends with it) and ask; with nothing running they quit at once. Confirming stops every terminal in the host, boots the launchd job out and exits. probe:terminal has a close case (idle, foreground job, background job) with a self-test sabotage; a11y:audit A13 walks both dialogs. Not driven here: the native menu in a running app.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9560e1b8
+kind: comment
+occurred_at: 2026-12-15T17:17:33.257Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+3.6 review note (PR #136): a process on a terminal's PTY that belongs to another user (a sudo child) refuses both the hang-up and the kill from the unprivileged host, so Close and Quit and Stop cannot stop it themselves; it ends when the PTY is revoked as its last holder goes. If close.body's 'Closing stops it' is ever held to the letter, this is the exception.
+<!-- /longclaw:event -->

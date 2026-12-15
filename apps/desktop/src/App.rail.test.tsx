@@ -1084,6 +1084,43 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
     expect(board(column).getAttribute("aria-current")).toBe("page");
   });
 
+  it("hands focus to the tab a close leaves open: a pane, then Board", async () => {
+    const column = await openTerminals(2);
+    fireEvent.click(
+      await within(column).findByRole("button", { name: "t1 · zsh" }),
+    );
+    pane.focus.mockClear();
+    fireEvent.keyDown(document, { key: "w", metaKey: true });
+    await waitFor(() => expect(rows(column)).toBe(1));
+    await waitFor(() => expect(pane.focus).toHaveBeenCalled());
+
+    fireEvent.keyDown(document, { key: "w", metaKey: true });
+    await waitFor(() => expect(rows(column)).toBe(0));
+    // Board's surface: a card, or the header's New ticket on an empty board.
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement?.closest(".terminal-tab")).toBeNull();
+  });
+
+  it("closes once, however often it is asked while the host answers", async () => {
+    const column = await openTerminals(1);
+    let answer: (list: api.TerminalSummary[]) => void = () => {};
+    vi.mocked(api.listTerminals).mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    fireEvent.keyDown(document, { key: "w", metaKey: true });
+    fireEvent.keyDown(document, { key: "w", metaKey: true });
+    fireEvent.click(
+      document.querySelector(
+        ".terminal-header [aria-label='Close terminal']",
+      ) as HTMLElement,
+    );
+    answer(summaries);
+    await waitFor(() => expect(rows(column)).toBe(0));
+    await new Promise((settle) => setTimeout(settle, 20));
+    expect(api.closeTerminal).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("does nothing on Board, which cannot be closed", async () => {
     const column = await openTerminals(1);
     fireEvent.click(board(column));
@@ -1117,6 +1154,13 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(api.closeTerminal).not.toHaveBeenCalled();
     expect(rows(column)).toBe(1);
+    // Cancelled, it can be asked again: ⌘W asks once more.
+    fireEvent.keyDown(document, { key: "w", metaKey: true });
+    fireEvent.click(
+      within(
+        await screen.findByRole("dialog", { name: "Close “t1 · zsh”?" }),
+      ).getByRole("button", { name: "Cancel" }),
+    );
 
     fireEvent.click(
       document.querySelector(

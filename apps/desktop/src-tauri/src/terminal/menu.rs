@@ -86,8 +86,15 @@ fn item_ref<R: Runtime>(item: &MenuItemKind<R>) -> &dyn IsMenuItem<R> {
 pub fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: &MenuEvent) {
     match event.id().as_ref() {
         CLOSE_WINDOW_ID => {
-            // As the red button does: the last window closing quits the app.
-            if let Some(window) = app.webview_windows().values().next() {
+            // The key window, as the platform's item closes, and as the red
+            // button does: the last window closing quits the app. None is
+            // key while the app is in the background, and nothing closes.
+            // (`get_focused_window` is behind Tauri's `unstable` feature.)
+            let key = app
+                .webview_windows()
+                .into_values()
+                .find(|window| window.is_focused().unwrap_or(false));
+            if let Some(window) = key {
                 let _ = window.close();
             }
         }
