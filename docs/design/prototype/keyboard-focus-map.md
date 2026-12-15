@@ -318,7 +318,7 @@ This section is appended so that no cited line above it moves.
 - **The project column** (1.3, built behind the flag) follows the identity
   header as a landmark named for the project. Its tabs are rows: _Board_ first,
   then the Terminals section. Tab reaches Board, then the heading's +, then
-  _New Terminal_ while the list is empty or the open terminal rows in order.
+  _New Terminal_ while the list is empty, or the terminal list as one stop.
   Return or Space on either create button starts a shell, as does ⌘T. The
   new terminal becomes current and its pane takes keyboard focus.
 - **Inside a terminal pane every key goes to the shell** except ⌘K, ⌘T, ⌘W,
@@ -341,12 +341,23 @@ This section is appended so that no cited line above it moves.
   it does nothing. _Close Window_ has no shortcut.
 - **⌘Q** quits without asking and leaves the terminals running; **⌥⌘Q**
   (_Quit and Stop All Terminals_) asks first, listing what will stop.
+- **The terminal list** (3.3, built behind the flag) is one Tab stop, held by
+  the open terminal's row (the first while Board is open) and handed back to it
+  when focus leaves, as the rail's is. `↑` / `↓` move between rows, `Home` /
+  `End` go to the ends, and the ends hold. `Space` or a click opens the
+  terminal and its pane takes focus. `⌥↑` / `⌥↓` move the focused row, and
+  focus stays on it; a drag does the same.
 - **A terminal row** opens its menu on right-click, `⇧F10` or the context-menu
   key: Rename, Split Vertically, Split Horizontally, Open Ticket (ticket
-  terminals), Restart Shell (exited terminals), Close Terminal. `Return` on a focused row, a double-click on the
-  row or on the header name, or _Rename_ starts an inline rename: `Return`
-  saves, `Esc` cancels (focus is in the sidebar, so `Esc` is the app's),
-  emptying the field restores the automatic name, and focus returns to the row.
+  terminals), Restart Shell (exited terminals), Close Terminal. 3.3 builds
+  _Rename_; each other row arrives with what it does. `Return` on a focused row,
+  a double-click on the row or on the header name, or _Rename_ starts an inline
+  rename: `Return` saves, `Esc` cancels (focus is in the sidebar, so `Esc` is
+  the app's), emptying the field restores the automatic name, and focus returns
+  to the row. Leaving the field saves, and focus stays where it went.
+- **A pane's menu** opens on right-click: Copy, Paste, Select All and Clear
+  Terminal (3.3), then the splits and Close Pane with 5.1 and 3.6. Clear
+  Terminal is in ⌘K too, at the root, while a terminal is the open tab.
 - **The ticket's Terminal button** opens one menu (_New Terminal_, a rule, the
   ticket's open terminals) with the app's menu keys; the card's menu and ⌘K
   follow the same shape. Choosing a terminal focuses its pane, with the ticket

@@ -142,5 +142,8 @@ export function terminalSession(
     resize({ cols, rows }) {
       enqueue("terminal_resize", { cols, rows });
     },
+    clear() {
+      enqueue("terminal_clear", {});
+    },
   };
 }

@@ -1,3 +1,4 @@
+import { TerminalList, type TerminalRow } from "./TerminalList";
 import { ViewGlyph } from "./ViewGlyph";
 
 export const MISSING_TERMINAL_FOLDER =
@@ -16,18 +17,17 @@ export function ProjectColumn(props: {
   projectName: string;
   unreachable: boolean;
   onNewTerminal: () => void;
-  terminals: readonly string[];
+  terminals: readonly TerminalRow[];
   selected?: string;
   onSelect: (id?: string) => void;
+  onRenameTerminal: (id: string, name: string | undefined) => void;
+  onMoveTerminal: (id: string, landing: number) => void;
 }) {
   const refusal = props.unreachable ? MISSING_TERMINAL_FOLDER : undefined;
-  function tab(name: string, id?: string) {
-    const current = props.selected === id;
+  function board() {
+    const current = props.selected === undefined;
     return (
-      <div
-        key={id ?? "board"}
-        className={current ? "project-row selected" : "project-row"}
-      >
+      <div className={current ? "project-row selected" : "project-row"}>
         <button
           type="button"
           tabIndex={0}
@@ -35,19 +35,19 @@ export function ProjectColumn(props: {
             current ? "project-link tab-link selected" : "project-link tab-link"
           }
           aria-current={current ? "page" : undefined}
-          onClick={() => props.onSelect(id)}
+          onClick={() => props.onSelect()}
         >
           <span className="tab-glyph" aria-hidden="true">
-            {id ? "›_" : <ViewGlyph view="board" />}
+            <ViewGlyph view="board" />
           </span>
-          <span className="tab-name">{name}</span>
+          <span className="tab-name">Board</span>
         </button>
       </div>
     );
   }
   return (
     <nav className="project-nav project-column" aria-label={props.projectName}>
-      <section className="project-section">{tab("Board")}</section>
+      <section className="project-section">{board()}</section>
       <section className="project-section">
         <div className="terminals-heading">
           <h2>Terminals</h2>
@@ -72,7 +72,13 @@ export function ProjectColumn(props: {
           </button>
         </div>
         {props.terminals.length ? (
-          props.terminals.map((id, index) => tab(terminalName(index), id))
+          <TerminalList
+            rows={props.terminals}
+            selected={props.selected}
+            onSelect={props.onSelect}
+            onRename={props.onRenameTerminal}
+            onMove={props.onMoveTerminal}
+          />
         ) : (
           <>
             <p className="tab-empty">No terminals yet.</p>
@@ -91,9 +97,4 @@ export function ProjectColumn(props: {
       </section>
     </nav>
   );
-}
-
-// Stable until automatic names and reordering arrive in 3.3.
-export function terminalName(index: number) {
-  return `Terminal ${index + 1}`;
 }

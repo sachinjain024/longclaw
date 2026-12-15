@@ -35,6 +35,11 @@ export interface TerminalSession {
   input(bytes: Uint8Array): void;
   /** The pane's new size, after a fit. */
   resize(size: TerminalSize): void;
+  /**
+   * _Clear Terminal_ (LC-291a 3.3): the host clears its screen and scrollback
+   * and sends the cleared screen back on the stream, so a reattach agrees.
+   */
+  clear(): void;
 }
 
 /** The part of an xterm.js `Terminal` a frame touches. */

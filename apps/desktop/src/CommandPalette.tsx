@@ -218,6 +218,11 @@ function ticketRow(ticket: TicketRow): PaletteRow {
 
 export function CommandPalette(props: {
   onNewTerminal?: () => void;
+  /**
+   * _Clear Terminal_ (LC-291a 3.3), listed at the root while a terminal is
+   * the open tab: ⌘K stays the palette, so clearing is a row here.
+   */
+  onClearTerminal?: () => void;
   /** The project every command runs against: the active one, never another. */
   project: ProjectReference;
   /**
@@ -629,6 +634,16 @@ export function CommandPalette(props: {
           : undefined,
       run: props.onNewTerminal,
     },
+    ...(props.onClearTerminal
+      ? [
+          {
+            id: "clear-terminal",
+            label: "Clear Terminal",
+            glyph: <RootGlyph>›_</RootGlyph>,
+            run: props.onClearTerminal,
+          },
+        ]
+      : []),
   ];
 
   /**

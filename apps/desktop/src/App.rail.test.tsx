@@ -19,6 +19,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { useImperativeHandle, type Ref } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import * as api from "./api";
@@ -32,8 +33,26 @@ vi.mock("./features", () => ({
   loadTerminalPane: () => import("./TerminalPane"),
 }));
 
+/**
+ * The pane, stood in for: xterm.js needs a real WebKit (`npm run matrix`).
+ * What the app hands it — its name, and its handle — is what is asserted.
+ */
+const pane = vi.hoisted(() => ({ clear: vi.fn() }));
+vi.mock("./TerminalPane", () => ({
+  default: (props: { name: string; ref?: Ref<unknown> }) => {
+    useImperativeHandle(props.ref, () => ({
+      clear: pane.clear,
+      focus: () => {},
+      find: () => false,
+      clearFind: () => {},
+    }));
+    return <div role="group" aria-label={props.name} />;
+  },
+}));
+
 vi.mock("./api", () => ({
   createTerminal: vi.fn(),
+  listTerminals: vi.fn(),
   checkForUpdate: vi.fn(),
   chooseOpenFolder: vi.fn(),
   chooseProjectFolder: vi.fn(),
@@ -315,4 +334,117 @@ describe("opening a terminal (LC-291a 3.2)", () => {
       expect(within(column).getByText("No terminals yet.")).toBeTruthy();
     },
   );
+});
+
+describe("naming and arranging terminals (LC-291a 3.3)", () => {
+  let summaries: api.TerminalSummary[];
+  beforeEach(() => {
+    let created = 0;
+    summaries = [];
+    vi.mocked(api.createTerminal).mockImplementation(async () => ({
+      id: `t${++created}`,
+      pid: created,
+    }));
+    vi.mocked(api.listTerminals).mockImplementation(async () => summaries);
+  });
+
+  async function openTerminals(count: number) {
+    const rail = await openApp();
+    fireEvent.click(within(rail).getByRole("button", { name: "Bravo, ⌘2" }));
+    const column = await screen.findByRole("navigation", { name: "Bravo" });
+    for (let made = 1; made <= count; made += 1) {
+      fireEvent.keyDown(document, { key: "t", metaKey: true });
+      await waitFor(() =>
+        expect(column.querySelectorAll(".terminal-row")).toHaveLength(made),
+      );
+    }
+    return column;
+  }
+
+  const names = (column: HTMLElement) =>
+    [...column.querySelectorAll(".terminal-row")].map((row) => row.textContent);
+
+  it("names a terminal for its folder and command, and follows them", async () => {
+    summaries = [
+      {
+        id: "t1",
+        exited: false,
+        title: null,
+        cwd: "/tmp/Bravo",
+        command: "zsh",
+      },
+    ];
+    const column = await openTerminals(1);
+    await waitFor(() => expect(names(column)).toEqual(["›_Bravo · zsh"]));
+    expect(screen.getByRole("group", { name: "Bravo · zsh" })).toBeTruthy();
+
+    summaries = [{ ...summaries[0], command: "npm run dev" }];
+    await waitFor(
+      () => expect(names(column)).toEqual(["›_Bravo · npm run dev"]),
+      { timeout: 2500 },
+    );
+  });
+
+  it("keeps a name given it, whatever the shell does next", async () => {
+    summaries = [
+      {
+        id: "t1",
+        exited: false,
+        title: null,
+        cwd: "/tmp/Bravo",
+        command: "zsh",
+      },
+    ];
+    const column = await openTerminals(1);
+    const row = await within(column).findByRole("button", {
+      name: "Bravo · zsh",
+    });
+    fireEvent.doubleClick(row);
+    const field = within(column).getByRole("textbox", {
+      name: "Terminal name",
+    });
+    fireEvent.change(field, { target: { value: "dev server" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(within(column).getByRole("button", { name: "dev server" })).toBe(
+      document.activeElement,
+    );
+    expect(screen.getByRole("group", { name: "dev server" })).toBeTruthy();
+
+    summaries = [{ ...summaries[0], title: "something else" }];
+    await new Promise((later) => setTimeout(later, 1200));
+    expect(names(column)).toEqual(["›_dev server"]);
+  });
+
+  it("puts new terminals at the bottom and moves one with ⌥↓", async () => {
+    const column = await openTerminals(3);
+    const ids = () =>
+      [...column.querySelectorAll<HTMLElement>(".terminal-row")].map(
+        (row) => row.dataset.terminalId,
+      );
+    expect(ids()).toEqual(["t1", "t2", "t3"]);
+    const first = column.querySelector<HTMLElement>(
+      '[data-terminal-id="t1"] button',
+    )!;
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowDown", altKey: true });
+    expect(ids()).toEqual(["t2", "t1", "t3"]);
+    expect(document.activeElement).toBe(first);
+  });
+
+  it("offers Clear Terminal in the palette only while a terminal is open", async () => {
+    const column = await openTerminals(1);
+    fireEvent.keyDown(document, { key: "k", metaKey: true });
+    fireEvent.click(
+      await screen.findByRole("option", { name: /Clear Terminal/ }),
+    );
+    expect(pane.clear).toHaveBeenCalledOnce();
+    expect(
+      screen.queryByRole("dialog", { name: "Command palette" }),
+    ).toBeNull();
+
+    fireEvent.click(within(column).getByRole("button", { name: "Board" }));
+    fireEvent.keyDown(document, { key: "k", metaKey: true });
+    await screen.findByRole("dialog", { name: "Command palette" });
+    expect(screen.queryByRole("option", { name: /Clear Terminal/ })).toBeNull();
+  });
 });

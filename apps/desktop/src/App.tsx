@@ -18,6 +18,7 @@ import {
   commandLineStatus,
   createProjectInFolder,
   createTerminal,
+  listTerminals,
   createTicket,
   attachSource,
   editTicket,
@@ -38,6 +39,7 @@ import {
   updateProjectTheme,
   updateStatus,
   checkForUpdate,
+  type TerminalSummary,
 } from "./api";
 import { Board } from "./Board";
 import {
@@ -46,7 +48,9 @@ import {
   startOfDay,
   untilNextDay,
 } from "./properties";
-import { dropEdge, gapUnder, landingFor } from "./checklistOrder";
+import { dropEdge, gapUnder, landingFor, reordered } from "./checklistOrder";
+import { automaticName, terminalName } from "./terminalNames";
+import type { TerminalViewHandle } from "./TerminalView";
 import { classes } from "./classes";
 import { TERMINALS, loadTerminalPane } from "./features";
 import { copyToClipboard } from "./clipboard";
@@ -101,11 +105,7 @@ import { OwlMark } from "./OwlMark";
 import { splitPath, tildeAbbreviate } from "./pathDisplay";
 import { sectionMoveOf, type ProjectLanding } from "./projectOrder";
 import { keyshortcutsFor, projectInitial } from "./projectDisplay";
-import {
-  MISSING_TERMINAL_FOLDER,
-  ProjectColumn,
-  terminalName,
-} from "./ProjectColumn";
+import { MISSING_TERMINAL_FOLDER, ProjectColumn } from "./ProjectColumn";
 import { ProjectRail } from "./ProjectRail";
 import { ProjectSettings } from "./ProjectSettings";
 import { QuickCreate } from "./QuickCreate";
@@ -248,7 +248,39 @@ const crossfade = (() => {
 
 const TerminalPane = loadTerminalPane ? lazy(loadTerminalPane) : null;
 
-type ProjectTerminals = { ids: string[]; selected?: string };
+/**
+ * A project's terminals, in sidebar order, and the names people gave them
+ * (LC-291a 3.3). Per app session until the `TerminalStore` keeps them (4.1).
+ */
+type ProjectTerminals = {
+  ids: string[];
+  selected?: string;
+  names?: Record<string, string>;
+};
+
+/** How often the sidebar asks the host what its terminals are running. */
+const TERMINAL_NAMES_EVERY_MS = 1000;
+
+/** Whether a list says what `current` already holds, so a poll that changes
+ *  nothing renders nothing. */
+function sameSummaries(
+  current: ReadonlyMap<string, TerminalSummary>,
+  list: readonly TerminalSummary[],
+) {
+  return (
+    current.size === list.length &&
+    list.every((summary) => {
+      const held = current.get(summary.id);
+      return (
+        held !== undefined &&
+        held.exited === summary.exited &&
+        held.title === summary.title &&
+        held.cwd === summary.cwd &&
+        held.command === summary.command
+      );
+    })
+  );
+}
 
 export function App() {
   const projects = useLongClawStore((state) => state.projects);
@@ -616,6 +648,83 @@ export function App() {
     },
     [activeProjectId],
   );
+  /** What the host says each terminal is running, by id: their names. */
+  const [summaries, setSummaries] = useState<
+    ReadonlyMap<string, TerminalSummary>
+  >(() => new Map());
+  const anyTerminals = Object.values(terminals).some(
+    (group) => group.ids.length > 0,
+  );
+  useEffect(() => {
+    if (!TERMINALS || !anyTerminals) return;
+    let live = true;
+    const ask = () =>
+      void listTerminals().then(
+        (list) => {
+          if (!live) return;
+          setSummaries((current) =>
+            sameSummaries(current, list)
+              ? current
+              : new Map(list.map((summary) => [summary.id, summary])),
+          );
+        },
+        // A name that does not follow for a second is no news; the host's
+        // own trouble is said by the pane that meets it.
+        () => {},
+      );
+    ask();
+    const timer = window.setInterval(ask, TERMINAL_NAMES_EVERY_MS);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [anyTerminals]);
+  const terminalRows = useMemo(
+    () =>
+      (tabs?.ids ?? []).map((id) => {
+        const automatic = automaticName(summaries.get(id));
+        return {
+          id,
+          automatic,
+          name: terminalName(tabs?.names?.[id], summaries.get(id)),
+        };
+      }),
+    [tabs, summaries],
+  );
+  const renameTerminal = useCallback(
+    (id: string, name: string | undefined) => {
+      if (!activeProjectId) return;
+      setTerminals((current) => {
+        const group = current[activeProjectId];
+        if (!group) return current;
+        const names = { ...group.names };
+        if (name === undefined) delete names[id];
+        else names[id] = name;
+        return { ...current, [activeProjectId]: { ...group, names } };
+      });
+    },
+    [activeProjectId],
+  );
+  const moveTerminal = useCallback(
+    (id: string, landing: number) => {
+      if (!activeProjectId) return;
+      setTerminals((current) => {
+        const group = current[activeProjectId];
+        const from = group?.ids.indexOf(id) ?? -1;
+        if (!group || from < 0) return current;
+        return {
+          ...current,
+          [activeProjectId]: {
+            ...group,
+            ids: reordered(group.ids, from, landing),
+          },
+        };
+      });
+    },
+    [activeProjectId],
+  );
+  /** The open terminal's pane, for the palette's _Clear Terminal_. */
+  const terminalPane = useRef<TerminalViewHandle>(null);
   const newTerminal = useCallback(() => {
     if (!TERMINALS || !project) return;
     if (!project.reachable) {
@@ -631,6 +740,7 @@ export function App() {
         setTerminals((current) => ({
           ...current,
           [projectId]: {
+            ...current[projectId],
             ids: [...(current[projectId]?.ids ?? []), id],
             selected: id,
           },
@@ -2492,9 +2602,11 @@ export function App() {
               projectName={project.name}
               unreachable={unreachable}
               onNewTerminal={newTerminal}
-              terminals={tabs?.ids ?? []}
+              terminals={terminalRows}
               selected={selectedTerminal}
               onSelect={selectTab}
+              onRenameTerminal={renameTerminal}
+              onMoveTerminal={moveTerminal}
             />
           )}
           {!TERMINALS && (
@@ -2649,7 +2761,11 @@ export function App() {
               <TerminalPane
                 key={selectedTerminal}
                 id={selectedTerminal}
-                name={terminalName(tabs.ids.indexOf(selectedTerminal))}
+                ref={terminalPane}
+                name={
+                  terminalRows.find((row) => row.id === selectedTerminal)
+                    ?.name ?? "Terminal"
+                }
                 onError={setError}
               />
             </Suspense>
@@ -3121,6 +3237,15 @@ export function App() {
                 ? () => {
                     dismissPalette();
                     newTerminal();
+                  }
+                : undefined
+            }
+            onClearTerminal={
+              selectedTerminal
+                ? () => {
+                    dismissPalette();
+                    terminalPane.current?.clear();
+                    terminalPane.current?.focus();
                   }
                 : undefined
             }

@@ -16,7 +16,13 @@
  * `terminal.ts`.
  */
 
-import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
@@ -24,6 +30,8 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import { PaneMenu, type PaneActions } from "./PaneMenu";
+import type { Point } from "./popover";
 import {
   framePlayer,
   linkActivator,
@@ -37,6 +45,8 @@ export interface TerminalViewHandle {
   /** Finds `query` in the scrollback, forwards or back; false when it is not there. */
   find(query: string, direction: "next" | "previous"): boolean;
   clearFind(): void;
+  /** _Clear Terminal_, from the palette or the pane's menu. */
+  clear(): void;
 }
 
 export function TerminalView(props: {
@@ -66,9 +76,17 @@ export function TerminalView(props: {
           ? search.current?.findNext(query)
           : search.current?.findPrevious(query)) ?? false,
       clearFind: () => search.current?.clearDecorations(),
+      clear: () => session.clear(),
     }),
-    [],
+    [session],
   );
+  const [menuAt, setMenuAt] = useState<Point>();
+  const paneActions: PaneActions = {
+    selection: () => terminal.current?.getSelection() ?? "",
+    paste: (text) => terminal.current?.paste(text),
+    selectAll: () => terminal.current?.selectAll(),
+    clear: () => session.clear(),
+  };
 
   useEffect(() => {
     const element = host.current;
@@ -154,9 +172,29 @@ export function TerminalView(props: {
   }, [session, focusOnOpen]);
 
   return (
-    <div className="terminal-pane" role="group" aria-label={props.name}>
-      <div className="terminal-view" ref={host} />
-    </div>
+    <>
+      <div
+        className="terminal-pane"
+        role="group"
+        aria-label={props.name}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          setMenuAt({ x: event.clientX, y: event.clientY });
+        }}
+      >
+        <div className="terminal-view" ref={host} />
+      </div>
+      {menuAt && (
+        <PaneMenu
+          point={menuAt}
+          actions={paneActions}
+          onClose={() => {
+            setMenuAt(undefined);
+            terminal.current?.focus();
+          }}
+        />
+      )}
+    </>
   );
 }
 
