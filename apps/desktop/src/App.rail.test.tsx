@@ -902,5 +902,59 @@ describe("tabs and the terminal header (LC-291a 3.4)", () => {
         await screen.findByRole("complementary", { name: "Ticket LC-2" }),
       ).toBeTruthy();
     });
+
+    it("docking a ticket Board has open closes Board's panel", async () => {
+      await openOne();
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      fireEvent.click(document.querySelector("[data-ticket-key='LC-1']")!);
+      await screen.findByRole("complementary", { name: "Ticket LC-1" });
+      fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+      await screen.findByRole("group", { name: "Terminal" });
+
+      fireEvent.click(screen.getByRole("button", { name: "Dock LC-1" }));
+
+      await waitFor(() =>
+        expect(
+          document.querySelectorAll("aside[aria-label='Ticket LC-1']"),
+        ).toHaveLength(1),
+      );
+      const only = document.querySelector<HTMLElement>(
+        "aside[aria-label='Ticket LC-1']",
+      )!;
+      expect(only.dataset.docked).toBe("true");
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      expect(
+        screen.queryByRole("complementary", { name: "Ticket LC-1" }),
+      ).toBeNull();
+    });
+
+    it("opening a docked ticket from Board closes the dock", async () => {
+      await dock();
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      fireEvent.click(document.querySelector("[data-ticket-key='LC-1']")!);
+
+      const panel = await screen.findByRole("complementary", {
+        name: "Ticket LC-1",
+      });
+      expect(panel.dataset.docked).toBe("false");
+      expect(
+        document.querySelectorAll("aside[aria-label='Ticket LC-1']"),
+      ).toHaveLength(1);
+    });
   });
 });

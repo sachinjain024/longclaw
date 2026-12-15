@@ -785,6 +785,8 @@ export function App() {
   const [dockedKey, setDockedKey] = useState<string>();
   const openDockedTicket = useCallback(
     (key: string) => {
+      // One ticket, one panel: docking it closes Board's, if Board had it open.
+      setSelectedKey((current) => (current === key ? undefined : current));
       setDockedKey(key);
       reviewTicket(key);
     },
@@ -797,8 +799,12 @@ export function App() {
   }, []);
   const openTicket = useCallback(
     (key: string) => {
-      // Board and ⌘K change the tab. The terminal keeps running.
-      if (TERMINALS) selectTab();
+      // Board and ⌘K change the tab. The terminal keeps running, and a dock
+      // holding this ticket closes: one ticket, one panel.
+      if (TERMINALS) {
+        selectTab();
+        setDockedKey((current) => (current === key ? undefined : current));
+      }
       setSelectedKey(key);
       setHeldConflict(undefined);
       // Opening a ticket is the review that decays its acknowledgement.

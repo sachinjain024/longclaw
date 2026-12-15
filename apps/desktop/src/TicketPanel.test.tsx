@@ -271,10 +271,13 @@ function panel(props?: {
   onReparsed?: () => void;
   /** Mounted behind another tab (LC-291a 3.4). */
   hidden?: boolean;
+  /** Beside a terminal (LC-291a 3.4). */
+  docked?: boolean;
 }) {
   return (
     <TicketPanel
       hidden={props?.hidden}
+      docked={props?.docked}
       projectId="project-1"
       ticketKey={props?.ticketKey ?? "LC-1"}
       projectPath={PROJECT_PATH}
@@ -1724,6 +1727,51 @@ describe("the panel's honesty about the file", () => {
     await screen.findByLabelText("Title");
 
     fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  // LC-291a 3.4: beside a terminal, Escape is the shell's and the fields'. ⌘L
+  // closes the docked panel, and is taken before the shell can see it.
+  it("closes a docked panel on ⌘L and never on Escape", async () => {
+    readTicketMock.mockResolvedValue(detail());
+    const onClose = vi.fn();
+    render(panel({ onClose, docked: true }));
+    await screen.findByLabelText("Title");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+
+    const shell = document.createElement("textarea");
+    document.body.appendChild(shell);
+    const reachedShell = vi.fn();
+    shell.addEventListener("keydown", reachedShell);
+    const event = new KeyboardEvent("keydown", {
+      key: "l",
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    shell.dispatchEvent(event);
+    shell.remove();
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(true);
+    expect(reachedShell).not.toHaveBeenCalled();
+    expect(
+      screen
+        .getByRole("button", { name: "Close ticket" })
+        .getAttribute("aria-keyshortcuts"),
+    ).toBe("Meta+L");
+  });
+
+  it("leaves ⌘L alone under a palette or a modal", async () => {
+    readTicketMock.mockResolvedValue(detail());
+    const onClose = vi.fn();
+    render(panel({ onClose, docked: true, shortcutsActive: false }));
+    await screen.findByLabelText("Title");
+
+    fireEvent.keyDown(document, { key: "l", metaKey: true });
 
     expect(onClose).not.toHaveBeenCalled();
   });

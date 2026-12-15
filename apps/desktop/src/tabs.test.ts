@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DOCKED_PANEL_PX,
+  isDockCloseChord,
   RAIL_SIDEBAR_PX,
   TERMINAL_COLUMN_FALLBACK_PX,
   TERMINAL_COLUMN_FLOOR,
@@ -96,5 +97,31 @@ describe("the 60-column floor (LC-291a 3.4)", () => {
 
   it("refuses a column width it could not measure", () => {
     expect(canDockTicketPanel(1440, 0)).toBe(false);
+  });
+});
+
+describe("isDockCloseChord", () => {
+  const plain = {
+    key: "l",
+    metaKey: true,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+  };
+
+  it("is ⌘L, and never Escape", () => {
+    expect(isDockCloseChord(plain)).toBe(true);
+    expect(isDockCloseChord({ ...plain, key: "L" })).toBe(true);
+    expect(isDockCloseChord({ ...plain, key: "Escape", metaKey: false })).toBe(
+      false,
+    );
+  });
+
+  it("leaves ⌃L to the shell, and refuses other modifiers", () => {
+    expect(isDockCloseChord({ ...plain, metaKey: false, ctrlKey: true })).toBe(
+      false,
+    );
+    expect(isDockCloseChord({ ...plain, shiftKey: true })).toBe(false);
+    expect(isDockCloseChord({ ...plain, altKey: true })).toBe(false);
   });
 });

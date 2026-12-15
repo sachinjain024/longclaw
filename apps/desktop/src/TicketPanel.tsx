@@ -59,6 +59,7 @@ import {
 } from "./checklistOrder";
 import { RowActions, RowEditor } from "./ChecklistRow";
 import { classes } from "./classes";
+import { isDockCloseChord } from "./tabs";
 import { copyToClipboard } from "./clipboard";
 import { ConflictBanner } from "./ConflictBanner";
 import { DescriptionEditor } from "./DescriptionEditor";
@@ -384,7 +385,8 @@ interface TicketPanelProps {
   docked?: boolean;
   /**
    * Mounted behind another tab (LC-291a 3.4). It keeps its draft and hears
-   * its file change, but Escape and `S`/`P` belong to the tab that is showing.
+   * its file change, but its close key and `S`/`P` belong to the tab that is
+   * showing.
    */
   hidden?: boolean;
 }
@@ -742,14 +744,31 @@ export function TicketPanel(props: TicketPanelProps) {
     panelRef.current?.focus();
   }, [ticketKey]);
   const hidden = props.hidden;
+  const docked = props.docked;
+  const dockKeysLive = props.shortcutsActive;
   useEffect(() => {
     if (hidden) return;
+    if (docked) {
+      // Docked beside a terminal, Escape is never the panel's: it belongs to
+      // the shell (vim, less) and to the panel's own fields and menus. ⌘L
+      // closes it instead, from the panel or from the pane beside it, and is
+      // taken in capture so the shell never sees it (LC-291a 3.4).
+      if (!dockKeysLive) return;
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (!isDockCloseChord(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      };
+      document.addEventListener("keydown", onKeyDown, true);
+      return () => document.removeEventListener("keydown", onKeyDown, true);
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose, hidden]);
+  }, [onClose, hidden, docked, dockKeysLive]);
 
   /**
    * `S`/`P` with the panel open (`keyboard-focus-map.md:75-78`): "they target
@@ -1703,6 +1722,8 @@ export function TicketPanel(props: TicketPanelProps) {
             className="ghost"
             onClick={props.onClose}
             aria-label="Close ticket"
+            title={props.docked ? "Close ⌘L" : undefined}
+            aria-keyshortcuts={props.docked ? "Meta+L" : undefined}
           >
             ✕
           </button>

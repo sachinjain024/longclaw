@@ -78,6 +78,23 @@ export function tabCycleDirection(event: {
   return undefined;
 }
 
+/** ⌘L, which closes a docked panel (LC-291a 3.4). Escape does not. */
+export function isDockCloseChord(event: {
+  key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+}): boolean {
+  return (
+    event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === "l"
+  );
+}
+
 /**
  * Whether `windowWidth` can hold the sidebar, a 60-column terminal and the
  * docked panel. A window at the 760px minimum cannot.

@@ -49,7 +49,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - Each terminal keeps its focused pane and scroll.
   - Each project remembers its last tab.
 - **Board is permanent** and cannot be closed.
-- **The ticket panel docks beside a terminal and never covers one.** The terminal gives up the width and its PTY is resized to the columns left. Below a 60-column floor the window holds only the sidebar and the terminal, so the ticket chip is hidden; a panel docked when the window narrows past the floor closes. Opening the ticket from Board or ⌘K changes the tab, and the terminal keeps running, one click away in the sidebar.
+- **The ticket panel docks beside a terminal and never covers one.** The terminal gives up the width and its PTY is resized to the columns left. Below a 60-column floor the window holds only the sidebar and the terminal, so the ticket chip is hidden; a panel docked when the window narrows past the floor closes. Opening the ticket from Board or ⌘K changes the tab, and the terminal keeps running, one click away in the sidebar. One ticket has one panel: opening it in one place closes it in the other. `Esc` never closes the docked panel, because it belongs to the shell; ⌘L does.
 - **A terminal tab's one-row header** shows:
   - its name, which you can double-click to rename;
   - the ticket chip (`LC-291a`, which opens the panel) on a ticket terminal;
