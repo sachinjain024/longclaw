@@ -1096,9 +1096,15 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
 
     fireEvent.keyDown(document, { key: "w", metaKey: true });
     await waitFor(() => expect(rows(column)).toBe(0));
-    // Board's surface: a card, or the header's New ticket on an empty board.
-    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
-    expect(document.activeElement?.closest(".terminal-tab")).toBeNull();
+    // Board's surface: its card stop, or the header's New ticket on an empty
+    // board. Not the sidebar, and not wherever focus happened to be.
+    const surface = () =>
+      document.querySelector('[data-ticket-key][tabindex="0"]') ??
+      document.querySelector(".content-header .primary");
+    await waitFor(() => {
+      expect(surface()).not.toBeNull();
+      expect(document.activeElement).toBe(surface());
+    });
   });
 
   it("closes once, however often it is asked while the host answers", async () => {
