@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-15T17:11:51.611Z
+updated_at: 2026-12-15T19:04:24.147Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -496,6 +496,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 3.5a Terminals: copy review of the nine new term.find.* rows in the copy deck (⌘F search bar, added in 3.5) <!-- longclaw:item=ck_a47e46fc -->
 - [ ] 3.5b Terminals: manual check of the ⌘F field with a real Japanese IME in the built app — Return commits a candidate without stepping, Esc cancels it without closing the bar <!-- longclaw:item=ck_e4f75a5e -->
 - [x] 3.6 Terminals: ⌘W pane/terminal close with running warning; Board not closable; Close Window loses ⌘W; ⌘⌥Q Quit and Stop All Terminals <!-- longclaw:item=ck_00d0318c -->
+- [ ] 3.6a Terminals: manual check of the native menu in a running app with the terminals flag on — ⌘W beeps on Board, Close Window has no shortcut (and with no key window), ⌥⌘Q Quit and Stop All Terminals <!-- longclaw:item=ck_d77a6222 -->
 - [ ] 3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (type icon, points, checklist pie) and labels row <!-- longclaw:item=ck_03c4e070 -->
 - [ ] 3.8 Terminals: row statuses (needs you, working, running, exited) and the rail's needs-you badge <!-- longclaw:item=ck_6497018b -->
 - [ ] 3.9 Terminals: removing a project stops its terminals; unreachable project keeps live shells, blocks new ones <!-- longclaw:item=ck_6d4b7394 -->
@@ -2203,4 +2204,35 @@ actor:
 ### Claude Code commented
 
 3.6 review note (PR #136): a process on a terminal's PTY that belongs to another user (a sudo child) refuses both the hang-up and the kill from the unprivileged host, so Close and Quit and Stop cannot stop it themselves; it ends when the PTY is revoked as its last holder goes. If close.body's 'Closing stops it' is ever held to the letter, this is the exception.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5f2350df
+kind: update
+occurred_at: 2026-12-15T19:04:23.843Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d77a6222.added
+    to: "3.6a Terminals: manual check of the native menu in a running app with the terminals flag on — ⌘W beeps on Board, Close Window has no shortcut (and with no key window), ⌥⌘Q Quit and Stop All Terminals"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a6f273ae
+kind: update
+occurred_at: 2026-12-15T19:04:24.147Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d77a6222.moved
+    from: "36"
+    to: "20"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
