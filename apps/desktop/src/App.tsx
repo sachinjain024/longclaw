@@ -806,15 +806,15 @@ export function App() {
   );
   /** The open terminal's pane, for the palette's _Clear Terminal_. */
   const terminalPane = useRef<TerminalViewHandle>(null);
-  /**
-   * Starts a shell in the project root and opens it. From a ticket (3.7) it
-   * carries the key, is named for the ticket, and `then` docks the panel.
-   */
   /** The host's latest word on each terminal, for a name chosen at resolve. */
   const summariesNow = useRef(summaries);
   useEffect(() => {
     summariesNow.current = summaries;
   }, [summaries]);
+  /**
+   * Starts a shell in the project root and opens it. From a ticket (3.7) it
+   * carries the key, is named for the ticket, and `then` docks the panel.
+   */
   const startTerminal = useCallback(
     (from?: { key: string; title: string }, then?: () => void) => {
       if (!TERMINALS || !project) return;

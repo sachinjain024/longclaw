@@ -2256,3 +2256,17 @@ changes:
 
 3.7 built behind the terminals flag. The ticket panel's Terminal button (first in its header actions), a card's and a list row's right-click menu (leading the existing rows, then a rule) and ⌘K (a group named for the open ticket, first at the root) offer New Terminal and the ticket's open terminals. New Terminal opens a plain shell in the project root with LONGCLAW_TICKET set (terminal_create takes the key, held to a key's shape), named KEY · title, then the lowest free number; the number is split off only against the ticket's own base name, so a title ending in a number is not cut, and it stays clear of the ellipsis in the row, header and menu. Either choice opens the terminal and, where the window can dock, docks the ticket beside it without taking focus from the shell; below the floor Board's panel closes. The row menu gains Open Ticket KEY. The card's lower rows are rebuilt behind the flag only (release keeps the properties row): status row (type icon in its label colour, points as 3pt, fraction and 12px pie, no pie when finished) and labels row (up to three, shortening), each drawn only when it has content; taller only with both, via new tokens board-card-two-rows / -acknowledged-two-rows, which card-height-guard now adds up. a11y:audit A14 walks it by keyboard. One new string, ticket.term.refused, added to the deck for review.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a892a9c0
+kind: comment
+occurred_at: 2026-12-15T20:41:38.775Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Decided later, on purpose (PR #138 review round 2): a ticket terminal's name is fixed when the terminal starts. Retitling the ticket afterwards leaves the terminal, and the ticket's menu, on KEY · old title, and its number is no longer kept clear of the ellipsis because the base name it is split against is the current title. Round 0 behaved the same and the spec does not say a ticket terminal follows a retitle; 3.8 or a later slice decides whether it should.
+<!-- /longclaw:event -->
