@@ -734,7 +734,8 @@ describe("installing through the administrator prompt", () => {
 
     const done = await screen.findByRole("button", { name: "Done" });
     expect(screen.getByText(/is on your PATH/)).toBeTruthy();
-    expect(document.activeElement).toBe(done);
+    // Focus follows in an effect after the commit `findByRole` resolves on (LC-296z).
+    await waitFor(() => expect(document.activeElement).toBe(done));
   });
 
   /** A skip while the plain write is out must not be followed by a sheet. */
@@ -778,8 +779,11 @@ describe("installing through the administrator prompt", () => {
     answer(status({ state: "linked", currentTarget: SOURCE }));
 
     await screen.findByText(/points at this copy of LongClaw/);
-    expect(document.activeElement).not.toBe(document.body);
-    expect(container.contains(document.activeElement)).toBe(true);
+    // Focus follows in an effect after the commit `findByText` resolves on (LC-296z).
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body);
+      expect(container.contains(document.activeElement)).toBe(true);
+    });
   });
 
   it("returns focus to the pane's primary when the sheet closes without an install", async () => {
@@ -795,7 +799,8 @@ describe("installing through the administrator prompt", () => {
     fireEvent.click(screen.getByRole("button", { name: "Install" }));
 
     const retry = await screen.findByRole("button", { name: "Try again" });
-    expect(document.activeElement).toBe(retry);
+    // Focus follows in an effect after the commit `findByRole` resolves on (LC-296z).
+    await waitFor(() => expect(document.activeElement).toBe(retry));
   });
 });
 
