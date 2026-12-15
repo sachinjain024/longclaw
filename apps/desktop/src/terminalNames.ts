@@ -2,7 +2,9 @@
  * What a terminal is called (LC-291a 3.3; ticket § Terminals, _Naming_).
  *
  * A terminal is named automatically until someone names it. The automatic
- * name follows the shell's title when the shell sets one, and is otherwise
+ * name follows a title while the program that set it is still in front — the
+ * host drops one its program left behind, so vim's goes when vim exits and a
+ * prompt's gives way to the job it starts — and is otherwise
  * `{dir} · {command}` (copy deck `term.name.auto`): the folder and command
  * line of whatever is in the foreground, which the host reads from the
  * process itself, so `longclaw · zsh` at a prompt and `longclaw · npm run dev`

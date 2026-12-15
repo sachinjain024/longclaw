@@ -27,20 +27,22 @@ pub struct Foreground {
     pub command: Option<String>,
 }
 
-/// The foreground process of the PTY whose master is `master`, or `None`
-/// once the terminal has none (its shell has gone).
-pub fn of(master: &File) -> Option<Foreground> {
+/// The foreground process group of the PTY whose master is `master`, or
+/// `None` once the terminal has none (its shell has gone).
+pub fn group(master: &File) -> Option<libc::pid_t> {
     // SAFETY: a valid descriptor; tcgetpgrp takes no pointers.
     let group = unsafe { libc::tcgetpgrp(master.as_raw_fd()) };
-    if group <= 0 {
-        return None;
-    }
+    (group > 0).then_some(group)
+}
+
+/// What the foreground process `group` is: where it is and what it runs.
+pub fn of(group: libc::pid_t) -> Foreground {
     // A process group is named for its leader, which is the process the shell
     // started for the job (or the shell itself, at its prompt).
-    Some(Foreground {
+    Foreground {
         cwd: cwd(group),
         command: arguments(group).and_then(|args| command_line(&args)),
-    })
+    }
 }
 
 /// The working folder of process `pid`.

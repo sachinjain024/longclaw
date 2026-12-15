@@ -4,11 +4,11 @@ id: 432720d7-357b-4c66-af1b-f4416fb81718
 key: LC-291a
 title: "Terminals: Slack-style two-column sidenav with Board and Terminals, rename, start from a ticket, and split panes"
 status: in_progress
-priority: none
+priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-15T05:36:33.414Z
+updated_at: 2026-12-15T10:59:30.301Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -81,10 +81,10 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - **The height stays arithmetic, and simpler.** The properties row is gone, so `--lc-size-board-card-properties` and its acknowledged pair go with it: a card is 108px, plus 24px when it has both a status and labels, plus 28px while acknowledged. `cardStrides` decides it from the ticket's data (properties, checklist, labels), never by measuring, and `card-height-guard` learns the new rows. A card with properties and no labels is now today's plain height.
   - Measured in the prototype's scene L on every card kind, with three-label and long-label worst cases. The terminal count measured there before it was dropped is recorded in the scene's notes.
 - **Naming:**
-  - **Automatic name:** cwd and command (`longclaw · npm run dev`), following the shell's title.
-  - **Rename:** double-click the row, _Rename_ in its menu, or Enter on the focused row. It is an inline field: Enter saves, Esc cancels, and an empty name restores the automatic one. A user-given name sticks.
+  - **Automatic name:** cwd and command (`longclaw · npm run dev`), following the shell's title while the program that set it is still in the foreground (settled in 3.3): vim's title goes when vim exits, and a prompt's title gives way to the job it starts. When the host cannot tell who set a title (a terminal handed over from an older host), the title stays.
+  - **Rename:** double-click the row, _Rename_ in its menu, or Enter on the focused row. It is an inline field: Enter saves, Esc cancels, and an empty name restores the automatic one. Leaving the field saves, and focus stays where it went. A user-given name sticks.
 - **The sidebar list:**
-  - Drag to reorder. New terminals go to the bottom.
+  - Drag, or ⌥↑ / ⌥↓ on a focused row, to reorder, as the rail does. New terminals go to the bottom.
   - The list is one Tab stop with arrow-key rows. ⇧F10 or the context-menu key opens the menu.
 - **The row's right-click menu:** _Rename_, _Split Vertically ⌘D_, _Split Horizontally ⌘⇧D_, _Open Ticket KEY_ (ticket terminals only), _Restart Shell_ (exited only), a separator, then _Close Terminal ⌘W_.
 - **Splits follow iTerm2:**
@@ -92,7 +92,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - Splits are panes inside one terminal: one sidebar row, one tab stop.
   - **⌘⌥ + arrow keys** move between panes.
 - **The pane's right-click menu:** _Copy_, _Paste_, _Select All_, _Clear terminal_, a separator, then _Split Vertically_, _Split Horizontally_, _Close Pane_.
-- **Clearing:** ⌘K stays the palette, so clearing is _Clear terminal_ in the palette (listed at the root while a terminal is focused) and in the pane menu. `⌃L` works as usual.
+- **Clearing:** ⌘K stays the palette, so clearing is _Clear terminal_ in the palette (listed at the root while a terminal is the open tab) and in the pane menu. `⌃L` works as usual.
 - **A terminal row leads with what is running:** the running agent's mark (Claude Code, Codex, Grok, …), and the terminal glyph otherwise. The agent is known from the foreground process's name against a list of known agents, so an agent without hooks still gets its mark. The same mark leads the terminal header and the palette's Tabs row.
 - **Statuses after the name**, always also in words in the tooltip and `aria-label`:
   - **Agent needs you:** a filled bell, in the human accent, and the whole row outlined and washed in that accent so it is found by eye down the list.
@@ -314,7 +314,7 @@ The prototype review ran on PR #113 and settled on 2026-12-03 with all twelve sc
 
 ## Copy deck
 
-The settled deck from the prototype's `COPY.rows`, 143 strings, including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
+The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
 
 | id | kind | where | text | status |
 | --- | --- | --- | --- | --- |
@@ -379,7 +379,10 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 | `menu.hint.paste` | menu hint | Beside Paste | ⌘V | new |
 | `menu.pane.selectall` | menu row | Pane menu | Select All | new |
 | `menu.hint.selectall` | menu hint | Beside Select All | ⌘A | new |
-| `menu.pane.clear` | menu row | Pane menu; palette when a terminal is focused | Clear Terminal | new |
+| `menu.pane.clear` | menu row | Pane menu; palette when a terminal is the open tab | Clear Terminal | new |
+| `menu.pane.copy.done` | toast | After the pane menu's Copy | Copied | new |
+| `menu.pane.copy.failed` | toast | When the pane menu's Copy is refused | Could not copy the selection | new |
+| `menu.pane.paste.failed` | toast | When the pane menu's Paste is refused | Could not paste | new |
 | `menu.pane.close` | menu row | Pane menu | Close Pane | new |
 | `rename.aria` | aria-label | Inline rename field on a row or in the header | Terminal name | new |
 | `rename.placeholder` | placeholder | Inline rename field, when emptied | {auto} | new |
@@ -477,7 +480,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 - [x] 2.5 Host: fix the flaky claim.rs unit tests (a_dead_hosts_socket_is_replaced_and_never_left_missing, a_host_that_holds_the_lock_but_does_not_answer_is_unreachable_not_gone), which under verify's load see a dropped socket still accepting, likely a forked child holding the listener between fork and exec; reproduce, fix, and prove it with repeated runs <!-- longclaw:item=ck_2f0d99df -->
 - [x] 3.1 Terminals: xterm.js (WebGL, fit, search, unicode11, web-links) over a Tauri Channel; one fixed dark palette as tokens, not themed; npm run matrix <!-- longclaw:item=ck_7b7eb668 -->
 - [x] 3.2 Terminals: ⌘T, palette New terminal, the Terminals heading's + and the empty state's New Terminal (deferred from 1.3), open in project root, login shell and environment, longclaw appended to PATH <!-- longclaw:item=ck_6a2863f2 -->
-- [ ] 3.3 Terminals: sidebar list, automatic names, rename, reorder, row menu, pane menu, Clear terminal <!-- longclaw:item=ck_626541b6 -->
+- [x] 3.3 Terminals: sidebar list, automatic names, rename, reorder, row menu, pane menu, Clear terminal <!-- longclaw:item=ck_626541b6 -->
 - [ ] 3.4 Terminals: tabs (⌃Tab, ⌘⇧[ ], ⌘K Tabs group), one-row terminal header, ticket panel beside a terminal; probe:header <!-- longclaw:item=ck_e48bef39 -->
 - [ ] 3.5 Terminals: keyboard ownership (fixed app list, Ctrl and Esc to the shell, Option types characters); ⌘F finds in the scrollback (the search add-on is loaded in 3.1) <!-- longclaw:item=ck_e1482749 -->
 - [ ] 3.6 Terminals: ⌘W pane/terminal close with running warning; Board not closable; Close Window loses ⌘W; ⌘⌥Q Quit and Stop All Terminals <!-- longclaw:item=ck_00d0318c -->
@@ -1896,6 +1899,21 @@ changes:
 <!-- /longclaw:event -->
 
 <!-- longclaw:event
+id: evt_3edeee82
+kind: update
+occurred_at: 2026-12-14T08:04:54.305Z
+actor:
+  type: human
+  id: local
+changes:
+  - field: priority
+    from: none
+    to: urgent
+-->
+### You updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
 id: evt_04db0e57
 kind: update
 occurred_at: 2026-12-14T11:27:01.015Z
@@ -2038,4 +2056,23 @@ changes:
 ### Codex updated this ticket
 
 2.5 reproduced in 100 parallel runs alongside the process and agent tests. The dead-host case failed 13 times and the held-lock case failed 20 times. Both passed 100 runs alone. Moved the three cases that depend on immediate descriptor release to tests/claim.rs, a separate test binary that spawns no children. All three passed 100 runs alongside the same process and agent tests. No retries or production changes.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f0a987ad
+kind: update
+occurred_at: 2026-12-15T10:59:30.301Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_626541b6.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+3.3 built behind the terminals flag. The host lists each terminal's title, foreground folder and command (proc_pidinfo, KERN_PROCARGS2; no rc edits) and clears a terminal itself so a reattach agrees (protocol 4). The column's terminals are one Tab stop with arrow-key rows, named automatically and polled each second; inline rename (Return, double-click, Rename); drag and ⌥↑/⌥↓ reorder; the row menu (Rename) and the pane menu (Copy, Paste, Select All, Clear Terminal); Clear Terminal in ⌘K. a11y:audit A11 walks the list. The other menu rows arrive with their slices: the splits with 5.1, Close Terminal and Close Pane with 3.6, Open Ticket with 3.7, Restart Shell with 3.8. Names and order live for the app session until the TerminalStore (4.1). Settled in review: a title names a terminal only while the program that set it is in front, falling back to the title when that cannot be told.
 <!-- /longclaw:event -->

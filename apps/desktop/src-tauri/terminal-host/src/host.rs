@@ -134,6 +134,13 @@ struct Terminal {
     attached: Arc<AtomicUsize>,
     /// The last title the shell set, which the header names the terminal by.
     title: Arc<Mutex<Option<String>>>,
+    /// Set by the model when the title changes, for the reader to note who
+    /// changed it.
+    title_set: Arc<AtomicBool>,
+    /// The foreground process group when the title was last set: the title
+    /// names the terminal only while that group is in front. `None` when it
+    /// could not be read, or the title came in a handoff — then it always does.
+    title_owner: Mutex<Option<libc::pid_t>>,
     /// Answers to terminal queries, written to the PTY once the lock is
     /// released: a shell that is not reading its input must not stall the
     /// reader while it holds the lock.
@@ -153,6 +160,7 @@ struct State {
 struct Responder {
     attached: Arc<AtomicUsize>,
     title: Arc<Mutex<Option<String>>>,
+    title_set: Arc<AtomicBool>,
     answers: Arc<Mutex<Vec<u8>>>,
 }
 
@@ -165,8 +173,14 @@ impl EventListener for Responder {
                     .unwrap()
                     .extend_from_slice(text.as_bytes());
             }
-            Event::Title(title) => *self.title.lock().unwrap() = Some(title),
-            Event::ResetTitle => *self.title.lock().unwrap() = None,
+            Event::Title(title) => {
+                *self.title.lock().unwrap() = Some(title);
+                self.title_set.store(true, Ordering::SeqCst);
+            }
+            Event::ResetTitle => {
+                *self.title.lock().unwrap() = None;
+                self.title_set.store(true, Ordering::SeqCst);
+            }
             _ => {}
         }
     }
@@ -554,9 +568,11 @@ impl Host {
             parser.advance(term, &snapshot);
         }
         // The replay asked nothing of the shell, and the title is the old
-        // host's, not whatever the replay left.
+        // host's, not whatever the replay left. Who set it did not come over,
+        // so it names the terminal until the next one arrives.
         terminal.answers.lock().unwrap().clear();
         *terminal.title.lock().unwrap() = session.title;
+        terminal.title_set.store(false, Ordering::SeqCst);
         self.terminals
             .lock()
             .unwrap()
@@ -606,6 +622,7 @@ impl Terminal {
     ) -> io::Result<Arc<Terminal>> {
         let attached = Arc::new(AtomicUsize::new(0));
         let title = Arc::new(Mutex::new(None));
+        let title_set = Arc::new(AtomicBool::new(false));
         let answers = Arc::new(Mutex::new(Vec::new()));
         let term = Term::new(
             Config {
@@ -616,6 +633,7 @@ impl Terminal {
             Responder {
                 attached: Arc::clone(&attached),
                 title: Arc::clone(&title),
+                title_set: Arc::clone(&title_set),
                 answers: Arc::clone(&answers),
             },
         );
@@ -633,6 +651,8 @@ impl Terminal {
             }),
             attached,
             title,
+            title_set,
+            title_owner: Mutex::new(None),
             answers,
         }))
     }
@@ -689,6 +709,9 @@ impl Terminal {
                 let mut state = self.state.lock().unwrap();
                 let State { term, parser, .. } = &mut *state;
                 parser.advance(term, bytes);
+                if self.title_set.swap(false, Ordering::SeqCst) {
+                    *self.title_owner.lock().unwrap() = foreground::group(&self.master);
+                }
                 let output = Message::Output {
                     id: self.id.clone(),
                 };
@@ -777,12 +800,20 @@ impl Terminal {
 
     fn info(&self) -> TerminalInfo {
         let exited = self.state.lock().unwrap().exit.is_some();
-        let running = if exited {
+        let group = if exited {
             None
         } else {
-            foreground::of(&self.master)
+            foreground::group(&self.master)
         };
-        let (cwd, command) = running.map_or((None, None), |now| (now.cwd, now.command));
+        let (cwd, command) = group.map_or((None, None), |group| {
+            let now = foreground::of(group);
+            (now.cwd, now.command)
+        });
+        // A title names the terminal while whoever set it is still in front:
+        // vim's goes when vim exits, and a shell's own prompt title gives way
+        // to the job it started. When who set it is not known, it stays.
+        let owner = *self.title_owner.lock().unwrap();
+        let current = owner.is_none() || owner == group;
         TerminalInfo {
             id: self.id.clone(),
             pid: self.shell.pid,
@@ -793,6 +824,7 @@ impl Terminal {
                 .lock()
                 .unwrap()
                 .as_deref()
+                .filter(|_| current)
                 .map(|title| title.chars().take(TITLE_CHARS).collect()),
             cwd,
             command,

@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use common::{wait_for, wait_until_listening, Client, SIZE, TIMEOUT};
 use longclaw_terminal_host::claim::{probe, HostState, SOCKET};
 use longclaw_terminal_host::protocol::{
-    write_frame, ErrorCode, Message, Request, Size, TerminalId, PROTOCOL_VERSION,
+    write_frame, ErrorCode, Message, Request, Size, TerminalId, TerminalInfo, PROTOCOL_VERSION,
 };
 
 /// The host binary, serving `dir` with `/bin/sh` as the shell.
@@ -251,6 +251,30 @@ fn a_client_that_reattaches_gets_the_screen_then_the_live_stream() {
     second.output_until("after-2");
 }
 
+/// The listed terminal `id`, once `ready` holds for it.
+fn listed_when(
+    host: &Host,
+    id: &TerminalId,
+    ready: impl Fn(&TerminalInfo) -> bool,
+) -> TerminalInfo {
+    // Asked on a connection of its own, as the app's sidebar does: an
+    // attached one is busy with the stream.
+    let mut asking = host.client();
+    let started = Instant::now();
+    loop {
+        let info = asking
+            .list()
+            .into_iter()
+            .find(|info| &info.id == id)
+            .expect("the terminal is listed");
+        if ready(&info) {
+            return info;
+        }
+        assert!(started.elapsed() < TIMEOUT, "never ready: {info:?}");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
 #[test]
 fn a_list_names_what_each_terminal_runs_and_where() {
     let host = Host::start();
@@ -258,31 +282,63 @@ fn a_list_names_what_each_terminal_runs_and_where() {
     let mut client = host.client();
     let id = client.create_with(Some(folder.path()), None);
     client.attach(&id);
-    // The title is the shell's escape sequence; the foreground is `sleep`,
-    // a job of its own, in the folder the shell was started in.
-    client.type_line(&id, "printf '\\033]2;my title\\007'; echo titled; sleep 30");
-    client.output_until("titled");
-    // Asked on a connection of its own, as the app's sidebar does: the
-    // attached one is busy with the stream.
-    let mut asking = host.client();
-    let started = Instant::now();
-    let info = loop {
-        let info = asking
-            .list()
-            .into_iter()
-            .find(|info| info.id == id)
-            .expect("the terminal is listed");
-        if info.command.as_deref() == Some("sleep 30") {
-            break info;
-        }
-        assert!(started.elapsed() < TIMEOUT, "never saw sleep: {info:?}");
-        thread::sleep(Duration::from_millis(20));
-    };
-    assert_eq!(info.title.as_deref(), Some("my title"));
+    client.type_line(&id, "echo ready; sleep 30");
+    client.output_until("ready");
+    let info = listed_when(&host, &id, |info| {
+        info.command.as_deref() == Some("sleep 30")
+    });
+    assert_eq!(info.title, None);
     assert_eq!(
         info.cwd.map(|path| path.canonicalize().unwrap()),
         Some(folder.path().canonicalize().unwrap())
     );
+}
+
+#[test]
+fn a_title_names_the_terminal_while_the_program_that_set_it_runs() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    client.attach(&id);
+    // A job of its own sets the title, as vim does, then keeps running.
+    client.type_line(
+        &id,
+        "sh -c 'printf \"\\033]2;my title\\007\"; echo titled; sleep 30'",
+    );
+    client.output_until("titled");
+    let info = listed_when(&host, &id, |info| info.title.is_some());
+    assert_eq!(info.title.as_deref(), Some("my title"));
+
+    // It ends, and the shell is in front again: the title is left behind.
+    write_frame(
+        &mut client.stream,
+        &Request::Input { id: id.clone() },
+        b"\x03",
+    )
+    .unwrap();
+    let info = listed_when(&host, &id, |info| info.command.as_deref() == Some("sh"));
+    assert_eq!(
+        info.title, None,
+        "a title its program left behind: {info:?}"
+    );
+}
+
+#[test]
+fn a_title_the_shell_set_gives_way_to_the_job_it_starts() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    client.attach(&id);
+    // As a shell's prompt does: it sets the title, then runs a job.
+    client.type_line(
+        &id,
+        "printf '\\033]2;at the prompt\\007'; echo titled; sleep 30",
+    );
+    client.output_until("titled");
+    let info = listed_when(&host, &id, |info| {
+        info.command.as_deref() == Some("sleep 30")
+    });
+    assert_eq!(info.title, None, "the job is named for itself: {info:?}");
 }
 
 #[test]

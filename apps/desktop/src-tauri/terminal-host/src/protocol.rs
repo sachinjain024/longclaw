@@ -185,7 +185,8 @@ pub struct TerminalInfo {
     pub exited: bool,
     /// How many clients are receiving its stream.
     pub attached: usize,
-    /// The last title the shell set, if it set one.
+    /// The last title set, while the foreground process group that set it is
+    /// still in front (or always, when the host cannot tell who set it).
     #[serde(default)]
     pub title: Option<String>,
     /// The working folder of the process in the foreground.
