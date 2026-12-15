@@ -8,7 +8,7 @@ priority: none
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-14T13:09:21.898Z
+updated_at: 2026-12-15T05:36:33.414Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -474,9 +474,9 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, including the ex
 - [x] 2.2 Host spike: endpoint claim (link then rename), flock, peer-uid check, can't-tell-is-alive; unit tests <!-- longclaw:item=ck_09e599ce -->
 - [x] 2.3 Host spike: SCM_RIGHTS handover between two builds with start-time check; probe:terminal handover case with --self-test <!-- longclaw:item=ck_5ba6a6f4 -->
 - [x] 2.4 Host spike: launchd LaunchAgent (launchctl bootstrap) with KeepAlive on crash; dies at logout <!-- longclaw:item=ck_6605cdb5 -->
-- [ ] 2.5 Host: fix the flaky claim.rs unit tests (a_dead_hosts_socket_is_replaced_and_never_left_missing, a_host_that_holds_the_lock_but_does_not_answer_is_unreachable_not_gone), which under verify's load see a dropped socket still accepting, likely a forked child holding the listener between fork and exec; reproduce, fix, and prove it with repeated runs <!-- longclaw:item=ck_2f0d99df -->
+- [x] 2.5 Host: fix the flaky claim.rs unit tests (a_dead_hosts_socket_is_replaced_and_never_left_missing, a_host_that_holds_the_lock_but_does_not_answer_is_unreachable_not_gone), which under verify's load see a dropped socket still accepting, likely a forked child holding the listener between fork and exec; reproduce, fix, and prove it with repeated runs <!-- longclaw:item=ck_2f0d99df -->
 - [x] 3.1 Terminals: xterm.js (WebGL, fit, search, unicode11, web-links) over a Tauri Channel; one fixed dark palette as tokens, not themed; npm run matrix <!-- longclaw:item=ck_7b7eb668 -->
-- [ ] 3.2 Terminals: ⌘T, palette New terminal, the Terminals heading's + and the empty state's New Terminal (deferred from 1.3), open in project root, login shell and environment, longclaw appended to PATH <!-- longclaw:item=ck_6a2863f2 -->
+- [x] 3.2 Terminals: ⌘T, palette New terminal, the Terminals heading's + and the empty state's New Terminal (deferred from 1.3), open in project root, login shell and environment, longclaw appended to PATH <!-- longclaw:item=ck_6a2863f2 -->
 - [ ] 3.3 Terminals: sidebar list, automatic names, rename, reorder, row menu, pane menu, Clear terminal <!-- longclaw:item=ck_626541b6 -->
 - [ ] 3.4 Terminals: tabs (⌃Tab, ⌘⇧[ ], ⌘K Tabs group), one-row terminal header, ticket panel beside a terminal; probe:header <!-- longclaw:item=ck_e48bef39 -->
 - [ ] 3.5 Terminals: keyboard ownership (fixed app list, Ctrl and Esc to the shell, Option types characters); ⌘F finds in the scrollback (the search add-on is loaded in 3.1) <!-- longclaw:item=ck_e1482749 -->
@@ -2004,4 +2004,38 @@ changes:
     to: "11"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_68c907e5
+kind: update
+occurred_at: 2026-12-15T05:02:06.012Z
+actor:
+  type: agent
+  id: codex
+  name: Codex
+changes:
+  - field: checklist.ck_6a2863f2.checked
+    from: "false"
+    to: "true"
+-->
+### Codex updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b4e08d21
+kind: update
+occurred_at: 2026-12-15T05:36:33.414Z
+actor:
+  type: agent
+  id: codex
+  name: Codex
+changes:
+  - field: checklist.ck_2f0d99df.checked
+    from: "false"
+    to: "true"
+-->
+### Codex updated this ticket
+
+2.5 reproduced in 100 parallel runs alongside the process and agent tests. The dead-host case failed 13 times and the held-lock case failed 20 times. Both passed 100 runs alone. Moved the three cases that depend on immediate descriptor release to tests/claim.rs, a separate test binary that spawns no children. All three passed 100 runs alongside the same process and agent tests. No retries or production changes.
 <!-- /longclaw:event -->

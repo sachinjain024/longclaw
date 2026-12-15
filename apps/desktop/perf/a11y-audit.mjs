@@ -2273,7 +2273,7 @@ const MOVE =
 const ADD =
   "keyboard-focus-map.md:314-317 — the + is the last stop and opens its menu";
 const COLUMN =
-  "keyboard-focus-map.md:318-323 — the column follows the identity header; Board is its one stop";
+  "keyboard-focus-map.md:318-323 — Board follows the identity header, then the terminal controls";
 const inRail = (at) => at.className.includes("rail-tile");
 const isAdd = (at) => inRail(at) && at.label === "Add a project";
 const isGear = (at) => at.label === "Project settings";
@@ -2489,7 +2489,7 @@ async function auditRail(browser) {
 async function auditColumn(browser) {
   row("A11", "The project column is reachable from the keyboard");
   const { context, page } = await board(browser, {
-    query: { projects: "3" },
+    query: { projects: "3", terminals: "1" },
     // Board taken out of the tab order, and nothing else: the row is still
     // drawn, still current and still in its landmark, and no Tab reaches it.
     selfTest: (target) =>
@@ -2533,14 +2533,60 @@ async function auditColumn(browser) {
       COLUMN,
     );
     await page.keyboard.press("Tab");
-    const pastBoard = await page.evaluate(
-      () =>
-        document.activeElement !== document.body &&
-        !document.activeElement?.closest(".project-column"),
-    );
+    for (const name of ["New terminal", "New Terminal"]) {
+      const focusedName = await page.evaluate(
+        () =>
+          document.activeElement?.getAttribute("aria-label") ??
+          document.activeElement?.textContent,
+      );
+      check(
+        `Tab reaches ${name}`,
+        focusedName === name,
+        `focus=${focusedName}`,
+        COLUMN,
+      );
+      if (focusedName !== name) return;
+      if (name === "New terminal") await page.keyboard.press("Tab");
+    }
+    await page.keyboard.press("Enter");
+    for (const name of ["Terminal 1", "Terminal 2"]) {
+      if (name === "Terminal 2") await page.keyboard.press("Meta+t");
+      const focusedPane = await page
+        .waitForFunction(
+          (label) =>
+            document.activeElement
+              ?.closest(".terminal-pane")
+              ?.getAttribute("aria-label") === label &&
+            document.querySelector(
+              '.project-column [aria-current="page"] .tab-name',
+            )?.textContent === label,
+          name,
+          { timeout: 5000 },
+        )
+        .then(
+          () => true,
+          () => false,
+        );
+      check(
+        `${name} is selected and the shell has focus`,
+        focusedPane,
+        `focus=${where(await focused(page))}`,
+        COLUMN,
+      );
+      if (!focusedPane) return;
+    }
+    // Tab and Shift+Tab belong to the shell. Opening a ticket via the
+    // palette returns to Board, even from a focused pane.
+    await page.keyboard.press("Meta+k");
+    await settle(page);
+    await page.keyboard.type("PF-12");
+    await settle(page);
+    await page.keyboard.press("Enter");
+    await settle(page);
     check(
-      "the column has no other stop yet: the next Tab leaves it",
-      boardTab.found && pastBoard,
+      "Opening a ticket from the palette returns to Board",
+      (await visible(page, ".ticket-panel")) &&
+        (await visible(page, ".content-header")),
       `focus=${where(await focused(page))}`,
       COLUMN,
     );

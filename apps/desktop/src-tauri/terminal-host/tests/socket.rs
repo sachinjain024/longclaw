@@ -110,12 +110,12 @@ fn hello_reports_the_protocol_and_no_handoff() {
     let host = Host::start();
     let mut client = host.client();
     client.send(Request::Hello {
-        protocol_version: 2,
+        protocol_version: 3,
     });
     assert_eq!(
         client.recv().0,
         Message::Hello {
-            protocol_version: 2,
+            protocol_version: 3,
             handoff: false
         }
     );
@@ -157,13 +157,58 @@ fn the_shell_gets_longclaws_environment() {
 }
 
 #[test]
-fn a_project_root_that_is_not_a_folder_is_not_passed_on() {
+fn the_bundled_command_follows_installed_commands_on_path() {
+    let host = Host::start_with(|command| {
+        command.env("PATH", "/usr/bin:/bin:/installed");
+    });
+    let mut client = host.client();
+    client.send(Request::Create {
+        size: SIZE,
+        cwd: Some(host.dir.clone()),
+        cli_dir: Some("/My App.app/Contents/MacOS".into()),
+        ticket: None,
+    });
+    let (Message::Created { id, .. }, _) = client.recv() else {
+        panic!("expected a terminal")
+    };
+    client.attach(&id);
+    client.type_line(&id, "echo \"$PATH:end-$((1+1))\"");
+    let output = client.output_until(":end-2");
+    assert!(
+        output.contains("/installed:/My App.app/Contents/MacOS:end-2"),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn the_bundled_command_is_optional_when_its_folder_cannot_go_on_path() {
     let host = Host::start();
     let mut client = host.client();
-    let id = client.create_with(Some(Path::new("/no/such/project")), None);
+    client.send(Request::Create {
+        size: SIZE,
+        cwd: Some(host.dir.clone()),
+        cli_dir: Some("/Apps:Local/LongClaw.app/Contents/MacOS".into()),
+        ticket: None,
+    });
+    let (Message::Created { id, .. }, _) = client.recv() else {
+        panic!("expected a terminal")
+    };
     client.attach(&id);
-    client.type_line(&id, "echo \"root-$((1+1)):${LONGCLAW_PROJECT_ROOT-unset}\"");
-    client.output_until("root-2:unset");
+    client.type_line(&id, "echo alive-$((1+1))");
+    client.output_until("alive-2");
+}
+
+#[test]
+fn a_missing_project_root_refuses_creation_instead_of_opening_at_home() {
+    let host = Host::start();
+    let mut client = host.client();
+    client.send(Request::Create {
+        size: SIZE,
+        cwd: Some(host.dir.join("missing")),
+        cli_dir: None,
+        ticket: None,
+    });
+    assert_eq!(client.error(), ErrorCode::SpawnFailed);
 }
 
 #[test]
@@ -359,6 +404,7 @@ fn a_refused_request_says_why_by_code_and_the_connection_lives() {
     client.send(Request::Create {
         size: Size { cols: 1, rows: 24 },
         cwd: None,
+        cli_dir: None,
         ticket: None,
     });
     assert_eq!(
@@ -374,7 +420,7 @@ fn a_refused_request_says_why_by_code_and_the_connection_lives() {
     .unwrap();
     assert_eq!(client.error(), ErrorCode::BadRequest, "an unknown request");
     client.send(Request::Hello {
-        protocol_version: 2,
+        protocol_version: 3,
     });
     assert!(matches!(client.recv().0, Message::Hello { .. }));
 }

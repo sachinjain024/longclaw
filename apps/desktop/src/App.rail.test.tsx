@@ -27,9 +27,13 @@ import { NO_PROPERTIES } from "./properties";
 import { resetMutations } from "./mutations";
 import type { ProjectReference } from "./types";
 
-vi.mock("./features", () => ({ TERMINALS: true }));
+vi.mock("./features", () => ({
+  TERMINALS: true,
+  loadTerminalPane: () => import("./TerminalPane"),
+}));
 
 vi.mock("./api", () => ({
+  createTerminal: vi.fn(),
   checkForUpdate: vi.fn(),
   chooseOpenFolder: vi.fn(),
   chooseProjectFolder: vi.fn(),
@@ -266,4 +270,49 @@ describe("the rail's + tile in the app (LC-291a 1.2)", () => {
     await screen.findByRole("dialog", { name: "Command palette" });
     expect(screen.queryByRole("option", { name: /star project/i })).toBeNull();
   });
+});
+
+describe("opening a terminal (LC-291a 3.2)", () => {
+  it("explains why ⌘T cannot start a shell in a missing folder", async () => {
+    vi.mocked(api.listProjects).mockResolvedValue([
+      { ...registry[0], reachable: false },
+    ]);
+    render(<App />);
+    await screen.findByText("Folder not found");
+    fireEvent.keyDown(document, { key: "t", metaKey: true });
+    expect(api.createTerminal).not.toHaveBeenCalled();
+    expect(
+      screen.getByText("Locate the project's folder to open a terminal"),
+    ).toBeTruthy();
+  });
+
+  it.each(["⌘T", "New terminal", "New Terminal", "palette"])(
+    "starts a shell for the selected project from %s",
+    async (action) => {
+      vi.mocked(api.createTerminal).mockRejectedValue(
+        new Error("Shell unavailable"),
+      );
+      const rail = await openApp();
+      fireEvent.click(within(rail).getByRole("button", { name: "Bravo, ⌘2" }));
+      const column = await screen.findByRole("navigation", { name: "Bravo" });
+      if (action === "⌘T")
+        fireEvent.keyDown(document, { key: "t", metaKey: true });
+      else if (action === "palette") {
+        fireEvent.keyDown(document, { key: "k", metaKey: true });
+        fireEvent.click(
+          await screen.findByRole("option", { name: /New Terminal/ }),
+        );
+      } else
+        fireEvent.click(within(column).getByRole("button", { name: action }));
+      expect(api.createTerminal).toHaveBeenCalledExactlyOnceWith("project-2", {
+        cols: 80,
+        rows: 24,
+      });
+      expect(await screen.findByRole("alert")).toBeTruthy();
+      expect(
+        screen.queryByRole("dialog", { name: "Command palette" }),
+      ).toBeNull();
+      expect(within(column).getByText("No terminals yet.")).toBeTruthy();
+    },
+  );
 });

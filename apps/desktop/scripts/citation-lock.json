@@ -217,7 +217,7 @@
     "314": "context-menu key do nothing there. The **+** tile (1.2) is the last stop:",
     "317": "create form's _Cancel_ puts focus on the + too.",
     "318": "- **The project column** (1.3, built behind the flag) follows the identity",
-    "323": "header. The Terminals section's + and _New Terminal_ arrive with ⌘T."
+    "323": "new terminal becomes current and its pane takes keyboard focus."
   },
   "components.md": {
     "3": "> Phase 0, Step 1 deliverable. Everything below consumes `--lc-*` tokens from",
