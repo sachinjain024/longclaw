@@ -37,7 +37,7 @@ fn a_host_that_holds_the_lock_but_does_not_answer_is_unreachable_not_gone() {
         drop(host.listener);
         let private = dir.join("private.sock");
         fs::rename(&host.socket, &private).unwrap();
-        assert_eq!(probe(dir), HostState::Unreachable, "no socket yet");
+        assert_eq!(probe(dir), HostState::Unreachable, "socket renamed away");
         fs::rename(private, &host.socket).unwrap();
         assert_eq!(probe(dir), HostState::Unreachable, "a socket that refuses");
     }
