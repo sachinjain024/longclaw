@@ -32,6 +32,18 @@ export type MenuItem =
       /** The quiet right-hand note: a count, a shortcut, the current value. */
       hint?: ReactNode;
       danger?: boolean;
+      /**
+       * A label that may be longer than the menu, a terminal's name: it
+       * shortens with an ellipsis rather than widening the menu (LC-291a 3.7).
+       */
+      shortens?: boolean;
+      /**
+       * Kept clear of the ellipsis when the label is cut short: a ticket's
+       * second terminal is told from its first by this alone.
+       */
+      labelTail?: string;
+      /** What a screen reader hears, when the row says less than it should. */
+      ariaLabel?: string;
       run: () => void;
     }
   | {
@@ -58,6 +70,8 @@ export type MenuItem =
       items: MenuItem[];
     }
   | { kind: "group"; id: string; label: string }
+  /** A quiet line under the rows, read and never landed on. */
+  | { kind: "note"; id: string; text: string }
   | { kind: "rule"; id: string };
 
 /**
@@ -246,6 +260,12 @@ export function MenuList(props: {
               {item.label}
             </p>
           );
+        if (item.kind === "note")
+          return (
+            <p key={item.id} className="menu-footnote">
+              {item.text}
+            </p>
+          );
         index += 1;
         const at = index;
         const checked = item.kind === "choice" ? item.checked : undefined;
@@ -266,6 +286,7 @@ export function MenuList(props: {
               }
               role={item.kind === "choice" ? "menuitemradio" : "menuitem"}
               aria-checked={checked}
+              aria-label={item.kind === "action" ? item.ariaLabel : undefined}
               aria-haspopup={item.kind === "submenu" ? "menu" : undefined}
               aria-expanded={
                 item.kind === "submenu" ? openSub === item.id : undefined
@@ -287,7 +308,17 @@ export function MenuList(props: {
               }}
             >
               {item.glyph && <span className="menu-glyph">{item.glyph}</span>}
-              <span className="menu-label">{item.label}</span>
+              <span
+                className={classes(
+                  "menu-label",
+                  item.kind === "action" && item.shortens && "shortens",
+                )}
+              >
+                {item.label}
+              </span>
+              {item.kind === "action" && item.labelTail && (
+                <span className="menu-label-tail">{item.labelTail}</span>
+              )}
               {item.hint && <span className="menu-hint">{item.hint}</span>}
               {item.kind === "submenu" && <SubmenuChevron />}
               {checked && (

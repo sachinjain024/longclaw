@@ -24,7 +24,7 @@
  *   npm run a11y:audit                 # rows A1–A9, over the release build's sidebar
  *   npm run a11y:audit -- --only=A3    # one row while it is being written
  *   npm run a11y:audit -- --self-test  # break the build, expect the rows to fail
- *   npm run a11y:audit:terminals       # A10–A13, over a build with the terminals flag on
+ *   npm run a11y:audit:terminals       # A10–A14, over a build with the terminals flag on
  */
 
 import { mkdirSync } from "node:fs";
@@ -56,12 +56,12 @@ const TICKETS = Number(argument("tickets", "600"));
  * The npm script builds and runs in one environment, so the variable that
  * turned the flag on for `vite build` is the one read here. A flag-on build
  * has the rail where A2 and A8 walk the Starred and Local rows, so it runs its
- * own rows, A10 to A13, and a flag-off build runs the rest.
+ * own rows, A10 to A14, and a flag-off build runs the rest.
  */
 const TERMINALS_BUILD = process.env.LONGCLAW_TERMINALS === "1";
 const ONLY = argument(
   "only",
-  TERMINALS_BUILD ? "A10,A11,A12,A13" : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
+  TERMINALS_BUILD ? "A10,A11,A12,A13,A14" : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
 ).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
 /** 1440×900 is the matrix's window; halving the CSS viewport is A5's 200%. */
@@ -3014,6 +3014,132 @@ async function auditTerminalClose(browser) {
   }
 }
 
+/* ---------- A14: starting a terminal from a ticket (LC-291a 3.7) ---------- */
+
+const FROM_TICKET =
+  "keyboard-focus-map.md:366-369 — the ticket's Terminal button opens one menu, the card's menu and ⌘K follow it, and choosing a terminal focuses its pane with the ticket docked";
+
+/**
+ * The ticket's **Terminal** menu from the keyboard alone: the panel's button
+ * is a Tab stop, `Return` opens the menu on _New Terminal_, and choosing it
+ * opens a shell named for the ticket with focus in its pane and the ticket
+ * docked beside it. Back on Board, `⇧F10` on the card leads its menu with
+ * the same rows, the new terminal among them, and choosing it goes back to it.
+ */
+async function auditTicketTerminals(browser) {
+  row("A14", "Starting a terminal from a ticket");
+  const { context, page } = await board(browser, {
+    query: { projects: "3", terminals: "1" },
+    // The button leaves the Tab order: nothing after it can be reached.
+    selfTest: (target) =>
+      target.evaluate(() => {
+        new window.MutationObserver(() => {
+          for (const button of document.querySelectorAll(
+            '[aria-label^="Terminal for"]',
+          ))
+            button.tabIndex = -1;
+        }).observe(document.body, { childList: true, subtree: true });
+      }),
+  });
+  const inShell = () =>
+    page.evaluate(() => !!document.activeElement?.closest(".terminal-view"));
+  /** A new pane mounts once its font has loaded, and focuses then. */
+  const shellTakesFocus = () =>
+    page
+      .waitForFunction(
+        () => !!document.activeElement?.closest(".terminal-view"),
+        undefined,
+        { timeout: 5000 },
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+  const currentTab = () =>
+    page.evaluate(
+      () =>
+        document
+          .querySelector('.project-column [aria-current="page"] .tab-name')
+          ?.textContent?.trim() ?? "",
+    );
+  try {
+    if (!(await builtWithTerminals(page))) return;
+    const entry = await focusFirstCard(page);
+    const key = entry.at.ticketKey;
+    await page.keyboard.press("Enter");
+    await settle(page);
+    const title = await page.evaluate(
+      () => document.querySelector(".ticket-panel .panel-title")?.value ?? "",
+    );
+    const button = await tabTo(page, (at) =>
+      at.label.startsWith("Terminal for"),
+    );
+    check(
+      "the panel's Terminal button is a Tab stop",
+      button.found && button.at.label === `Terminal for ${key}`,
+      `${button.presses} Tab presses → ${where(button.at)}`,
+      FROM_TICKET,
+    );
+    await page.keyboard.press("Enter");
+    await settle(page);
+    const first = await focused(page);
+    check(
+      "Return opens its menu on New Terminal",
+      first.role === "menuitem" && first.text === "New Terminal",
+      `focus=${where(first)} role=${first.role}`,
+      FROM_TICKET,
+    );
+    await page.keyboard.press("Enter");
+    const focusedShell = await shellTakesFocus();
+    await settle(page);
+    const named = await currentTab();
+    const docked = await visible(page, ".ticket-panel.docked");
+    check(
+      "New Terminal opens a shell named for the ticket, focused, with the ticket docked",
+      focusedShell &&
+        (await inShell()) &&
+        named === `${key} · ${title}` &&
+        docked,
+      `tab=${JSON.stringify(named)} docked=${docked} focus=${where(await focused(page))}`,
+      FROM_TICKET,
+    );
+
+    // Back to Board: the card's own menu leads with the same rows. The tab
+    // switch hands focus to Board's surface, where the arrows find the card.
+    await page.keyboard.press("Control+Shift+Tab");
+    await settle(page);
+    const back = await focused(page);
+    const onCard =
+      back.ticketKey === key
+        ? { at: back }
+        : await tabTo(page, (at) => at.ticketKey === key);
+    await page.keyboard.press("Shift+F10");
+    await settle(page);
+    const lead = await focused(page);
+    await page.keyboard.press("ArrowDown");
+    const open = await focused(page);
+    check(
+      "⇧F10 on the card leads its menu with New Terminal and the ticket's terminal",
+      onCard.at.ticketKey === key &&
+        lead.text === "New Terminal" &&
+        open.label === `${key} · ${title}, Idle`,
+      `card=${onCard.at.ticketKey} first=${where(lead)} next=${where(open)}`,
+      FROM_TICKET,
+    );
+    await page.keyboard.press("Enter");
+    await settle(page);
+    await settle(page);
+    check(
+      "choosing it goes back to the terminal, focused",
+      (await inShell()) && (await currentTab()) === `${key} · ${title}`,
+      `tab=${JSON.stringify(await currentTab())} focus=${where(await focused(page))}`,
+      FROM_TICKET,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 const AUDITS = [
   ["A1", auditLifecycle],
   ["A2", auditFocusOrder],
@@ -3028,6 +3154,7 @@ const AUDITS = [
   ["A11", auditColumn],
   ["A12", auditTerminalKeys],
   ["A13", auditTerminalClose],
+  ["A14", auditTicketTerminals],
 ];
 
 async function main() {

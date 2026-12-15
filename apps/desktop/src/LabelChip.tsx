@@ -41,7 +41,8 @@ export function LabelChip(props: { label: ResolvedLabel; small?: boolean }) {
       }
     >
       <LabelDot color={label.color} small={props.small} />
-      {label.name}
+      {/* Its own box, so a card's labels row can shorten it (LC-291a 3.7). */}
+      <span className="label-name">{label.name}</span>
     </span>
   );
 }

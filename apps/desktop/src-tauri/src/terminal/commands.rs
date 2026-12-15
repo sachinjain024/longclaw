@@ -44,12 +44,15 @@ impl Terminals {
     }
 }
 
+/// _New Terminal_ (LC-291a 3.2), and from a ticket (3.7): `ticket` is the
+/// key its shell is started for, set in it as `LONGCLAW_TICKET`.
 #[tauri::command]
 pub async fn terminal_create(
     project_id: String,
     state: State<'_, crate::AppState>,
     cols: u16,
     rows: u16,
+    ticket: Option<String>,
     terminals: State<'_, Terminals>,
 ) -> AppResult<CreatedTerminal> {
     let client = terminals.client()?;
@@ -63,7 +66,26 @@ pub async fn terminal_create(
             true,
         ));
     }
-    run_off_thread(move || client.create(Size { cols, rows }, Some(project.root_path.into()))).await
+    let ticket = ticket_for_shell(ticket)?;
+    run_off_thread(move || {
+        client.create(Size { cols, rows }, Some(project.root_path.into()), ticket)
+    })
+    .await
+}
+
+/// The ticket key `terminal_create` puts in the shell's environment as
+/// `LONGCLAW_TICKET` (LC-291a 3.7). It is the one thing that reaches a shell's
+/// environment from the webview, so it is held to a key's shape before the
+/// host sees it: never a line, never a NUL, never an `=`.
+fn ticket_for_shell(ticket: Option<String>) -> AppResult<Option<String>> {
+    match ticket {
+        Some(key) if !crate::core::storage::valid_ticket_key(&key) => Err(AppError::new(
+            ErrorCode::TicketNotFound,
+            "A terminal can only be started for a ticket key.",
+            false,
+        )),
+        ticket => Ok(ticket),
+    }
 }
 
 /// Every terminal the host holds, with what its automatic name is made of
@@ -190,4 +212,37 @@ pub async fn terminal_open_link(url: String) -> AppResult<()> {
         true,
     )
     .with_context("url", url))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shell_is_given_only_a_ticket_keys_shape() {
+        assert_eq!(ticket_for_shell(None).unwrap(), None);
+        for key in ["LC-1", "LC-291a", "ABC-12"] {
+            assert_eq!(
+                ticket_for_shell(Some(key.into())).unwrap().as_deref(),
+                Some(key)
+            );
+        }
+        for bad in [
+            "LC-1\nX=1",
+            "LC-1\0",
+            "LC-1=x",
+            "lc-1",
+            "LC-01",
+            "LC-",
+            "",
+            "LC-1 2",
+        ] {
+            let refused = ticket_for_shell(Some(bad.into())).unwrap_err();
+            assert_eq!(refused.code, ErrorCode::TicketNotFound, "{bad:?}");
+            assert_eq!(
+                refused.message,
+                "A terminal can only be started for a ticket key."
+            );
+        }
+    }
 }

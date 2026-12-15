@@ -33,6 +33,7 @@
 
 import { isAcknowledged } from "./acknowledgement";
 import type { ExternalMarks } from "./acknowledgement";
+import { TERMINALS } from "./features";
 import type { PropertiesConfig, TicketRow } from "./types";
 
 /**
@@ -65,6 +66,23 @@ export const ACKNOWLEDGED_CARD_HEIGHT = 136;
  */
 export const CARD_HEIGHT_PROPERTIES = 132;
 export const ACKNOWLEDGED_CARD_HEIGHT_PROPERTIES = 160;
+/**
+ * The card's lower rows, rebuilt (LC-291a 3.7; review of scene L), behind the
+ * `terminals` flag until launch. The properties row goes: under the title is
+ * a **status** row (the type as an icon, the points, the checklist and its
+ * pie) and a **labels** row, each drawn only when it has something in it, and
+ * labels with no status standing where the status row would be.
+ *
+ * So there are still two heights and their acknowledged twins, and the axis is
+ * still the ticket's data: a card is taller only with *both* a status and
+ * labels, by the labels row's 20px and its 4px margin. That it is the same 24px
+ * the properties row costs is arithmetic, not a shared term: `card-height-guard`
+ * adds each up from its own rows.
+ */
+export const CARD_ROWS: boolean = TERMINALS;
+/** `--lc-size-board-card-two-rows`: a status row and a labels row. */
+export const CARD_HEIGHT_TWO_ROWS = 132;
+export const ACKNOWLEDGED_CARD_HEIGHT_TWO_ROWS = 160;
 /** `.ticket-row`'s margin-bottom: the gap between cards in a stack. */
 export const CARD_GAP = 8;
 
@@ -74,6 +92,9 @@ export const ACKNOWLEDGED_CARD_STRIDE = ACKNOWLEDGED_CARD_HEIGHT + CARD_GAP;
 export const CARD_STRIDE_PROPERTIES = CARD_HEIGHT_PROPERTIES + CARD_GAP;
 export const ACKNOWLEDGED_CARD_STRIDE_PROPERTIES =
   ACKNOWLEDGED_CARD_HEIGHT_PROPERTIES + CARD_GAP;
+export const CARD_STRIDE_TWO_ROWS = CARD_HEIGHT_TWO_ROWS + CARD_GAP;
+export const ACKNOWLEDGED_CARD_STRIDE_TWO_ROWS =
+  ACKNOWLEDGED_CARD_HEIGHT_TWO_ROWS + CARD_GAP;
 
 /**
  * The height a column must reserve before it has measured itself. Deliberately a
@@ -103,6 +124,38 @@ export function hasSecondRow(
 }
 
 /**
+ * Whether a card draws the status row (`CARD_ROWS`): a type or an estimate the
+ * project shows, or a checklist. Values and configuration, never a rung, for
+ * the reason `hasSecondRow` gives.
+ */
+export function hasStatusRow(
+  ticket: TicketRow,
+  properties: PropertiesConfig,
+): boolean {
+  if (ticket.state === "degraded") return false;
+  return hasSecondRow(ticket, properties) || ticket.checklistCount > 0;
+}
+
+/** Whether a card draws the labels row (`CARD_ROWS`). */
+export function hasLabelsRow(ticket: TicketRow): boolean {
+  return ticket.state !== "degraded" && ticket.labels.length > 0;
+}
+
+/**
+ * Whether a card is the taller one: with `rows`, a status *and* labels; on
+ * today's card, the properties row.
+ */
+export function isTallCard(
+  ticket: TicketRow,
+  properties: PropertiesConfig,
+  rows: boolean = CARD_ROWS,
+): boolean {
+  return rows
+    ? hasStatusRow(ticket, properties) && hasLabelsRow(ticket)
+    : hasSecondRow(ticket, properties);
+}
+
+/**
  * A stride per ticket, from row data alone.
  *
  * Four cases now rather than two, and the axis that was added is deliberately
@@ -119,15 +172,17 @@ export function cardStrides(
   marks: ExternalMarks,
   now: number,
   properties: PropertiesConfig,
+  rows: boolean = CARD_ROWS,
 ): number[] {
+  const [tall, acknowledgedTall] = rows
+    ? [CARD_STRIDE_TWO_ROWS, ACKNOWLEDGED_CARD_STRIDE_TWO_ROWS]
+    : [CARD_STRIDE_PROPERTIES, ACKNOWLEDGED_CARD_STRIDE_PROPERTIES];
   return tickets.map((ticket) => {
-    const second = hasSecondRow(ticket, properties);
+    const second = isTallCard(ticket, properties, rows);
     if (isAcknowledged(marks[ticket.key], now)) {
-      return second
-        ? ACKNOWLEDGED_CARD_STRIDE_PROPERTIES
-        : ACKNOWLEDGED_CARD_STRIDE;
+      return second ? acknowledgedTall : ACKNOWLEDGED_CARD_STRIDE;
     }
-    return second ? CARD_STRIDE_PROPERTIES : CARD_STRIDE;
+    return second ? tall : CARD_STRIDE;
   });
 }
 

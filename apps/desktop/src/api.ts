@@ -491,6 +491,8 @@ export interface CreatedTerminal {
 /**
  * Start a shell of this size in the terminal host, which the app starts first
  * when it is not running (LC-291a). Attach a pane with `terminalSession`.
+ * `ticket` is the key of the ticket it is started from (3.7), which the shell
+ * reads as `LONGCLAW_TICKET`.
  */
 export async function createTerminal(
   projectId: string,
@@ -498,8 +500,13 @@ export async function createTerminal(
     cols: number;
     rows: number;
   },
+  ticket?: string,
 ): Promise<CreatedTerminal> {
-  return invoke("terminal_create", { projectId, ...size });
+  return invoke("terminal_create", {
+    projectId,
+    ...size,
+    ticket: ticket ?? null,
+  });
 }
 
 /**

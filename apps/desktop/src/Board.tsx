@@ -66,7 +66,8 @@
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import type { DragEvent, KeyboardEvent } from "react";
 import { acknowledgementClass } from "./attribution";
-import { presentCard } from "./boardCard";
+import { presentCard, type CardCopy } from "./boardCard";
+import { ChecklistPie, TypeIcon } from "./CardMarks";
 import { startOfDay } from "./properties";
 import {
   CARD_GAP,
@@ -785,6 +786,7 @@ const BoardCard = memo(function BoardCard(props: {
         props.selected && "selected",
         ticket.state === "degraded" && "degraded",
         row.second && "has-properties",
+        row.status && row.labels.length > 0 && "has-two-rows",
         acknowledged && "acknowledged",
         acknowledged && mark && acknowledgementClass(mark.actorType),
         props.draggable && "draggable",
@@ -814,6 +816,18 @@ const BoardCard = memo(function BoardCard(props: {
         {row.priority && <PriorityGlyph priority={row.priority} small />}
       </span>
       <strong>{row.title}</strong>
+      {row.rows ? <CardRows row={row} /> : <CardFooter row={row} />}
+      {acknowledged && mark && (
+        <span className="actor">{acknowledgement(mark, props.now)}</span>
+      )}
+    </button>
+  );
+});
+
+/** Today's card: the properties row, then the footer (LC-227). */
+function CardFooter({ row }: { row: CardCopy }) {
+  return (
+    <>
       {row.second && (
         <span className="card-second">
           {row.second.estimate && (
@@ -840,9 +854,48 @@ const BoardCard = memo(function BoardCard(props: {
           <LabelChip key={label.slug} label={label} small />
         ))}
       </span>
-      {acknowledged && mark && (
-        <span className="actor">{acknowledgement(mark, props.now)}</span>
-      )}
-    </button>
+    </>
   );
-});
+}
+
+/**
+ * The rebuilt rows (LC-291a 3.7, behind the `terminals` flag): the status row
+ * and the labels row, each only when it has something in it. A card with
+ * neither keeps today's empty 20px row, so its height does not move.
+ */
+function CardRows({ row }: { row: CardCopy }) {
+  const status = row.status;
+  return (
+    <>
+      {status && (
+        <span className="ticket-meta card-status">
+          {status.type && <TypeIcon type={status.type} />}
+          {status.estimate && (
+            <span
+              className={classes(
+                "estimate",
+                status.estimate.kind === "foreign" && "foreign",
+              )}
+            >
+              {status.estimate.text}
+            </span>
+          )}
+          {status.fraction && (
+            <span className="fraction">{status.fraction}</span>
+          )}
+          {status.pie !== undefined && <ChecklistPie share={status.pie} />}
+        </span>
+      )}
+      {row.labels.length > 0 && (
+        <span
+          className={classes("ticket-meta", "card-labels", !status && "alone")}
+        >
+          {row.labels.map((label) => (
+            <LabelChip key={label.slug} label={label} small />
+          ))}
+        </span>
+      )}
+      {!status && row.labels.length === 0 && <span className="ticket-meta" />}
+    </>
+  );
+}

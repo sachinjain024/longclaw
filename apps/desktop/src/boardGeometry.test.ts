@@ -15,6 +15,10 @@ import {
   ACKNOWLEDGED_CARD_HEIGHT_PROPERTIES,
   ACKNOWLEDGED_CARD_STRIDE,
   ACKNOWLEDGED_CARD_STRIDE_PROPERTIES,
+  CARD_HEIGHT_TWO_ROWS,
+  CARD_STRIDE_TWO_ROWS,
+  ACKNOWLEDGED_CARD_HEIGHT_TWO_ROWS,
+  ACKNOWLEDGED_CARD_STRIDE_TWO_ROWS,
   cardStrides,
   gapAt,
   runningOffsets,
@@ -203,6 +207,76 @@ describe("the window a column renders", () => {
   });
 });
 
+/**
+ * The card's rebuilt rows (LC-291a 3.7, behind the `terminals` flag): a status
+ * row and a labels row, each drawn only when it has something in it, so a card
+ * is taller only with both.
+ */
+describe("a column's card strides, with the status and labels rows", () => {
+  const properties = {
+    ...NO_PROPERTIES,
+    type: { enabled: true, values: {} },
+    estimate: {
+      ...NO_PROPERTIES.estimate,
+      enabled: true,
+      system: "fibonacci" as const,
+    },
+  };
+
+  it("grows only a card with both a status and labels", () => {
+    const tickets = rows(5);
+    tickets[0] = { ...tickets[0], labels: ["frontend"] };
+    tickets[1] = { ...tickets[1], type: "bug" };
+    tickets[2] = { ...tickets[2], estimate: "3", labels: ["frontend"] };
+    tickets[3] = {
+      ...tickets[3],
+      checkedCount: 1,
+      checklistCount: 4,
+      labels: ["a", "b"],
+    };
+    expect(cardStrides(tickets, {}, NOW, properties, true)).toEqual([
+      // Labels alone stand where the status row would be.
+      CARD_STRIDE,
+      // A status alone is today's plain height: the properties row is gone.
+      CARD_STRIDE,
+      CARD_STRIDE_TWO_ROWS,
+      // A checklist is a status too.
+      CARD_STRIDE_TWO_ROWS,
+      CARD_STRIDE,
+    ]);
+  });
+
+  it("reads a property the project has switched off as no status", () => {
+    const tickets = rows(1);
+    tickets[0] = { ...tickets[0], type: "bug", labels: ["frontend"] };
+    expect(cardStrides(tickets, {}, NOW, NO_PROPERTIES, true)).toEqual([
+      CARD_STRIDE,
+    ]);
+  });
+
+  it("adds the acknowledgement footer to the taller card", () => {
+    const tickets = rows(1);
+    tickets[0] = { ...tickets[0], type: "bug", labels: ["frontend"] };
+    const marks: ExternalMarks = {
+      "LC-1": { actorType: "agent", actorLabel: "Claude Code", at: NOW - 1 },
+    };
+    expect(cardStrides(tickets, marks, NOW, properties, true)).toEqual([
+      ACKNOWLEDGED_CARD_STRIDE_TWO_ROWS,
+    ]);
+  });
+
+  it("keeps the strides a card plus the gap, and the labels row 24px", () => {
+    expect(CARD_STRIDE_TWO_ROWS).toBe(CARD_HEIGHT_TWO_ROWS + CARD_GAP);
+    expect(ACKNOWLEDGED_CARD_STRIDE_TWO_ROWS).toBe(
+      ACKNOWLEDGED_CARD_HEIGHT_TWO_ROWS + CARD_GAP,
+    );
+    expect(CARD_HEIGHT_TWO_ROWS - CARD_HEIGHT).toBe(24);
+    expect(ACKNOWLEDGED_CARD_HEIGHT_TWO_ROWS - ACKNOWLEDGED_CARD_HEIGHT).toBe(
+      24,
+    );
+  });
+});
+
 describe("the card heights the stylesheet pins", () => {
   it("keeps the stride a card plus the gap below it", () => {
     expect(CARD_STRIDE).toBe(CARD_HEIGHT + CARD_GAP);
@@ -230,6 +304,10 @@ describe("the card heights the stylesheet pins", () => {
     expect(tokens.size["board-card-properties"]).toBe(CARD_HEIGHT_PROPERTIES);
     expect(tokens.size["board-card-acknowledged-properties"]).toBe(
       ACKNOWLEDGED_CARD_HEIGHT_PROPERTIES,
+    );
+    expect(tokens.size["board-card-two-rows"]).toBe(CARD_HEIGHT_TWO_ROWS);
+    expect(tokens.size["board-card-acknowledged-two-rows"]).toBe(
+      ACKNOWLEDGED_CARD_HEIGHT_TWO_ROWS,
     );
   });
 
