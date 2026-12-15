@@ -97,6 +97,10 @@ impl HostClient {
             &Request::Create {
                 size,
                 cwd,
+                // A shell still works without the bundle on PATH.
+                cli_dir: std::env::current_exe()
+                    .ok()
+                    .and_then(|exe| exe.parent().map(Path::to_path_buf)),
                 ticket: None,
             },
             b"",

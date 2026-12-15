@@ -41,7 +41,8 @@ use serde_json::Value;
 
 /// The version `hello` reports. A change to any shape other than `hello`
 /// raises it. 2 added the handoff (`handoff`, `adopted`, `received`).
-pub const PROTOCOL_VERSION: u32 = 2;
+/// 3 adds the app's CLI directory to create.
+pub const PROTOCOL_VERSION: u32 = 3;
 
 /// The largest header or payload either side accepts.
 pub const MAX_FRAME: u32 = 16 * 1024 * 1024;
@@ -92,6 +93,9 @@ pub enum Request {
         size: Size,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cwd: Option<PathBuf>,
+        /// The app bundle's MacOS folder. The host runs from Application Support.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cli_dir: Option<PathBuf>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ticket: Option<String>,
     },
@@ -344,10 +348,11 @@ mod tests {
                 serde_json::to_value(Request::Create {
                     size: Size { cols: 80, rows: 24 },
                     cwd: Some("/p".into()),
+                    cli_dir: Some("/app".into()),
                     ticket: None,
                 })
                 .unwrap(),
-                json!({ "type": "create", "cols": 80, "rows": 24, "cwd": "/p" }),
+                json!({ "type": "create", "cols": 80, "rows": 24, "cwd": "/p", "cliDir": "/app" }),
             ),
             (
                 serde_json::to_value(Message::Snapshot {

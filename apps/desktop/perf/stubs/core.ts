@@ -19,6 +19,7 @@
  * which a build with no updater draws at all (LC-256a).
  */
 
+import type { TerminalFrame } from "../../src/terminal";
 import { bridge, markLoaded } from "../bridge";
 import { PROJECT, detail, snapshot, ticket } from "../fixture";
 import type {
@@ -434,10 +435,29 @@ async function writing<T>(work: () => Promise<T> | T): Promise<T> {
   }
 }
 
+let terminalCount = 0;
+
 export async function invoke<T>(
   command: string,
   args?: Record<string, unknown>,
 ): Promise<T> {
+  if (params.get("terminals") === "1") {
+    if (
+      command === "terminal_create" &&
+      projects.some((project) => project.id === args?.projectId)
+    ) {
+      return { id: `t${++terminalCount}`, pid: terminalCount } as T;
+    }
+    if (command === "terminal_attach") {
+      (args?.onFrame as Channel<TerminalFrame>).onmessage({
+        event: "snapshot",
+        data: { cols: 80, rows: 24, bytes: [] },
+      });
+      return terminalCount as T;
+    }
+    if (command === "terminal_resize" || command === "terminal_detach")
+      return undefined as T;
+  }
   // The real command supplies the native user's home for display-only tilde
   // abbreviation. This fixture project lives under /tmp, so the concrete stub
   // value does not alter what the performance surfaces render.

@@ -45,9 +45,10 @@ export function TerminalView(props: {
   name: string;
   /** Opens a ⌘-clicked link. The allow-list is the opener's. */
   onOpenLink: (uri: string) => void;
+  focusOnOpen?: boolean;
   ref?: Ref<TerminalViewHandle>;
 }) {
-  const { session, onOpenLink, ref } = props;
+  const { session, onOpenLink, ref, focusOnOpen } = props;
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const search = useRef<SearchAddon | null>(null);
@@ -119,6 +120,7 @@ export function TerminalView(props: {
         }
       });
       player.fit();
+      if (focusOnOpen) term.focus();
 
       const resizing = new ResizeObserver(() => player.fit());
       resizing.observe(element);
@@ -149,7 +151,7 @@ export function TerminalView(props: {
       unmount?.();
       tokens.dispose();
     };
-  }, [session]);
+  }, [session, focusOnOpen]);
 
   return (
     <div className="terminal-pane" role="group" aria-label={props.name}>
