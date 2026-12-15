@@ -45,12 +45,22 @@ impl Terminals {
 
 #[tauri::command]
 pub async fn terminal_create(
+    project_id: String,
+    state: State<'_, crate::AppState>,
     cols: u16,
     rows: u16,
     terminals: State<'_, Terminals>,
 ) -> AppResult<CreatedTerminal> {
     let client = terminals.client()?;
-    run_off_thread(move || client.create(Size { cols, rows }, None)).await
+    let project = state.find_project(&project_id)?;
+    if !project.reachable || project.id != project_id {
+        return Err(AppError::new(
+            ErrorCode::ProjectUnavailable,
+            "Locate the project's folder to open a terminal",
+            true,
+        ));
+    }
+    run_off_thread(move || client.create(Size { cols, rows }, Some(project.root_path.into()))).await
 }
 
 /// Attach the pane whose frames go to `on_frame`, and answer its attachment,

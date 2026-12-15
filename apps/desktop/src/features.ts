@@ -11,3 +11,9 @@
  * this module rather than setting the environment.
  */
 export const TERMINALS: boolean = __LONGCLAW_TERMINALS__;
+
+// Keep the define beside the dynamic import. Vite emits an xterm chunk even
+// for a dead branch when the boolean comes from another module.
+export const loadTerminalPane = __LONGCLAW_TERMINALS__
+  ? () => import("./TerminalPane")
+  : undefined;

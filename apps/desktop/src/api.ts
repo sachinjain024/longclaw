@@ -492,11 +492,14 @@ export interface CreatedTerminal {
  * Start a shell of this size in the terminal host, which the app starts first
  * when it is not running (LC-291a). Attach a pane with `terminalSession`.
  */
-export async function createTerminal(size: {
-  cols: number;
-  rows: number;
-}): Promise<CreatedTerminal> {
-  return invoke("terminal_create", size);
+export async function createTerminal(
+  projectId: string,
+  size: {
+    cols: number;
+    rows: number;
+  },
+): Promise<CreatedTerminal> {
+  return invoke("terminal_create", { projectId, ...size });
 }
 
 /**

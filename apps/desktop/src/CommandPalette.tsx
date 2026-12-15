@@ -217,6 +217,7 @@ function ticketRow(ticket: TicketRow): PaletteRow {
 }
 
 export function CommandPalette(props: {
+  onNewTerminal?: () => void;
   /** The project every command runs against: the active one, never another. */
   project: ProjectReference;
   /**
@@ -617,11 +618,16 @@ export function CommandPalette(props: {
     },
     {
       id: "terminal",
-      label: "New terminal",
+      label: props.onNewTerminal ? "New Terminal" : "New terminal",
       glyph: <RootGlyph>›_</RootGlyph>,
-      disabled: true,
-      hint: "PHASE 2",
-      reason: "Terminals arrive in Phase 2",
+      disabled: !props.onNewTerminal || unreachable,
+      hint: props.onNewTerminal ? "⌘T" : "PHASE 2",
+      reason: !props.onNewTerminal
+        ? "Terminals arrive in Phase 2"
+        : unreachable
+          ? NO_FOLDER
+          : undefined,
+      run: props.onNewTerminal,
     },
   ];
 

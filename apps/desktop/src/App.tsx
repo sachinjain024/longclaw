@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -15,6 +17,7 @@ import {
   chooseProjectFolder,
   commandLineStatus,
   createProjectInFolder,
+  createTerminal,
   createTicket,
   attachSource,
   editTicket,
@@ -45,7 +48,7 @@ import {
 } from "./properties";
 import { dropEdge, gapUnder, landingFor } from "./checklistOrder";
 import { classes } from "./classes";
-import { TERMINALS } from "./features";
+import { TERMINALS, loadTerminalPane } from "./features";
 import { copyToClipboard } from "./clipboard";
 import { CommandPalette } from "./CommandPalette";
 import {
@@ -98,7 +101,7 @@ import { OwlMark } from "./OwlMark";
 import { splitPath, tildeAbbreviate } from "./pathDisplay";
 import { sectionMoveOf, type ProjectLanding } from "./projectOrder";
 import { keyshortcutsFor, projectInitial } from "./projectDisplay";
-import { ProjectColumn } from "./ProjectColumn";
+import { ProjectColumn, terminalName } from "./ProjectColumn";
 import { ProjectRail } from "./ProjectRail";
 import { ProjectSettings } from "./ProjectSettings";
 import { QuickCreate } from "./QuickCreate";
@@ -238,6 +241,10 @@ const crossfade = (() => {
     }, 220);
   };
 })();
+
+const TerminalPane = loadTerminalPane ? lazy(loadTerminalPane) : null;
+
+type ProjectTerminals = { ids: string[]; selected?: string };
 
 export function App() {
   const projects = useLongClawStore((state) => state.projects);
@@ -588,14 +595,54 @@ export function App() {
    * cannot come to disagree about which state they are in.
    */
   const guide = emptyProject ? createFirstTicket : undefined;
+  // Host ids live only for this app session. Keep them out of device preferences.
+  const [terminals, setTerminals] = useState<Record<string, ProjectTerminals>>(
+    {},
+  );
+  const tabs = project ? terminals[project.id] : undefined;
+  const selectedTerminal = TERMINALS ? tabs?.selected : undefined;
+  const selectTab = useCallback(
+    (id?: string) => {
+      if (!activeProjectId) return;
+      setTerminals((current) => {
+        const group = current[activeProjectId];
+        if (!group || group.selected === id) return current;
+        return { ...current, [activeProjectId]: { ...group, selected: id } };
+      });
+    },
+    [activeProjectId],
+  );
+  const newTerminal = useCallback(() => {
+    if (!TERMINALS || !project?.reachable) return;
+    const projectId = project.id;
+    // Start at xterm's default size. Its first fit resizes the PTY.
+    void createTerminal(projectId, { cols: 80, rows: 24 }).then(
+      ({ id }) => {
+        setTerminals((current) => ({
+          ...current,
+          [projectId]: {
+            ids: [...(current[projectId]?.ids ?? []), id],
+            selected: id,
+          },
+        }));
+        if (useLongClawStore.getState().activeProjectId === projectId)
+          setError(undefined);
+      },
+      (error) => {
+        if (useLongClawStore.getState().activeProjectId === projectId)
+          setError(normalizeError(error));
+      },
+    );
+  }, [project, setError]);
   const openTicket = useCallback(
     (key: string) => {
+      if (TERMINALS) selectTab();
       setSelectedKey(key);
       setHeldConflict(undefined);
       // Opening a ticket is the review that decays its acknowledgement.
       reviewTicket(key);
     },
-    [reviewTicket],
+    [reviewTicket, selectTab],
   );
   /** Closing returns focus to the card that opened the panel. */
   const closeTicket = useCallback(
@@ -752,6 +799,20 @@ export function App() {
     const layerOpen = selectedKey !== undefined || overlayOpen;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
+      if (
+        TERMINALS &&
+        event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "t" &&
+        !overlayOpen &&
+        project
+      ) {
+        event.preventDefault();
+        if (!event.repeat) newTerminal();
+        return;
+      }
       if (isChord(event, "k")) {
         event.preventDefault();
         if (paletteOpen) return;
@@ -883,6 +944,7 @@ export function App() {
     // found it; `keyboard-focus-map.md:32` is the line it was breaking.
   }, [
     clearFilter,
+    newTerminal,
     createSurface,
     filtering,
     localProjects,
@@ -2411,7 +2473,16 @@ export function App() {
 
           {/* With the flag on, the rail is the project list and this is the
             open project's own tabs (LC-291a 1.3). */}
-          {TERMINALS && project && <ProjectColumn projectName={project.name} />}
+          {TERMINALS && project && (
+            <ProjectColumn
+              projectName={project.name}
+              unreachable={unreachable}
+              onNewTerminal={newTerminal}
+              terminals={tabs?.ids ?? []}
+              selected={selectedTerminal}
+              onSelect={selectTab}
+            />
+          )}
           {!TERMINALS && (
             <nav className="project-nav" aria-label="Projects">
               <ProjectSection
@@ -2559,7 +2630,16 @@ export function App() {
             same thing twice — the second time in registry-speak (D-59). */}
           {error && !unreachable && <ErrorBanner error={error} />}
 
-          {!project ? (
+          {TerminalPane && selectedTerminal && tabs ? (
+            <Suspense fallback={null}>
+              <TerminalPane
+                key={selectedTerminal}
+                id={selectedTerminal}
+                name={terminalName(tabs.ids.indexOf(selectedTerminal))}
+                onError={setError}
+              />
+            </Suspense>
+          ) : !project ? (
             /* Projects the registry has, none of them open — what removing the
              open one leaves behind while others remain. Nothing at all until
              the registry *has* answered: a welcome column drawn over an unread
@@ -2797,6 +2877,7 @@ export function App() {
         {project &&
           activeProjectId &&
           selectedKey &&
+          !selectedTerminal &&
           project.reachable &&
           createSurface !== "full" && (
             <TicketPanel
@@ -3021,6 +3102,14 @@ export function App() {
 
         {paletteOpen && project && (
           <CommandPalette
+            onNewTerminal={
+              TERMINALS
+                ? () => {
+                    dismissPalette();
+                    newTerminal();
+                  }
+                : undefined
+            }
             project={project}
             ticket={commandTarget}
             // The project's rows, not the filtered ones: a key is what you type

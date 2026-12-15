@@ -409,8 +409,13 @@ impl Host {
                 };
                 let _ = sender.send((hello, Vec::new()));
             }
-            Request::Create { size, cwd, ticket } => {
-                let terminal = self.create(valid(size)?, cwd, ticket)?;
+            Request::Create {
+                size,
+                cwd,
+                cli_dir,
+                ticket,
+            } => {
+                let terminal = self.create(valid(size)?, cwd, cli_dir, ticket)?;
                 let created = Message::Created {
                     id: terminal.id.clone(),
                     pid: terminal.shell.pid,
@@ -474,19 +479,18 @@ impl Host {
         &self,
         size: Size,
         cwd: Option<PathBuf>,
+        cli_dir: Option<PathBuf>,
         ticket: Option<String>,
     ) -> Result<Arc<Terminal>, HostError> {
         if self.handing_off.load(Ordering::SeqCst) {
             return Err(handing_off());
         }
         let id = TerminalId(format!("t{}", self.next_id.fetch_add(1, Ordering::SeqCst)));
-        // A project root that is not a folder is not where the shell starts,
-        // so the shell is not told it is.
-        let root = cwd.filter(|cwd| cwd.is_dir());
         let shell = pty::spawn(Spawn {
             program: self.options.shell.clone(),
-            env: self.environment(&id, root.as_ref(), ticket),
-            cwd: root,
+            env: self.environment(&id, cwd.as_ref(), ticket),
+            cwd,
+            cli_dir,
             size,
         })
         .map_err(|error| {

@@ -22,8 +22,9 @@ use crate::protocol::Size;
 pub struct Spawn {
     /// The program, or `None` for the account's login shell.
     pub program: Option<PathBuf>,
-    /// The working folder. The home folder when `None` or not a folder.
+    /// The working folder. The home folder only when `None`.
     pub cwd: Option<PathBuf>,
+    pub cli_dir: Option<PathBuf>,
     pub size: Size,
     pub env: Vec<(OsString, OsString)>,
 }
@@ -171,13 +172,23 @@ pub fn spawn(spawn: Spawn) -> io::Result<Shell> {
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| "sh".into());
     let mut command = Command::new(&program);
+    if let Some(dir) = spawn.cli_dir {
+        // Keep installed copies ahead of the bundle, even under launchd.
+        let path =
+            std::env::var_os("PATH").unwrap_or_else(|| "/usr/bin:/bin:/usr/sbin:/sbin".into());
+        let path = std::env::join_paths(std::env::split_paths(&path).chain([dir]))
+            .map_err(io::Error::other)?;
+        command.env("PATH", path);
+    }
     command
         .arg0(format!("-{name}"))
         .stdin(Stdio::from(slave.try_clone()?))
         .stdout(Stdio::from(slave.try_clone()?))
         .stderr(Stdio::from(slave))
+        .env_remove("LONGCLAW_TICKET")
+        .env_remove("LONGCLAW_PROJECT_ROOT")
         .envs(spawn.env);
-    if let Some(cwd) = spawn.cwd.filter(|cwd| cwd.is_dir()).or_else(home) {
+    if let Some(cwd) = spawn.cwd.or_else(home) {
         command.current_dir(cwd);
     }
     // SAFETY: only async-signal-safe calls between fork and exec.

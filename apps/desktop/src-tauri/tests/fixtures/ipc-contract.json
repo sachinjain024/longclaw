@@ -368,7 +368,7 @@
       "code": "unsupported_version",
       "message": "The terminal host running is from another version of LongClaw, and this version cannot use it yet.",
       "recoverable": false,
-      "context": { "appProtocol": "2", "hostProtocol": "1" }
+      "context": { "appProtocol": "3", "hostProtocol": "1" }
     },
     "notAttached": {
       "code": "not_found",

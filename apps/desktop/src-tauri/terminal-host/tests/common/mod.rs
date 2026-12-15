@@ -66,6 +66,7 @@ impl Client {
         self.send(Request::Create {
             size: SIZE,
             cwd: cwd.map(Path::to_path_buf),
+            cli_dir: None,
             ticket: ticket.map(str::to_owned),
         });
         match self.recv() {

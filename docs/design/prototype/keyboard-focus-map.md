@@ -317,10 +317,10 @@ This section is appended so that no cited line above it moves.
   create form's _Cancel_ puts focus on the + too.
 - **The project column** (1.3, built behind the flag) follows the identity
   header as a landmark named for the project. Its tabs are rows: _Board_ first,
-  then the Terminals section. Until a terminal can be opened (3.2) Board is the
-  only row, always the current one and the column's one Tab stop, so Tab goes
-  from the identity header's controls to Board and then on to the content
-  header. The Terminals section's + and _New Terminal_ arrive with ⌘T.
+  then the Terminals section. Tab reaches Board, then the heading's +, then
+  _New Terminal_ while the list is empty or the open terminal rows in order.
+  Return or Space on either create button starts a shell, as does ⌘T. The
+  new terminal becomes current and its pane takes keyboard focus.
 - **Inside a terminal pane every key goes to the shell** except ⌘K, ⌘T, ⌘W,
   ⌘D, ⇧⌘D, ⌘1–9, ⇧⌘[ / ⇧⌘], ⌃Tab / ⌃⇧Tab, ⌘Q, ⌥⌘Q, ⌘C / ⌘V / ⌘A, ⌘+ / ⌘− /
   ⌘0, ⌥⌘ + arrows and ⌘F (scrollback search). Every ⌃+letter goes to the

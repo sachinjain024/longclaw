@@ -7924,3 +7924,18 @@ html.theme-transition *::after {
   min-width: 0;
   min-height: 0;
 }
+
+.terminals-heading {
+  display: flex;
+  align-items: center;
+  padding-right: var(--lc-space-2);
+}
+
+.project-column .tab-new {
+  margin: var(--lc-space-2);
+}
+
+.main-panel:has(> .terminal-pane) {
+  min-height: 0;
+  padding: 0;
+}

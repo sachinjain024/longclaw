@@ -97,6 +97,10 @@ impl HostClient {
             &Request::Create {
                 size,
                 cwd,
+                cli_dir: std::env::current_exe()
+                    .map_err(io_error)?
+                    .parent()
+                    .map(Path::to_path_buf),
                 ticket: None,
             },
             b"",
