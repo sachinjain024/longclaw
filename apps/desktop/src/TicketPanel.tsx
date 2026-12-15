@@ -382,6 +382,11 @@ interface TicketPanelProps {
    * handle would be dragging the board's width into a terminal.
    */
   docked?: boolean;
+  /**
+   * Mounted behind another tab (LC-291a 3.4). It keeps its draft and hears
+   * its file change, but Escape and `S`/`P` belong to the tab that is showing.
+   */
+  hidden?: boolean;
 }
 
 export function TicketPanel(props: TicketPanelProps) {
@@ -736,13 +741,15 @@ export function TicketPanel(props: TicketPanelProps) {
   useEffect(() => {
     panelRef.current?.focus();
   }, [ticketKey]);
+  const hidden = props.hidden;
   useEffect(() => {
+    if (hidden) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [onClose, hidden]);
 
   /**
    * `S`/`P` with the panel open (`keyboard-focus-map.md:75-78`): "they target
@@ -1660,6 +1667,7 @@ export function TicketPanel(props: TicketPanelProps) {
   return (
     <aside
       className={classes("ticket-panel", props.docked && "docked")}
+      hidden={props.hidden}
       aria-label={`Ticket ${ticketKey}`}
       ref={panelRef}
       tabIndex={-1}

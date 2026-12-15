@@ -269,9 +269,12 @@ function panel(props?: {
   onArchive?: (archived: boolean) => void;
   onWrite?: (result: WriteResult) => void;
   onReparsed?: () => void;
+  /** Mounted behind another tab (LC-291a 3.4). */
+  hidden?: boolean;
 }) {
   return (
     <TicketPanel
+      hidden={props?.hidden}
       projectId="project-1"
       ticketKey={props?.ticketKey ?? "LC-1"}
       projectPath={PROJECT_PATH}
@@ -1710,6 +1713,19 @@ describe("the panel's honesty about the file", () => {
     fireEvent.keyDown(document, { key: "Escape" });
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  // LC-291a 3.4: Board's panel stays mounted behind a terminal tab. Escape in
+  // the shell is the shell's, not a close for a panel nobody can see.
+  it("leaves Escape alone while it is hidden behind another tab", async () => {
+    readTicketMock.mockResolvedValue(detail());
+    const onClose = vi.fn();
+    render(panel({ onClose, hidden: true }));
+    await screen.findByLabelText("Title");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   // `keyboard-focus-map.md:75-78`: "`S`/`P` still work (they target the open

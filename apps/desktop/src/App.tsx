@@ -366,6 +366,9 @@ export function App() {
   const [panelReload, setPanelReload] = useState(0);
   /** Bumped when the open ticket disappears from disk. */
   const [panelRemoved, setPanelRemoved] = useState(0);
+  /** The same two, for the panel docked beside a terminal (LC-291a 3.4). */
+  const [dockReload, setDockReload] = useState(0);
+  const [dockRemoved, setDockRemoved] = useState(0);
   /** Drives the acknowledgement age text and its decay. */
   const [now, setNow] = useState(() => Date.now());
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
@@ -825,12 +828,24 @@ export function App() {
     project?.reachable &&
     createSurface !== "full",
   );
-  const panelKey = showingDockedPanel
-    ? dockedKey
-    : selectedTerminal
-      ? undefined
-      : selectedKey;
-  const panelRow = tickets.find((ticket) => ticket.key === panelKey);
+  /**
+   * Board's panel and the dock are two panels, each mounted for as long as its
+   * key is set and hidden while its tab is not showing. A tab switch must not
+   * unmount one: a draft lives in the panel, and no blur saves it on the way
+   * out (LC-291a 3.4).
+   */
+  const panels = [
+    selectedKey && {
+      mode: "board" as const,
+      key: selectedKey,
+      hidden: Boolean(selectedTerminal),
+    },
+    dockedKey && {
+      mode: "dock" as const,
+      key: dockedKey,
+      hidden: !showingDockedPanel,
+    },
+  ].filter((panel) => !!panel);
   useEffect(() => {
     if (!TERMINALS) return;
     if (dockedPanel.current && selectedTerminal && !canDock) {
@@ -1425,23 +1440,27 @@ export function App() {
 
   // An external change to the open ticket makes the panel re-read the file, so
   // the description, checklist, and timeline it shows are the ones on disk.
-  // The panel showing, which beside a terminal is the dock's (LC-291a 3.4).
+  // Board's panel and the dock each hear about their own ticket, hidden or
+  // not: a hidden panel stays mounted, and must not come back stale
+  // (LC-291a 3.4).
   useEffect(() => {
-    if (!panelKey || !lastEvent) return;
-    if (
-      lastEvent.event.type === "ticketChanged" &&
-      lastEvent.event.data.ticket.key === panelKey
-    ) {
-      setPanelReload(lastEvent.sequence);
-      return;
+    if (!lastEvent) return;
+    const event = lastEvent.event;
+    const key =
+      event.type === "ticketChanged"
+        ? event.data.ticket.key
+        : event.type === "ticketRemoved"
+          ? event.data.ticketKey
+          : undefined;
+    if (key === undefined) return;
+    const removed = event.type === "ticketRemoved";
+    if (key === selectedKey) {
+      (removed ? setPanelRemoved : setPanelReload)(lastEvent.sequence);
     }
-    if (
-      lastEvent.event.type === "ticketRemoved" &&
-      lastEvent.event.data.ticketKey === panelKey
-    ) {
-      setPanelRemoved(lastEvent.sequence);
+    if (key === dockedKey) {
+      (removed ? setDockRemoved : setDockReload)(lastEvent.sequence);
     }
-  }, [lastEvent, panelKey]);
+  }, [lastEvent, selectedKey, dockedKey]);
 
   // Acknowledgements age visibly and then decay on their own.
   const hasMarks = Object.keys(externalMarks).length > 0;
@@ -2407,11 +2426,16 @@ export function App() {
     // unarchiving puts it back on the board and leaves the panel open
     // (`screen-specs.md:233-237`).
     // The docked panel is a panel it can be raised from too (LC-291a 3.4).
+    // Beside a terminal, Board's panel goes only if it holds this ticket.
     if (archived) {
       if (ticket.key === dockedKey) setDockedKey(undefined);
-      closeTicket();
-      if (selectedTerminal) terminalPane.current?.focus();
-      else focusSurface();
+      if (!selectedTerminal) {
+        closeTicket();
+        focusSurface();
+      } else {
+        if (ticket.key === selectedKey) closeTicket();
+        terminalPane.current?.focus();
+      }
     }
 
     void mutate(
@@ -3170,63 +3194,74 @@ export function App() {
           are the same surface in two modes, not two overlays. */}
         {project &&
           activeProjectId &&
-          panelKey &&
           project.reachable &&
-          createSurface !== "full" && (
-            <TicketPanel
-              docked={showingDockedPanel}
-              projectId={activeProjectId}
-              ticketKey={panelKey}
-              // Abbreviated the same way the header's own chip is, so the two
-              // places the app writes this path agree on how it looks.
-              projectPath={tildeAbbreviate(project.rootPath, homePath)}
-              labels={project.labels}
-              properties={project.properties}
-              mark={externalMarks[panelKey]}
-              reloadSignal={panelReload}
-              removedSignal={panelRemoved}
-              heldConflict={
-                heldConflict?.ticketKey === panelKey ? heldConflict : undefined
-              }
-              now={now}
-              today={today}
-              archived={panelRow?.state === "indexed" && isArchived(panelRow)}
-              // The file the row the card was drawn from names, so one the board
-              // already knows will not parse opens as the raw-file modal rather
-              // than as a panel that turns into one — and the modal has a path to
-              // title itself with before the read comes back (LC-134).
-              degradedPath={
-                panelRow?.state === "degraded"
-                  ? panelRow.relativePath
-                  : undefined
-              }
-              shortcutsActive={
-                !paletteOpen && !settingsOpen && createSurface === undefined
-              }
-              onClose={() =>
-                showingDockedPanel ? closeDockedTicket() : closeTicket(panelKey)
-              }
-              onArchive={(archived) => {
-                if (panelRow?.state === "indexed")
-                  setArchived(panelRow, archived);
-              }}
-              onWrite={(result) =>
-                applyLocalWrite(result.ticket, result.generation)
-              }
-              // A file that parses again leaves the index holding a degraded row
-              // the watcher may not correct for a while, so the one surface that
-              // knows it is stale asks for the truth (ADR 0006). The whole
-              // project rather than the ticket: a file that would not parse had
-              // no row to replace, and the snapshot is the app's one way to get
-              // one back.
-              onReparsed={() => {
-                void reconcileProject(activeProjectId)
-                  .then(applySnapshot)
-                  .catch((error) => setError(normalizeError(error)));
-              }}
-              onError={setError}
-            />
-          )}
+          createSurface !== "full" &&
+          panels.map(({ mode, key: panelKey, hidden }) => {
+            const panelRow = tickets.find((ticket) => ticket.key === panelKey);
+            const docked = mode === "dock";
+            return (
+              <TicketPanel
+                key={mode}
+                docked={docked}
+                hidden={hidden}
+                projectId={activeProjectId}
+                ticketKey={panelKey}
+                // Abbreviated the same way the header's own chip is, so the two
+                // places the app writes this path agree on how it looks.
+                projectPath={tildeAbbreviate(project.rootPath, homePath)}
+                labels={project.labels}
+                properties={project.properties}
+                mark={externalMarks[panelKey]}
+                reloadSignal={docked ? dockReload : panelReload}
+                removedSignal={docked ? dockRemoved : panelRemoved}
+                heldConflict={
+                  heldConflict?.ticketKey === panelKey
+                    ? heldConflict
+                    : undefined
+                }
+                now={now}
+                today={today}
+                archived={panelRow?.state === "indexed" && isArchived(panelRow)}
+                // The file the row the card was drawn from names, so one the board
+                // already knows will not parse opens as the raw-file modal rather
+                // than as a panel that turns into one — and the modal has a path to
+                // title itself with before the read comes back (LC-134).
+                degradedPath={
+                  panelRow?.state === "degraded"
+                    ? panelRow.relativePath
+                    : undefined
+                }
+                shortcutsActive={
+                  !hidden &&
+                  !paletteOpen &&
+                  !settingsOpen &&
+                  createSurface === undefined
+                }
+                onClose={() =>
+                  docked ? closeDockedTicket() : closeTicket(panelKey)
+                }
+                onArchive={(archived) => {
+                  if (panelRow?.state === "indexed")
+                    setArchived(panelRow, archived);
+                }}
+                onWrite={(result) =>
+                  applyLocalWrite(result.ticket, result.generation)
+                }
+                // A file that parses again leaves the index holding a degraded row
+                // the watcher may not correct for a while, so the one surface that
+                // knows it is stale asks for the truth (ADR 0006). The whole
+                // project rather than the ticket: a file that would not parse had
+                // no row to replace, and the snapshot is the app's one way to get
+                // one back.
+                onReparsed={() => {
+                  void reconcileProject(activeProjectId)
+                    .then(applySnapshot)
+                    .catch((error) => setError(normalizeError(error)));
+                }}
+                onError={setError}
+              />
+            );
+          })}
 
         {/* Settings sits beside the board as the shell's third grid column
           (LC-223, the prototype's arrangement) — the board stays live so a

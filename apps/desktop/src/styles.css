@@ -7968,6 +7968,7 @@ html.theme-transition *::after {
 }
 
 .board-tab[hidden],
+.ticket-panel[hidden],
 .terminal-dock[hidden],
 .terminal-stage[hidden] {
   display: none;

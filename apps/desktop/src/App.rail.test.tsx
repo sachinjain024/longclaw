@@ -80,16 +80,20 @@ vi.mock("./TicketPanel", async (importOriginal) => ({
   TicketPanel: (props: {
     ticketKey: string;
     docked?: boolean;
+    hidden?: boolean;
     reloadSignal: number;
     removedSignal: number;
     onArchive: (archived: boolean) => void;
   }) => (
     <aside
       aria-label={`Ticket ${props.ticketKey}`}
+      hidden={props.hidden}
       data-docked={props.docked ? "true" : "false"}
       data-reload={props.reloadSignal}
       data-removed={props.removedSignal}
     >
+      {/* Uncontrolled, so a value survives only while this panel does. */}
+      <textarea aria-label="Description" />
       <button type="button" onClick={() => props.onArchive(true)}>
         Archive
       </button>
@@ -200,7 +204,10 @@ function withTicketLC1() {
   };
   vi.mocked(api.openProject).mockImplementation(async (projectId: string) => ({
     project: registry.find((candidate) => candidate.id === projectId)!,
-    tickets: projectId === "project-1" ? [row] : [],
+    tickets:
+      projectId === "project-1"
+        ? [row, { ...row, key: "LC-2", id: "id-LC-2", title: "Also here" }]
+        : [],
     generation: 1,
     rebuiltInMs: 1,
     sequence: 1,
@@ -796,6 +803,104 @@ describe("tabs and the terminal header (LC-291a 3.4)", () => {
         ).toBeNull(),
       );
       expect(pane.focus).toHaveBeenCalled();
+    });
+
+    it("keeps Board's panel, and what was typed in it, across ⌃Tab", async () => {
+      await openOne();
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      fireEvent.click(document.querySelector("[data-ticket-key='LC-2']")!);
+      const panel = await screen.findByRole("complementary", {
+        name: "Ticket LC-2",
+      });
+      const draft = within(panel).getByLabelText(
+        "Description",
+      ) as HTMLTextAreaElement;
+      fireEvent.change(draft, { target: { value: "half a thought" } });
+
+      fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+      await screen.findByRole("group", { name: "Terminal" });
+      expect(
+        screen.queryByRole("complementary", { name: "Ticket LC-2" }),
+      ).toBeNull();
+      // Still the same element, hidden: nothing unmounted it.
+      expect(panel.isConnected).toBe(true);
+      expect(panel.hidden).toBe(true);
+
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      expect(
+        await screen.findByRole("complementary", { name: "Ticket LC-2" }),
+      ).toBe(panel);
+      expect(draft.value).toBe("half a thought");
+    });
+
+    it("tells Board's hidden panel when its file goes", async () => {
+      await openOne();
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      fireEvent.click(document.querySelector("[data-ticket-key='LC-2']")!);
+      const panel = await screen.findByRole("complementary", {
+        name: "Ticket LC-2",
+      });
+      fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+      await screen.findByRole("group", { name: "Terminal" });
+      act(() =>
+        deliver(
+          envelope(2, {
+            type: "ticketRemoved",
+            data: { ticketKey: "LC-2", source: "external" },
+          }),
+        ),
+      );
+      await waitFor(() => expect(panel.dataset.removed).toBe("2"));
+    });
+
+    it("archiving from the dock leaves Board's other ticket open", async () => {
+      vi.mocked(api.editTicket).mockReturnValue(new Promise(() => {}));
+      await openOne();
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      fireEvent.click(document.querySelector("[data-ticket-key='LC-2']")!);
+      await screen.findByRole("complementary", { name: "Ticket LC-2" });
+      fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+      await screen.findByRole("group", { name: "Terminal" });
+      fireEvent.click(screen.getByRole("button", { name: "Dock LC-1" }));
+      const docked = await screen.findByRole("complementary", {
+        name: "Ticket LC-1",
+      });
+      fireEvent.click(within(docked).getByRole("button", { name: "Archive" }));
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("complementary", { name: "Ticket LC-1" }),
+        ).toBeNull(),
+      );
+
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      expect(
+        await screen.findByRole("complementary", { name: "Ticket LC-2" }),
+      ).toBeTruthy();
     });
   });
 });
