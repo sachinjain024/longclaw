@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-15T15:35:53.123Z
+updated_at: 2026-12-15T16:39:57.349Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -493,6 +493,8 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 3.3 Terminals: sidebar list, automatic names, rename, reorder, row menu, pane menu, Clear terminal <!-- longclaw:item=ck_626541b6 -->
 - [x] 3.4 Terminals: tabs (⌃Tab, ⌘⇧[ ], ⌘K Tabs group), one-row terminal header, ticket panel beside a terminal; probe:header <!-- longclaw:item=ck_e48bef39 -->
 - [x] 3.5 Terminals: keyboard ownership (fixed app list, Ctrl and Esc to the shell, Option types characters); ⌘F finds in the scrollback (the search add-on is loaded in 3.1) <!-- longclaw:item=ck_e1482749 -->
+- [ ] 3.5a Terminals: copy review of the nine new term.find.* rows in the copy deck (⌘F search bar, added in 3.5) <!-- longclaw:item=ck_a47e46fc -->
+- [ ] 3.5b Terminals: manual check of the ⌘F field with a real Japanese IME in the built app — Return commits a candidate without stepping, Esc cancels it without closing the bar <!-- longclaw:item=ck_e4f75a5e -->
 - [ ] 3.6 Terminals: ⌘W pane/terminal close with running warning; Board not closable; Close Window loses ⌘W; ⌘⌥Q Quit and Stop All Terminals <!-- longclaw:item=ck_00d0318c -->
 - [ ] 3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (type icon, points, checklist pie) and labels row <!-- longclaw:item=ck_03c4e070 -->
 - [ ] 3.8 Terminals: row statuses (needs you, working, running, exited) and the rail's needs-you badge <!-- longclaw:item=ck_6497018b -->
@@ -2120,4 +2122,53 @@ changes:
 ### Claude Code updated this ticket
 
 3.5 done: inside a pane every key is the shell's but the fixed list (one rule, terminalKeys.ts), so ⌃+letter, Esc and ⌥+key reach the shell and no app handler; ⌘F opens a floating scrollback search. Its nine strings are new in the copy deck and want review.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_bb19d703
+kind: update
+occurred_at: 2026-12-15T16:39:51.119Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_a47e46fc.added
+    to: "3.5a Terminals: copy review of the nine new term.find.* rows in the copy deck (⌘F search bar, added in 3.5)"
+  - field: checklist.ck_e4f75a5e.added
+    to: "3.5b Terminals: manual check of the ⌘F field with a real Japanese IME in the built app — Return commits a candidate without stepping, Esc cancels it without closing the bar"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_de03099f
+kind: update
+occurred_at: 2026-12-15T16:39:57.316Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_a47e46fc.moved
+    from: "34"
+    to: "17"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f61d7964
+kind: update
+occurred_at: 2026-12-15T16:39:57.349Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_e4f75a5e.moved
+    from: "35"
+    to: "18"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
