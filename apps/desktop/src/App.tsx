@@ -49,7 +49,7 @@ import {
   untilNextDay,
 } from "./properties";
 import { dropEdge, gapUnder, landingFor, reordered } from "./checklistOrder";
-import { automaticName, terminalName } from "./terminalNames";
+import { automaticName, UNNAMED } from "./terminalNames";
 import type { TerminalViewHandle } from "./TerminalView";
 import { classes } from "./classes";
 import { TERMINALS, loadTerminalPane } from "./features";
@@ -683,11 +683,7 @@ export function App() {
     () =>
       (tabs?.ids ?? []).map((id) => {
         const automatic = automaticName(summaries.get(id));
-        return {
-          id,
-          automatic,
-          name: terminalName(tabs?.names?.[id], summaries.get(id)),
-        };
+        return { id, automatic, name: tabs?.names?.[id] ?? automatic };
       }),
     [tabs, summaries],
   );
@@ -2764,7 +2760,7 @@ export function App() {
                 ref={terminalPane}
                 name={
                   terminalRows.find((row) => row.id === selectedTerminal)
-                    ?.name ?? "Terminal"
+                    ?.name ?? UNNAMED
                 }
                 onError={setError}
               />

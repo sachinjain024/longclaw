@@ -13,7 +13,7 @@
 import type { TerminalSummary } from "./api";
 
 /** The name of a terminal the host has not described yet. */
-const UNNAMED = "Terminal";
+export const UNNAMED = "Terminal";
 
 type Described = Pick<TerminalSummary, "title" | "cwd" | "command">;
 

@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { copyToClipboard } from "./clipboard";
 import { MenuList, type MenuItem } from "./MenuList";
 import { useMutationStore } from "./mutations";
 import { usePointPlacement, type Point } from "./popover";
@@ -29,11 +30,10 @@ export function paneMenuItems(actions: PaneActions): MenuItem[] {
       run: () => {
         const text = actions.selection();
         if (!text) return;
-        navigator.clipboard
-          .writeText(text)
-          .catch(() =>
-            raise({ message: "Could not copy the selection", tone: "danger" }),
-          );
+        void copyToClipboard(text, {
+          done: "Copied",
+          failed: "Could not copy the selection",
+        });
       },
     },
     {
