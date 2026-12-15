@@ -125,6 +125,24 @@ describe("a pane's session over the terminal commands (LC-291a)", () => {
     });
   });
 
+  it("clears in order with what was typed before it (LC-291a 3.3)", async () => {
+    const { ipc, calls, answer } = deferredIpc();
+    const session = terminalSession("t1", () => {}, ipc);
+    session.attach(() => {});
+    session.input(new Uint8Array([108, 115, 13]));
+    session.clear();
+    answer(0, 7);
+    await settle();
+    answer(1);
+    await settle();
+    expect(calls.map((call) => call.command)).toEqual([
+      "terminal_attach",
+      "terminal_input",
+      "terminal_clear",
+    ]);
+    expect(calls[2].args).toEqual({ id: "t1" });
+  });
+
   it("sends each keystroke only once the one before has answered", async () => {
     const { ipc, calls, answer } = deferredIpc();
     const session = terminalSession("t1", () => {}, ipc);

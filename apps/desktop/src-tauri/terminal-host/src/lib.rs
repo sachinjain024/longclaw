@@ -11,6 +11,7 @@
 
 pub mod agent;
 pub mod claim;
+pub mod foreground;
 pub mod handoff;
 pub mod host;
 pub mod process;

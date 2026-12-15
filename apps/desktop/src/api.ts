@@ -503,6 +503,26 @@ export async function createTerminal(
 }
 
 /**
+ * One terminal as `terminal_list` describes it (LC-291a 3.3): what its
+ * automatic name is made of (`terminalNames.ts`), and whether its shell ended.
+ */
+export interface TerminalSummary {
+  id: string;
+  exited: boolean;
+  /** The last title the shell set, if it set one. */
+  title: string | null;
+  /** The working folder of the process in the foreground. */
+  cwd: string | null;
+  /** The foreground process's command line: `zsh`, `npm run dev`. */
+  command: string | null;
+}
+
+/** Every terminal the host holds, across projects. */
+export async function listTerminals(): Promise<TerminalSummary[]> {
+  return invoke("terminal_list");
+}
+
+/**
  * Open a link a pane was ⌘-clicked on. Rust opens only a web address
  * (`terminal::link_to_open`) and refuses anything else.
  */

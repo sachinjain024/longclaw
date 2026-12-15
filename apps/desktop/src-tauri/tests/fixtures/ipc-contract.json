@@ -357,6 +357,22 @@
     "id": "t1",
     "pid": 4242
   },
+  "terminalList": [
+    {
+      "id": "t1",
+      "exited": false,
+      "title": null,
+      "cwd": "/Users/me/longclaw",
+      "command": "npm run dev"
+    },
+    {
+      "id": "t2",
+      "exited": true,
+      "title": "build",
+      "cwd": null,
+      "command": null
+    }
+  ],
   "terminalErrors": {
     "reconnecting": {
       "code": "io",
@@ -368,7 +384,7 @@
       "code": "unsupported_version",
       "message": "The terminal host running is from another version of LongClaw, and this version cannot use it yet.",
       "recoverable": false,
-      "context": { "appProtocol": "3", "hostProtocol": "1" }
+      "context": { "appProtocol": "4", "hostProtocol": "1" }
     },
     "notAttached": {
       "code": "not_found",
@@ -396,6 +412,9 @@
       "data": {
         "bytes": [111, 107, 195]
       }
+    },
+    "cleared": {
+      "event": "cleared"
     },
     "exit": {
       "event": "exit",

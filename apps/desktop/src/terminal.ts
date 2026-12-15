@@ -19,6 +19,8 @@ export type TerminalFrame =
       data: { cols: number; rows: number; bytes: number[] };
     }
   | { event: "output"; data: { bytes: number[] } }
+  /** _Clear Terminal_ ran in the host (LC-291a 3.3). */
+  | { event: "cleared" }
   | { event: "exit"; data: { code: number | null; signal: number | null } };
 
 /** A size in cells, the host's own `Size`. */
@@ -35,6 +37,11 @@ export interface TerminalSession {
   input(bytes: Uint8Array): void;
   /** The pane's new size, after a fit. */
   resize(size: TerminalSize): void;
+  /**
+   * _Clear Terminal_ (LC-291a 3.3): the host clears its model and sends a
+   * `cleared` frame on the stream, so the pane and a reattach agree.
+   */
+  clear(): void;
 }
 
 /** The part of an xterm.js `Terminal` a frame touches. */
@@ -43,6 +50,8 @@ export interface FrameTarget {
   resize(cols: number, rows: number): void;
   /** `drawn` runs once xterm has parsed the bytes, which is not on return. */
   write(data: Uint8Array, drawn?: () => void): void;
+  /** xterm's own `clear`: the cursor's line at the top, and nothing else. */
+  clear(): void;
 }
 
 /** Plays a pane's frames into xterm, and decides when the pane may fit. */
@@ -80,6 +89,14 @@ export function framePlayer(target: FrameTarget, fit: () => void): FramePlayer {
           return "open";
         case "output":
           target.write(Uint8Array.from(frame.data.bytes));
+          return "open";
+        case "cleared":
+          // xterm's `clear` acts on the buffer at once, and its writes are
+          // parsed later: an empty write's callback is where the output before
+          // this frame is drawn. It goes through no parser, so a sequence a
+          // read cut in half is finished by the next output as if nothing came
+          // between — which is what the host's model does too.
+          target.write(new Uint8Array(0), () => target.clear());
           return "open";
         case "exit":
           return "exited";

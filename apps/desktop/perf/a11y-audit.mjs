@@ -2549,8 +2549,8 @@ async function auditColumn(browser) {
       if (name === "New terminal") await page.keyboard.press("Tab");
     }
     await page.keyboard.press("Enter");
-    for (const name of ["Terminal 1", "Terminal 2"]) {
-      if (name === "Terminal 2") await page.keyboard.press("Meta+t");
+    for (const name of ["shell-1 · zsh", "shell-2 · zsh"]) {
+      if (name === "shell-2 · zsh") await page.keyboard.press("Meta+t");
       const focusedPane = await page
         .waitForFunction(
           (label) =>
@@ -2590,9 +2590,111 @@ async function auditColumn(browser) {
       `focus=${where(await focused(page))}`,
       COLUMN,
     );
+    await auditTerminalList(page);
   } finally {
     await context.close();
   }
+}
+
+/**
+ * The terminal list (3.3): one Tab stop after the heading's +, arrow keys
+ * between rows, an inline rename on Return, and the row's menu on ⇧F10.
+ * Reached from Board, because Tab inside a pane belongs to the shell.
+ */
+async function auditTerminalList(page) {
+  const rowName = () =>
+    page.evaluate(() =>
+      document.activeElement?.closest(".terminal-row")
+        ? document.activeElement.textContent?.replace("›_", "")
+        : undefined,
+    );
+  const boardTab = await tabTo(page, isBoardTab, 30);
+  if (!boardTab.found) {
+    check(
+      "Tab gets back to Board",
+      false,
+      `focus=${where(boardTab.at)}`,
+      COLUMN,
+    );
+    return;
+  }
+  await page.keyboard.press("Tab"); // the heading's +
+  await page.keyboard.press("Tab");
+  const first = await rowName();
+  check(
+    "Tab after the + reaches the terminal list, on its first row",
+    first === "shell-1 · zsh",
+    `focus=${where(await focused(page))}`,
+    COLUMN,
+  );
+  if (first !== "shell-1 · zsh") return;
+  await page.keyboard.press("ArrowDown");
+  check(
+    "↓ moves to the next terminal row",
+    (await rowName()) === "shell-2 · zsh",
+    `focus=${where(await focused(page))}`,
+    COLUMN,
+  );
+  await page.keyboard.press("Tab");
+  check(
+    "the list is one Tab stop: Tab leaves it",
+    (await rowName()) === undefined,
+    `focus=${where(await focused(page))}`,
+    COLUMN,
+  );
+  await page.keyboard.press("Shift+Tab");
+  // As the rail does: leaving hands the stop back to the open tab's row, and
+  // with Board open that is the first.
+  check(
+    "Shift+Tab comes back to the list's stop, the first row while Board is open",
+    (await rowName()) === "shell-1 · zsh",
+    `focus=${where(await focused(page))}`,
+    COLUMN,
+  );
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  const field = await page.evaluate(
+    () => document.activeElement?.getAttribute("aria-label") ?? "",
+  );
+  check(
+    "Return starts an inline rename",
+    field === "Terminal name",
+    `focus=${where(await focused(page))}`,
+    COLUMN,
+  );
+  if (field !== "Terminal name") return;
+  await page.keyboard.press("Meta+a");
+  await page.keyboard.type("dev server");
+  await page.keyboard.press("Enter");
+  check(
+    "Return saves the name and focus is back on the row",
+    (await rowName()) === "dev server",
+    `focus=${where(await focused(page))}`,
+    COLUMN,
+  );
+  await page.keyboard.press("Shift+F10");
+  await settle(page);
+  const menu = await page.evaluate(() => ({
+    label:
+      document.activeElement
+        ?.closest('[role="menu"]')
+        ?.getAttribute("aria-label") ?? "",
+    row: document.activeElement?.textContent ?? "",
+  }));
+  check(
+    "⇧F10 opens the row's menu, on Rename",
+    menu.label === "dev server actions" && menu.row.startsWith("Rename"),
+    `menu=${JSON.stringify(menu)}`,
+    COLUMN,
+  );
+  await page.keyboard.press("Escape");
+  await settle(page);
+  check(
+    "Esc closes the menu and focus is back on the row",
+    (await rowName()) === "dev server",
+    `focus=${where(await focused(page))}`,
+    COLUMN,
+  );
 }
 
 const AUDITS = [

@@ -455,8 +455,23 @@ export async function invoke<T>(
       });
       return terminalCount as T;
     }
-    if (command === "terminal_resize" || command === "terminal_detach")
+    if (
+      command === "terminal_resize" ||
+      command === "terminal_detach" ||
+      command === "terminal_input" ||
+      command === "terminal_clear"
+    )
       return undefined as T;
+    // A shell at its prompt, each in a folder of its own so their automatic
+    // names (`shell-1 · zsh`) tell them apart.
+    if (command === "terminal_list")
+      return Array.from({ length: terminalCount }, (_, index) => ({
+        id: `t${index + 1}`,
+        exited: false,
+        title: null,
+        cwd: `/tmp/shell-${index + 1}`,
+        command: "zsh",
+      })) as T;
   }
   // The real command supplies the native user's home for display-only tilde
   // abbreviation. This fixture project lives under /tmp, so the concrete stub

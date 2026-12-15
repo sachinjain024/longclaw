@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use common::{wait_for, wait_until_listening, Client, SIZE, TIMEOUT};
 use longclaw_terminal_host::claim::{probe, HostState, SOCKET};
 use longclaw_terminal_host::protocol::{
-    write_frame, ErrorCode, Message, Request, Size, TerminalId,
+    write_frame, ErrorCode, Message, Request, Size, TerminalId, TerminalInfo, PROTOCOL_VERSION,
 };
 
 /// The host binary, serving `dir` with `/bin/sh` as the shell.
@@ -110,12 +110,12 @@ fn hello_reports_the_protocol_and_no_handoff() {
     let host = Host::start();
     let mut client = host.client();
     client.send(Request::Hello {
-        protocol_version: 3,
+        protocol_version: PROTOCOL_VERSION,
     });
     assert_eq!(
         client.recv().0,
         Message::Hello {
-            protocol_version: 3,
+            protocol_version: PROTOCOL_VERSION,
             handoff: false
         }
     );
@@ -249,6 +249,140 @@ fn a_client_that_reattaches_gets_the_screen_then_the_live_stream() {
     );
     second.type_line(&id, "echo after-$((1+1))");
     second.output_until("after-2");
+}
+
+/// The listed terminal `id`, once `ready` holds for it.
+fn listed_when(
+    host: &Host,
+    id: &TerminalId,
+    ready: impl Fn(&TerminalInfo) -> bool,
+) -> TerminalInfo {
+    // Asked on a connection of its own, as the app's sidebar does: an
+    // attached one is busy with the stream.
+    let mut asking = host.client();
+    let started = Instant::now();
+    loop {
+        let info = asking
+            .list()
+            .into_iter()
+            .find(|info| &info.id == id)
+            .expect("the terminal is listed");
+        if ready(&info) {
+            return info;
+        }
+        assert!(started.elapsed() < TIMEOUT, "never ready: {info:?}");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_list_names_what_each_terminal_runs_and_where() {
+    let host = Host::start();
+    let folder = tempfile::tempdir().unwrap();
+    let mut client = host.client();
+    let id = client.create_with(Some(folder.path()), None);
+    client.attach(&id);
+    client.type_line(&id, "echo ready; sleep 30");
+    client.output_until("ready");
+    let info = listed_when(&host, &id, |info| {
+        info.command.as_deref() == Some("sleep 30")
+    });
+    assert_eq!(info.title, None);
+    assert_eq!(
+        info.cwd.map(|path| path.canonicalize().unwrap()),
+        Some(folder.path().canonicalize().unwrap())
+    );
+}
+
+#[test]
+fn a_title_names_the_terminal_while_the_program_that_set_it_runs() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    client.attach(&id);
+    // A job of its own sets the title, as vim does, then keeps running.
+    client.type_line(
+        &id,
+        "sh -c 'printf \"\\033]2;my title\\007\"; echo titled; sleep 30'",
+    );
+    client.output_until("titled");
+    let info = listed_when(&host, &id, |info| info.title.is_some());
+    assert_eq!(info.title.as_deref(), Some("my title"));
+
+    // It ends, and the shell is in front again: the title is left behind.
+    write_frame(
+        &mut client.stream,
+        &Request::Input { id: id.clone() },
+        b"\x03",
+    )
+    .unwrap();
+    let info = listed_when(&host, &id, |info| info.command.as_deref() == Some("sh"));
+    assert_eq!(
+        info.title, None,
+        "a title its program left behind: {info:?}"
+    );
+}
+
+#[test]
+fn a_title_the_shell_set_gives_way_to_the_job_it_starts() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    client.attach(&id);
+    // As a shell's prompt does: it sets the title, then runs a job.
+    client.type_line(
+        &id,
+        "printf '\\033]2;at the prompt\\007'; echo titled; sleep 30",
+    );
+    client.output_until("titled");
+    let info = listed_when(&host, &id, |info| {
+        info.command.as_deref() == Some("sleep 30")
+    });
+    assert_eq!(info.title, None, "the job is named for itself: {info:?}");
+}
+
+#[test]
+fn clearing_drops_the_scrollback_for_every_client_and_a_reattach() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    client.attach(&id);
+    // Old output above the prompt, and a line left drawn below the cursor.
+    client.type_line(
+        &id,
+        "for i in $(seq 1 60); do echo old-line-$i; done; printf 'done\\n\\nbelow-%s\\033[A' $((3+4))",
+    );
+    // Only the output says `below-7`: the echoed command line does not.
+    client.output_until("below-7");
+    client.send(Request::Clear { id: id.clone() });
+    let started = Instant::now();
+    loop {
+        assert!(started.elapsed() < TIMEOUT, "never cleared");
+        match client.recv() {
+            (Message::Cleared { id: of }, payload) => {
+                assert_eq!(of, id);
+                assert!(payload.is_empty());
+                break;
+            }
+            (Message::Output { .. }, _) => {}
+            other => panic!("expected cleared, got {other:?}"),
+        }
+    }
+    // Straight after the clear, before anything is typed over the screen.
+    let (_, screen) = host.client().attach(&id);
+    assert!(
+        !screen.contains("old-line"),
+        "the old output is gone: {screen:?}"
+    );
+    assert!(
+        !screen.contains("below-7"),
+        "and the line below the cursor's: {screen:?}"
+    );
+
+    client.type_line(&id, "echo after-$((2+2))");
+    client.output_until("after-4");
+    let (_, screen) = host.client().attach(&id);
+    assert!(screen.contains("after-4"), "new output is kept: {screen:?}");
 }
 
 #[test]

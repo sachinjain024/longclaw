@@ -1,22 +1,25 @@
-import { useMemo } from "react";
+import { useMemo, type Ref } from "react";
 import { openTerminalLink } from "./api";
 import { normalizeError } from "./errors";
 import { terminalSession } from "./terminalSession";
-import { TerminalView } from "./TerminalView";
+import { TerminalView, type TerminalViewHandle } from "./TerminalView";
 import type { AppError } from "./types";
 
 export default function TerminalPane({
   id,
   name,
   onError,
+  ref,
 }: {
   id: string;
   name: string;
   onError: (error: AppError) => void;
+  ref?: Ref<TerminalViewHandle>;
 }) {
   const session = useMemo(() => terminalSession(id, onError), [id, onError]);
   return (
     <TerminalView
+      ref={ref}
       session={session}
       name={name}
       focusOnOpen

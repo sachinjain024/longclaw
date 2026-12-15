@@ -72,6 +72,9 @@ const session: TerminalSession = {
   resize(size) {
     harness.size = size;
   },
+  clear() {
+    listener?.({ event: "cleared" });
+  },
 };
 
 const axis = new URLSearchParams(location.search);

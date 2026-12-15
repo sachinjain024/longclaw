@@ -320,6 +320,29 @@ fn write_color(out: &mut String, color: Color, base: u16) {
     }
 }
 
+/// _Clear Terminal_ on the model (LC-291a 3.3): what xterm.js's own `clear`
+/// does to its buffer, done to the grid directly. The cursor's line becomes
+/// the top one with the cursor on it, every line below it is blank, and the
+/// scrollback goes. Like xterm's, it does nothing with the cursor already on
+/// the top line and no scrollback.
+///
+/// It goes through no parser, so a sequence the program had half written when
+/// the clear arrived is finished by its next bytes as if nothing came between.
+pub fn clear<T: EventListener>(term: &mut Term<T>) {
+    let grid = term.grid_mut();
+    let line = grid.cursor.point.line.0.max(0);
+    if line == 0 && grid.history_size() == 0 {
+        return;
+    }
+    let rows = grid.screen_lines() as i32;
+    if line > 0 {
+        grid.scroll_up::<Color>(&(Line(0)..Line(rows)), line as usize);
+        grid.cursor.point.line = Line(0);
+    }
+    grid.reset_region::<Color, _>(Line(1)..);
+    grid.clear_history();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -515,5 +538,52 @@ mod tests {
         assert!(replayed.grid().history_size() > 0, "some history survives");
         assert!(replayed.grid().history_size() < 200, "not all of it");
         assert_same(&term, &replayed, 0);
+    }
+
+    fn text(term: &Term<VoidListener>) -> Vec<String> {
+        let grid = term.grid();
+        let top = -(grid.history_size() as i32);
+        (top..grid.screen_lines() as i32)
+            .map(|line| {
+                let row = &grid[Line(line)];
+                (0..grid.columns())
+                    .map(|column| row[Column(column)].c)
+                    .collect::<String>()
+                    .trim_end()
+                    .to_owned()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn clearing_keeps_only_the_cursors_line_at_the_top() {
+        // Scrollback, then a cursor moved up above a line that is still drawn.
+        let mut term = model(10, 4, b"a\r\nb\r\nc\r\nd\r\n$ \r\ne\x1b[A\x1b[3G");
+        clear(&mut term);
+        assert_eq!(text(&term), ["$", "", "", ""]);
+        assert_eq!(term.grid().history_size(), 0);
+        let cursor = term.grid().cursor.point;
+        assert_eq!((cursor.line, cursor.column), (Line(0), Column(2)));
+    }
+
+    #[test]
+    fn clearing_on_the_top_line_with_no_scrollback_changes_nothing() {
+        let mut term = model(10, 3, b"$ \x1b[3;1Hbelow\x1b[1;3H");
+        clear(&mut term);
+        assert_eq!(text(&term), ["$", "", "below"]);
+    }
+
+    #[test]
+    fn clearing_between_two_halves_of_a_sequence_leaves_it_whole() {
+        // One parser throughout, as the host's reader has: the write ends
+        // inside `ESC [ 31 m`, and the clear lands before the rest of it.
+        let mut term = model(20, 3, b"");
+        let mut parser: Processor = Processor::new();
+        parser.advance(&mut term, b"old\r\n$ \x1b[3");
+        clear(&mut term);
+        parser.advance(&mut term, b"1mRED");
+        assert_eq!(text(&term), ["$ RED", "", ""]);
+        let cell = &term.grid()[Line(0)][Column(2)];
+        assert_eq!(cell.fg, Color::Named(NamedColor::Red));
     }
 }
