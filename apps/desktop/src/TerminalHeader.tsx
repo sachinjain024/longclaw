@@ -80,7 +80,7 @@ export function TerminalHeader(props: {
           className="icon-button"
           aria-label="Split vertically"
           title="Split Vertically ⌘D"
-          aria-keyshortcuts="Meta+D"
+          aria-disabled="true"
         >
           <SplitIcon axis="vertical" />
         </button>
@@ -90,7 +90,7 @@ export function TerminalHeader(props: {
           className="icon-button"
           aria-label="Split horizontally"
           title="Split Horizontally ⇧⌘D"
-          aria-keyshortcuts="Meta+Shift+D"
+          aria-disabled="true"
         >
           <SplitIcon axis="horizontal" />
         </button>
@@ -100,7 +100,7 @@ export function TerminalHeader(props: {
           className="icon-button"
           aria-label="Close terminal"
           title="Close Terminal ⌘W"
-          aria-keyshortcuts="Meta+W"
+          aria-disabled="true"
         >
           <CloseIcon />
         </button>
@@ -110,17 +110,15 @@ export function TerminalHeader(props: {
 }
 
 /**
- * Idle is read out and not shown (`status.idle`). An ended shell's words
- * (`status.exited.long`) name the exit code and what Return does. The list
- * has no code yet, and Return restarts nothing until 3.8, so the header does
- * not say either.
+ * An ended shell is named, without a code and without promising that Return
+ * restarts it: both arrive in 3.8. A shell that has not ended says nothing.
+ * The host summary cannot yet tell a long command from an idle prompt, and
+ * "Idle" (`status.idle`) would be the wrong word for the command.
  */
 function HeaderStatus(props: { exited: boolean }) {
   return (
     <span className="term-state">
-      <span className="visually-hidden">
-        {props.exited ? "exited" : "Idle"}
-      </span>
+      {props.exited && <span className="visually-hidden">exited</span>}
     </span>
   );
 }

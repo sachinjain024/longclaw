@@ -37,8 +37,10 @@ describe("the terminal header (LC-291a 3.4)", () => {
     expect(
       screen.getByRole("button", { name: "Split horizontally" }),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Close terminal" })).toBeTruthy();
-    expect(screen.getByText("Idle").className).toContain("visually-hidden");
+    const close = screen.getByRole("button", { name: "Close terminal" });
+    expect(close.getAttribute("aria-disabled")).toBe("true");
+    expect(close.getAttribute("aria-keyshortcuts")).toBeNull();
+    expect(screen.queryByText("Idle")).toBeNull();
   });
 
   it("renames in place, and an empty name restores the automatic one", () => {

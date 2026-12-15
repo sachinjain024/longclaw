@@ -571,4 +571,81 @@ describe("tabs and the terminal header (LC-291a 3.4)", () => {
       document.querySelectorAll(".terminal-stage:not([hidden])"),
     ).toHaveLength(1);
   });
+
+  it("keeps Board's open ticket across a terminal and a narrow window", async () => {
+    const width = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: 1440,
+    });
+    vi.mocked(api.openProject).mockImplementation(
+      async (projectId: string) => ({
+        project: registry.find((candidate) => candidate.id === projectId)!,
+        tickets: [
+          {
+            state: "indexed",
+            key: "LC-1",
+            id: "id-LC-1",
+            title: "Keep me",
+            status: "todo",
+            priority: "none",
+            labels: [],
+            createdAt: "2026-07-30T09:00:00Z",
+            updatedAt: "2026-07-30T09:00:00Z",
+            checkedCount: 0,
+            checklistCount: 0,
+            commentCount: 0,
+            attachmentCount: 0,
+            contentHash: "hash-LC-1",
+            relativePath: ".longclaw/tickets/LC-1/ticket.md",
+          },
+        ],
+        generation: 1,
+        rebuiltInMs: 1,
+        sequence: 1,
+      }),
+    );
+    try {
+      const rail = await openApp();
+      fireEvent.click(within(rail).getByRole("button", { name: "Alpha, ⌘1" }));
+      await screen.findByRole("navigation", { name: "Alpha" });
+      fireEvent.keyDown(document, { key: "t", metaKey: true });
+      await screen.findByRole("group", { name: "Terminal" });
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      fireEvent.click(document.querySelector("[data-ticket-key='LC-1']")!);
+      expect(
+        await screen.findByRole("complementary", { name: "Ticket LC-1" }),
+      ).toBeTruthy();
+      expect(document.querySelector(".has-docked-ticket")).toBeNull();
+
+      fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+      await screen.findByRole("group", { name: "Terminal" });
+      expect(
+        screen.queryByRole("complementary", { name: "Ticket LC-1" }),
+      ).toBeNull();
+      expect(document.querySelector(".has-docked-ticket")).toBeNull();
+
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: 760,
+      });
+      fireEvent(window, new Event("resize"));
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      expect(
+        await screen.findByRole("complementary", { name: "Ticket LC-1" }),
+      ).toBeTruthy();
+    } finally {
+      if (width) Object.defineProperty(window, "innerWidth", width);
+    }
+  });
 });

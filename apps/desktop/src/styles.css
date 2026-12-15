@@ -7721,6 +7721,7 @@ html.theme-transition *::after {
    keeps the side panel's 240px less the 8px the rail's own border and gap
    already separate, so the main region loses 56px at every width. */
 .app-shell.has-rail {
+  /* 56 + 232 is `RAIL_SIDEBAR_PX` in `tabs.ts`. */
   grid-template-columns: 56px 232px minmax(0, 1fr) auto;
 }
 
@@ -7942,7 +7943,8 @@ html.theme-transition *::after {
 
 /* A docked ticket panel is 340px at the window's right edge (LC-291a 3.4,
    review of scene B). The main region gives up that width, so the terminal
-   is resized to the columns left rather than painted under the panel. */
+   is resized to the columns left rather than painted under the panel.
+   340px is `DOCKED_PANEL_PX` in `tabs.ts`; the two are one width. */
 .app-shell.has-docked-ticket .main-panel {
   margin-right: 340px;
 }

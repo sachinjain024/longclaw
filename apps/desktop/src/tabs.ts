@@ -11,15 +11,20 @@
  * cannot dock and the ticket chip is not drawn.
  */
 
-/** The docked ticket panel (review of scene B). Not the board's dragged width. */
+/**
+ * The docked ticket panel (review of scene B). Not the board's dragged width.
+ * The same 340px as `.ticket-panel.docked` and the docked main-panel margin
+ * in `styles.css`.
+ */
 export const DOCKED_PANEL_PX = 340;
 
 /** A docked terminal keeps at least this many columns. */
 export const TERMINAL_COLUMN_FLOOR = 60;
 
 /**
- * The rail plus the project column (`.app-shell.has-rail`). What is left of
- * the window is the main region the terminal and the panel share.
+ * The rail plus the project column. The same `56px 232px` as
+ * `.app-shell.has-rail` in `styles.css`. What is left of the window is the
+ * main region the terminal and the panel share.
  */
 export const RAIL_SIDEBAR_PX = 56 + 232;
 

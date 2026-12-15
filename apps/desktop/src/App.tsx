@@ -776,16 +776,22 @@ export function App() {
   }, [project, setError]);
   /**
    * The header's ticket chip. Unlike Board and ⌘K, it does not leave the
-   * terminal: the panel docks beside it (LC-291a 3.4).
+   * terminal, and it does not touch the ticket Board has open (LC-291a 3.4).
+   * The dock is its own key. 3.7 is what first calls this.
    */
+  const [dockedKey, setDockedKey] = useState<string>();
   const openDockedTicket = useCallback(
     (key: string) => {
-      setSelectedKey(key);
-      setHeldConflict(undefined);
+      setDockedKey(key);
       reviewTicket(key);
     },
     [reviewTicket],
   );
+  const closeDockedTicket = useCallback(() => {
+    setDockedKey(undefined);
+    // The panel was holding focus. Rule 3: closing it must not leave body.
+    terminalPane.current?.focus();
+  }, []);
   const openTicket = useCallback(
     (key: string) => {
       // Board and ⌘K change the tab. The terminal keeps running.
@@ -808,26 +814,31 @@ export function App() {
   );
   /**
    * A panel that was docked beside a terminal closes when the window narrows
-   * past the 60-column floor. One that was only ever the board's — the window
-   * was already too narrow to dock — stays, and is there when Board returns.
+   * past the 60-column floor. That clears the dock's key only. Board's open
+   * ticket is `selectedKey`, and a tab switch does not dock it.
    */
   const dockedPanel = useRef(false);
   const showingDockedPanel = Boolean(
     selectedTerminal &&
-    selectedKey &&
+    dockedKey &&
     canDock &&
     project?.reachable &&
     createSurface !== "full",
   );
+  const panelKey = showingDockedPanel
+    ? dockedKey
+    : selectedTerminal
+      ? undefined
+      : selectedKey;
+  const panelRow = tickets.find((ticket) => ticket.key === panelKey);
   useEffect(() => {
     if (!TERMINALS) return;
     if (dockedPanel.current && selectedTerminal && !canDock) {
-      closeTicket();
-      // The panel was holding focus. Rule 3: closing it must not leave body.
+      setDockedKey(undefined);
       terminalPane.current?.focus();
     }
     dockedPanel.current = showingDockedPanel;
-  }, [showingDockedPanel, selectedTerminal, canDock, closeTicket]);
+  }, [showingDockedPanel, selectedTerminal, canDock]);
 
   /**
    * The edit a board-raised write was refused for, on its way to the panel.
@@ -3151,44 +3162,45 @@ export function App() {
           are the same surface in two modes, not two overlays. */}
         {project &&
           activeProjectId &&
-          selectedKey &&
-          (!selectedTerminal || showingDockedPanel) &&
+          panelKey &&
           project.reachable &&
           createSurface !== "full" && (
             <TicketPanel
               docked={showingDockedPanel}
               projectId={activeProjectId}
-              ticketKey={selectedKey}
+              ticketKey={panelKey}
               // Abbreviated the same way the header's own chip is, so the two
               // places the app writes this path agree on how it looks.
               projectPath={tildeAbbreviate(project.rootPath, homePath)}
               labels={project.labels}
               properties={project.properties}
-              mark={externalMarks[selectedKey]}
+              mark={externalMarks[panelKey]}
               reloadSignal={panelReload}
               removedSignal={panelRemoved}
               heldConflict={
-                heldConflict?.ticketKey === selectedKey
-                  ? heldConflict
-                  : undefined
+                heldConflict?.ticketKey === panelKey ? heldConflict : undefined
               }
               now={now}
               today={today}
-              archived={openRow !== undefined && isArchived(openRow)}
+              archived={panelRow?.state === "indexed" && isArchived(panelRow)}
               // The file the row the card was drawn from names, so one the board
               // already knows will not parse opens as the raw-file modal rather
               // than as a panel that turns into one — and the modal has a path to
               // title itself with before the read comes back (LC-134).
               degradedPath={
-                openRow?.state === "degraded" ? openRow.relativePath : undefined
+                panelRow?.state === "degraded"
+                  ? panelRow.relativePath
+                  : undefined
               }
               shortcutsActive={
                 !paletteOpen && !settingsOpen && createSurface === undefined
               }
-              onClose={() => closeTicket(selectedKey)}
+              onClose={() =>
+                showingDockedPanel ? closeDockedTicket() : closeTicket(panelKey)
+              }
               onArchive={(archived) => {
-                if (openRow?.state === "indexed")
-                  setArchived(openRow, archived);
+                if (panelRow?.state === "indexed")
+                  setArchived(panelRow, archived);
               }}
               onWrite={(result) =>
                 applyLocalWrite(result.ticket, result.generation)
