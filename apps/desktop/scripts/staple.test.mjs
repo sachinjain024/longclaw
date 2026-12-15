@@ -25,7 +25,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { NO_TICKET, stapleBySwap, stapleVerdict } from "./staple.mjs";
+import {
+  NO_TICKET,
+  afterAcceptMessage,
+  stapleBySwap,
+  stapleVerdict,
+} from "./staple.mjs";
 
 describe("stapleVerdict", () => {
   it("reads 0 as stapled", () => {
@@ -174,5 +179,59 @@ describe("stapleBySwap", () => {
     expect(readFileSync(ticket(bundle), "utf8")).toBe("old ticket");
     expect(existsSync(bundle)).toBe(true);
     expect(readdirSync(root)).toEqual(["LongClaw.app"]);
+  });
+});
+
+describe("afterAcceptMessage", () => {
+  let root;
+  let bundle;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "longclaw-accept-"));
+    bundle = join(root, "LongClaw.app");
+    mkdirSync(bundle);
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("says not to rebuild, and to rerun with --no-build, whatever failed", () => {
+    for (const failure of ["stapler exited 73", "could not copy it"]) {
+      const said = afterAcceptMessage(bundle, failure);
+      expect(said).toMatch(/Do not rebuild/);
+      expect(said).toMatch(/--no-build/);
+      expect(said).not.toMatch(/Nothing was uploaded/);
+    }
+  });
+
+  it("says the bundle was left as it was while it is in place", () => {
+    const said = afterAcceptMessage(bundle, "could not copy it");
+    expect(said).toContain(`${bundle} was left as it was`);
+    expect(said).not.toMatch(/is not in place/);
+  });
+
+  it("says the bundle is not in place, and to move it back, once it is gone", () => {
+    rmSync(bundle, { recursive: true });
+    const said = afterAcceptMessage(bundle, "nor put the original back");
+    expect(said).toContain(`${bundle} is not in place`);
+    expect(said).toMatch(/Move the original back/);
+    expect(said).not.toMatch(/was left as it was/);
+  });
+
+  it("shows the exit-73 repair for a status and not for a throw", () => {
+    expect(
+      afterAcceptMessage(bundle, "stapler exited 73", { repair: true }),
+    ).toMatch(/ditto "/);
+    expect(afterAcceptMessage(bundle, "could not copy it")).not.toMatch(
+      /ditto "/,
+    );
+  });
+
+  it("ends a failure that already has its period with one period", () => {
+    const said = afterAcceptMessage(bundle, "The original is at Z.");
+    expect(said.split("\n")[0]).toBe(
+      "Stapling the app after Apple accepted it: The original is at Z.",
+    );
   });
 });

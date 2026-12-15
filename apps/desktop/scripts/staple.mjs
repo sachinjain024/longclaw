@@ -28,7 +28,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, renameSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 /** `stapler`'s exit status when Apple has no ticket for this CDHash. */
@@ -115,4 +115,55 @@ export function stapleBySwap(bundle, deps = {}) {
   } finally {
     if (!keepWork) rmSync(work, { recursive: true, force: true });
   }
+}
+
+/**
+ * What clears a bundle directory that will not take a ticket, and how to see
+ * why. Both of `release-macos.mjs`'s staple stops end with it.
+ *
+ * @param {string} bundle path to the `.app`
+ */
+export const stapleRepair = (bundle) =>
+  "  Exit 73 has meant the ticket downloaded but could not be written into this bundle\n" +
+  "  directory. Replacing the directory with a ditto of itself has cleared that before:\n" +
+  `    ditto "${bundle}" "${bundle}.fresh" && rm -rf "${bundle}" && mv "${bundle}.fresh" "${bundle}"\n` +
+  "  `xcrun stapler staple -v` on a copy names the real failure.";
+
+/**
+ * The stop after Apple accepted the submission, when the ticket would not
+ * staple. The upload is spent and the ticket exists, so the one wrong move from
+ * here is a rebuild: it re-signs a new CDHash and abandons the ticket just
+ * earned. Any status can land here, 65 included (Apple accepted, but the
+ * ticket was not yet served), so this does not claim to know which.
+ *
+ * `stapleBySwap` throwing lands here too: a copy or a rename failing is no more
+ * a reason to rebuild than a status is. Every throw but one leaves the bundle
+ * exactly as found. The exception is a swap whose put-back also failed, which
+ * leaves the bundle path empty and names where the original is. So whether the
+ * path exists decides which of the two this says. The exit-73 repair is about a
+ * status, so a throw is not shown it.
+ *
+ * It lives here rather than in `release-macos.mjs` so `staple.test.mjs` can
+ * read it: that script runs a release when it is loaded.
+ *
+ * @param {string} bundle path to the `.app`
+ * @param {string} failure what went wrong: a stapler status, or a thrown error's message
+ * @param {{ repair?: boolean }} [options] show the exit-73 repair
+ * @returns {string}
+ */
+export function afterAcceptMessage(bundle, failure, { repair = false } = {}) {
+  /* A thrown error's message may already end its sentence. */
+  const said = failure.replace(/\.+$/, "");
+  return (
+    `Stapling the app after Apple accepted it: ${said}.\n` +
+    "  The submission already finished and Apple holds a ticket for this exact build.\n" +
+    (existsSync(bundle)
+      ? `  ${bundle} was left as it was; stapler is only ever handed a copy.\n`
+      : `  ${bundle} is not in place. Move the original back from where the first line\n` +
+        "  says it is before anything else; it still carries its signature.\n") +
+    "  Do not rebuild: a rebuild re-signs the app and this ticket no longer applies.\n" +
+    (repair ? `${stapleRepair(bundle)}\n` : "") +
+    "  Then run this again with --no-build, which staples the ticket that already exists\n" +
+    "  without uploading again."
+  );
 }
