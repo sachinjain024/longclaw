@@ -104,7 +104,18 @@ export function isDockCloseChord(event: {
  * panel nobody can see (LC-291a 3.4).
  */
 export function layerIsOpen(root: ParentNode = document): boolean {
-  return root.querySelector('[role="dialog"], [role="menu"]') !== null;
+  return openLayers(root).length > 0;
+}
+
+/**
+ * The dialogs and menus that are up, leaving out any inside a `hidden`
+ * subtree: a tab that is not showing has nothing up as far as the keys are
+ * concerned, whatever it keeps mounted.
+ */
+export function openLayers(root: ParentNode = document): Element[] {
+  return Array.from(
+    root.querySelectorAll('[role="dialog"], [role="menu"]'),
+  ).filter((layer) => layer.closest("[hidden]") === null);
 }
 
 /**

@@ -59,7 +59,7 @@ import {
 } from "./checklistOrder";
 import { RowActions, RowEditor } from "./ChecklistRow";
 import { classes } from "./classes";
-import { isDockCloseChord, layerIsOpen } from "./tabs";
+import { isDockCloseChord, openLayers } from "./tabs";
 import { copyToClipboard } from "./clipboard";
 import { ConflictBanner } from "./ConflictBanner";
 import { DescriptionEditor } from "./DescriptionEditor";
@@ -749,34 +749,6 @@ export function TicketPanel(props: TicketPanelProps) {
   useEffect(() => {
     panelRef.current?.focus();
   }, [ticketKey]);
-  const hidden = props.hidden;
-  const docked = props.docked;
-  const dockKeysLive = props.dockCloseActive ?? false;
-  useEffect(() => {
-    if (hidden) return;
-    if (docked) {
-      // Docked beside a terminal, Escape is never the panel's: it belongs to
-      // the shell (vim, less) and to the panel's own fields and menus. ⌘L
-      // closes it instead, from the panel or from the pane beside it, and is
-      // taken in capture so the shell never sees it (LC-291a 3.4).
-      if (!dockKeysLive) return;
-      const onKeyDown = (event: KeyboardEvent) => {
-        if (!isDockCloseChord(event)) return;
-        // Not out from under the panel's own viewer, confirm or menu.
-        if (layerIsOpen()) return;
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-      };
-      document.addEventListener("keydown", onKeyDown, true);
-      return () => document.removeEventListener("keydown", onKeyDown, true);
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose, hidden, docked, dockKeysLive]);
 
   /**
    * `S`/`P` with the panel open (`keyboard-focus-map.md:75-78`): "they target
@@ -1659,6 +1631,40 @@ export function TicketPanel(props: TicketPanelProps) {
   // The effect below wants the transition, not the path: a re-read of the same
   // broken file returns an equal string and must not re-run it.
   const showingRawFile = rawFilePath !== undefined;
+  const hidden = props.hidden;
+  const docked = props.docked;
+  const dockKeysLive = props.dockCloseActive ?? false;
+  useEffect(() => {
+    if (hidden) return;
+    if (docked) {
+      // Docked beside a terminal, Escape is never the panel's: it belongs to
+      // the shell (vim, less) and to the panel's own fields and menus. ⌘L
+      // closes it instead, from the panel or from the pane beside it, and is
+      // taken in capture so the shell never sees it (LC-291a 3.4).
+      if (!dockKeysLive) return;
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (!isDockCloseChord(event)) return;
+        // Not out from under the panel's own viewer, confirm or menu. Its
+        // raw file view is the docked panel itself, drawn as a modal: ⌘L
+        // closes that too, or nothing would (LC-291a 3.4).
+        const blocking = openLayers().filter(
+          (layer) =>
+            !(showingRawFile && layer.classList.contains("raw-file-view")),
+        );
+        if (blocking.length > 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      };
+      document.addEventListener("keydown", onKeyDown, true);
+      return () => document.removeEventListener("keydown", onKeyDown, true);
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose, hidden, docked, dockKeysLive, showingRawFile]);
 
   /**
    * Where focus goes when the file parses under the modal — a retry that
@@ -1677,6 +1683,11 @@ export function TicketPanel(props: TicketPanelProps) {
   }, [showingRawFile]);
 
   if (rawFilePath !== undefined) {
+    // The raw file view is a modal over the whole window. Behind another tab
+    // it would cover that tab with nothing able to close it, so a hidden panel
+    // draws nothing; its state stays, and the view is back with its tab
+    // (LC-291a 3.4).
+    if (props.hidden) return null;
     return (
       <RawFileView
         detail={detail}

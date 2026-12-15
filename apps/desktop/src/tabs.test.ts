@@ -142,4 +142,17 @@ describe("layerIsOpen", () => {
     viewer.setAttribute("role", "group");
     expect(layerIsOpen(root)).toBe(false);
   });
+
+  it("ignores one inside a hidden tab", () => {
+    const root = document.createElement("div");
+    const tab = document.createElement("div");
+    tab.hidden = true;
+    const menu = document.createElement("div");
+    menu.setAttribute("role", "menu");
+    tab.appendChild(menu);
+    root.appendChild(tab);
+    expect(layerIsOpen(root)).toBe(false);
+    tab.hidden = false;
+    expect(layerIsOpen(root)).toBe(true);
+  });
 });

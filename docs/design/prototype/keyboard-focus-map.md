@@ -370,4 +370,5 @@ This section is appended so that no cited line above it moves.
   panel's ✕ carries the chord. Neither ⌘L nor a tab switch acts while a
   dialog or a menu is up, the panel's portalled ones included (its attachment
   viewer, a confirm, the links menu): either would strand it over a tab
-  nobody can see.
+  nobody can see. A hidden panel draws no raw file view; docked, ⌘L closes
+  the raw file view too, since it is the panel.

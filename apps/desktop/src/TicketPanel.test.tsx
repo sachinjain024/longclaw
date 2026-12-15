@@ -2772,6 +2772,43 @@ describe("the raw file view (LC-135 → LC-138)", () => {
       expect((await shown()).textContent).toBe(FULL_PATH);
     });
 
+    // LC-291a 3.4: Board's panel stays mounted behind a terminal tab, and an
+    // agent there can break the very file it holds. The modal must not come
+    // up over the terminal, where nothing could close it; it waits for Board.
+    it("draws nothing while it is hidden behind another tab", async () => {
+      readTicketMock.mockResolvedValue(broken());
+      const path = ".longclaw/tickets/LC-1/ticket.md";
+      const { rerender } = render(panel({ degradedPath: path, hidden: true }));
+      await waitFor(() => expect(readTicketMock).toHaveBeenCalled());
+
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.querySelector(".raw-file-view")).toBeNull();
+
+      rerender(panel({ degradedPath: path }));
+      expect((await shown()).textContent).toBe(FULL_PATH);
+    });
+
+    // Docked, the raw file view is the panel drawn as a modal. Escape is not
+    // the dock's close key, so ⌘L has to reach through it.
+    it("closes a docked panel's raw file view on ⌘L", async () => {
+      readTicketMock.mockResolvedValue(broken());
+      const onClose = vi.fn();
+      render(
+        panel({
+          degradedPath: ".longclaw/tickets/LC-1/ticket.md",
+          docked: true,
+          dockCloseActive: true,
+          onClose,
+        }),
+      );
+      await shown();
+
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(onClose).not.toHaveBeenCalled();
+      fireEvent.keyDown(document, { key: "l", metaKey: true });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
     it("closes on the scrim and on its own close button", async () => {
       readTicketMock.mockResolvedValue(broken());
       const onClose = vi.fn();
