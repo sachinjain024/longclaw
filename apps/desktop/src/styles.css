@@ -7924,6 +7924,62 @@ html.theme-transition *::after {
   flex: 1;
   min-width: 0;
   min-height: 0;
+  /* xterm layers its own canvases and scrollbar up to z-index 11; held in
+     one context here, the search bar after it paints over all of them. */
+  isolation: isolate;
+}
+
+/* ⌘F's scrollback search (LC-291a 3.5). It floats over the pane's top right
+   rather than taking a row, which would shrink the pane and resize the PTY.
+   It is an app surface on the tile, so it names its own ink. */
+.terminal-pane {
+  position: relative;
+}
+
+.terminal-find-anchor {
+  position: absolute;
+  top: var(--lc-space-2);
+  right: var(--lc-space-3);
+}
+
+.terminal-find {
+  display: flex;
+  align-items: center;
+  gap: var(--lc-space-1);
+  border: 1px solid var(--lc-line);
+  border-radius: var(--lc-radius-panel);
+  padding: 4px;
+  color: var(--lc-ink);
+  background: var(--lc-raised);
+  box-shadow: var(--lc-shadow-menu);
+}
+
+.terminal-find .input {
+  width: 200px;
+}
+
+.terminal-find-status {
+  color: var(--lc-ink-3);
+  font-size: var(--lc-type-small-size);
+  white-space: nowrap;
+}
+
+.terminal-find .icon-button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: var(--lc-border-hairline) solid transparent;
+  border-radius: var(--lc-radius-control);
+  padding: 0;
+  color: var(--lc-ink-2);
+  background: transparent;
+  place-items: center;
+  cursor: pointer;
+}
+
+.terminal-find .icon-button:hover {
+  background: var(--lc-raised-hover);
 }
 
 .terminals-heading {

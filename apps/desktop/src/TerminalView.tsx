@@ -10,6 +10,11 @@
  * The palette is the `--lc-terminal-*` tokens: one fixed dark theme, the same
  * whatever the app's theme or appearance, so the pane reads them once.
  *
+ * The keyboard is the shell's (3.5, `terminalKeys.ts`): only a fixed list of
+ * app chords leaves the pane, every other key is stopped at it, and xterm
+ * leaves the kept chords alone so the shell does not see them too. ⌘F opens
+ * the scrollback search over the pane.
+ *
  * There is deliberately no seam between this and xterm.js (spec § Testing
  * Decisions): the renderer is a library, checked in a real WebKit by `npm run
  * matrix` over `perf/terminal.tsx`. What can be tested without one is in
@@ -31,6 +36,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { PaneMenu, type PaneActions } from "./PaneMenu";
+import { TerminalFind } from "./TerminalFind";
 import type { Point } from "./popover";
 import {
   framePlayer,
@@ -38,12 +44,25 @@ import {
   terminalTheme,
   type TerminalSession,
 } from "./terminal";
+import {
+  fenceTerminalKeys,
+  isFindChord,
+  TERMINAL_VIEW_CLASS,
+  xtermSkipsKey,
+} from "./terminalKeys";
 
 /** What a pane offers the header and the keys that will drive it. */
 export interface TerminalViewHandle {
   focus(): void;
-  /** Finds `query` in the scrollback, forwards or back; false when it is not there. */
-  find(query: string, direction: "next" | "previous"): boolean;
+  /**
+   * Finds `query` in the scrollback, forwards or back; false when it is not
+   * there. `incremental` grows the match it is on as the query is typed.
+   */
+  find(
+    query: string,
+    direction: "next" | "previous",
+    options?: { incremental: boolean },
+  ): boolean;
   clearFind(): void;
   /** _Clear Terminal_, from the palette or the pane's menu. */
   clear(): void;
@@ -75,20 +94,28 @@ export function TerminalView(props: {
   const openLink = useRef(onOpenLink);
   openLink.current = onOpenLink;
 
+  const find: TerminalViewHandle["find"] = (query, direction, options) =>
+    (direction === "next"
+      ? search.current?.findNext(query, options)
+      : search.current?.findPrevious(query, options)) ?? false;
+  const clearFind = () => {
+    search.current?.clearDecorations();
+    terminal.current?.clearSelection();
+  };
   useImperativeHandle(
     ref,
     () => ({
       focus: () => terminal.current?.focus(),
-      find: (query, direction) =>
-        (direction === "next"
-          ? search.current?.findNext(query)
-          : search.current?.findPrevious(query)) ?? false,
-      clearFind: () => search.current?.clearDecorations(),
+      find,
+      clearFind,
       clear: () => session.clear(),
     }),
     [session],
   );
   const [menuAt, setMenuAt] = useState<Point>();
+  const [finding, setFinding] = useState(false);
+  // ⌘F again, with the bar already open, goes back to its field.
+  const findBar = useRef<HTMLDivElement>(null);
   const paneActions: PaneActions = {
     selection: () => terminal.current?.getSelection() ?? "",
     paste: (text) => terminal.current?.paste(text),
@@ -111,6 +138,8 @@ export function TerminalView(props: {
         lineHeight: parseFloat(tokens.value("type-code-leading")),
         // Spec § Terminals: 10,000 lines per pane in the app.
         scrollback: 10_000,
+        // ⌥+key types the macOS character. "Option sends Esc+" can come later.
+        macOptionIsMeta: false,
         theme: terminalTheme(tokens.colour),
       });
       const fitAddon = new FitAddon();
@@ -122,6 +151,8 @@ export function TerminalView(props: {
       term.loadAddon(
         new WebLinksAddon(linkActivator((uri) => openLink.current(uri))),
       );
+      // A kept chord is the app's alone: ⌥⌘← must not also be an arrow.
+      term.attachCustomKeyEventHandler((event) => !xtermSkipsKey(event));
       term.open(element);
       element.dataset.renderer = loadWebgl(term, element) ? "webgl" : "dom";
       terminal.current = term;
@@ -189,18 +220,51 @@ export function TerminalView(props: {
     if (active) terminal.current?.focus();
   }, [active]);
 
+  // Every key the app does not keep stops at the pane, ⌃+letter and Esc
+  // included, so no app listener above it hears the shell's keys.
+  useEffect(() => {
+    const element = host.current;
+    if (!element) return;
+    return fenceTerminalKeys(element);
+  }, []);
+
+  const closeFind = () => {
+    clearFind();
+    setFinding(false);
+    terminal.current?.focus();
+  };
+
   return (
     <>
       <div
         className="terminal-pane"
         role="group"
         aria-label={props.name}
+        onKeyDown={(event) => {
+          if (!isFindChord(event)) return;
+          // The scrollback's, not the board's filter behind the tab.
+          event.preventDefault();
+          event.stopPropagation();
+          if (!finding) setFinding(true);
+          else findBar.current?.querySelector("input")?.select();
+          findBar.current?.querySelector("input")?.focus();
+        }}
         onContextMenu={(event) => {
           event.preventDefault();
           setMenuAt({ x: event.clientX, y: event.clientY });
         }}
       >
-        <div className="terminal-view" ref={host} />
+        <div className={TERMINAL_VIEW_CLASS} ref={host} />
+        {finding && (
+          <div ref={findBar} className="terminal-find-anchor">
+            <TerminalFind
+              name={props.name}
+              onFind={find}
+              onClear={clearFind}
+              onClose={closeFind}
+            />
+          </div>
+        )}
       </div>
       {menuAt && (
         <PaneMenu

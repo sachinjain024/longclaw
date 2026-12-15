@@ -24,7 +24,7 @@
  *   npm run a11y:audit                 # rows A1–A9, over the release build's sidebar
  *   npm run a11y:audit -- --only=A3    # one row while it is being written
  *   npm run a11y:audit -- --self-test  # break the build, expect the rows to fail
- *   npm run a11y:audit:terminals       # A10–A11, over a build with the terminals flag on
+ *   npm run a11y:audit:terminals       # A10–A12, over a build with the terminals flag on
  */
 
 import { mkdirSync } from "node:fs";
@@ -56,12 +56,12 @@ const TICKETS = Number(argument("tickets", "600"));
  * The npm script builds and runs in one environment, so the variable that
  * turned the flag on for `vite build` is the one read here. A flag-on build
  * has the rail where A2 and A8 walk the Starred and Local rows, so it runs its
- * own rows, A10 and A11, and a flag-off build runs the rest.
+ * own rows, A10 to A12, and a flag-off build runs the rest.
  */
 const TERMINALS_BUILD = process.env.LONGCLAW_TERMINALS === "1";
 const ONLY = argument(
   "only",
-  TERMINALS_BUILD ? "A10,A11" : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
+  TERMINALS_BUILD ? "A10,A11,A12" : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
 ).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
 /** 1440×900 is the matrix's window; halving the CSS viewport is A5's 200%. */
@@ -2697,6 +2697,133 @@ async function auditTerminalList(page) {
   );
 }
 
+/* ---------- A12: the keys inside a terminal pane (LC-291a 3.5) ---------- */
+
+const SHELL_KEYS =
+  "keyboard-focus-map.md:324-334 — in a pane every key is the shell's but a fixed list; ⌘F finds in the scrollback";
+
+/**
+ * A pane keeps the shell's keys from the app: ⌃K, `Esc` and ⌘, reach the
+ * shell and open, close or clear nothing; ⌘K, which the app keeps, still opens
+ * the palette; and ⌘F finds in the scrollback, with `Esc` closing the search
+ * back onto the shell. What reached the shell is what the harness's
+ * `terminal_input` recorded (`stubs/core.ts`).
+ */
+async function auditTerminalKeys(browser) {
+  row("A12", "Keys inside a terminal pane belong to the shell");
+  const { context, page } = await board(browser, {
+    query: { projects: "3", terminals: "1" },
+    // No fence: a stopped key bubbles on to the app as if nothing stopped it.
+    selfTest: (target) =>
+      target.evaluate(() => {
+        window.Event.prototype.stopPropagation = () => {};
+      }),
+  });
+  const inShell = () =>
+    page.evaluate(() => !!document.activeElement?.closest(".terminal-view"));
+  const sent = () =>
+    page.evaluate(() =>
+      (window.terminalInput ?? []).map((bytes) => bytes.join(",")),
+    );
+  try {
+    if (!(await builtWithTerminals(page))) return;
+    await page.keyboard.press("Meta+t");
+    const opened = await page
+      .waitForFunction(
+        () => !!document.activeElement?.closest(".terminal-view"),
+        undefined,
+        { timeout: 5000 },
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "⌘T opens a terminal and its shell has focus",
+      opened,
+      `focus=${where(await focused(page))}`,
+      SHELL_KEYS,
+    );
+    if (!opened) return;
+    await settle(page);
+
+    await page.keyboard.press("Control+k");
+    await settle(page);
+    check(
+      "⌃K goes to the shell, and the palette stays shut",
+      !(await visible(page, ".command-palette")) &&
+        (await inShell()) &&
+        (await sent()).includes("11"),
+      `sent=${JSON.stringify(await sent())} focus=${where(await focused(page))}`,
+      SHELL_KEYS,
+    );
+
+    await page.keyboard.press("Escape");
+    await settle(page);
+    check(
+      "Esc goes to the shell, and the terminal stays open",
+      (await inShell()) && (await sent()).includes("27"),
+      `sent=${JSON.stringify(await sent())} focus=${where(await focused(page))}`,
+      SHELL_KEYS,
+    );
+
+    await page.keyboard.press("Meta+,");
+    await settle(page);
+    check(
+      "⌘, is not the app's here: Settings stays shut",
+      !(await visible(page, ".settings-panel")) && (await inShell()),
+      `focus=${where(await focused(page))}`,
+      SHELL_KEYS,
+    );
+
+    await page.keyboard.press("Meta+k");
+    await settle(page);
+    const palette = await visible(page, ".command-palette");
+    await page.keyboard.press("Escape");
+    await settle(page);
+    check(
+      "⌘K is the app's: the palette opens, and Esc puts focus back in the shell",
+      palette && (await inShell()),
+      `palette=${palette} focus=${where(await focused(page))}`,
+      SHELL_KEYS,
+    );
+
+    await page.keyboard.press("Meta+f");
+    await settle(page);
+    const field = await focused(page);
+    check(
+      "⌘F opens the scrollback search, on its field",
+      field.label.startsWith("Find in "),
+      `focus=${where(field)}`,
+      SHELL_KEYS,
+    );
+    if (!field.label.startsWith("Find in ")) return;
+    const status = () => textOf(page, ".terminal-find-status");
+    await page.keyboard.type("ready");
+    await settle(page);
+    const found = await status();
+    await page.keyboard.type("xyz");
+    await settle(page);
+    const missing = await status();
+    check(
+      "it finds what the scrollback holds and says when it does not",
+      found === "" && missing === "No matches",
+      `ready=${JSON.stringify(found)} readyxyz=${JSON.stringify(missing)}`,
+      SHELL_KEYS,
+    );
+    await page.keyboard.press("Escape");
+    await settle(page);
+    check(
+      "Esc closes the search and the shell has focus again",
+      !(await visible(page, ".terminal-find")) && (await inShell()),
+      `focus=${where(await focused(page))}`,
+      SHELL_KEYS,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 const AUDITS = [
   ["A1", auditLifecycle],
   ["A2", auditFocusOrder],
@@ -2709,6 +2836,7 @@ const AUDITS = [
   ["A9", auditAttachments],
   ["A10", auditRail],
   ["A11", auditColumn],
+  ["A12", auditTerminalKeys],
 ];
 
 async function main() {

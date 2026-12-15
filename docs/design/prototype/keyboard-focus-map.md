@@ -321,12 +321,17 @@ This section is appended so that no cited line above it moves.
   _New Terminal_ while the list is empty, or the terminal list as one stop.
   Return or Space on either create button starts a shell, as does ⌘T. The
   new terminal becomes current and its pane takes keyboard focus.
-- **Inside a terminal pane every key goes to the shell** except ⌘K, ⌘T, ⌘W,
-  ⌘D, ⇧⌘D, ⌘1–9, ⇧⌘[ / ⇧⌘], ⌃Tab / ⌃⇧Tab, ⌘Q, ⌥⌘Q, ⌘C / ⌘V / ⌘A, ⌘+ / ⌘− /
-  ⌘0, ⌥⌘ + arrows and ⌘F (scrollback search). Every ⌃+letter goes to the
-  shell, so the Ctrl-as-⌘ rule is off there. `Esc` goes to the shell and never
-  closes or clears app UI from inside a terminal. ⌥+key types the macOS
+- **Inside a terminal pane every key goes to the shell** (3.5, built behind the
+  flag) except ⌘K, ⌘T, ⌘W, ⌘D, ⇧⌘D, ⌘1–9, ⇧⌘[ / ⇧⌘], ⌃Tab / ⌃⇧Tab, ⌘Q, ⌥⌘Q,
+  ⌘C / ⌘V / ⌘A, ⌘+ / ⌘− / ⌘0, ⌥⌘ + arrows, ⌘F (scrollback search) and ⌘L.
+  Every ⌃+letter goes to the shell, so the Ctrl-as-⌘ rule is off there. `Esc`
+  goes to the shell and never closes or clears app UI. ⌥+key types the macOS
   character.
+- **⌘F in a pane** opens the scrollback search over the pane's top right, its
+  field focused; ⌘F again selects the query. Typing finds as it goes, `Return`
+  and `⇧Return` step to the next and previous match, and its buttons are Tab
+  stops. Its field is not the shell, so `Esc` there closes the search and
+  focus goes back to the shell.
 - **⌘T** opens a terminal in the current project and selects it; so does the
   **+** on the Terminals heading (scene K, variant A), a Tab stop with an
   explicit `tabIndex`.
