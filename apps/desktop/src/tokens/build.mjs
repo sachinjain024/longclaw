@@ -13,6 +13,8 @@
  *   - Every soft/hover/ring/rail accent variant is DERIVED once via
  *     color-mix(in oklab, …), so a theme preset supplies only its accent
  *     values — switching theme or appearance swaps tokens and nothing else.
+ *   - The terminal's palette (LC-291a) is static on :root: one dark theme,
+ *     the same whatever the theme or appearance.
  *   - :root carries light/indigo fallbacks so a bare document still renders.
  *
  * Usage: node tokens/build.mjs
@@ -81,6 +83,14 @@ for (const [name, alias] of Object.entries(t.alias)) {
     );
   }
 }
+for (const [k, v] of Object.entries({
+  background: t.color.terminal.background,
+  foreground: t.color.terminal.foreground,
+  selection: t.color.terminal.selection,
+  ...t.color.terminal.colours,
+})) {
+  if (typeof v !== "string" || v === "") missing.push(`color.terminal.${k}`);
+}
 if (missing.length > 0) {
   throw new Error(
     `design-tokens.json is missing theme values:\n  ${missing.join("\n  ")}`,
@@ -120,6 +130,17 @@ for (const [k, v] of Object.entries(t.motion)) {
 for (const [k, v] of Object.entries(t.z)) {
   if (k === "note") continue;
   staticLines.push(line(`z-${k}`, v));
+}
+
+/* ---------- the terminal palette (LC-291a) ----------
+ * One fixed dark theme: the background, the ink, the selection and the
+ * sixteen ANSI colours in xterm's order, the same in every theme and
+ * appearance, so they are static. */
+for (const k of ["background", "foreground", "selection"]) {
+  staticLines.push(line(`terminal-${k}`, t.color.terminal[k]));
+}
+for (const [k, v] of Object.entries(t.color.terminal.colours)) {
+  staticLines.push(line(`terminal-${k}`, v));
 }
 
 /* ---------- appearance tokens ---------- */

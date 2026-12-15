@@ -22,7 +22,7 @@
  * Usage: npm run matrix   (vite build --config perf/vite.config.ts first)
  */
 
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { webkit } from "playwright-core";
@@ -531,6 +531,143 @@ const SAMPLER = `(() => {
   };
 })()`;
 
+/* ---------- the terminal palette (LC-291a) ----------
+ * No surface in `App` opens a terminal until ⌘T lands, so this drives the
+ * real `TerminalView` on its own page (`perf/terminal.tsx`), whose stub
+ * snapshot is a test card: row i is ANSI colour i, a block of its background
+ * and then its name. What is checked is what xterm.js **drew** — the pixels,
+ * read back off a screenshot — against the palette's hex in the token file.
+ * The palette is one fixed dark theme, so the expectation is the same on every
+ * axis: a palette that started following the theme or the appearance, a token
+ * xterm could not parse, or a renderer that fell back all fail here.
+ *
+ * The block is what is read, not the name beside it: a glyph's pixels are
+ * antialiased into the background, while a block is the palette entry solid.
+ * Both are the same entry (`\e[31m` and `\e[41m` are colour 1), and xterm
+ * leaves an ink as given at its default `minimumContrastRatio` of 1, so the
+ * block's colour is the ink's, and its AA on the background is the ink's. */
+
+const TERMINAL_PALETTE = JSON.parse(
+  readFileSync(resolve(here, "../src/tokens/design-tokens.json"), "utf8"),
+).color.terminal;
+/** The sixteen, in xterm's order: the card's rows, as the tokens declare them. */
+const TERMINAL_COLOURS = Object.keys(TERMINAL_PALETTE.colours);
+/** WebGL blends at the edges; a cell's middle is within a step or two. */
+const PIXEL_TOLERANCE = 3;
+/** Block colours for reverse video, not inks: the tokens exempt them from AA. */
+const TERMINAL_EXEMPT = new Set(TERMINAL_PALETTE.exempt);
+const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+/** The screenshot's pixel at each point, read in the page through a canvas. */
+const PIXELS = `async (args) => {
+  const image = new Image();
+  image.src = "data:image/png;base64," + args.png;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const context = canvas.getContext("2d");
+  context.drawImage(image, 0, 0);
+  return args.points.map(([x, y]) => {
+    const [r, g, b] = context.getImageData(Math.round(x), Math.round(y), 1, 1).data;
+    return [r, g, b];
+  });
+}`;
+
+async function checkTerminal(theme, appearance) {
+  const axis = `${theme}-${appearance}`;
+  const label = (what) => `${axis} terminal — ${what}`;
+  const page = await browser.newPage({
+    viewport: { width: 900, height: 600 },
+    reducedMotion: "reduce",
+  });
+  try {
+    // The page stamps the axis on `<html>` before the pane mounts, so the pane
+    // reads its tokens under it: a palette that took any value from the theme
+    // or the appearance draws differently somewhere.
+    await page.goto(
+      `${preview.origin}/terminal.html?theme=${theme}&appearance=${appearance}`,
+    );
+    await page.waitForSelector(".terminal-view[data-renderer] .xterm-screen");
+
+    const layout = await page.evaluate(() => {
+      const view = document.querySelector(".terminal-view");
+      const screen = view
+        .querySelector(".xterm-screen")
+        .getBoundingClientRect();
+      const { size, block } = window.__longclawTerminal;
+      return {
+        renderer: view.dataset.renderer,
+        screen: {
+          left: screen.left,
+          top: screen.top,
+          width: screen.width,
+          height: screen.height,
+        },
+        size,
+        block,
+      };
+    });
+
+    if (layout.renderer !== "webgl") {
+      failures.push(
+        label(`drew with the ${layout.renderer} renderer, not WebGL`),
+      );
+    }
+    const cellWidth = layout.screen.width / layout.size.cols;
+    const cellHeight = layout.screen.height / layout.size.rows;
+    const cell = (column, row) => [
+      layout.screen.left + cellWidth * (column + 0.5),
+      layout.screen.top + cellHeight * (row + 0.5),
+    ];
+    // Each colour's block, and a cell on the first row well past its name,
+    // which is the background itself.
+    const points = [
+      ...TERMINAL_COLOURS.map((_, row) =>
+        cell(Math.floor(layout.block / 2), row),
+      ),
+      cell(layout.size.cols - 2, 0),
+    ];
+    const png = await page.screenshot({
+      path: resolve(OUT, `${axis}-terminal.png`),
+    });
+    const drawn = await page.evaluate(
+      `(${PIXELS})(${JSON.stringify({
+        png: png.toString("base64"),
+        points,
+      })})`,
+    );
+
+    const near = (a, b) =>
+      a.every((channel, i) => Math.abs(channel - b[i]) <= PIXEL_TOLERANCE);
+    const background = hexRgb(TERMINAL_PALETTE.background);
+    if (!near(drawn.at(-1), background)) {
+      failures.push(
+        label(`the pane is ${drawn.at(-1)}, not the background ${background}`),
+      );
+    }
+    TERMINAL_COLOURS.forEach((name, row) => {
+      const want = hexRgb(TERMINAL_PALETTE.colours[name]);
+      const got = drawn[row];
+      if (!near(got, want)) {
+        failures.push(label(`${name} drew ${got}, but the palette is ${want}`));
+      }
+      if (TERMINAL_EXEMPT.has(name)) return;
+      const ratio = contrast(got, background);
+      if (ratio < AA_TEXT) {
+        failures.push(
+          label(
+            `${name} is ${ratio.toFixed(2)}:1 on the background, under ${AA_TEXT}`,
+          ),
+        );
+      }
+    });
+  } finally {
+    await page.close();
+  }
+  console.log(`${axis}: checked the terminal palette`);
+}
+
 /* ---------- drive ---------- */
 
 const preview = await startPreview();
@@ -938,6 +1075,16 @@ try {
       console.log(`${axis}: checked ${STATES.length} states`);
     }
   }
+
+  for (const theme of THEMES) {
+    for (const appearance of APPEARANCES)
+      await checkTerminal(theme, appearance);
+  }
+  for (const name of TERMINAL_EXEMPT) {
+    exempt.push(
+      `terminal ${name} — a block colour for reverse video, not an ink (design-tokens.json)`,
+    );
+  }
 } finally {
   await browser.close();
   await preview.close();
@@ -955,5 +1102,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `\ntheme matrix: ${THEMES.length * APPEARANCES.length} axes × ${STATES.length} states clean — renders in ${OUT}`,
+  `\ntheme matrix: ${THEMES.length * APPEARANCES.length} axes × ${STATES.length} states and the terminal palette clean — renders in ${OUT}`,
 );

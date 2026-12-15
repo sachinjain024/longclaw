@@ -1,0 +1,172 @@
+/**
+ * A terminal pane's contract with the rest of the app (LC-291a, checklist
+ * 3.1): the frames its output arrives in, the session it talks back through,
+ * and the theme it paints with. `TerminalView` is the xterm.js view over
+ * these; the host client that fills a session over a Tauri `Channel` lands
+ * with 3.1b, and the stub in `perf/terminal.tsx` stands in for it until then.
+ */
+
+import type { ITheme } from "@xterm/xterm";
+
+/**
+ * One frame of a pane's output `Channel`, as `terminal.rs` serializes it: a
+ * `snapshot` first, then `output`, then `exit` last. The bytes are raw
+ * terminal output; a frame may end inside a UTF-8 character.
+ */
+export type TerminalFrame =
+  | {
+      event: "snapshot";
+      data: { cols: number; rows: number; bytes: number[] };
+    }
+  | { event: "output"; data: { bytes: number[] } }
+  | { event: "exit"; data: { code: number | null; signal: number | null } };
+
+/** A size in cells, the host's own `Size`. */
+export interface TerminalSize {
+  cols: number;
+  rows: number;
+}
+
+/** What a pane talks to: one terminal in the host, through the app's Rust side. */
+export interface TerminalSession {
+  /** Starts the pane's stream. Returns the function that stops it. */
+  attach(onFrame: (frame: TerminalFrame) => void): () => void;
+  /** Bytes for the shell, as typed or pasted. */
+  input(bytes: Uint8Array): void;
+  /** The pane's new size, after a fit. */
+  resize(size: TerminalSize): void;
+}
+
+/** The part of an xterm.js `Terminal` a frame touches. */
+export interface FrameTarget {
+  reset(): void;
+  resize(cols: number, rows: number): void;
+  /** `drawn` runs once xterm has parsed the bytes, which is not on return. */
+  write(data: Uint8Array, drawn?: () => void): void;
+}
+
+/** Plays a pane's frames into xterm, and decides when the pane may fit. */
+export interface FramePlayer {
+  /** Applies one frame; `exited` says the stream is over. */
+  play(frame: TerminalFrame): "open" | "exited";
+  /** Fits the pane to its box, unless a snapshot is still being drawn. */
+  fit(): void;
+}
+
+/**
+ * The player for one pane. `fit` sizes xterm to its box, which tells the host.
+ *
+ * A snapshot repaints a fresh terminal **at the host's size**, and xterm
+ * parses a write later than it returns. A fit before the parse would change
+ * the grid under bytes that position the cursor for the old one — a snapshot
+ * drawn at 100 columns and fitted to 80 halfway through leaves row 1's tail on
+ * row 2 — so while one is drawing, every fit waits, and the snapshot's own
+ * fit runs once it is drawn. `output` and `exit` need no such care: the
+ * host sends them for the size it was last told.
+ */
+export function framePlayer(target: FrameTarget, fit: () => void): FramePlayer {
+  let drawing = 0;
+  return {
+    play(frame) {
+      switch (frame.event) {
+        case "snapshot":
+          drawing += 1;
+          target.reset();
+          target.resize(frame.data.cols, frame.data.rows);
+          target.write(Uint8Array.from(frame.data.bytes), () => {
+            drawing -= 1;
+            if (drawing === 0) fit();
+          });
+          return "open";
+        case "output":
+          target.write(Uint8Array.from(frame.data.bytes));
+          return "open";
+        case "exit":
+          return "exited";
+      }
+    },
+    fit() {
+      if (drawing === 0) fit();
+    },
+  };
+}
+
+/** The sixteen ANSI colours, in xterm's order: `--lc-terminal-<name>`. */
+export const TERMINAL_COLOURS = [
+  "black",
+  "red",
+  "green",
+  "yellow",
+  "blue",
+  "magenta",
+  "cyan",
+  "white",
+  "bright-black",
+  "bright-red",
+  "bright-green",
+  "bright-yellow",
+  "bright-blue",
+  "bright-magenta",
+  "bright-cyan",
+  "bright-white",
+] as const;
+
+/** One of the sixteen. */
+export type TerminalColour = (typeof TERMINAL_COLOURS)[number];
+
+/** A key of xterm's theme that holds one colour. */
+type ThemeColourKey = {
+  [K in keyof ITheme]-?: ITheme[K] extends string | undefined ? K : never;
+}[keyof ITheme];
+
+/** Each colour's key in xterm's theme: a key xterm renames fails to compile. */
+const THEME_KEYS: Record<TerminalColour, ThemeColourKey> = {
+  black: "black",
+  red: "red",
+  green: "green",
+  yellow: "yellow",
+  blue: "blue",
+  magenta: "magenta",
+  cyan: "cyan",
+  white: "white",
+  "bright-black": "brightBlack",
+  "bright-red": "brightRed",
+  "bright-green": "brightGreen",
+  "bright-yellow": "brightYellow",
+  "bright-blue": "brightBlue",
+  "bright-magenta": "brightMagenta",
+  "bright-cyan": "brightCyan",
+  "bright-white": "brightWhite",
+};
+
+/**
+ * The xterm.js theme, from the tokens. `resolve` turns a token's name (no
+ * `--lc-` prefix) into a colour xterm can parse.
+ *
+ * The palette is one fixed dark theme, the same whatever the app's theme or
+ * appearance (decided 2026-12-14); the cursor is the ink.
+ */
+export function terminalTheme(resolve: (token: string) => string): ITheme {
+  const theme: ITheme = {
+    background: resolve("terminal-background"),
+    foreground: resolve("terminal-foreground"),
+    cursor: resolve("terminal-foreground"),
+    cursorAccent: resolve("terminal-background"),
+    selectionBackground: resolve("terminal-selection"),
+  };
+  for (const name of TERMINAL_COLOURS) {
+    theme[THEME_KEYS[name]] = resolve(`terminal-${name}`);
+  }
+  return theme;
+}
+
+/**
+ * The web-links add-on's handler: a link opens on ⌘-click only, so a stray
+ * click in a busy terminal never opens anything (spec story 46). `open` is
+ * where the allow-list lives.
+ */
+export function linkActivator(open: (uri: string) => void) {
+  return (event: MouseEvent, uri: string) => {
+    if (event.metaKey) open(uri);
+  };
+}

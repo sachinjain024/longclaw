@@ -395,6 +395,31 @@
       "1-fg": { "light": "#4043B8", "dark": "#B9BCF3" },
       "2-bg": { "light": "#F3DFD2", "dark": "#4A3524" },
       "2-fg": { "light": "#9A5A22", "dark": "#E5B98A" }
+    },
+    "terminal": {
+      "note": "The terminal's palette (LC-291a): one fixed dark theme, the same in every theme and appearance — the app's theme colours the rail and the board, not the shell (decided 2026-12-14). Emitted on :root as static tokens. Every colour but `black` clears AA 4.5:1 on `background` (a11y-check.mjs); `black` is a block colour for reverse video and `\\e[40m`, not an ink, and is deliberately `exempt`.",
+      "background": "#171923",
+      "foreground": "#E9EAF2",
+      "selection": "rgba(148, 192, 250, 0.35)",
+      "exempt": ["black"],
+      "colours": {
+        "black": "#2A2D3A",
+        "red": "#F0717A",
+        "green": "#7FD39A",
+        "yellow": "#E8C46A",
+        "blue": "#6FA8F5",
+        "magenta": "#C990F0",
+        "cyan": "#5FCFD0",
+        "white": "#C4C7D3",
+        "bright-black": "#8A8FA3",
+        "bright-red": "#FF8F95",
+        "bright-green": "#9BE5B1",
+        "bright-yellow": "#F5D98C",
+        "bright-blue": "#94C0FA",
+        "bright-magenta": "#DBADF6",
+        "bright-cyan": "#8DE2E2",
+        "bright-white": "#E9EAF2"
+      }
     }
   },
 

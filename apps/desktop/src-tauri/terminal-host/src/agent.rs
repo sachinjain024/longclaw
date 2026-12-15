@@ -230,6 +230,13 @@ pub fn bootout(label: &str) -> io::Result<()> {
     launchctl(&["bootout", &format!("{}/{label}", domain())])
 }
 
+/// Start the loaded job's host again. A host that exited 0 — after stepping
+/// aside for another, say — is one launchd leaves down by design, so a client
+/// that finds the job loaded and no host answering asks for one this way.
+pub fn kickstart(label: &str) -> io::Result<()> {
+    launchctl(&["kickstart", &format!("{}/{label}", domain())])
+}
+
 /// What launchd says of the job, or `None` when it is not loaded.
 pub fn describe(label: &str) -> Option<String> {
     let output = Command::new("/bin/launchctl")

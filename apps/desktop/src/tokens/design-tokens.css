@@ -116,6 +116,25 @@
   --lc-z-modal: 4;
   --lc-z-toast: 5;
   --lc-z-popover: 6;
+  --lc-terminal-background: #171923;
+  --lc-terminal-foreground: #e9eaf2;
+  --lc-terminal-selection: rgba(148, 192, 250, 0.35);
+  --lc-terminal-black: #2a2d3a;
+  --lc-terminal-red: #f0717a;
+  --lc-terminal-green: #7fd39a;
+  --lc-terminal-yellow: #e8c46a;
+  --lc-terminal-blue: #6fa8f5;
+  --lc-terminal-magenta: #c990f0;
+  --lc-terminal-cyan: #5fcfd0;
+  --lc-terminal-white: #c4c7d3;
+  --lc-terminal-bright-black: #8a8fa3;
+  --lc-terminal-bright-red: #ff8f95;
+  --lc-terminal-bright-green: #9be5b1;
+  --lc-terminal-bright-yellow: #f5d98c;
+  --lc-terminal-bright-blue: #94c0fa;
+  --lc-terminal-bright-magenta: #dbadf6;
+  --lc-terminal-bright-cyan: #8de2e2;
+  --lc-terminal-bright-white: #e9eaf2;
 }
 
 /* Fallbacks so a bare document renders as light Indigo (the defaults). */

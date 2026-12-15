@@ -26,6 +26,14 @@ export default defineConfig({
   build: {
     outDir: resolve(here, "../dist-perf"),
     emptyOutDir: true,
+    // The board harness, and one terminal pane for the matrix (LC-291a): no
+    // surface in `App` opens a terminal until ⌘T lands.
+    rollupOptions: {
+      input: {
+        main: resolve(here, "index.html"),
+        terminal: resolve(here, "terminal.html"),
+      },
+    },
   },
   // Only for a preview started by hand: every harness passes its own `--port`,
   // because a fixed one is a port another checkout can already be serving on

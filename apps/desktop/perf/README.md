@@ -150,6 +150,17 @@ and onto a card. WebKit then read the next backspace as "go back".
 The keyboard scenario fails unless focus actually moves to a different card, so
 a key that has become a no-op reads as a broken run rather than as a fast one.
 
+## The terminal page
+
+`perf/terminal.html` is a second page in the same build: one `TerminalView`
+(LC-291a) over a stub session, because nothing in `App` opens a terminal until
+⌘T lands. Its snapshot is a test card, one row per ANSI colour, and
+`npm run matrix` reads each colour back off the **pixels** xterm.js drew, after
+stamping the axis on `<html>` the way `App` does, and compares them with the
+palette's hex in the token file. The palette is one fixed dark theme, so the
+answer is the same on every axis: a palette that moved with the switch, a token
+xterm could not parse, or a renderer that fell back from WebGL all fail the run.
+
 ## The server every harness shares
 
 `perf/preview-server.mjs` is where all seven of them get one, and none of them
