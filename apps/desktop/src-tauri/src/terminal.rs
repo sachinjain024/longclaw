@@ -35,6 +35,9 @@ pub enum TerminalFrame {
     },
     /// What the shell wrote since.
     Output { bytes: Vec<u8> },
+    /// _Clear Terminal_ ran: clear the pane as xterm's `clear` does, once the
+    /// frames before this one are drawn (LC-291a 3.3).
+    Cleared,
     /// The shell has ended: the last frame. `code` is its exit status, or
     /// `signal` the signal that ended it.
     Exit {
@@ -227,6 +230,11 @@ mod json_contract_tests {
                 bytes: vec![b'o', b'k', 0xC3],
             },
         );
+    }
+
+    #[test]
+    fn json_contract_terminal_cleared() {
+        assert_contract("cleared", TerminalFrame::Cleared);
     }
 
     #[test]

@@ -413,6 +413,9 @@
         "bytes": [111, 107, 195]
       }
     },
+    "cleared": {
+      "event": "cleared"
+    },
     "exit": {
       "event": "exit",
       "data": {

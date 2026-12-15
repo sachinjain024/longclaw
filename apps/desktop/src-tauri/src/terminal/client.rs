@@ -238,7 +238,7 @@ impl HostClient {
         })
     }
 
-    /// _Clear Terminal_ on terminal `id`, through its pane: the cleared screen
+    /// _Clear Terminal_ on terminal `id`, through its pane: a `cleared` frame
     /// comes back on the pane's own stream.
     pub fn clear(&self, id: &str) -> AppResult<()> {
         let id = TerminalId(id.to_owned());
@@ -342,6 +342,7 @@ fn stream_frames(stream: &mut UnixStream, sink: &mut FrameSink) {
             Ok(Message::Output { .. }) => TerminalFrame::Output {
                 bytes: frame.payload,
             },
+            Ok(Message::Cleared { .. }) => TerminalFrame::Cleared,
             Ok(Message::Exit { code, signal, .. }) => {
                 sink(TerminalFrame::Exit { code, signal });
                 return;
@@ -776,7 +777,15 @@ mod tests {
         client.attach(&terminal.id, sink).unwrap();
         frames.recv_timeout(WAIT).unwrap(); // the snapshot
         client.clear(&terminal.id).unwrap();
-        output_until(&frames, "\x1b[3J");
+        let started = Instant::now();
+        loop {
+            let left = WAIT.saturating_sub(started.elapsed());
+            match frames.recv_timeout(left) {
+                Ok(TerminalFrame::Cleared) => break,
+                Ok(TerminalFrame::Output { .. }) => {}
+                other => panic!("expected cleared, got {other:?}"),
+            }
+        }
     }
 
     #[test]

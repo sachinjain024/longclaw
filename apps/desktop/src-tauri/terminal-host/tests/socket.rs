@@ -347,27 +347,42 @@ fn clearing_drops_the_scrollback_for_every_client_and_a_reattach() {
     let mut client = host.client();
     let id = client.create();
     client.attach(&id);
+    // Old output above the prompt, and a line left drawn below the cursor.
     client.type_line(
         &id,
-        "for i in $(seq 1 60); do echo old-line-$i; done; echo done-$((1+1))",
+        "for i in $(seq 1 60); do echo old-line-$i; done; printf 'done\\n\\nbelow-%s\\033[A' $((3+4))",
     );
-    client.output_until("done-2");
+    // Only the output says `below-7`: the echoed command line does not.
+    client.output_until("below-7");
     client.send(Request::Clear { id: id.clone() });
-    let cleared = client.output_until("\x1b[3J");
-    assert!(cleared.ends_with("\x1b[3J"), "only the clear: {cleared:?}");
-    client.type_line(&id, "echo after-$((2+2))");
-    client.output_until("after-4");
-
-    let mut other = host.client();
-    let (_, screen) = other.attach(&id);
+    let started = Instant::now();
+    loop {
+        assert!(started.elapsed() < TIMEOUT, "never cleared");
+        match client.recv() {
+            (Message::Cleared { id: of }, payload) => {
+                assert_eq!(of, id);
+                assert!(payload.is_empty());
+                break;
+            }
+            (Message::Output { .. }, _) => {}
+            other => panic!("expected cleared, got {other:?}"),
+        }
+    }
+    // Straight after the clear, before anything is typed over the screen.
+    let (_, screen) = host.client().attach(&id);
     assert!(
         !screen.contains("old-line"),
         "the old output is gone: {screen:?}"
     );
     assert!(
-        screen.contains("after-4"),
-        "and the new is kept: {screen:?}"
+        !screen.contains("below-7"),
+        "and the line below the cursor's: {screen:?}"
     );
+
+    client.type_line(&id, "echo after-$((2+2))");
+    client.output_until("after-4");
+    let (_, screen) = host.client().attach(&id);
+    assert!(screen.contains("after-4"), "new output is kept: {screen:?}");
 }
 
 #[test]

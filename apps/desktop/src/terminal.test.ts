@@ -15,7 +15,10 @@ import {
 // Rust serializes the same frames in `terminal.rs`; these replay them.
 const frames = (
   ipcContractJson as unknown as {
-    terminalFrames: Record<"snapshot" | "output" | "exit", TerminalFrame>;
+    terminalFrames: Record<
+      "snapshot" | "output" | "cleared" | "exit",
+      TerminalFrame
+    >;
   }
 ).terminalFrames;
 
@@ -31,6 +34,7 @@ function recorder() {
       written.push([...data]);
       pending.push(() => drawn?.());
     },
+    clear: () => calls.push("clear"),
   };
   /** Finishes xterm's parse of every write so far, in order. */
   const draw = () => pending.splice(0).forEach((done) => done());
@@ -70,6 +74,7 @@ describe("a pane's output frames (LC-291a)", () => {
           reset: () => term.reset(),
           resize: (cols, rows) => term.resize(cols, rows),
           write: (data, drawn) => term.write(data, drawn),
+          clear: () => term.clear(),
         },
         () => {
           term.resize(80, 5);
@@ -100,6 +105,62 @@ describe("a pane's output frames (LC-291a)", () => {
     expect(framePlayer(target, () => {}).play(frames.output)).toBe("open");
     expect(calls).toEqual(["write"]);
     expect(written).toEqual([[111, 107, 195]]);
+  });
+
+  it("clears only once the output before it is drawn (LC-291a 3.3)", () => {
+    const { target, calls, draw } = recorder();
+    const player = framePlayer(target, () => {});
+    player.play(frames.output);
+    expect(player.play(frames.cleared)).toBe("open");
+    expect(calls).not.toContain("clear");
+    draw();
+    expect(calls.at(-1)).toBe("clear");
+  });
+
+  /** A real xterm behind a player, and what its rows read. */
+  function realPane(rows: number) {
+    const term = new Terminal({ cols: 20, rows, allowProposedApi: true });
+    const player = framePlayer(
+      {
+        reset: () => term.reset(),
+        resize: (cols, rows) => term.resize(cols, rows),
+        write: (data, drawn) => term.write(data, drawn),
+        clear: () => term.clear(),
+      },
+      () => {},
+    );
+    const output = (text: string) =>
+      player.play({
+        event: "output",
+        data: { bytes: [...new TextEncoder().encode(text)] },
+      });
+    const drawn = () => new Promise<void>((done) => term.write("", done));
+    const row = (y: number) =>
+      term.buffer.active.getLine(y)?.translateToString(true);
+    return { term, player, output, drawn, row };
+  }
+
+  it("leaves a sequence a read cut in half to finish after a clear", async () => {
+    const pane = realPane(3);
+    pane.output("old\r\n$ \x1b[3");
+    pane.player.play(frames.cleared);
+    pane.output("1mRED");
+    await pane.drawn();
+    expect(pane.row(0)).toBe("$ RED");
+    // Red: the 31 of `ESC [ 31 m`, not the text `1m`.
+    expect(pane.term.buffer.active.getLine(0)?.getCell(2)?.getFgColor()).toBe(
+      1,
+    );
+    pane.term.dispose();
+  });
+
+  it("keeps only the cursor's line, blanking the lines below it", async () => {
+    const pane = realPane(4);
+    pane.output("one\r\ntwo\r\nthree\x1b[A");
+    pane.player.play(frames.cleared);
+    await pane.drawn();
+    expect([0, 1, 2, 3].map(pane.row)).toEqual(["two", "", "", ""]);
+    pane.term.dispose();
   });
 
   it("ends the stream on exit and writes nothing", () => {

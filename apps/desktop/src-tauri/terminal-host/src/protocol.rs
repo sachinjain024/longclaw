@@ -21,7 +21,7 @@
 //! | `input`  | none; the payload is written to the shell          |
 //! | `resize` | none                                               |
 //! | `list`   | `terminals`                                        |
-//! | `clear`  | none; the stream carries the cleared screen        |
+//! | `clear`  | none; each attached stream gets `cleared`          |
 //! | `handoff` | the handoff stream (`handoff.rs`), then the host exits |
 //!
 //! A request the host refuses is answered with an `error`, in ADR 0010's shape
@@ -117,8 +117,8 @@ pub enum Request {
         size: Size,
     },
     List,
-    /// Clear the screen above the cursor's line and the scrollback, in the
-    /// host's model and in every attached client's, as one output frame.
+    /// Clear everything but the cursor's line, and the scrollback, in the
+    /// host's model and in every attached client's (`cleared`).
     Clear {
         id: TerminalId,
     },
@@ -161,6 +161,11 @@ pub enum Message {
     },
     /// The payload is what the shell wrote.
     Output {
+        id: TerminalId,
+    },
+    /// _Clear Terminal_ ran here: clear the pane as xterm's `clear` does,
+    /// after every frame before this one.
+    Cleared {
         id: TerminalId,
     },
     /// The shell has ended: the last frame for this terminal. `code` is its

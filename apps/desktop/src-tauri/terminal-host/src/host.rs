@@ -49,7 +49,7 @@ use crate::protocol::{
     TerminalInfo, MAX_FRAME, PROTOCOL_VERSION,
 };
 use crate::pty::{self, Spawn};
-use crate::snapshot::snapshot_within;
+use crate::snapshot::{self, snapshot_within};
 
 /// Lines of scrollback a model keeps, and the most a snapshot carries.
 const SCROLLBACK: usize = 10_000;
@@ -831,31 +831,22 @@ impl Terminal {
         }
     }
 
-    /// _Clear Terminal_: what xterm's own `clear` does, made in the host so
-    /// that the model and every client agree, and a reattach does not bring
-    /// the scrollback back. The cursor's line becomes the top one, every line
-    /// above it and the scrollback go, and the shell is told nothing.
-    ///
-    /// It is said as bytes — scroll up, follow with the cursor, erase the
-    /// saved lines — fed to the model and sent as an output frame under the
-    /// lock the reader takes, so it lands between two reads, never inside one.
+    /// _Clear Terminal_: the model is cleared as xterm's own `clear` clears
+    /// a pane ([`snapshot::clear`]), and every client is sent `cleared` to do
+    /// the same, in its place in the stream: under the lock the reader takes,
+    /// so it lands between two reads. Neither goes through a parser, so a
+    /// sequence a read cut in half is still finished by the next one. The
+    /// shell is told nothing.
     fn clear(&self) {
         let mut state = self.state.lock().unwrap();
         if state.exit.is_some() {
             return;
         }
-        let above = state.term.grid().cursor.point.line.0.max(0);
-        let mut bytes = String::new();
-        if above > 0 {
-            bytes.push_str(&format!("\x1b[{above}S\x1b[{above}A"));
-        }
-        bytes.push_str("\x1b[3J");
-        let State { term, parser, .. } = &mut *state;
-        parser.advance(term, bytes.as_bytes());
-        let output = Message::Output {
+        snapshot::clear(&mut state.term);
+        let cleared = Message::Cleared {
             id: self.id.clone(),
         };
-        self.broadcast(&mut state, (output, bytes.into_bytes()));
+        self.broadcast(&mut state, (cleared, Vec::new()));
     }
 
     /// What the new host needs besides the PTY: the session, and the

@@ -73,10 +73,7 @@ const session: TerminalSession = {
     harness.size = size;
   },
   clear() {
-    listener?.({
-      event: "output",
-      data: { bytes: bytes("\x1b[2J\x1b[3J\x1b[H$ ") },
-    });
+    listener?.({ event: "cleared" });
   },
 };
 
