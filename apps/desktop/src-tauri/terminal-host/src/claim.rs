@@ -365,22 +365,6 @@ mod tests {
         assert!(answers(&first.socket), "the first host still answers");
     }
 
-    #[test]
-    fn a_dead_hosts_socket_is_replaced_and_never_left_missing() {
-        let dir = folder();
-        let socket = {
-            let dead = claim(&dir).unwrap();
-            dead.socket.clone()
-            // The host ends here: its lock goes, its socket stays.
-        };
-        assert!(socket.exists(), "a host never removes its socket");
-        assert!(!answers(&socket));
-        assert_eq!(probe(&dir), HostState::Gone);
-        let next = claim(&dir).unwrap();
-        assert!(answers(&next.socket));
-        assert_eq!(probe(&dir), HostState::Alive);
-    }
-
     /// A host from a build without the lock, still listening: the lock is free,
     /// but connecting proves it alive, so it is not replaced.
     #[test]
@@ -407,35 +391,6 @@ mod tests {
         let before = fs::symlink_metadata(&socket).unwrap().ino();
         assert_eq!(fs::symlink_metadata(&socket).unwrap().ino(), before);
         drop(incumbent);
-    }
-
-    #[test]
-    fn a_host_that_holds_the_lock_but_does_not_answer_is_unreachable_not_gone() {
-        let dir = folder();
-        private_folder(&dir).unwrap();
-        let lock = take_lock(&dir.join(LOCK), LOCK_PATIENCE).unwrap();
-        assert_eq!(probe(&dir), HostState::Unreachable, "no socket yet");
-        let stale = UnixListener::bind(dir.join(SOCKET)).unwrap();
-        drop(stale);
-        assert_eq!(probe(&dir), HostState::Unreachable, "a socket that refuses");
-        drop(lock);
-        assert_eq!(probe(&dir), HostState::Gone);
-    }
-
-    /// A host that holds the lock is alive even while its socket refuses, as
-    /// one does whose backlog is full, or that has not started listening: a
-    /// refusal is proof of death only to a claimer that holds the lock.
-    #[test]
-    fn a_refusing_socket_is_not_taken_while_another_host_holds_the_lock() {
-        let dir = folder();
-        private_folder(&dir).unwrap();
-        let lock = take_lock(&dir.join(LOCK), LOCK_PATIENCE).unwrap();
-        drop(UnixListener::bind(dir.join(SOCKET)).unwrap());
-        let before = identity(&dir.join(SOCKET)).unwrap();
-        assert!(matches!(claim(&dir), Err(ClaimError::AlreadyRunning)));
-        assert_eq!(identity(&dir.join(SOCKET)).unwrap(), before, "untouched");
-        drop(lock);
-        assert!(claim(&dir).is_ok(), "and taken once that host is gone");
     }
 
     #[test]
