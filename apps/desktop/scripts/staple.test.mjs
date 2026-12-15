@@ -17,6 +17,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -112,6 +113,46 @@ describe("stapleBySwap", () => {
       stapleBySwap(bundle, { copy, staple: stapler(status) });
     }
     expect(readdirSync(root)).toEqual(["LongClaw.app"]);
+  });
+
+  /** `renameSync`, except that the calls named in `failing` (1-based) throw. */
+  const renameFailing = (...failing) => {
+    let call = 0;
+    return (from, to) => {
+      call += 1;
+      if (failing.includes(call)) throw new Error(`rename ${call} refused`);
+      renameSync(from, to);
+    };
+  };
+
+  it("puts the original back when the stapled copy cannot be swapped in", () => {
+    expect(() =>
+      stapleBySwap(bundle, {
+        copy,
+        staple: stapler(0),
+        rename: renameFailing(2),
+      }),
+    ).toThrow(/rename 2 refused/);
+    expect(readFileSync(ticket(bundle), "utf8")).toBe("old ticket");
+    expect(readdirSync(root)).toEqual(["LongClaw.app"]);
+  });
+
+  it("keeps the work directory, original and all, when the put-back fails too", () => {
+    expect(() =>
+      stapleBySwap(bundle, {
+        copy,
+        staple: stapler(0),
+        rename: renameFailing(2, 3),
+      }),
+    ).toThrow(/nor put the original back/);
+    expect(existsSync(bundle)).toBe(false);
+    const [work] = readdirSync(root).filter((name) =>
+      name.startsWith(".staple-"),
+    );
+    expect(work).toBeDefined();
+    expect(
+      readFileSync(ticket(join(root, work, "retired-LongClaw.app")), "utf8"),
+    ).toBe("old ticket");
   });
 
   it("stops without touching the bundle when the copy fails", () => {

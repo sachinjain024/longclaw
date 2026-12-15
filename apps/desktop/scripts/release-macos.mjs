@@ -124,15 +124,36 @@ const die = (message) => {
   process.exit(1);
 };
 
-/** Stop on a staple failure that is not Apple saying "no ticket". */
-const dieOnStaple = (what, status) =>
+/* What clears a bundle directory that will not take a ticket, and how to see
+   why. Both stops below end with it. */
+const stapleRepair =
+  "  Exit 73 has meant the ticket downloaded but could not be written into this bundle\n" +
+  "  directory. Replacing the directory with a ditto of itself has cleared that before:\n" +
+  `    ditto "${APP_BUNDLE}" "${APP_BUNDLE}.fresh" && rm -rf "${APP_BUNDLE}" && mv "${APP_BUNDLE}.fresh" "${APP_BUNDLE}"\n` +
+  "  `xcrun stapler staple -v` on a copy names the real failure.";
+
+/** Stop before any upload, on a staple failure that is not Apple saying "no ticket". */
+const dieBeforeSubmit = (status) =>
   die(
-    `${what}: stapler exited ${status ?? "on a signal"}, which is not Apple's "no ticket" (${NO_TICKET}).\n` +
+    `Asking Apple: stapler exited ${status ?? "on a signal"}, which is not Apple's "no ticket" (${NO_TICKET}).\n` +
       `  Nothing was uploaded, and ${APP_BUNDLE} is exactly as it was found.\n` +
-      "  Exit 73 has meant the ticket downloaded but could not be written into this bundle\n" +
-      "  directory. Replacing the directory with a ditto of itself has cleared that before:\n" +
-      `    ditto "${APP_BUNDLE}" "${APP_BUNDLE}.fresh" && rm -rf "${APP_BUNDLE}" && mv "${APP_BUNDLE}.fresh" "${APP_BUNDLE}"\n` +
-      "  `xcrun stapler staple -v` on a copy names the real failure. Then run this again with --no-build.",
+      `${stapleRepair} Then run this again with --no-build.`,
+  );
+
+/* Stop after Apple accepted the submission, when the ticket would not staple.
+   The upload is spent and the ticket exists, so the one wrong move from here is
+   a rebuild: it re-signs a new CDHash and abandons the ticket just earned. Any
+   status can land here, 65 included (Apple accepted, but the ticket was not yet
+   served), so this does not claim to know which. */
+const dieAfterAccept = (status) =>
+  die(
+    `Stapling the app after Apple accepted it: stapler exited ${status ?? "on a signal"}.\n` +
+      "  The submission already finished and Apple holds a ticket for this exact build.\n" +
+      `  ${APP_BUNDLE} was left as it was — the staple went to a copy, which was discarded.\n` +
+      "  Do not rebuild: a rebuild re-signs the app and this ticket no longer applies.\n" +
+      `${stapleRepair}\n` +
+      "  Then run this again with --no-build, which staples the ticket that already exists\n" +
+      "  without uploading again.",
   );
 
 if (!identity) {
@@ -194,6 +215,19 @@ const readWrite = join(scratch, "rw.dmg");
 const repacked = join(scratch, "repacked.dmg");
 const mountPoint = join(scratch, "mnt");
 
+/* Every stop below is `die`, and `process.exit` does not run `finally` blocks,
+   so the scratch directory is also removed on exit. `exit` handlers run
+   synchronously, which `rmSync` is. A directory still mounted refuses the
+   removal, and that is not worth masking the error the run stopped on. */
+const removeScratch = () => {
+  try {
+    rmSync(scratch, { recursive: true, force: true });
+  } catch {
+    /* left for the system temp directory's own cleanup */
+  }
+};
+process.on("exit", removeScratch);
+
 try {
   console.log("\n▸ Asking Apple whether this exact build is already notarized");
   const asked = stapleBySwap(APP_BUNDLE);
@@ -202,7 +236,7 @@ try {
       "  it is — stapled from the existing ticket, with no resubmission",
     );
   } else if (asked.verdict === "unknown") {
-    dieOnStaple("Asking Apple", asked.status);
+    dieBeforeSubmit(asked.status);
   } else {
     console.log("  it is not — Apple has no ticket for this build");
     /* notarytool takes a zip, a DMG or a pkg — never a bare .app — and `ditto`
@@ -224,13 +258,12 @@ try {
     ]);
     console.log("\n▸ Stapling the app");
     const stapling = stapleBySwap(APP_BUNDLE);
-    if (stapling.verdict !== "stapled")
-      dieOnStaple("Stapling the app after Apple accepted it", stapling.status);
+    if (stapling.verdict !== "stapled") dieAfterAccept(stapling.status);
   }
   if (!stapled(APP_BUNDLE)) die("the app still has no stapled ticket");
 
-  /* `process.exit` here would skip the `finally` below and leak the scratch
-     directory, so what follows is a branch rather than an early return. */
+  /* What follows is a branch rather than an early return, so the run carries
+     on to the update artefacts below once the DMG is done. */
   if (stapled(dmg)) {
     console.log(
       "\n▸ The DMG already has a ticket stapled — nothing left to do",
@@ -293,7 +326,7 @@ try {
     step("Stapling the DMG", "xcrun", ["stapler", "staple", dmg]);
   }
 } finally {
-  rmSync(scratch, { recursive: true, force: true });
+  removeScratch();
 }
 
 /* ---------------------------------------------------- the update artefacts */

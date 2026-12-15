@@ -23,8 +23,8 @@
  * directory, so the swap is a rename on one volume.
  *
  * It is its own module so the decision and the swap can be tested without
- * `xcrun`: `staple.test.mjs` drives both through the injected `copy` and
- * `staple`.
+ * `xcrun`: `staple.test.mjs` drives both through the injected `copy`,
+ * `staple` and `rename`.
  */
 
 import { spawnSync } from "node:child_process";
@@ -62,20 +62,29 @@ const xcrunStaple = (path) =>
  * The bundle at `bundle` is never handed to `stapler`. On any verdict except
  * `stapled` it is exactly as it was found, and the copy is gone.
  *
+ * The swap is two renames. If the second throws, the original is put back. If
+ * the put-back throws too, the original is still sitting in the work
+ * directory, so that directory is left on disk rather than removed with the
+ * only copy of the bundle in it, and the error names where it is.
+ *
  * @param {string} bundle path to the `.app`
  * @param {{
  *   copy?: (from: string, to: string) => boolean,
  *   staple?: (path: string) => number | null,
- * }} [deps] `ditto` and `xcrun stapler staple` unless a test says otherwise
+ *   rename?: (from: string, to: string) => void,
+ * }} [deps] `ditto`, `xcrun stapler staple` and `renameSync` unless a test
+ *   says otherwise
  * @returns {{ verdict: ReturnType<typeof stapleVerdict>, status: number | null }}
  */
 export function stapleBySwap(bundle, deps = {}) {
   const copy = deps.copy ?? dittoCopy;
   const staple = deps.staple ?? xcrunStaple;
+  const rename = deps.rename ?? renameSync;
 
   const work = mkdtempSync(join(dirname(bundle), ".staple-"));
   const copied = join(work, basename(bundle));
   const retired = join(work, `retired-${basename(bundle)}`);
+  let keepWork = false;
   try {
     if (!copy(bundle, copied)) {
       throw new Error(`could not copy ${bundle} to staple it`);
@@ -85,16 +94,25 @@ export function stapleBySwap(bundle, deps = {}) {
     if (verdict === "stapled") {
       /* Two renames on one volume. If the second fails, the original is
          put back, so the bundle path is never left empty. */
-      renameSync(bundle, retired);
+      rename(bundle, retired);
       try {
-        renameSync(copied, bundle);
+        rename(copied, bundle);
       } catch (error) {
-        renameSync(retired, bundle);
+        try {
+          rename(retired, bundle);
+        } catch (putBack) {
+          keepWork = true;
+          throw new Error(
+            `could not swap the stapled copy into ${bundle}, nor put the original back. ` +
+              `The original is at ${retired}, and the stapled copy at ${copied}.`,
+            { cause: putBack },
+          );
+        }
         throw error;
       }
     }
     return { verdict, status };
   } finally {
-    rmSync(work, { recursive: true, force: true });
+    if (!keepWork) rmSync(work, { recursive: true, force: true });
   }
 }
