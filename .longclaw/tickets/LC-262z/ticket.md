@@ -3,14 +3,14 @@ format: longclaw.ticket/v1
 id: 98ec4c45-4cde-47b3-b072-09449535ea5c
 key: LC-262z
 title: release-macos treats a local staple failure as Apple saying no, and resubmits
-status: in_review
+status: done
 priority: p2
 labels:
   - platform
   - ready-for-agent
 type: bug
 created_at: 2026-09-20T11:42:49.580Z
-updated_at: 2026-12-15T05:21:54.329Z
+updated_at: 2026-12-15T10:50:52.869Z
 ---
 
 `release-macos.mjs` asks Apple whether a build is already notarized by trying to
@@ -135,6 +135,22 @@ changes:
   - field: status
     from: todo
     to: in_review
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f87c68cb
+kind: update
+occurred_at: 2026-12-15T10:50:52.869Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: in_review
+    to: done
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
