@@ -1466,6 +1466,82 @@ describe("starting a terminal from a ticket (LC-291a 3.7)", () => {
     );
   });
 
+  it("gives the ticket name back when a rename is emptied, and keeps its number held", async () => {
+    const panel = await openLC1();
+    fireEvent.click(
+      within(terminalMenu(panel)).getByRole("menuitem", {
+        name: "New Terminal",
+      }),
+    );
+    const column = screen.getByRole("navigation", { name: "Alpha" });
+    const rename = async (from: string, typed: string) => {
+      fireEvent.doubleClick(
+        await within(column).findByRole("button", { name: from }),
+      );
+      const field = within(column).getByRole("textbox", {
+        name: "Terminal name",
+      });
+      // The placeholder is what an emptied field gives back: the ticket name.
+      expect(field.getAttribute("placeholder")).toBe("LC-1 · Keep me");
+      fireEvent.change(field, { target: { value: typed } });
+      fireEvent.keyDown(field, { key: "Enter" });
+    };
+    await rename("LC-1 · Keep me", "scratch");
+    await within(column).findByRole("button", { name: "scratch" });
+
+    // Renamed, it still holds `KEY · title`: the next one takes 2.
+    const docked = await waitFor(() => {
+      const aside = document.querySelector<HTMLElement>(
+        "aside[data-docked='true']",
+      );
+      if (!aside) throw new Error("not docked yet");
+      return aside;
+    });
+    fireEvent.click(
+      within(terminalMenu(docked)).getByRole("menuitem", {
+        name: "New Terminal",
+      }),
+    );
+    await within(column).findByRole("button", { name: "LC-1 · Keep me 2" });
+
+    fireEvent.click(within(column).getByRole("button", { name: "scratch" }));
+    await rename("scratch", "");
+    await within(column).findByRole("button", { name: "LC-1 · Keep me" });
+    expect(
+      within(column).queryByRole("button", { name: "longclaw · zsh" }),
+    ).toBeNull();
+  });
+
+  it("names two starts in flight for one ticket apart", async () => {
+    const pending: Array<(id: string) => void> = [];
+    vi.mocked(api.createTerminal).mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          pending.push((id) => resolve({ id, pid: pending.length })),
+        ),
+    );
+    const panel = await openLC1();
+    // Both asked for before the host answers either.
+    fireEvent.click(
+      within(terminalMenu(panel)).getByRole("menuitem", {
+        name: "New Terminal",
+      }),
+    );
+    fireEvent.click(
+      within(terminalMenu(panel)).getByRole("menuitem", {
+        name: "New Terminal",
+      }),
+    );
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () => {
+      pending[0]("t1");
+      pending[1]("t2");
+    });
+    const column = screen.getByRole("navigation", { name: "Alpha" });
+    await within(column).findByRole("button", { name: "LC-1 · Keep me" });
+    await within(column).findByRole("button", { name: "LC-1 · Keep me 2" });
+  });
+
   it("opens a ticket terminal's ticket from its row menu", async () => {
     const panel = await openLC1();
     fireEvent.click(

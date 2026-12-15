@@ -290,7 +290,26 @@ type ProjectTerminals = {
   names?: Record<string, string>;
   /** The ticket each was started from, by id (3.7): `LONGCLAW_TICKET`. */
   tickets?: Record<string, string>;
+  /**
+   * The name a ticket's terminal was started with, `KEY · title` or with its
+   * number (3.7). It stands in for the automatic name, so a rename emptied
+   * or typed back gives this name back rather than `{dir} · {command}`, and
+   * the number stays held until the terminal closes.
+   */
+  ticketNames?: Record<string, string>;
 };
+
+/**
+ * The name a terminal of `group` would be shown with if nothing were given:
+ * the ticket name it was started with, or the automatic one.
+ */
+function automaticFor(
+  group: ProjectTerminals | undefined,
+  id: string,
+  summary: TerminalSummary | undefined,
+): string {
+  return group?.ticketNames?.[id] ?? automaticName(summary);
+}
 
 /** How often the sidebar asks the host what its terminals are running. */
 const TERMINAL_NAMES_EVERY_MS = 1000;
@@ -734,7 +753,7 @@ export function App() {
   const terminalRows = useMemo(
     () =>
       (tabs?.ids ?? []).map((id) => {
-        const automatic = automaticName(summaries.get(id));
+        const automatic = automaticFor(tabs, id, summaries.get(id));
         const ticket = tabs?.tickets?.[id];
         const row = ticket
           ? tickets.find((one) => one.key === ticket)
@@ -791,8 +810,13 @@ export function App() {
    * Starts a shell in the project root and opens it. From a ticket (3.7) it
    * carries the key, is named for the ticket, and `then` docks the panel.
    */
+  /** The host's latest word on each terminal, for a name chosen at resolve. */
+  const summariesNow = useRef(summaries);
+  useEffect(() => {
+    summariesNow.current = summaries;
+  }, [summaries]);
   const startTerminal = useCallback(
-    (from?: { key: string; name: string }, then?: () => void) => {
+    (from?: { key: string; title: string }, then?: () => void) => {
       if (!TERMINALS || !project) return;
       if (!project.reachable) {
         useMutationStore
@@ -811,16 +835,32 @@ export function App() {
         ({ id }) => {
           setTerminals((current) => {
             const group = current[projectId];
+            // Named here, from the names the group holds now, rather than at
+            // the click: two starts in flight for one ticket would otherwise
+            // both read the list before either joined it, and share a name.
+            const name =
+              from &&
+              ticketTerminalName(
+                from.key,
+                from.title,
+                // A renamed ticket terminal still holds its ticket name, which
+                // an emptied rename gives back, so both names count as taken.
+                (group?.ids ?? []).flatMap((one) => [
+                  ...(group?.names?.[one] ? [group.names[one]] : []),
+                  automaticFor(group, one, summariesNow.current.get(one)),
+                ]),
+              );
             return {
               ...current,
               [projectId]: {
                 ...group,
                 ids: [...(group?.ids ?? []), id],
                 selected: id,
-                ...(from && {
-                  names: { ...group?.names, [id]: from.name },
-                  tickets: { ...group?.tickets, [id]: from.key },
-                }),
+                ...(from &&
+                  name && {
+                    tickets: { ...group?.tickets, [id]: from.key },
+                    ticketNames: { ...group?.ticketNames, [id]: name },
+                  }),
               },
             };
           });
@@ -868,6 +908,8 @@ export function App() {
               delete names[id];
               const linked = { ...owner.tickets };
               delete linked[id];
+              const ticketNames = { ...owner.ticketNames };
+              delete ticketNames[id];
               return {
                 ...current,
                 [projectId]: {
@@ -875,6 +917,7 @@ export function App() {
                   selected: tabAfterClose(owner.ids, id, owner.selected),
                   names,
                   tickets: linked,
+                  ticketNames,
                 },
               };
             });
@@ -942,6 +985,8 @@ export function App() {
       for (const group of Object.values(terminals)) {
         const given = group.names?.[summary.id];
         if (given) return given;
+        if (group.ids.includes(summary.id))
+          return automaticFor(group, summary.id, summary);
       }
       return automaticName(summary);
     },
@@ -1029,14 +1074,9 @@ export function App() {
     (key: string) => {
       const row = tickets.find((ticket) => ticket.key === key);
       if (row?.state !== "indexed") return;
-      const name = ticketTerminalName(
-        key,
-        row.title,
-        terminalRows.map((one) => one.name),
-      );
-      startTerminal({ key, name }, () => dockBeside(key));
+      startTerminal({ key, title: row.title }, () => dockBeside(key));
     },
-    [tickets, terminalRows, startTerminal, dockBeside],
+    [tickets, startTerminal, dockBeside],
   );
   const openTicketTerminal = useCallback(
     (id: string) => {

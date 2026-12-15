@@ -373,6 +373,9 @@ export function TerminalName(props: { name: string; base?: string }) {
   return (
     <>
       <span className="tab-name">{text}</span>
+      {/* The space is for the name read out loud, `… Fix the drag 2` rather
+          than `… drag2`; between flex items it takes no room on screen. */}
+      {number && " "}
       {number && <span className="term-name-n">{number}</span>}
     </>
   );
