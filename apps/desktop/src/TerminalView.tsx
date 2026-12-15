@@ -56,9 +56,17 @@ export function TerminalView(props: {
   /** Opens a ⌘-clicked link. The allow-list is the opener's. */
   onOpenLink: (uri: string) => void;
   focusOnOpen?: boolean;
+  /**
+   * The open tab. Becoming it focuses the shell. It is not a dependency of
+   * the mount: a tab switch must not dispose the terminal, or the scroll
+   * the spec keeps would go with it.
+   */
+  active?: boolean;
   ref?: Ref<TerminalViewHandle>;
 }) {
-  const { session, onOpenLink, ref, focusOnOpen } = props;
+  const { session, onOpenLink, ref, active } = props;
+  // Read once: a later change must not re-run the mount and drop the scrollback.
+  const focusOnOpen = useRef(props.focusOnOpen);
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const search = useRef<SearchAddon | null>(null);
@@ -137,10 +145,16 @@ export function TerminalView(props: {
           term.options.disableStdin = true;
         }
       });
-      player.fit();
-      if (focusOnOpen) term.focus();
+      // A tab that is not showing is `display: none`. Fitting it would tell
+      // the host the pane is 0×0 and throw away the size it comes back to.
+      const fitIfShown = () => {
+        if (element.offsetWidth === 0 || element.offsetHeight === 0) return;
+        player.fit();
+      };
+      fitIfShown();
+      if (focusOnOpen.current) term.focus();
 
-      const resizing = new ResizeObserver(() => player.fit());
+      const resizing = new ResizeObserver(fitIfShown);
       resizing.observe(element);
 
       return () => {
@@ -169,7 +183,11 @@ export function TerminalView(props: {
       unmount?.();
       tokens.dispose();
     };
-  }, [session, focusOnOpen]);
+  }, [session]);
+
+  useEffect(() => {
+    if (active) terminal.current?.focus();
+  }, [active]);
 
   return (
     <>

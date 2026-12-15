@@ -33,6 +33,7 @@
     "perf:board": "npm --prefix apps/desktop run perf:board --",
     "perf:list": "npm --prefix apps/desktop run perf:list --",
     "probe:header": "npm --prefix apps/desktop run probe:header --",
+    "probe:header:terminals": "npm --prefix apps/desktop run probe:header:terminals --",
     "probe:drag": "npm --prefix apps/desktop run probe:drag --",
     "probe:checklist": "npm --prefix apps/desktop run probe:checklist --",
     "probe:labels": "npm --prefix apps/desktop run probe:labels --",

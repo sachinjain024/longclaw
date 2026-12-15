@@ -54,6 +54,7 @@
     "a11y:audit:terminals": "LONGCLAW_TERMINALS=1 npm run a11y:audit --",
     "a11y:tab-order": "node scripts/tab-order-guard.mjs",
     "probe:header": "vite build --config perf/vite.config.ts && node perf/header-probe.mjs",
+    "probe:header:terminals": "LONGCLAW_TERMINALS=1 npm run probe:header --",
     "probe:drag": "vite build --config perf/vite.config.ts && node perf/drag-probe.mjs",
     "probe:checklist": "vite build --config perf/vite.config.ts && node perf/checklist-probe.mjs",
     "probe:labels": "vite build --config perf/vite.config.ts && node perf/label-probe.mjs",

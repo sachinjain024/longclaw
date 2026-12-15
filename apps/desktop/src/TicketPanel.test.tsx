@@ -269,9 +269,17 @@ function panel(props?: {
   onArchive?: (archived: boolean) => void;
   onWrite?: (result: WriteResult) => void;
   onReparsed?: () => void;
+  /** Mounted behind another tab (LC-291a 3.4). */
+  hidden?: boolean;
+  /** Beside a terminal (LC-291a 3.4). */
+  docked?: boolean;
+  dockCloseActive?: boolean;
 }) {
   return (
     <TicketPanel
+      hidden={props?.hidden}
+      docked={props?.docked}
+      dockCloseActive={props?.dockCloseActive}
       projectId="project-1"
       ticketKey={props?.ticketKey ?? "LC-1"}
       projectPath={PROJECT_PATH}
@@ -1712,6 +1720,102 @@ describe("the panel's honesty about the file", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  // LC-291a 3.4: Board's panel stays mounted behind a terminal tab. Escape in
+  // the shell is the shell's, not a close for a panel nobody can see.
+  it("leaves Escape alone while it is hidden behind another tab", async () => {
+    readTicketMock.mockResolvedValue(detail());
+    const onClose = vi.fn();
+    render(panel({ onClose, hidden: true }));
+    await screen.findByLabelText("Title");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  // LC-291a 3.4: beside a terminal, Escape is the shell's and the fields'. ⌘L
+  // closes the docked panel, and is taken before the shell can see it.
+  it("closes a docked panel on ⌘L and never on Escape", async () => {
+    readTicketMock.mockResolvedValue(detail());
+    const onClose = vi.fn();
+    render(panel({ onClose, docked: true, dockCloseActive: true }));
+    await screen.findByLabelText("Title");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+
+    const shell = document.createElement("textarea");
+    document.body.appendChild(shell);
+    const reachedShell = vi.fn();
+    shell.addEventListener("keydown", reachedShell);
+    const event = new KeyboardEvent("keydown", {
+      key: "l",
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    shell.dispatchEvent(event);
+    shell.remove();
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(true);
+    expect(reachedShell).not.toHaveBeenCalled();
+    expect(
+      screen
+        .getByRole("button", { name: "Close ticket" })
+        .getAttribute("aria-keyshortcuts"),
+    ).toBe("Meta+L");
+  });
+
+  it("leaves ⌘L alone while App says a layer is up", async () => {
+    readTicketMock.mockResolvedValue(detail());
+    const onClose = vi.fn();
+    render(panel({ onClose, docked: true, dockCloseActive: false }));
+    await screen.findByLabelText("Title");
+
+    fireEvent.keyDown(document, { key: "l", metaKey: true });
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  // The viewer, a confirm and the links menu are portalled out of the panel,
+  // so App does not know they are up. Closing the dock under one strands it.
+  it("leaves ⌘L alone while a dialog or a menu is open", async () => {
+    readTicketMock.mockResolvedValue(detail());
+    const onClose = vi.fn();
+    render(panel({ onClose, docked: true, dockCloseActive: true }));
+    await screen.findByLabelText("Title");
+
+    for (const role of ["dialog", "menu"]) {
+      const layer = document.createElement("div");
+      layer.setAttribute("role", role);
+      document.body.appendChild(layer);
+      fireEvent.keyDown(document, { key: "l", metaKey: true });
+      layer.remove();
+    }
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  // ⌘L has its own switch: turning `S`/`P` off does not turn it off.
+  it("keeps ⌘L when S and P are off", async () => {
+    readTicketMock.mockResolvedValue(detail());
+    const onClose = vi.fn();
+    render(
+      panel({
+        onClose,
+        docked: true,
+        dockCloseActive: true,
+        shortcutsActive: false,
+      }),
+    );
+    await screen.findByLabelText("Title");
+
+    fireEvent.keyDown(document, { key: "l", metaKey: true });
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   // `keyboard-focus-map.md:75-78`: "`S`/`P` still work (they target the open
   // ticket)". Focus is in the panel, so neither surface's own binding sees them.
   it("opens the status and priority menus on S and P", async () => {
@@ -2666,6 +2770,43 @@ describe("the raw file view (LC-135 → LC-138)", () => {
 
       settle(broken());
       expect((await shown()).textContent).toBe(FULL_PATH);
+    });
+
+    // LC-291a 3.4: Board's panel stays mounted behind a terminal tab, and an
+    // agent there can break the very file it holds. The modal must not come
+    // up over the terminal, where nothing could close it; it waits for Board.
+    it("draws nothing while it is hidden behind another tab", async () => {
+      readTicketMock.mockResolvedValue(broken());
+      const path = ".longclaw/tickets/LC-1/ticket.md";
+      const { rerender } = render(panel({ degradedPath: path, hidden: true }));
+      await waitFor(() => expect(readTicketMock).toHaveBeenCalled());
+
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.querySelector(".raw-file-view")).toBeNull();
+
+      rerender(panel({ degradedPath: path }));
+      expect((await shown()).textContent).toBe(FULL_PATH);
+    });
+
+    // Docked, the raw file view is the panel drawn as a modal. Escape is not
+    // the dock's close key, so ⌘L has to reach through it.
+    it("closes a docked panel's raw file view on ⌘L", async () => {
+      readTicketMock.mockResolvedValue(broken());
+      const onClose = vi.fn();
+      render(
+        panel({
+          degradedPath: ".longclaw/tickets/LC-1/ticket.md",
+          docked: true,
+          dockCloseActive: true,
+          onClose,
+        }),
+      );
+      await shown();
+
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(onClose).not.toHaveBeenCalled();
+      fireEvent.keyDown(document, { key: "l", metaKey: true });
+      expect(onClose).toHaveBeenCalledTimes(1);
     });
 
     it("closes on the scrim and on its own close button", async () => {

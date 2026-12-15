@@ -1,0 +1,115 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { TerminalHeader } from "./TerminalHeader";
+
+afterEach(cleanup);
+
+function header(
+  overrides: Partial<React.ComponentProps<typeof TerminalHeader>> = {},
+) {
+  const onRename = vi.fn();
+  const onOpenTicket = vi.fn();
+  render(
+    <TerminalHeader
+      id="t1"
+      name="longclaw · zsh"
+      automatic="longclaw · zsh"
+      exited={false}
+      showTicketChip
+      onRename={onRename}
+      onOpenTicket={onOpenTicket}
+      {...overrides}
+    />,
+  );
+  return { onRename, onOpenTicket };
+}
+
+describe("the terminal header (LC-291a 3.4)", () => {
+  it("is one row: the name, and split and close", () => {
+    header();
+    const bar = document.querySelector(".terminal-header");
+    expect(bar?.querySelector("h2")?.textContent).toBe("longclaw · zsh");
+    expect(
+      screen.getByRole("button", { name: "Split vertically" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Split horizontally" }),
+    ).toBeTruthy();
+    const close = screen.getByRole("button", { name: "Close terminal" });
+    expect(close.getAttribute("aria-disabled")).toBe("true");
+    expect(close.getAttribute("aria-keyshortcuts")).toBeNull();
+    expect(screen.queryByText("Idle")).toBeNull();
+  });
+
+  it("renames in place, and an empty name restores the automatic one", () => {
+    const { onRename } = header({
+      name: "dev server",
+      automatic: "longclaw · zsh",
+    });
+    fireEvent.doubleClick(screen.getByText("dev server"));
+    const field = screen.getByRole("textbox", { name: "Terminal name" });
+    fireEvent.change(field, { target: { value: "build" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onRename).toHaveBeenCalledWith("t1", "build");
+
+    fireEvent.doubleClick(screen.getByText("dev server"));
+    const again = screen.getByRole("textbox", { name: "Terminal name" });
+    fireEvent.change(again, { target: { value: "  " } });
+    fireEvent.keyDown(again, { key: "Enter" });
+    expect(onRename).toHaveBeenCalledWith("t1", undefined);
+  });
+
+  it("cancels a rename on Esc and keeps the name", () => {
+    const { onRename } = header();
+    fireEvent.doubleClick(screen.getByText("longclaw · zsh"));
+    const field = screen.getByRole("textbox", { name: "Terminal name" });
+    fireEvent.change(field, { target: { value: "nope" } });
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(onRename).not.toHaveBeenCalled();
+    expect(screen.getByText("longclaw · zsh")).toBeTruthy();
+  });
+
+  it("shows the ticket chip only when the window can dock, and it opens the ticket", () => {
+    header({ ticketKey: "LC-291a", showTicketChip: false });
+    expect(
+      screen.queryByRole("button", { name: "Open ticket LC-291a" }),
+    ).toBeNull();
+    cleanup();
+
+    const { onOpenTicket } = header({
+      ticketKey: "LC-291a",
+      showTicketChip: true,
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open ticket LC-291a" }),
+    );
+    expect(onOpenTicket).toHaveBeenCalledWith("LC-291a");
+  });
+
+  it("saves a rename onto the terminal the field was opened on", () => {
+    const onRename = vi.fn();
+    const props = {
+      name: "longclaw · zsh",
+      automatic: "longclaw · zsh",
+      exited: false,
+      showTicketChip: false,
+      onRename,
+    };
+    const { rerender } = render(<TerminalHeader id="t1" {...props} />);
+    fireEvent.doubleClick(screen.getByText("longclaw · zsh"));
+    rerender(<TerminalHeader id="t2" {...props} />);
+    const field = screen.getByRole("textbox", { name: "Terminal name" });
+    fireEvent.change(field, { target: { value: "build" } });
+    fireEvent.blur(field);
+    expect(onRename).toHaveBeenCalledWith("t1", "build");
+  });
+
+  it("does not promise that Return restarts an exited shell", () => {
+    header({ exited: true });
+    const status = document.querySelector(".term-state");
+    expect(status?.textContent).toBe("exited");
+    expect(status?.querySelector(".visually-hidden")).toBeTruthy();
+  });
+});

@@ -656,21 +656,111 @@ async function probe(browser, px) {
   }
 }
 
+/**
+ * The terminal header is one row at every width the window can be (LC-291a
+ * 3.4). It is only in a build with the terminals flag on, so the content-header
+ * run above stays the release shape. `LONGCLAW_TERMINALS=1` (npm run
+ * probe:header:terminals) is this pass.
+ *
+ * `--self-test` lets the actions wrap onto a second line. A run that stays
+ * green under that is not measuring the row.
+ */
+const TERMINAL_PRE_FIX_CSS = `
+  .terminal-header { flex-wrap: wrap !important; height: auto !important; min-height: 0 !important; }
+  .terminal-header .toolbar-actions { flex: 1 0 100% !important; }
+`;
+
+async function probeTerminalHeader(browser, px) {
+  width(px);
+  const context = await browser.newContext({
+    viewport: { width: px, height: 900 },
+  });
+  const page = await context.newPage();
+  try {
+    const query = new URLSearchParams({
+      tickets: "4",
+      terminals: "1",
+    });
+    await page.goto(`${preview.origin}/?${query}`, { waitUntil: "load" });
+    await page.waitForFunction(
+      () => document.querySelectorAll("[data-ticket-key]").length > 0,
+      undefined,
+      { timeout: 60_000 },
+    );
+    await page.keyboard.press("Meta+t");
+    await page.waitForSelector(".terminal-header", { timeout: 10_000 });
+    if (SELF_TEST) await page.addStyleTag({ content: TERMINAL_PRE_FIX_CSS });
+    const seen = await page.evaluate(() => {
+      const header = document.querySelector(".terminal-header");
+      const actions = header?.querySelector(".toolbar-actions");
+      if (!header || !actions) return null;
+      const box = (element) => element.getBoundingClientRect();
+      const headerBox = box(header);
+      const name = header.querySelector(".term-name");
+      const nameBox = name ? box(name) : null;
+      const actionsBox = box(actions);
+      const buttons = [...actions.children].map(box);
+      const tallest = Math.max(...buttons.map((button) => button.height));
+      const past = buttons.some((button) => button.right > headerBox.right + 1);
+      // One row means the actions share the name's line. A wrap puts them
+      // under it, which a header that stays 62px tall does not reveal.
+      const sameLine =
+        nameBox !== null &&
+        actionsBox.top < nameBox.bottom &&
+        nameBox.top < actionsBox.bottom;
+      return {
+        header: Math.round(headerBox.height),
+        actions: Math.round(actionsBox.height),
+        tallest: Math.round(tallest),
+        past,
+        sameLine,
+        buttons: buttons.length,
+      };
+    });
+    check(
+      "the terminal header is one row",
+      seen !== null &&
+        seen.buttons === 3 &&
+        !seen.past &&
+        seen.sameLine &&
+        seen.actions <= seen.tallest + 1,
+      seen
+        ? `header ${seen.header}px, actions ${seen.actions}px, button ${seen.tallest}px, ${seen.sameLine ? "one line" : "wrapped"}`
+        : "no terminal header",
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   preview = await startPreview();
   const browser = await webkit.launch();
   try {
-    for (const px of WIDTHS) {
-      try {
-        await probe(browser, px);
-      } catch (error) {
-        check(
-          `the ${px}px run completed`,
-          false,
-          String(error?.message ?? error),
-        );
+    if (process.env.LONGCLAW_TERMINALS === "1") {
+      for (const px of WIDTHS) {
+        try {
+          await probeTerminalHeader(browser, px);
+        } catch (error) {
+          check(
+            `the ${px}px run completed`,
+            false,
+            String(error?.message ?? error),
+          );
+        }
       }
-    }
+    } else
+      for (const px of WIDTHS) {
+        try {
+          await probe(browser, px);
+        } catch (error) {
+          check(
+            `the ${px}px run completed`,
+            false,
+            String(error?.message ?? error),
+          );
+        }
+      }
   } finally {
     await browser.close();
     await preview.close();
@@ -692,6 +782,19 @@ async function main() {
   const total = results.reduce((sum, row) => sum + row.checks.length, 0);
   console.log(`\n  ${total - failed}/${total} checks passed`);
 
+  if (SELF_TEST && process.env.LONGCLAW_TERMINALS === "1") {
+    const everRed = results.some((row) =>
+      row.checks.some(
+        (item) => item.name === "the terminal header is one row" && !item.ok,
+      ),
+    );
+    console.log(
+      everRed
+        ? "\n  SELF-TEST ok — the terminal header wrapped, and the probe saw it"
+        : "\n  SELF-TEST FAILED — the terminal header stayed one row with wrapping forced",
+    );
+    process.exit(everRed ? 0 : 1);
+  }
   if (SELF_TEST) {
     // Inverted: every check the pre-fix rules answer for must go red, or one of
     // those rules is doing nothing. Counting the failures cannot see that — a

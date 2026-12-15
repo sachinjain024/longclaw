@@ -50,6 +50,15 @@ import {
 } from "./properties";
 import { dropEdge, gapUnder, landingFor, reordered } from "./checklistOrder";
 import { automaticName, UNNAMED } from "./terminalNames";
+import { TerminalHeader } from "./TerminalHeader";
+import {
+  canDockTicketPanel,
+  cycleTab,
+  layerIsOpen,
+  measureTerminalColumn,
+  tabCycleDirection,
+  TERMINAL_COLUMN_FALLBACK_PX,
+} from "./tabs";
 import type { TerminalViewHandle } from "./TerminalView";
 import { classes } from "./classes";
 import { TERMINALS, loadTerminalPane } from "./features";
@@ -358,6 +367,9 @@ export function App() {
   const [panelReload, setPanelReload] = useState(0);
   /** Bumped when the open ticket disappears from disk. */
   const [panelRemoved, setPanelRemoved] = useState(0);
+  /** The same two, for the panel docked beside a terminal (LC-291a 3.4). */
+  const [dockReload, setDockReload] = useState(0);
+  const [dockRemoved, setDockRemoved] = useState(0);
   /** Drives the acknowledgement age text and its decay. */
   const [now, setNow] = useState(() => Date.now());
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
@@ -637,6 +649,21 @@ export function App() {
   );
   const tabs = project ? terminals[project.id] : undefined;
   const selectedTerminal = TERMINALS ? tabs?.selected : undefined;
+  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+  const [columnPx, setColumnPx] = useState(TERMINAL_COLUMN_FALLBACK_PX);
+  useEffect(() => {
+    if (!TERMINALS) return;
+    const measure = () => {
+      setViewportWidth(window.innerWidth);
+      const next = measureTerminalColumn();
+      setColumnPx((current) => (current === next ? current : next));
+    };
+    measure();
+    void document.fonts?.ready?.then(measure);
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  const canDock = TERMINALS && canDockTicketPanel(viewportWidth, columnPx);
   const selectTab = useCallback(
     (id?: string) => {
       if (!activeProjectId) return;
@@ -687,6 +714,7 @@ export function App() {
       }),
     [tabs, summaries],
   );
+  const selectedRow = terminalRows.find((row) => row.id === selectedTerminal);
   const renameTerminal = useCallback(
     (id: string, name: string | undefined) => {
       if (!activeProjectId) return;
@@ -750,9 +778,34 @@ export function App() {
       },
     );
   }, [project, setError]);
+  /**
+   * The header's ticket chip. Unlike Board and ⌘K, it does not leave the
+   * terminal, and it does not touch the ticket Board has open (LC-291a 3.4).
+   * The dock is its own key. 3.7 is what first calls this.
+   */
+  const [dockedKey, setDockedKey] = useState<string>();
+  const openDockedTicket = useCallback(
+    (key: string) => {
+      // One ticket, one panel: docking it closes Board's, if Board had it open.
+      setSelectedKey((current) => (current === key ? undefined : current));
+      setDockedKey(key);
+      reviewTicket(key);
+    },
+    [reviewTicket],
+  );
+  const closeDockedTicket = useCallback(() => {
+    setDockedKey(undefined);
+    // The panel was holding focus. Rule 3: closing it must not leave body.
+    terminalPane.current?.focus();
+  }, []);
   const openTicket = useCallback(
     (key: string) => {
-      if (TERMINALS) selectTab();
+      // Board and ⌘K change the tab. The terminal keeps running, and a dock
+      // holding this ticket closes: one ticket, one panel.
+      if (TERMINALS) {
+        selectTab();
+        setDockedKey((current) => (current === key ? undefined : current));
+      }
       setSelectedKey(key);
       setHeldConflict(undefined);
       // Opening a ticket is the review that decays its acknowledgement.
@@ -769,6 +822,45 @@ export function App() {
     },
     [focusCard],
   );
+  /**
+   * A panel that was docked beside a terminal closes when the window narrows
+   * past the 60-column floor. That clears the dock's key only. Board's open
+   * ticket is `selectedKey`, and a tab switch does not dock it.
+   */
+  const dockedPanel = useRef(false);
+  const showingDockedPanel = Boolean(
+    selectedTerminal &&
+    dockedKey &&
+    canDock &&
+    project?.reachable &&
+    createSurface !== "full",
+  );
+  /**
+   * Board's panel and the dock are two panels, each mounted for as long as its
+   * key is set and hidden while its tab is not showing. A tab switch must not
+   * unmount one: a draft lives in the panel, and no blur saves it on the way
+   * out (LC-291a 3.4).
+   */
+  const panels = [
+    selectedKey && {
+      mode: "board" as const,
+      key: selectedKey,
+      hidden: Boolean(selectedTerminal),
+    },
+    dockedKey && {
+      mode: "dock" as const,
+      key: dockedKey,
+      hidden: !showingDockedPanel,
+    },
+  ].filter((panel) => !!panel);
+  useEffect(() => {
+    if (!TERMINALS) return;
+    if (dockedPanel.current && selectedTerminal && !canDock) {
+      setDockedKey(undefined);
+      terminalPane.current?.focus();
+    }
+    dockedPanel.current = showingDockedPanel;
+  }, [showingDockedPanel, selectedTerminal, canDock]);
 
   /**
    * The edit a board-raised write was refused for, on its way to the panel.
@@ -848,6 +940,8 @@ export function App() {
     // this is a switch and not every load.
     if (projectId !== activeNow) {
       closeTicket();
+      // The dock's key is a ticket of the project being left, too.
+      setDockedKey(undefined);
       setPaletteTicketKey(undefined);
     }
     setActiveProjectId(projectId);
@@ -988,6 +1082,7 @@ export function App() {
         setSettingsMenuOpen(false);
         setProjectMenu(undefined);
         closeTicket();
+        setDockedKey(undefined);
         setSettingsSection((current) => current ?? LANDING_SECTION);
         return;
       }
@@ -1076,6 +1171,36 @@ export function App() {
     settingsOpen,
     unreachable,
   ]);
+
+  /**
+   * The app's layers that a tab switch, and ⌘L on the dock, refuse to act
+   * out from under: the same ones ⌘1–9 refuse to switch under.
+   */
+  const appLayerOpen =
+    createSurface !== undefined ||
+    paletteOpen ||
+    settingsMenuOpen ||
+    projectMenu !== undefined ||
+    settingsOpen;
+  useEffect(() => {
+    if (!TERMINALS) return;
+    const onCycle = (event: KeyboardEvent) => {
+      if (!project) return;
+      const direction = tabCycleDirection(event);
+      if (direction === undefined) return;
+      // The panel's own dialogs and menus are not state here; the document
+      // knows they are up (LC-291a 3.4).
+      if (appLayerOpen || layerIsOpen()) return;
+      // Capture, so a pane's xterm never sees a key that belongs to the app.
+      event.preventDefault();
+      event.stopPropagation();
+      const next = cycleTab(selectedTerminal, tabs?.ids ?? [], direction);
+      selectTab(next);
+      if (next === undefined) focusSurface();
+    };
+    document.addEventListener("keydown", onCycle, true);
+    return () => document.removeEventListener("keydown", onCycle, true);
+  }, [appLayerOpen, project, selectTab, selectedTerminal, tabs?.ids]);
 
   /**
    * Takes the palette down. The results belong to a query that is gone — kept,
@@ -1316,22 +1441,27 @@ export function App() {
 
   // An external change to the open ticket makes the panel re-read the file, so
   // the description, checklist, and timeline it shows are the ones on disk.
+  // Board's panel and the dock each hear about their own ticket, hidden or
+  // not: a hidden panel stays mounted, and must not come back stale
+  // (LC-291a 3.4).
   useEffect(() => {
-    if (!selectedKey || !lastEvent) return;
-    if (
-      lastEvent.event.type === "ticketChanged" &&
-      lastEvent.event.data.ticket.key === selectedKey
-    ) {
-      setPanelReload(lastEvent.sequence);
-      return;
+    if (!lastEvent) return;
+    const event = lastEvent.event;
+    const key =
+      event.type === "ticketChanged"
+        ? event.data.ticket.key
+        : event.type === "ticketRemoved"
+          ? event.data.ticketKey
+          : undefined;
+    if (key === undefined) return;
+    const removed = event.type === "ticketRemoved";
+    if (key === selectedKey) {
+      (removed ? setPanelRemoved : setPanelReload)(lastEvent.sequence);
     }
-    if (
-      lastEvent.event.type === "ticketRemoved" &&
-      lastEvent.event.data.ticketKey === selectedKey
-    ) {
-      setPanelRemoved(lastEvent.sequence);
+    if (key === dockedKey) {
+      (removed ? setDockRemoved : setDockReload)(lastEvent.sequence);
     }
-  }, [lastEvent, selectedKey]);
+  }, [lastEvent, selectedKey, dockedKey]);
 
   // Acknowledgements age visibly and then decay on their own.
   const hasMarks = Object.keys(externalMarks).length > 0;
@@ -2296,9 +2426,17 @@ export function App() {
     // Archiving hides the ticket, so the panel it was raised from goes with it;
     // unarchiving puts it back on the board and leaves the panel open
     // (`screen-specs.md:233-237`).
+    // The docked panel is a panel it can be raised from too (LC-291a 3.4).
+    // Beside a terminal, Board's panel goes only if it holds this ticket.
     if (archived) {
-      closeTicket();
-      focusSurface();
+      if (ticket.key === dockedKey) setDockedKey(undefined);
+      if (!selectedTerminal) {
+        closeTicket();
+        focusSurface();
+      } else {
+        if (ticket.key === selectedKey) closeTicket();
+        terminalPane.current?.focus();
+      }
     }
 
     void mutate(
@@ -2440,7 +2578,13 @@ export function App() {
   // than across the foot of the window (LC-257s).
   return (
     <div className="app-frame">
-      <main className={classes("app-shell", TERMINALS && "has-rail")}>
+      <main
+        className={classes(
+          "app-shell",
+          TERMINALS && "has-rail",
+          showingDockedPanel && "has-docked-ticket",
+        )}
+      >
         {/* LC-291a 1.1: the rail replaces the Starred and Local sections below,
           as its own column of the shell. It is the Local list drawn narrow, so
           it is handed the same chords and the same move. */}
@@ -2575,6 +2719,7 @@ export function App() {
               onTheme={(theme) => void changeTheme(project, theme)}
               onOpenSection={(section) => {
                 closeTicket();
+                setDockedKey(undefined);
                 setSettingsSection(section);
               }}
               // The board's own re-read (ADR 0006), which the menu is the
@@ -2752,20 +2897,7 @@ export function App() {
             same thing twice — the second time in registry-speak (D-59). */}
           {error && !unreachable && <ErrorBanner error={error} />}
 
-          {TerminalPane && selectedTerminal && tabs ? (
-            <Suspense fallback={null}>
-              <TerminalPane
-                key={selectedTerminal}
-                id={selectedTerminal}
-                ref={terminalPane}
-                name={
-                  terminalRows.find((row) => row.id === selectedTerminal)
-                    ?.name ?? UNNAMED
-                }
-                onError={setError}
-              />
-            </Suspense>
-          ) : !project ? (
+          {!project ? (
             /* Projects the registry has, none of them open — what removing the
              open one leaves behind while others remain. Nothing at all until
              the registry *has* answered: a welcome column drawn over an unread
@@ -2783,7 +2915,16 @@ export function App() {
             )
           ) : (
             <>
-              {/* Controls, and nothing else (`screen-specs.md` § Content header,
+              {/* The board stays mounted while a terminal is the open tab, so
+                its filter, scroll and open ticket are still there on the way
+                back (LC-291a 3.4). `hidden` is display:none in the stylesheet:
+                the attribute alone loses to this rule. */}
+              <div
+                className="board-tab"
+                hidden={Boolean(TERMINALS && selectedTerminal)}
+              >
+                <>
+                  {/* Controls, and nothing else (`screen-specs.md` § Content header,
                 LC-239w). Everything that says *which project this is* moved to
                 the side panel, which is where the question was already being
                 asked and answered by the list.
@@ -2801,23 +2942,23 @@ export function App() {
                 one: an unreachable project has no controls, and an empty 62px
                 band with a hairline under it is a rule drawn across the top of
                 the centred panel that state *is* (`states.md:80-98`). */}
-              {project.reachable && (
-                <header className="content-header">
-                  <div className="toolbar-actions">
-                    {/* `screen-specs.md:81-83` orders the content header:
+                  {project.reachable && (
+                    <header className="content-header">
+                      <div className="toolbar-actions">
+                        {/* `screen-specs.md:81-83` orders the content header:
                       filter field, then ordering control, then view segment,
                       then `New ticket`. (This cited `:47-48` until LC-239w,
                       which is the project-actions hierarchy and never said
                       anything about the header — stale on the day it was
                       typed, and the sort of thing `citations:check` pins but
                       cannot notice.) */}
-                    {/* The chip is overlaid inside the field's right edge, as
+                        {/* The chip is overlaid inside the field's right edge, as
                       the prototype draws it (`prototype.js:495-498`). It is
                       `aria-hidden` and paired with `aria-keyshortcuts` so the
                       field's accessible name stays "Filter tickets" rather
                       than becoming "Filter tickets ⌘F" (LC-71). */}
-                    <div className="filter-wrap">
-                      {/* The OS stays out of this field (LC-90). WebKit offered
+                        <div className="filter-wrap">
+                          {/* The OS stays out of this field (LC-90). WebKit offered
                         its own saved-value popover under it — a native
                         dropdown inside a local-first app, which is both
                         off-brand and a small privacy surprise. Turning
@@ -2829,170 +2970,222 @@ export function App() {
                         The prototype's field carries two of the four
                         (`prototype.js:496`); a WebKit that ignores the
                         request is why the other two are here. */}
-                      <input
-                        ref={filterField}
-                        className="input filter-field"
-                        type="text"
-                        name="longclaw-filter"
-                        autoComplete="off"
-                        autoCorrect="off"
-                        spellCheck={false}
-                        value={filterQuery}
-                        aria-label="Filter tickets"
-                        aria-keyshortcuts="Meta+F"
-                        placeholder="Filter tickets"
-                        onChange={(event) => setFilterQuery(event.target.value)}
-                      />
-                      <kbd className="kbd-chip filter-kbd" aria-hidden="true">
-                        ⌘F
-                      </kbd>
-                    </div>
-                    <div className="ordering-control">
-                      <span>Order</span>
-                      <MenuButton
-                        label="Order"
-                        options={ORDERINGS}
-                        value={ordering}
-                        onPick={(next) => updateWorkspace({ ordering: next })}
-                      />
-                    </div>
-                    <ViewSegment view={view} onChange={setView} />
-                    {DEV_CHROME && (
-                      <button
-                        tabIndex={0}
-                        className="secondary"
-                        onClick={() => {
-                          if (!activeProjectId) return;
-                          void rebuildIndex(activeProjectId)
-                            .then(applySnapshot)
-                            .catch((error) => setError(normalizeError(error)));
-                        }}
-                      >
-                        Rebuild index
-                      </button>
-                    )}
-                    <button
-                      tabIndex={0}
-                      className="primary"
-                      aria-keyshortcuts="C"
-                      onClick={() => setCreateSurface("quick")}
-                    >
-                      New ticket
-                      <kbd aria-hidden="true">C</kbd>
-                    </button>
-                  </div>
-                </header>
-              )}
+                          <input
+                            ref={filterField}
+                            className="input filter-field"
+                            type="text"
+                            name="longclaw-filter"
+                            autoComplete="off"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            value={filterQuery}
+                            aria-label="Filter tickets"
+                            aria-keyshortcuts="Meta+F"
+                            placeholder="Filter tickets"
+                            onChange={(event) =>
+                              setFilterQuery(event.target.value)
+                            }
+                          />
+                          <kbd
+                            className="kbd-chip filter-kbd"
+                            aria-hidden="true"
+                          >
+                            ⌘F
+                          </kbd>
+                        </div>
+                        <div className="ordering-control">
+                          <span>Order</span>
+                          <MenuButton
+                            label="Order"
+                            options={ORDERINGS}
+                            value={ordering}
+                            onPick={(next) =>
+                              updateWorkspace({ ordering: next })
+                            }
+                          />
+                        </div>
+                        <ViewSegment view={view} onChange={setView} />
+                        {DEV_CHROME && (
+                          <button
+                            tabIndex={0}
+                            className="secondary"
+                            onClick={() => {
+                              if (!activeProjectId) return;
+                              void rebuildIndex(activeProjectId)
+                                .then(applySnapshot)
+                                .catch((error) =>
+                                  setError(normalizeError(error)),
+                                );
+                            }}
+                          >
+                            Rebuild index
+                          </button>
+                        )}
+                        <button
+                          tabIndex={0}
+                          className="primary"
+                          aria-keyshortcuts="C"
+                          onClick={() => setCreateSurface("quick")}
+                        >
+                          New ticket
+                          <kbd aria-hidden="true">C</kbd>
+                        </button>
+                      </div>
+                    </header>
+                  )}
 
-              {!project.reachable ? (
-                <UnreachableProject
-                  project={project}
-                  onLocate={() => void relocateActiveProject(project.id)}
-                  onRemove={() => void forgetProject(project.id)}
-                />
-              ) : (
-                // The no-match state is the one thing that stands *instead of*
-                // the surfaces rather than above them, so the workspace becomes
-                // the column it is centred in (LC-91).
-                <section
-                  className={classes(
-                    "workspace",
-                    showNoMatches && "workspace-state",
-                  )}
-                >
-                  {showNoMatches && (
-                    <NoMatches
-                      query={filterQuery}
-                      unreadable={unreadableShown}
-                      onClear={clearFilter}
-                    />
-                  )}
-                  {view === "board" ? (
-                    <Board
-                      tickets={visibleTickets}
-                      // What the surface draws is narrowed; what a drop is
-                      // decided over is not (LC-187, `ticketMove.ts`).
-                      unfiltered={tickets}
-                      selectedKey={selectedKey}
-                      marks={externalMarks}
-                      labels={project.labels}
-                      properties={project.properties}
-                      ordering={ordering}
-                      // Six empty columns beside a "No matches" panel is the
-                      // empty board the designed state exists to replace — but a
-                      // project with no tickets *is* the scaffold plus the guide,
-                      // so this stands down for the query and not for the state
-                      // that owns the columns it would remove (D-20/LC-86).
-                      scaffold={!showNoMatches}
-                      now={now}
-                      focusRequest={cardFocus}
-                      onSelect={openTicket}
-                      onChangePriority={changePriority}
-                      onChangeStatus={changeStatus}
-                      // The context menu's property submenus, which no surface
-                      // can write and only one of which stays inside the menu
-                      // (LC-227).
-                      onChangeProperty={changeProperty}
-                      // The context menu's two rows that are App's to answer: one
-                      // writes, and one needs the project folder a surface has
-                      // never been told (LC-222).
-                      onArchive={toggleArchived}
-                      onCopyPath={(ticket) =>
-                        copyTicketPath(project.rootPath, ticket)
-                      }
-                      onMoveTicket={moveCard}
-                      // A column's `+` is the same quick create `C` opens,
-                      // arriving with the column it was pressed in already
-                      // chosen (`keyboard-focus-map.md:48`).
-                      onCreateInStatus={(status) => {
-                        // A whole draft, empty but for the column: "nothing
-                        // typed yet" is `""`, `[]` and `{}` rather than absent,
-                        // which is what keeps one shape between the preseed and
-                        // the draft the door carries back.
-                        setCarriedDraft({
-                          title: "",
-                          description: "",
-                          status,
-                          priority: "none",
-                          labels: [],
-                          properties: {},
-                        });
-                        setCreateSurface("quick");
-                      }}
-                      onCreateFirst={guide}
+                  {!project.reachable ? (
+                    <UnreachableProject
+                      project={project}
+                      onLocate={() => void relocateActiveProject(project.id)}
+                      onRemove={() => void forgetProject(project.id)}
                     />
                   ) : (
-                    // Both surfaces are projections of the same store state
-                    // and hold no rows of their own, which is what makes them
-                    // agree after an app edit, a file edit, a restart, or a
-                    // rebuild — and now after a query.
-                    <IssueList
-                      tickets={visibleTickets}
-                      unfiltered={tickets}
-                      selectedKey={selectedKey}
-                      marks={externalMarks}
-                      labels={project.labels}
-                      // Nothing on a list row draws one yet; the row's own
-                      // context menu offers all four (LC-227).
-                      properties={project.properties}
-                      ordering={ordering}
-                      now={now}
-                      focusRequest={cardFocus}
-                      onSelect={openTicket}
-                      onChangePriority={changePriority}
-                      onChangeStatus={changeStatus}
-                      onChangeProperty={changeProperty}
-                      onArchive={toggleArchived}
-                      onCopyPath={(ticket) =>
-                        copyTicketPath(project.rootPath, ticket)
-                      }
-                      // The same move the board raises, because the same gesture
-                      // means the same thing on both projections (`ticketMove.ts`).
-                      onMoveTicket={moveCard}
-                      onCreateFirst={guide}
-                    />
+                    // The no-match state is the one thing that stands *instead of*
+                    // the surfaces rather than above them, so the workspace becomes
+                    // the column it is centred in (LC-91).
+                    <section
+                      className={classes(
+                        "workspace",
+                        showNoMatches && "workspace-state",
+                      )}
+                    >
+                      {showNoMatches && (
+                        <NoMatches
+                          query={filterQuery}
+                          unreadable={unreadableShown}
+                          onClear={clearFilter}
+                        />
+                      )}
+                      {view === "board" ? (
+                        <Board
+                          tickets={visibleTickets}
+                          // What the surface draws is narrowed; what a drop is
+                          // decided over is not (LC-187, `ticketMove.ts`).
+                          unfiltered={tickets}
+                          selectedKey={selectedKey}
+                          marks={externalMarks}
+                          labels={project.labels}
+                          properties={project.properties}
+                          ordering={ordering}
+                          // Six empty columns beside a "No matches" panel is the
+                          // empty board the designed state exists to replace — but a
+                          // project with no tickets *is* the scaffold plus the guide,
+                          // so this stands down for the query and not for the state
+                          // that owns the columns it would remove (D-20/LC-86).
+                          scaffold={!showNoMatches}
+                          now={now}
+                          focusRequest={cardFocus}
+                          onSelect={openTicket}
+                          onChangePriority={changePriority}
+                          onChangeStatus={changeStatus}
+                          // The context menu's property submenus, which no surface
+                          // can write and only one of which stays inside the menu
+                          // (LC-227).
+                          onChangeProperty={changeProperty}
+                          // The context menu's two rows that are App's to answer: one
+                          // writes, and one needs the project folder a surface has
+                          // never been told (LC-222).
+                          onArchive={toggleArchived}
+                          onCopyPath={(ticket) =>
+                            copyTicketPath(project.rootPath, ticket)
+                          }
+                          onMoveTicket={moveCard}
+                          // A column's `+` is the same quick create `C` opens,
+                          // arriving with the column it was pressed in already
+                          // chosen (`keyboard-focus-map.md:48`).
+                          onCreateInStatus={(status) => {
+                            // A whole draft, empty but for the column: "nothing
+                            // typed yet" is `""`, `[]` and `{}` rather than absent,
+                            // which is what keeps one shape between the preseed and
+                            // the draft the door carries back.
+                            setCarriedDraft({
+                              title: "",
+                              description: "",
+                              status,
+                              priority: "none",
+                              labels: [],
+                              properties: {},
+                            });
+                            setCreateSurface("quick");
+                          }}
+                          onCreateFirst={guide}
+                        />
+                      ) : (
+                        // Both surfaces are projections of the same store state
+                        // and hold no rows of their own, which is what makes them
+                        // agree after an app edit, a file edit, a restart, or a
+                        // rebuild — and now after a query.
+                        <IssueList
+                          tickets={visibleTickets}
+                          unfiltered={tickets}
+                          selectedKey={selectedKey}
+                          marks={externalMarks}
+                          labels={project.labels}
+                          // Nothing on a list row draws one yet; the row's own
+                          // context menu offers all four (LC-227).
+                          properties={project.properties}
+                          ordering={ordering}
+                          now={now}
+                          focusRequest={cardFocus}
+                          onSelect={openTicket}
+                          onChangePriority={changePriority}
+                          onChangeStatus={changeStatus}
+                          onChangeProperty={changeProperty}
+                          onArchive={toggleArchived}
+                          onCopyPath={(ticket) =>
+                            copyTicketPath(project.rootPath, ticket)
+                          }
+                          // The same move the board raises, because the same gesture
+                          // means the same thing on both projections (`ticketMove.ts`).
+                          onMoveTicket={moveCard}
+                          onCreateFirst={guide}
+                        />
+                      )}
+                    </section>
                   )}
-                </section>
+                </>
+              </div>
+              {TERMINALS && TerminalPane && (
+                <div className="terminal-dock" hidden={!selectedTerminal}>
+                  <div className="terminal-tab">
+                    {selectedTerminal && (
+                      <TerminalHeader
+                        key={selectedTerminal}
+                        id={selectedTerminal}
+                        name={selectedRow?.name ?? UNNAMED}
+                        automatic={selectedRow?.automatic ?? UNNAMED}
+                        exited={
+                          summaries.get(selectedTerminal)?.exited ?? false
+                        }
+                        showTicketChip={canDock}
+                        onRename={renameTerminal}
+                        onOpenTicket={openDockedTicket}
+                      />
+                    )}
+                    {terminalRows.map((row) => (
+                      <div
+                        key={row.id}
+                        className="terminal-stage"
+                        hidden={row.id !== selectedTerminal}
+                      >
+                        <Suspense fallback={null}>
+                          <TerminalPane
+                            id={row.id}
+                            ref={
+                              row.id === selectedTerminal
+                                ? terminalPane
+                                : undefined
+                            }
+                            name={row.name}
+                            active={row.id === selectedTerminal}
+                            onError={setError}
+                          />
+                        </Suspense>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
             </>
           )}
@@ -3002,61 +3195,76 @@ export function App() {
           are the same surface in two modes, not two overlays. */}
         {project &&
           activeProjectId &&
-          selectedKey &&
-          !selectedTerminal &&
           project.reachable &&
-          createSurface !== "full" && (
-            <TicketPanel
-              projectId={activeProjectId}
-              ticketKey={selectedKey}
-              // Abbreviated the same way the header's own chip is, so the two
-              // places the app writes this path agree on how it looks.
-              projectPath={tildeAbbreviate(project.rootPath, homePath)}
-              labels={project.labels}
-              properties={project.properties}
-              mark={externalMarks[selectedKey]}
-              reloadSignal={panelReload}
-              removedSignal={panelRemoved}
-              heldConflict={
-                heldConflict?.ticketKey === selectedKey
-                  ? heldConflict
-                  : undefined
-              }
-              now={now}
-              today={today}
-              archived={openRow !== undefined && isArchived(openRow)}
-              // The file the row the card was drawn from names, so one the board
-              // already knows will not parse opens as the raw-file modal rather
-              // than as a panel that turns into one — and the modal has a path to
-              // title itself with before the read comes back (LC-134).
-              degradedPath={
-                openRow?.state === "degraded" ? openRow.relativePath : undefined
-              }
-              shortcutsActive={
-                !paletteOpen && !settingsOpen && createSurface === undefined
-              }
-              onClose={() => closeTicket(selectedKey)}
-              onArchive={(archived) => {
-                if (openRow?.state === "indexed")
-                  setArchived(openRow, archived);
-              }}
-              onWrite={(result) =>
-                applyLocalWrite(result.ticket, result.generation)
-              }
-              // A file that parses again leaves the index holding a degraded row
-              // the watcher may not correct for a while, so the one surface that
-              // knows it is stale asks for the truth (ADR 0006). The whole
-              // project rather than the ticket: a file that would not parse had
-              // no row to replace, and the snapshot is the app's one way to get
-              // one back.
-              onReparsed={() => {
-                void reconcileProject(activeProjectId)
-                  .then(applySnapshot)
-                  .catch((error) => setError(normalizeError(error)));
-              }}
-              onError={setError}
-            />
-          )}
+          createSurface !== "full" &&
+          panels.map(({ mode, key: panelKey, hidden }) => {
+            const panelRow = tickets.find((ticket) => ticket.key === panelKey);
+            const docked = mode === "dock";
+            return (
+              <TicketPanel
+                key={mode}
+                docked={docked}
+                hidden={hidden}
+                projectId={activeProjectId}
+                ticketKey={panelKey}
+                // Abbreviated the same way the header's own chip is, so the two
+                // places the app writes this path agree on how it looks.
+                projectPath={tildeAbbreviate(project.rootPath, homePath)}
+                labels={project.labels}
+                properties={project.properties}
+                mark={externalMarks[panelKey]}
+                reloadSignal={docked ? dockReload : panelReload}
+                removedSignal={docked ? dockRemoved : panelRemoved}
+                heldConflict={
+                  heldConflict?.ticketKey === panelKey
+                    ? heldConflict
+                    : undefined
+                }
+                now={now}
+                today={today}
+                archived={panelRow?.state === "indexed" && isArchived(panelRow)}
+                // The file the row the card was drawn from names, so one the board
+                // already knows will not parse opens as the raw-file modal rather
+                // than as a panel that turns into one — and the modal has a path to
+                // title itself with before the read comes back (LC-134).
+                degradedPath={
+                  panelRow?.state === "degraded"
+                    ? panelRow.relativePath
+                    : undefined
+                }
+                shortcutsActive={
+                  !hidden &&
+                  !paletteOpen &&
+                  !settingsOpen &&
+                  createSurface === undefined
+                }
+                // Its own gate, not `S`/`P`'s: ⌘L follows the tab switch's rule.
+                dockCloseActive={docked && !hidden && !appLayerOpen}
+                onClose={() =>
+                  docked ? closeDockedTicket() : closeTicket(panelKey)
+                }
+                onArchive={(archived) => {
+                  if (panelRow?.state === "indexed")
+                    setArchived(panelRow, archived);
+                }}
+                onWrite={(result) =>
+                  applyLocalWrite(result.ticket, result.generation)
+                }
+                // A file that parses again leaves the index holding a degraded row
+                // the watcher may not correct for a while, so the one surface that
+                // knows it is stale asks for the truth (ADR 0006). The whole
+                // project rather than the ticket: a file that would not parse had
+                // no row to replace, and the snapshot is the app's one way to get
+                // one back.
+                onReparsed={() => {
+                  void reconcileProject(activeProjectId)
+                    .then(applySnapshot)
+                    .catch((error) => setError(normalizeError(error)));
+                }}
+                onError={setError}
+              />
+            );
+          })}
 
         {/* Settings sits beside the board as the shell's third grid column
           (LC-223, the prototype's arrangement) — the board stays live so a
@@ -3119,6 +3327,7 @@ export function App() {
               if (menuProject.id !== activeProjectId)
                 void loadProject(menuProject.id);
               closeTicket();
+              setDockedKey(undefined);
               setSettingsSection(section);
             }}
             onStar={() => void toggleStar(menuProject)}
@@ -3245,6 +3454,36 @@ export function App() {
                   }
                 : undefined
             }
+            tabs={
+              TERMINALS
+                ? [
+                    {
+                      id: "board",
+                      name: "Board",
+                      current: selectedTerminal === undefined,
+                      kind: "board",
+                    },
+                    ...terminalRows.map((row) => ({
+                      id: row.id,
+                      name: row.name,
+                      current: row.id === selectedTerminal,
+                      kind: "terminal" as const,
+                    })),
+                  ]
+                : undefined
+            }
+            onSelectTab={(id) => {
+              dismissPalette();
+              if (id === "board") {
+                selectTab(undefined);
+                // The palette was the layer. Closing it returns to the board
+                // (`keyboard-focus-map.md:16-18`), not to body.
+                focusSurface();
+                return;
+              }
+              selectTab(id);
+              requestAnimationFrame(() => terminalPane.current?.focus());
+            }}
             project={project}
             ticket={commandTarget}
             // The project's rows, not the filtered ones: a key is what you type

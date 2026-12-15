@@ -12,6 +12,7 @@
  */
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -26,7 +27,9 @@ import * as api from "./api";
 import { resetDevicePreferences } from "./devicePreferences";
 import { NO_PROPERTIES } from "./properties";
 import { resetMutations } from "./mutations";
-import type { ProjectReference } from "./types";
+import type { ProjectReference, StreamEnvelope, TicketRow } from "./types";
+import type * as TerminalHeaderModule from "./TerminalHeader";
+import type * as TicketPanelModule from "./TicketPanel";
 
 vi.mock("./features", () => ({
   TERMINALS: true,
@@ -37,12 +40,12 @@ vi.mock("./features", () => ({
  * The pane, stood in for: xterm.js needs a real WebKit (`npm run matrix`).
  * What the app hands it — its name, and its handle — is what is asserted.
  */
-const pane = vi.hoisted(() => ({ clear: vi.fn() }));
+const pane = vi.hoisted(() => ({ clear: vi.fn(), focus: vi.fn() }));
 vi.mock("./TerminalPane", () => ({
   default: (props: { name: string; ref?: Ref<unknown> }) => {
     useImperativeHandle(props.ref, () => ({
       clear: pane.clear,
-      focus: () => {},
+      focus: pane.focus,
       find: () => false,
       clearFind: () => {},
     }));
@@ -50,8 +53,57 @@ vi.mock("./TerminalPane", () => ({
   },
 }));
 
+/**
+ * The header, with the ticket chip 3.7 will draw stood in for: nothing in
+ * 3.4 starts a terminal from a ticket, so this is the only way to dock one.
+ */
+vi.mock("./TerminalHeader", async (importOriginal) => {
+  const real = await importOriginal<typeof TerminalHeaderModule>();
+  return {
+    TerminalHeader: (props: Parameters<typeof real.TerminalHeader>[0]) => (
+      <>
+        <real.TerminalHeader {...props} />
+        <button type="button" onClick={() => props.onOpenTicket?.("LC-1")}>
+          Dock LC-1
+        </button>
+      </>
+    ),
+  };
+});
+
+/**
+ * The panel, stood in for: what is asserted is which ticket the app hands
+ * it and the signals that make it re-read, not the panel itself.
+ */
+vi.mock("./TicketPanel", async (importOriginal) => ({
+  ...(await importOriginal<typeof TicketPanelModule>()),
+  TicketPanel: (props: {
+    ticketKey: string;
+    docked?: boolean;
+    hidden?: boolean;
+    reloadSignal: number;
+    removedSignal: number;
+    onArchive: (archived: boolean) => void;
+  }) => (
+    <aside
+      aria-label={`Ticket ${props.ticketKey}`}
+      hidden={props.hidden}
+      data-docked={props.docked ? "true" : "false"}
+      data-reload={props.reloadSignal}
+      data-removed={props.removedSignal}
+    >
+      {/* Uncontrolled, so a value survives only while this panel does. */}
+      <textarea aria-label="Description" />
+      <button type="button" onClick={() => props.onArchive(true)}>
+        Archive
+      </button>
+    </aside>
+  ),
+}));
+
 vi.mock("./api", () => ({
   createTerminal: vi.fn(),
+  editTicket: vi.fn(),
   listTerminals: vi.fn(),
   checkForUpdate: vi.fn(),
   chooseOpenFolder: vi.fn(),
@@ -130,6 +182,38 @@ beforeEach(() => {
     sequence: 1,
   }));
 });
+
+/** One project whose snapshot holds LC-1, for the tests that open a panel. */
+function withTicketLC1() {
+  const row: TicketRow = {
+    state: "indexed",
+    key: "LC-1",
+    id: "id-LC-1",
+    title: "Keep me",
+    status: "todo",
+    priority: "none",
+    labels: [],
+    createdAt: "2026-07-30T09:00:00Z",
+    updatedAt: "2026-07-30T09:00:00Z",
+    checkedCount: 0,
+    checklistCount: 0,
+    commentCount: 0,
+    attachmentCount: 0,
+    contentHash: "hash-LC-1",
+    relativePath: ".longclaw/tickets/LC-1/ticket.md",
+  };
+  vi.mocked(api.openProject).mockImplementation(async (projectId: string) => ({
+    project: registry.find((candidate) => candidate.id === projectId)!,
+    tickets:
+      projectId === "project-1"
+        ? [row, { ...row, key: "LC-2", id: "id-LC-2", title: "Also here" }]
+        : [],
+    generation: 1,
+    rebuiltInMs: 1,
+    sequence: 1,
+  }));
+  return row;
+}
 
 async function openApp() {
   render(<App />);
@@ -446,5 +530,474 @@ describe("naming and arranging terminals (LC-291a 3.3)", () => {
     fireEvent.keyDown(document, { key: "k", metaKey: true });
     await screen.findByRole("dialog", { name: "Command palette" });
     expect(screen.queryByRole("option", { name: /Clear Terminal/ })).toBeNull();
+  });
+});
+
+describe("tabs and the terminal header (LC-291a 3.4)", () => {
+  beforeEach(() => {
+    let created = 0;
+    vi.mocked(api.createTerminal).mockImplementation(async () => ({
+      id: `t${++created}`,
+      pid: created,
+    }));
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+  });
+
+  async function openOne() {
+    const rail = await openApp();
+    // A previous test may have remembered another project. Start from Alpha.
+    fireEvent.click(within(rail).getByRole("button", { name: "Alpha, ⌘1" }));
+    await screen.findByRole("navigation", { name: "Alpha" });
+    fireEvent.keyDown(document, { key: "t", metaKey: true });
+    await screen.findByRole("group", { name: "Terminal" });
+    return document.querySelector(".terminal-header") as HTMLElement;
+  }
+
+  it("cycles Board and the terminals with ⌃Tab and ⇧⌘], wrapping", async () => {
+    await openOne();
+    const column = screen.getByRole("navigation", { name: "Alpha" });
+    const board = () => within(column).getByRole("button", { name: "Board" });
+    // Creating one selects it. ⌃⇧Tab returns to Board; the next wraps.
+    fireEvent.keyDown(document, {
+      key: "Tab",
+      code: "Tab",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    expect(board().getAttribute("aria-current")).toBe("page");
+    fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+    expect(board().getAttribute("aria-current")).toBeNull();
+    fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+    expect(board().getAttribute("aria-current")).toBe("page");
+    fireEvent.keyDown(document, {
+      key: "]",
+      code: "BracketRight",
+      metaKey: true,
+      shiftKey: true,
+    });
+    expect(board().getAttribute("aria-current")).toBeNull();
+    fireEvent.keyDown(document, {
+      key: "[",
+      code: "BracketLeft",
+      metaKey: true,
+      shiftKey: true,
+    });
+    expect(board().getAttribute("aria-current")).toBe("page");
+  });
+
+  it("lists the tabs in ⌘K and keeps the board mounted behind a terminal", async () => {
+    const header = await openOne();
+    const filter = document.querySelector(".filter-field");
+    expect(filter).toBeTruthy();
+    expect(filter?.closest("[hidden]")).toBeTruthy();
+    expect(header.querySelector("h2")?.textContent).toBe("Terminal");
+    expect(header.querySelector(".toolbar-actions")?.childElementCount).toBe(3);
+
+    fireEvent.keyDown(document, { key: "k", metaKey: true });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Command palette",
+    });
+    expect(within(dialog).getByText("Tabs")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("option", { name: /^Board/ }));
+    expect(
+      screen
+        .getByRole("navigation", { name: "Alpha" })
+        .querySelector('[aria-current="page"]')?.textContent,
+    ).toContain("Board");
+    expect(document.querySelector(".filter-field")).toBe(filter);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        document.querySelector(".content-header .primary"),
+      ),
+    );
+
+    fireEvent.keyDown(document, { key: "k", metaKey: true });
+    const again = await screen.findByRole("dialog", {
+      name: "Command palette",
+    });
+    pane.focus.mockClear();
+    fireEvent.click(within(again).getByRole("option", { name: /^Terminal/ }));
+    await waitFor(() => expect(pane.focus).toHaveBeenCalled());
+  });
+
+  it("remembers the tab per project", async () => {
+    const rail = await openApp();
+    fireEvent.click(within(rail).getByRole("button", { name: "Bravo, ⌘2" }));
+    await screen.findByRole("navigation", { name: "Bravo" });
+    fireEvent.keyDown(document, { key: "t", metaKey: true });
+    await screen.findByRole("group", { name: "Terminal" });
+    fireEvent.click(within(rail).getByRole("button", { name: "Alpha, ⌘1" }));
+    const alpha = await screen.findByRole("navigation", { name: "Alpha" });
+    expect(
+      within(alpha)
+        .getByRole("button", { name: "Board" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    fireEvent.click(within(rail).getByRole("button", { name: "Bravo, ⌘2" }));
+    const bravo = await screen.findByRole("navigation", { name: "Bravo" });
+    expect(
+      within(bravo)
+        .getByRole("button", { name: "Board" })
+        .getAttribute("aria-current"),
+    ).toBeNull();
+    expect(screen.getByRole("group", { name: "Terminal" })).toBeTruthy();
+  });
+
+  it("keeps every terminal mounted, showing the one that is open", async () => {
+    await openApp();
+    fireEvent.keyDown(document, { key: "t", metaKey: true });
+    await screen.findByRole("group", { name: "Terminal" });
+    fireEvent.keyDown(document, { key: "t", metaKey: true });
+    await waitFor(() =>
+      expect(document.querySelectorAll(".terminal-stage")).toHaveLength(2),
+    );
+    expect(
+      document.querySelectorAll(".terminal-stage:not([hidden])"),
+    ).toHaveLength(1);
+  });
+
+  it("keeps Board's open ticket across a terminal and a narrow window", async () => {
+    const width = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: 1440,
+    });
+    withTicketLC1();
+    try {
+      const rail = await openApp();
+      fireEvent.click(within(rail).getByRole("button", { name: "Alpha, ⌘1" }));
+      await screen.findByRole("navigation", { name: "Alpha" });
+      fireEvent.keyDown(document, { key: "t", metaKey: true });
+      await screen.findByRole("group", { name: "Terminal" });
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      fireEvent.click(document.querySelector("[data-ticket-key='LC-1']")!);
+      expect(
+        await screen.findByRole("complementary", { name: "Ticket LC-1" }),
+      ).toBeTruthy();
+      expect(document.querySelector(".has-docked-ticket")).toBeNull();
+
+      fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+      await screen.findByRole("group", { name: "Terminal" });
+      expect(
+        screen.queryByRole("complementary", { name: "Ticket LC-1" }),
+      ).toBeNull();
+      expect(document.querySelector(".has-docked-ticket")).toBeNull();
+
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: 760,
+      });
+      fireEvent(window, new Event("resize"));
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      expect(
+        await screen.findByRole("complementary", { name: "Ticket LC-1" }),
+      ).toBeTruthy();
+    } finally {
+      if (width) Object.defineProperty(window, "innerWidth", width);
+    }
+  });
+
+  describe("the docked ticket", () => {
+    let width: PropertyDescriptor | undefined;
+    let deliver: (envelope: StreamEnvelope) => void = () => {};
+    beforeEach(() => {
+      width = Object.getOwnPropertyDescriptor(window, "innerWidth");
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: 1440,
+      });
+      vi.mocked(api.listenForProjectEvents).mockImplementation(
+        async (handler) => {
+          deliver = handler;
+          return () => {};
+        },
+      );
+      withTicketLC1();
+    });
+    afterEach(() => {
+      if (width) Object.defineProperty(window, "innerWidth", width);
+    });
+
+    async function dock() {
+      await openOne();
+      fireEvent.click(screen.getByRole("button", { name: "Dock LC-1" }));
+      const panel = await screen.findByRole("complementary", {
+        name: "Ticket LC-1",
+      });
+      expect(panel.dataset.docked).toBe("true");
+      return panel;
+    }
+
+    function envelope(
+      sequence: number,
+      event: StreamEnvelope["event"],
+    ): StreamEnvelope {
+      return {
+        contractVersion: 1,
+        sequence,
+        projectId: "project-1",
+        emittedAt: "2026-07-31T10:00:00Z",
+        event,
+      };
+    }
+
+    it("re-reads the docked ticket when its file changes or goes", async () => {
+      const row = withTicketLC1();
+      const panel = await dock();
+      act(() =>
+        deliver(
+          envelope(2, {
+            type: "ticketChanged",
+            data: {
+              ticket: { ...row, contentHash: "hash-LC-1-b" },
+              source: "external",
+              coalescedEvents: 1,
+              detectedInMs: 1,
+            },
+          }),
+        ),
+      );
+      await waitFor(() => expect(panel.dataset.reload).toBe("2"));
+      act(() =>
+        deliver(
+          envelope(3, {
+            type: "ticketRemoved",
+            data: { ticketKey: "LC-1", source: "external" },
+          }),
+        ),
+      );
+      await waitFor(() => expect(panel.dataset.removed).toBe("3"));
+    });
+
+    it("leaves the dock behind when the project changes", async () => {
+      await dock();
+      const rail = screen.getByRole("navigation", { name: "Projects" });
+      fireEvent.click(within(rail).getByRole("button", { name: "Bravo, ⌘2" }));
+      await screen.findByRole("navigation", { name: "Bravo" });
+      fireEvent.keyDown(document, { key: "t", metaKey: true });
+      await screen.findByRole("group", { name: "Terminal" });
+      expect(
+        screen.queryByRole("complementary", { name: "Ticket LC-1" }),
+      ).toBeNull();
+      expect(document.querySelector(".has-docked-ticket")).toBeNull();
+    });
+
+    it("closes the dock when its ticket is archived, and focuses the shell", async () => {
+      vi.mocked(api.editTicket).mockReturnValue(new Promise(() => {}));
+      const panel = await dock();
+      pane.focus.mockClear();
+      fireEvent.click(within(panel).getByRole("button", { name: "Archive" }));
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("complementary", { name: "Ticket LC-1" }),
+        ).toBeNull(),
+      );
+      expect(pane.focus).toHaveBeenCalled();
+    });
+
+    it("keeps Board's panel, and what was typed in it, across ⌃Tab", async () => {
+      await openOne();
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      fireEvent.click(document.querySelector("[data-ticket-key='LC-2']")!);
+      const panel = await screen.findByRole("complementary", {
+        name: "Ticket LC-2",
+      });
+      const draft = within(panel).getByLabelText(
+        "Description",
+      ) as HTMLTextAreaElement;
+      fireEvent.change(draft, { target: { value: "half a thought" } });
+
+      fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+      await screen.findByRole("group", { name: "Terminal" });
+      expect(
+        screen.queryByRole("complementary", { name: "Ticket LC-2" }),
+      ).toBeNull();
+      // Still the same element, hidden: nothing unmounted it.
+      expect(panel.isConnected).toBe(true);
+      expect(panel.hidden).toBe(true);
+
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      expect(
+        await screen.findByRole("complementary", { name: "Ticket LC-2" }),
+      ).toBe(panel);
+      expect(draft.value).toBe("half a thought");
+    });
+
+    it("tells Board's hidden panel when its file goes", async () => {
+      await openOne();
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      fireEvent.click(document.querySelector("[data-ticket-key='LC-2']")!);
+      const panel = await screen.findByRole("complementary", {
+        name: "Ticket LC-2",
+      });
+      fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+      await screen.findByRole("group", { name: "Terminal" });
+      act(() =>
+        deliver(
+          envelope(2, {
+            type: "ticketRemoved",
+            data: { ticketKey: "LC-2", source: "external" },
+          }),
+        ),
+      );
+      await waitFor(() => expect(panel.dataset.removed).toBe("2"));
+    });
+
+    it("archiving from the dock leaves Board's other ticket open", async () => {
+      vi.mocked(api.editTicket).mockReturnValue(new Promise(() => {}));
+      await openOne();
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      fireEvent.click(document.querySelector("[data-ticket-key='LC-2']")!);
+      await screen.findByRole("complementary", { name: "Ticket LC-2" });
+      fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+      await screen.findByRole("group", { name: "Terminal" });
+      fireEvent.click(screen.getByRole("button", { name: "Dock LC-1" }));
+      const docked = await screen.findByRole("complementary", {
+        name: "Ticket LC-1",
+      });
+      fireEvent.click(within(docked).getByRole("button", { name: "Archive" }));
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("complementary", { name: "Ticket LC-1" }),
+        ).toBeNull(),
+      );
+
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      expect(
+        await screen.findByRole("complementary", { name: "Ticket LC-2" }),
+      ).toBeTruthy();
+    });
+
+    it("docking a ticket Board has open closes Board's panel", async () => {
+      await openOne();
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      fireEvent.click(document.querySelector("[data-ticket-key='LC-1']")!);
+      await screen.findByRole("complementary", { name: "Ticket LC-1" });
+      fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+      await screen.findByRole("group", { name: "Terminal" });
+
+      fireEvent.click(screen.getByRole("button", { name: "Dock LC-1" }));
+
+      await waitFor(() =>
+        expect(
+          document.querySelectorAll("aside[aria-label='Ticket LC-1']"),
+        ).toHaveLength(1),
+      );
+      const only = document.querySelector<HTMLElement>(
+        "aside[aria-label='Ticket LC-1']",
+      )!;
+      expect(only.dataset.docked).toBe("true");
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      expect(
+        screen.queryByRole("complementary", { name: "Ticket LC-1" }),
+      ).toBeNull();
+    });
+
+    it("opening a docked ticket from Board closes the dock", async () => {
+      await dock();
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      fireEvent.click(document.querySelector("[data-ticket-key='LC-1']")!);
+
+      const panel = await screen.findByRole("complementary", {
+        name: "Ticket LC-1",
+      });
+      expect(panel.dataset.docked).toBe("false");
+      expect(
+        document.querySelectorAll("aside[aria-label='Ticket LC-1']"),
+      ).toHaveLength(1);
+    });
+
+    // The attachment viewer is portalled out of the panel, so hiding the
+    // panel would leave it up over the terminal, holding focus for a panel
+    // nobody can see. Stood in for here: the panel is a stub.
+    it("does not switch tabs while a dialog is open over Board's panel", async () => {
+      await openOne();
+      fireEvent.keyDown(document, {
+        key: "Tab",
+        code: "Tab",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      fireEvent.click(document.querySelector("[data-ticket-key='LC-1']")!);
+      await screen.findByRole("complementary", { name: "Ticket LC-1" });
+      const viewer = document.createElement("div");
+      viewer.setAttribute("role", "dialog");
+      viewer.setAttribute("aria-modal", "true");
+      document.body.appendChild(viewer);
+      const stillOnBoard = () => {
+        expect(screen.queryByRole("group", { name: "Terminal" })).toBeNull();
+        expect(
+          screen.getByRole("complementary", { name: "Ticket LC-1" }),
+        ).toBeTruthy();
+      };
+      try {
+        // Each chord on its own: with one terminal, two cycles wrap to Board.
+        fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+        stillOnBoard();
+        fireEvent.keyDown(document, {
+          key: "]",
+          code: "BracketRight",
+          metaKey: true,
+          shiftKey: true,
+        });
+        stillOnBoard();
+      } finally {
+        viewer.remove();
+      }
+      fireEvent.keyDown(document, { key: "Tab", code: "Tab", ctrlKey: true });
+      expect(
+        await screen.findByRole("group", { name: "Terminal" }),
+      ).toBeTruthy();
+    });
   });
 });

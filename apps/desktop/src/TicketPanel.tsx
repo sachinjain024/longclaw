@@ -59,6 +59,7 @@ import {
 } from "./checklistOrder";
 import { RowActions, RowEditor } from "./ChecklistRow";
 import { classes } from "./classes";
+import { isDockCloseChord, openLayers } from "./tabs";
 import { copyToClipboard } from "./clipboard";
 import { ConflictBanner } from "./ConflictBanner";
 import { DescriptionEditor } from "./DescriptionEditor";
@@ -376,6 +377,24 @@ interface TicketPanelProps {
    */
   onReparsed: () => void;
   onError: (error: AppError) => void;
+  /**
+   * Beside a terminal, at 340px, rather than over the board (LC-291a 3.4).
+   * The width is fixed: the terminal gives up the columns, and the drag
+   * handle would be dragging the board's width into a terminal.
+   */
+  docked?: boolean;
+  /**
+   * Mounted behind another tab (LC-291a 3.4). It keeps its draft and hears
+   * its file change, but its close key and `S`/`P` belong to the tab that is
+   * showing.
+   */
+  hidden?: boolean;
+  /**
+   * Whether ⌘L closes this docked panel now. `App` decides it by the rule a
+   * tab switch follows, apart from `shortcutsActive`, so a change to when
+   * `S`/`P` work does not move ⌘L with it.
+   */
+  dockCloseActive?: boolean;
 }
 
 export function TicketPanel(props: TicketPanelProps) {
@@ -730,13 +749,6 @@ export function TicketPanel(props: TicketPanelProps) {
   useEffect(() => {
     panelRef.current?.focus();
   }, [ticketKey]);
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
 
   /**
    * `S`/`P` with the panel open (`keyboard-focus-map.md:75-78`): "they target
@@ -1619,6 +1631,40 @@ export function TicketPanel(props: TicketPanelProps) {
   // The effect below wants the transition, not the path: a re-read of the same
   // broken file returns an equal string and must not re-run it.
   const showingRawFile = rawFilePath !== undefined;
+  const hidden = props.hidden;
+  const docked = props.docked;
+  const dockKeysLive = props.dockCloseActive ?? false;
+  useEffect(() => {
+    if (hidden) return;
+    if (docked) {
+      // Docked beside a terminal, Escape is never the panel's: it belongs to
+      // the shell (vim, less) and to the panel's own fields and menus. ⌘L
+      // closes it instead, from the panel or from the pane beside it, and is
+      // taken in capture so the shell never sees it (LC-291a 3.4).
+      if (!dockKeysLive) return;
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (!isDockCloseChord(event)) return;
+        // Not out from under the panel's own viewer, confirm or menu. Its
+        // raw file view is the docked panel itself, drawn as a modal: ⌘L
+        // closes that too, or nothing would (LC-291a 3.4).
+        const blocking = openLayers().filter(
+          (layer) =>
+            !(showingRawFile && layer.classList.contains("raw-file-view")),
+        );
+        if (blocking.length > 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      };
+      document.addEventListener("keydown", onKeyDown, true);
+      return () => document.removeEventListener("keydown", onKeyDown, true);
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose, hidden, docked, dockKeysLive, showingRawFile]);
 
   /**
    * Where focus goes when the file parses under the modal — a retry that
@@ -1637,6 +1683,11 @@ export function TicketPanel(props: TicketPanelProps) {
   }, [showingRawFile]);
 
   if (rawFilePath !== undefined) {
+    // The raw file view is a modal over the whole window. Behind another tab
+    // it would cover that tab with nothing able to close it, so a hidden panel
+    // draws nothing; its state stays, and the view is back with its tab
+    // (LC-291a 3.4).
+    if (props.hidden) return null;
     return (
       <RawFileView
         detail={detail}
@@ -1653,14 +1704,16 @@ export function TicketPanel(props: TicketPanelProps) {
 
   return (
     <aside
-      className="ticket-panel"
+      className={classes("ticket-panel", props.docked && "docked")}
+      hidden={props.hidden}
       aria-label={`Ticket ${ticketKey}`}
       ref={panelRef}
       tabIndex={-1}
     >
       {/* First in the panel, because it is the panel's leftmost edge and the
-          Tab order matches the visual order (`keyboard-focus-map.md:65`). */}
-      <PanelResizeHandle />
+          Tab order matches the visual order (`keyboard-focus-map.md:65`).
+          A docked panel is 340px and does not drag. */}
+      {!props.docked && <PanelResizeHandle />}
       <header className="panel-header">
         <IdChip ticketKey={ticketKey} />
         {detail && <TicketPathChip path={detail.relativePath} />}
@@ -1688,6 +1741,8 @@ export function TicketPanel(props: TicketPanelProps) {
             className="ghost"
             onClick={props.onClose}
             aria-label="Close ticket"
+            title={props.docked ? "Close ⌘L" : undefined}
+            aria-keyshortcuts={props.docked ? "Meta+L" : undefined}
           >
             ✕
           </button>
