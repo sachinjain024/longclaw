@@ -43,6 +43,7 @@ use alacritty_terminal::vte::ansi::Processor;
 use crate::claim::peer_allowed;
 use crate::foreground;
 use crate::handoff::{self, Adoption, Session, PATIENCE};
+use crate::jobs;
 use crate::process::ProcessIdentity;
 use crate::protocol::{
     read_frame, write_frame, ErrorCode, HostError, Message, Request, Size, TerminalId,
@@ -126,6 +127,10 @@ struct Terminal {
     id: TerminalId,
     shell: ProcessIdentity,
     master: Arc<File>,
+    /// The PTY's device, which every process on it has as its terminal
+    /// (`jobs.rs`). `None` when it could not be read: nothing is then
+    /// running, and closing hangs up the shell alone.
+    device: Option<u32>,
     gate: Gate,
     state: Mutex<State>,
     /// How many clients are attached, kept equal to `State::subscribers`'s
@@ -469,6 +474,32 @@ impl Host {
                 let _ = sender.send((Message::Terminals { terminals }, Vec::new()));
             }
             Request::Clear { id } => self.terminal(&id)?.clear(),
+            Request::Close { id } => {
+                let terminal = {
+                    let mut terminals = self.terminals.lock().unwrap();
+                    if self.handing_off.load(Ordering::SeqCst) {
+                        return Err(handing_off());
+                    }
+                    terminals.remove(&id).ok_or_else(|| unknown(&id))?
+                };
+                let processes = terminal.close();
+                // The answer does not wait on the grace: the terminal has
+                // already left the list, and its exit follows on its stream.
+                thread::spawn(move || jobs::finish(&processes, jobs::GRACE));
+                let _ = sender.send((Message::Closed { id }, Vec::new()));
+            }
+            Request::Stop => {
+                let closing: Vec<Arc<Terminal>> = {
+                    let mut terminals = self.terminals.lock().unwrap();
+                    if self.handing_off.load(Ordering::SeqCst) {
+                        return Err(handing_off());
+                    }
+                    terminals.drain().map(|(_, terminal)| terminal).collect()
+                };
+                let processes: Vec<_> = closing.iter().flat_map(|t| t.close()).collect();
+                jobs::finish(&processes, jobs::GRACE);
+                let _ = sender.send((Message::Stopped, Vec::new()));
+            }
             Request::Handoff | Request::Adopted { .. } | Request::Received => {
                 return Err(HostError::new(
                     ErrorCode::BadRequest,
@@ -485,10 +516,7 @@ impl Host {
             .unwrap()
             .get(id)
             .cloned()
-            .ok_or_else(|| {
-                HostError::new(ErrorCode::UnknownTerminal, format!("No terminal {id}."))
-                    .with("id", id.to_string())
-            })
+            .ok_or_else(|| unknown(id))
     }
 
     fn create(
@@ -637,9 +665,11 @@ impl Terminal {
                 answers: Arc::clone(&answers),
             },
         );
+        let device = jobs::device(&master);
         Ok(Arc::new(Terminal {
             id,
             shell,
+            device,
             master: Arc::new(master),
             gate: Gate::new()?,
             state: Mutex::new(State {
@@ -814,6 +844,15 @@ impl Terminal {
         // to the job it started. When who set it is not known, it stays.
         let owner = *self.title_owner.lock().unwrap();
         let current = owner.is_none() || owner == group;
+        let running = if exited {
+            false
+        } else if handoff::sabotage("close-shell-only") {
+            // `probe:terminal --self-test`: the rule as the foreground group
+            // alone would have it, blind to a background job.
+            group.is_some_and(|group| group as u32 != self.shell.pid)
+        } else {
+            jobs::running(self.shell.pid, self.device)
+        };
         TerminalInfo {
             id: self.id.clone(),
             pid: self.shell.pid,
@@ -828,7 +867,27 @@ impl Terminal {
                 .map(|title| title.chars().take(TITLE_CHARS).collect()),
             cwd,
             command,
+            running,
         }
+    }
+
+    /// ⌘W: hang up every process on the terminal, the shell included, and
+    /// answer them, for [`jobs::finish`] to kill whichever stays. Their
+    /// identities are taken before the hang-up, since the terminal is revoked
+    /// once the shell has gone, and its jobs are no longer found on it.
+    fn close(&self) -> Vec<ProcessIdentity> {
+        if handoff::sabotage("close-shell-only") {
+            // `probe:terminal --self-test`: kill the shell alone, as closing
+            // only the PTY's leader would, and leave its jobs running.
+            let _ = self.shell.signal(libc::SIGKILL);
+            return Vec::new();
+        }
+        let mut processes = self.device.map(jobs::on_terminal).unwrap_or_default();
+        if self.shell.is_alive() && !processes.contains(&self.shell) {
+            processes.push(self.shell);
+        }
+        jobs::hang_up(&processes);
+        processes
     }
 
     /// _Clear Terminal_: the model is cleared as xterm's own `clear` clears
@@ -919,6 +978,11 @@ fn close_master(master: &File) {
         // SAFETY: two valid descriptors.
         unsafe { libc::dup2(null.as_raw_fd(), master.as_raw_fd()) };
     }
+}
+
+fn unknown(id: &TerminalId) -> HostError {
+    HostError::new(ErrorCode::UnknownTerminal, format!("No terminal {id}."))
+        .with("id", id.to_string())
 }
 
 fn handing_off() -> HostError {

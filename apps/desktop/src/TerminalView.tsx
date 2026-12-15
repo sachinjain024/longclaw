@@ -82,6 +82,8 @@ export function TerminalView(props: {
    * the spec keeps would go with it.
    */
   active?: boolean;
+  /** The pane menu's _Close Pane_ (3.6). */
+  onClose?: () => void;
   ref?: Ref<TerminalViewHandle>;
 }) {
   const { session, onOpenLink, ref, active } = props;
@@ -123,6 +125,7 @@ export function TerminalView(props: {
     paste: (text) => terminal.current?.paste(text),
     selectAll: () => terminal.current?.selectAll(),
     clear: () => session.clear(),
+    close: props.onClose,
   };
 
   useEffect(() => {

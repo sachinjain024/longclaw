@@ -13,6 +13,7 @@ const summary = (over: Partial<TerminalSummary> = {}): TerminalSummary => ({
   title: null,
   cwd: null,
   command: null,
+  running: false,
   ...over,
 });
 

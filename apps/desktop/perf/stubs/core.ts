@@ -472,8 +472,23 @@ export async function invoke<T>(
       command === "terminal_clear"
     )
       return undefined as T;
+    // ⌘W and ⌥⌘Q (3.6): what was closed, and whether the app asked to quit,
+    // for `a11y:audit` to read; `terminalRunning` is the ids it set running.
+    const harness = window as unknown as {
+      terminalRunning?: string[];
+      terminalClosed?: string[];
+      quitAndStop?: number;
+    };
+    if (command === "terminal_close") {
+      (harness.terminalClosed ??= []).push(args?.id as string);
+      return undefined as T;
+    }
+    if (command === "terminal_quit_and_stop") {
+      harness.quitAndStop = (harness.quitAndStop ?? 0) + 1;
+      return undefined as T;
+    }
     // A shell at its prompt, each in a folder of its own so their automatic
-    // names (`shell-1 · zsh`) tell them apart.
+    // names (`shell-1 · zsh`) tell them apart. A closed one is gone.
     if (command === "terminal_list")
       return Array.from({ length: terminalCount }, (_, index) => ({
         id: `t${index + 1}`,
@@ -481,7 +496,10 @@ export async function invoke<T>(
         title: null,
         cwd: `/tmp/shell-${index + 1}`,
         command: "zsh",
-      })) as T;
+        running: (harness.terminalRunning ?? []).includes(`t${index + 1}`),
+      })).filter(
+        (one) => !(harness.terminalClosed ?? []).includes(one.id),
+      ) as T;
   }
   // The real command supplies the native user's home for display-only tilde
   // abbreviation. This fixture project lives under /tmp, so the concrete stub

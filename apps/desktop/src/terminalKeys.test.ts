@@ -5,7 +5,9 @@ import {
   appKeepsTerminalKey,
   fenceTerminalKeys,
   insideTerminal,
+  isCloseChord,
   isFindChord,
+  isQuitAndStopChord,
   xtermSkipsKey,
   type KeyPress,
 } from "./terminalKeys";
@@ -157,5 +159,27 @@ describe("the pane's fence", () => {
     expect(insideTerminal(textarea)).toBe(true);
     expect(insideTerminal(document.body)).toBe(false);
     expect(insideTerminal(null)).toBe(false);
+  });
+});
+
+describe("the close and quit chords (LC-291a 3.6)", () => {
+  it("reads ⌘W, and only ⌘W, as close", () => {
+    expect(isCloseChord(cmd("w"))).toBe(true);
+    expect(isCloseChord(cmd("W"))).toBe(true);
+    expect(isCloseChord(key("w", { ctrlKey: true }))).toBe(false);
+    expect(isCloseChord(cmd("w", { shiftKey: true }))).toBe(false);
+    expect(isCloseChord(cmd("w", { altKey: true }))).toBe(false);
+  });
+
+  it("reads ⌥⌘Q by its key, whatever ⌥ makes of it", () => {
+    expect(isQuitAndStopChord(cmd("œ", { altKey: true, code: "KeyQ" }))).toBe(
+      true,
+    );
+    expect(isQuitAndStopChord(cmd("q"))).toBe(false);
+    expect(
+      isQuitAndStopChord(
+        cmd("œ", { altKey: true, shiftKey: true, code: "KeyQ" }),
+      ),
+    ).toBe(false);
   });
 });

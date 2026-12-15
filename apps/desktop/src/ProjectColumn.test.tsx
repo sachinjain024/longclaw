@@ -19,6 +19,7 @@ const actions = {
   onSelect: () => {},
   onRenameTerminal: () => {},
   onMoveTerminal: () => {},
+  onCloseTerminal: () => {},
 };
 
 function column() {
@@ -78,6 +79,7 @@ describe("the terminal list (LC-291a 3.3)", () => {
       onSelect: vi.fn(),
       onRenameTerminal: vi.fn(),
       onMoveTerminal: vi.fn(),
+      onCloseTerminal: vi.fn(),
       ...over,
     };
     render(<ProjectColumn {...props} />);

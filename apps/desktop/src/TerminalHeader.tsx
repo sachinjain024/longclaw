@@ -10,7 +10,7 @@ import { renameTo } from "./terminalNames";
  * The status is its words for a screen reader. An ended shell's sentence
  * waits for 3.8, when the exit code exists and Return restarts the shell.
  * The three icon buttons are
- * the header's. Split and Close do their work in 5.1 and 3.6.
+ * the header's. Close does ⌘W's work (3.6); the splits do theirs in 5.1.
  */
 
 export function TerminalHeader(props: {
@@ -26,6 +26,8 @@ export function TerminalHeader(props: {
   showTicketChip: boolean;
   onRename: (id: string, name: string | undefined) => void;
   onOpenTicket?: (key: string) => void;
+  /** ⌘W's close, asking first when anything is running (3.6). */
+  onClose: (id: string) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
   // Pinned while the field is open, so a tab switch that blurs the field
@@ -74,9 +76,10 @@ export function TerminalHeader(props: {
       )}
       <HeaderStatus exited={props.exited} />
       <div className="toolbar-actions">
-        {/* The titles leave out the chords while a press does nothing. The
-          copy deck's `Split Vertically ⌘D`, `Split Horizontally ⇧⌘D` and
-          `Close Terminal ⌘W` come back with 5.1 and 3.6. */}
+        {/* The split titles leave out the chords while a press does
+          nothing: the copy deck's `Split Vertically ⌘D` and `Split
+          Horizontally ⇧⌘D` come back with 5.1. Until splits exist a terminal
+          has one pane, so Close carries ⌘W (`term.header.close.title.single`). */}
         <button
           type="button"
           tabIndex={0}
@@ -102,8 +105,9 @@ export function TerminalHeader(props: {
           tabIndex={0}
           className="icon-button"
           aria-label="Close terminal"
-          title="Close Terminal"
-          aria-disabled="true"
+          title="Close Terminal ⌘W"
+          aria-keyshortcuts="Meta+W"
+          onClick={() => props.onClose(props.id)}
         >
           <CloseIcon />
         </button>

@@ -24,7 +24,7 @@
  *   npm run a11y:audit                 # rows A1–A9, over the release build's sidebar
  *   npm run a11y:audit -- --only=A3    # one row while it is being written
  *   npm run a11y:audit -- --self-test  # break the build, expect the rows to fail
- *   npm run a11y:audit:terminals       # A10–A12, over a build with the terminals flag on
+ *   npm run a11y:audit:terminals       # A10–A13, over a build with the terminals flag on
  */
 
 import { mkdirSync } from "node:fs";
@@ -56,12 +56,12 @@ const TICKETS = Number(argument("tickets", "600"));
  * The npm script builds and runs in one environment, so the variable that
  * turned the flag on for `vite build` is the one read here. A flag-on build
  * has the rail where A2 and A8 walk the Starred and Local rows, so it runs its
- * own rows, A10 to A12, and a flag-off build runs the rest.
+ * own rows, A10 to A13, and a flag-off build runs the rest.
  */
 const TERMINALS_BUILD = process.env.LONGCLAW_TERMINALS === "1";
 const ONLY = argument(
   "only",
-  TERMINALS_BUILD ? "A10,A11,A12" : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
+  TERMINALS_BUILD ? "A10,A11,A12,A13" : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
 ).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
 /** 1440×900 is the matrix's window; halving the CSS viewport is A5's 200%. */
@@ -2828,6 +2828,192 @@ async function auditTerminalKeys(browser) {
   }
 }
 
+/* ---------- A13: closing a terminal and quitting with them stopped (LC-291a 3.6) ---------- */
+
+const CLOSE_KEYS =
+  "keyboard-focus-map.md:344-348 — ⌘W closes, asking first with focus on Cancel; Board does nothing; ⌥⌘Q asks, listing what will stop";
+
+/**
+ * ⌘W and ⌥⌘Q from the keyboard alone: an idle terminal closes at once; one
+ * running something asks, with focus on Cancel and held in the dialog, `Esc`
+ * cancelling back into the shell and Close closing it onto Board; ⌘W on
+ * Board does nothing; ⌥⌘Q and the app menu's item list what is running and
+ * ask the same way. What the harness's host was told is read back from
+ * `stubs/core.ts`.
+ */
+async function auditTerminalClose(browser) {
+  row("A13", "Closing a terminal and quitting with them stopped");
+  const { context, page } = await board(browser, {
+    query: { projects: "3", terminals: "1" },
+    // A button cannot take focus: the shell still can, so the row gets as
+    // far as the dialogs, which must then be seen not to open on Cancel.
+    selfTest: (target) =>
+      target.evaluate(() => {
+        window.HTMLButtonElement.prototype.focus = () => {};
+      }),
+  });
+  const inShell = () =>
+    page.evaluate(() => !!document.activeElement?.closest(".terminal-view"));
+  const dialogName = () =>
+    page.evaluate(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      const id = dialog?.getAttribute("aria-labelledby");
+      return id ? (document.getElementById(id)?.textContent ?? "") : "";
+    });
+  const closed = () => page.evaluate(() => window.terminalClosed ?? []);
+  const openTerminal = async () => {
+    await page.keyboard.press("Meta+t");
+    return page
+      .waitForFunction(
+        () => !!document.activeElement?.closest(".terminal-view"),
+        undefined,
+        { timeout: 5000 },
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+  };
+  const running = (ids) =>
+    page.evaluate((list) => {
+      window.terminalRunning = list;
+    }, ids);
+  try {
+    if (!(await builtWithTerminals(page))) return;
+    if (!(await openTerminal())) {
+      check("⌘T opens a terminal", false, "", CLOSE_KEYS);
+      return;
+    }
+    await settle(page);
+
+    // t1 runs something: ⌘W asks.
+    await running(["t1"]);
+    await page.keyboard.press("Meta+w");
+    await settle(page);
+    const asked = await dialogName();
+    const onOpen = await focused(page);
+    check(
+      "⌘W on a terminal running something asks, with focus on Cancel",
+      asked.startsWith("Close “") && onOpen.text === "Cancel",
+      `dialog=${JSON.stringify(asked)} focus=${where(onOpen)}`,
+      CLOSE_KEYS,
+    );
+    await page.keyboard.press("Tab");
+    const second = await focused(page);
+    await page.keyboard.press("Tab");
+    const wrapped = await focused(page);
+    check(
+      "Tab moves to Close and is held in the dialog",
+      second.text === "Close" && wrapped.text === "Cancel",
+      `tab=${where(second)} then=${where(wrapped)}`,
+      CLOSE_KEYS,
+    );
+    await page.keyboard.press("Escape");
+    await settle(page);
+    check(
+      "Esc cancels: nothing is closed, and the shell has focus again",
+      (await dialogName()) === "" &&
+        (await closed()).length === 0 &&
+        (await inShell()),
+      `closed=${JSON.stringify(await closed())} focus=${where(await focused(page))}`,
+      CLOSE_KEYS,
+    );
+
+    await page.keyboard.press("Meta+w");
+    await settle(page);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await settle(page);
+    await settle(page);
+    const landed = await focused(page);
+    const onBoard = await page.evaluate(
+      () =>
+        document.querySelector(".terminal-row") === null &&
+        document
+          .querySelector(".project-column .tab-link")
+          ?.getAttribute("aria-current") === "page",
+    );
+    check(
+      "Close closes it, Board is the tab, and focus is not lost",
+      JSON.stringify(await closed()) === '["t1"]' &&
+        onBoard &&
+        landed.tag !== "body",
+      `closed=${JSON.stringify(await closed())} board=${onBoard} focus=${where(landed)}`,
+      CLOSE_KEYS,
+    );
+
+    await page.keyboard.press("Meta+w");
+    await settle(page);
+    check(
+      "⌘W on Board does nothing",
+      (await dialogName()) === "" && (await closed()).length === 1,
+      `dialog=${JSON.stringify(await dialogName())} closed=${JSON.stringify(await closed())}`,
+      CLOSE_KEYS,
+    );
+
+    // t2 is idle: ⌘W closes it without asking.
+    await openTerminal();
+    await settle(page);
+    await page.keyboard.press("Meta+w");
+    await settle(page);
+    await settle(page);
+    check(
+      "⌘W on an idle terminal closes it at once",
+      (await dialogName()) === "" &&
+        JSON.stringify(await closed()) === '["t1","t2"]',
+      `closed=${JSON.stringify(await closed())}`,
+      CLOSE_KEYS,
+    );
+
+    // t3 runs something: ⌥⌘Q lists it and asks.
+    await openTerminal();
+    await settle(page);
+    await running(["t3"]);
+    await page.keyboard.press("Meta+Alt+KeyQ");
+    await settle(page);
+    const quitAsked = await dialogName();
+    const listed = await textOf(page, ".running-list");
+    const quitFocus = await focused(page);
+    check(
+      "⌥⌘Q lists what is running and asks, with focus on Cancel",
+      quitAsked === "Quit and stop all terminals?" &&
+        listed.includes("shell-3") &&
+        quitFocus.text === "Cancel",
+      `dialog=${JSON.stringify(quitAsked)} list=${JSON.stringify(listed)} focus=${where(quitFocus)}`,
+      CLOSE_KEYS,
+    );
+    await page.keyboard.press("Escape");
+    await settle(page);
+    check(
+      "Esc cancels the quit, back into the shell",
+      (await dialogName()) === "" &&
+        (await page.evaluate(() => window.quitAndStop ?? 0)) === 0 &&
+        (await inShell()),
+      `focus=${where(await focused(page))}`,
+      CLOSE_KEYS,
+    );
+
+    // The app menu's item asks the same way.
+    await page.evaluate(() =>
+      window.menuEvents?.["longclaw://quit-and-stop"]?.({ payload: null }),
+    );
+    await settle(page);
+    const fromMenu = await dialogName();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await settle(page);
+    check(
+      "the menu's Quit and Stop All Terminals asks too, and Quit and Stop quits",
+      fromMenu === "Quit and stop all terminals?" &&
+        (await page.evaluate(() => window.quitAndStop ?? 0)) === 1,
+      `dialog=${JSON.stringify(fromMenu)} quit=${await page.evaluate(() => window.quitAndStop ?? 0)}`,
+      CLOSE_KEYS,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 const AUDITS = [
   ["A1", auditLifecycle],
   ["A2", auditFocusOrder],
@@ -2841,6 +3027,7 @@ const AUDITS = [
   ["A10", auditRail],
   ["A11", auditColumn],
   ["A12", auditTerminalKeys],
+  ["A13", auditTerminalClose],
 ];
 
 async function main() {

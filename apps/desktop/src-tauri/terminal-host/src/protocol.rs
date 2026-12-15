@@ -22,6 +22,8 @@
 //! | `resize` | none                                               |
 //! | `list`   | `terminals`                                        |
 //! | `clear`  | none; each attached stream gets `cleared`          |
+//! | `close`  | `closed`; the terminal's processes are hung up and it leaves the list |
+//! | `stop`   | `stopped`, once every terminal's processes have gone |
 //! | `handoff` | the handoff stream (`handoff.rs`), then the host exits |
 //!
 //! A request the host refuses is answered with an `error`, in ADR 0010's shape
@@ -43,8 +45,9 @@ use serde_json::Value;
 /// The version `hello` reports. A change to any shape other than `hello`
 /// raises it. 2 added the handoff (`handoff`, `adopted`, `received`).
 /// 3 adds the app's CLI directory to create. 4 adds `clear`, and each
-/// terminal's title, folder and command to `terminals`.
-pub const PROTOCOL_VERSION: u32 = 4;
+/// terminal's title, folder and command to `terminals`. 5 adds `close` and
+/// `stop`, and whether each terminal is running something to `terminals`.
+pub const PROTOCOL_VERSION: u32 = 5;
 
 /// The largest header or payload either side accepts.
 pub const MAX_FRAME: u32 = 16 * 1024 * 1024;
@@ -122,6 +125,14 @@ pub enum Request {
     Clear {
         id: TerminalId,
     },
+    /// ⌘W (LC-291a 3.6): hang up every process on the terminal, the shell
+    /// included, kill whichever is left after a grace, and forget it.
+    Close {
+        id: TerminalId,
+    },
+    /// _Quit and Stop All Terminals_ (3.6): close every terminal, and answer
+    /// once all of their processes have gone.
+    Stop,
     /// From a newer host in receive mode: send me your terminals
     /// (`handoff.rs`). The answer is the handoff stream, not a frame.
     Handoff,
@@ -178,6 +189,13 @@ pub enum Message {
     Terminals {
         terminals: Vec<TerminalInfo>,
     },
+    /// The terminal is closed: it is no longer listed, and its processes are
+    /// on their way out.
+    Closed {
+        id: TerminalId,
+    },
+    /// Every terminal is closed, and every process that was on one has gone.
+    Stopped,
     Error(HostError),
 }
 
@@ -200,6 +218,11 @@ pub struct TerminalInfo {
     /// The foreground process's command line, as its name shows it.
     #[serde(default)]
     pub command: Option<String>,
+    /// Whether anything besides the shell is on the terminal: a foreground
+    /// job or a background one (`jobs.rs`, the running rule). ⌘W warns when
+    /// it is.
+    #[serde(default)]
+    pub running: bool,
 }
 
 /// A refused request, in ADR 0010's shape.
@@ -392,6 +415,22 @@ mod tests {
                 })
                 .unwrap(),
                 json!({ "type": "exit", "id": "t1", "code": 3, "signal": null }),
+            ),
+            (
+                serde_json::to_value(Request::Close { id: id("t1") }).unwrap(),
+                json!({ "type": "close", "id": "t1" }),
+            ),
+            (
+                serde_json::to_value(Message::Closed { id: id("t1") }).unwrap(),
+                json!({ "type": "closed", "id": "t1" }),
+            ),
+            (
+                serde_json::to_value(Request::Stop).unwrap(),
+                json!({ "type": "stop" }),
+            ),
+            (
+                serde_json::to_value(Message::Stopped).unwrap(),
+                json!({ "type": "stopped" }),
             ),
             (
                 serde_json::to_value(Message::Error(

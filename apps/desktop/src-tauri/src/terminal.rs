@@ -1,11 +1,14 @@
 //! The app's side of a terminal (LC-291a, checklist 3.1), behind the
 //! `terminals` feature: the frame a pane's output reaches the webview in, the
 //! host client that fills it (`client.rs`), the commands over both
-//! (`commands.rs`), and the rule a link must pass to be opened. The webview
+//! (`commands.rs`), the native menu's Close Window and Quit and Stop All
+//! Terminals (`menu.rs`), and the rule a link must pass to be opened. The webview
 //! never opens a socket (spec § Modules, the host client).
 
 pub mod client;
 pub mod commands;
+#[cfg(target_os = "macos")]
+pub mod menu;
 
 use serde::Serialize;
 
@@ -164,6 +167,7 @@ mod json_contract_tests {
                 title: None,
                 cwd: Some("/Users/me/longclaw".to_owned()),
                 command: Some("npm run dev".to_owned()),
+                running: true,
             },
             TerminalSummary {
                 id: "t2".to_owned(),
@@ -171,6 +175,7 @@ mod json_contract_tests {
                 title: Some("build".to_owned()),
                 cwd: None,
                 command: None,
+                running: false,
             },
         ];
         assert_eq!(

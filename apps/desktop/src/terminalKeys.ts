@@ -88,6 +88,28 @@ export function isFindChord(event: KeyPress): boolean {
   );
 }
 
+/** ⌘W, which closes the open terminal and does nothing on Board (3.6). */
+export function isCloseChord(event: KeyPress): boolean {
+  return (
+    event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === "w"
+  );
+}
+
+/** ⌥⌘Q, _Quit and Stop All Terminals_ (3.6), by the physical key: ⌥Q is `œ`. */
+export function isQuitAndStopChord(event: KeyPress): boolean {
+  return (
+    event.metaKey &&
+    event.altKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    letter(event) === "q"
+  );
+}
+
 /** The class of the box xterm draws a pane into: what "inside a terminal" means. */
 export const TERMINAL_VIEW_CLASS = "terminal-view";
 

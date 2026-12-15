@@ -1143,10 +1143,20 @@ pub fn run() {
             // Tauri installs its default menu on macOS on its own; this is that
             // menu with the zoom items added to View (LC-258c).
             #[cfg(target_os = "macos")]
-            app.set_menu(zoom::menu_with_zoom(app.handle())?)?;
+            {
+                let menu = zoom::menu_with_zoom(app.handle())?;
+                // ⌘W is the terminal's, and ⌥⌘Q stops them (LC-291a 3.6).
+                #[cfg(feature = "terminals")]
+                let menu = terminal::menu::with_terminals(app.handle(), menu)?;
+                app.set_menu(menu)?;
+            }
             Ok(())
         })
-        .on_menu_event(zoom::on_menu_event)
+        .on_menu_event(|app, event| {
+            #[cfg(all(feature = "terminals", target_os = "macos"))]
+            terminal::menu::on_menu_event(app, &event);
+            zoom::on_menu_event(app, event);
+        })
         .invoke_handler(tauri::generate_handler![
             list_projects,
             register_project,
@@ -1206,6 +1216,10 @@ pub fn run() {
             terminal::commands::terminal_detach,
             #[cfg(feature = "terminals")]
             terminal::commands::terminal_open_link,
+            #[cfg(feature = "terminals")]
+            terminal::commands::terminal_close,
+            #[cfg(feature = "terminals")]
+            terminal::commands::terminal_quit_and_stop,
             report_visible_ui,
             read_preferences,
             write_preferences,

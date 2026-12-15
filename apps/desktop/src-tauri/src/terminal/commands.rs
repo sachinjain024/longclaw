@@ -1,6 +1,7 @@
 //! The terminal's commands (LC-291a, spec § IPC), behind the `terminals`
 //! feature: create, list, attach (a pane's `Channel`), input, resize, clear,
-//! detach, and opening a link a pane was ⌘-clicked on.
+//! detach, close, quitting with every terminal stopped, and opening a link a
+//! pane was ⌘-clicked on.
 //!
 //! Each runs its work through `run_off_thread`: a plain Tauri command runs on
 //! the main thread, and these wait on the host's socket — or, for the first,
@@ -78,6 +79,46 @@ pub async fn terminal_list(terminals: State<'_, Terminals>) -> AppResult<Vec<Ter
 pub async fn terminal_clear(id: String, terminals: State<'_, Terminals>) -> AppResult<()> {
     let client = terminals.client()?;
     run_off_thread(move || client.clear(&id)).await
+}
+
+/// ⌘W, the header's Close and the row menu's _Close Terminal_ (LC-291a 3.6):
+/// everything on the terminal is stopped. The webview has already asked, when
+/// anything was running.
+#[tauri::command]
+pub async fn terminal_close(id: String, terminals: State<'_, Terminals>) -> AppResult<()> {
+    let client = terminals.client()?;
+    run_off_thread(move || client.close(&id)).await
+}
+
+/// _Quit and Stop All Terminals_ (LC-291a 3.6): every terminal is closed and
+/// its processes are gone, the host's launchd job is booted out so nothing
+/// restarts it, and the app quits. ⌘Q is the quit that leaves them running.
+///
+/// The job is booted out even when stopping failed: what was asked for is
+/// that nothing keeps running, and booting out ends the host, which hangs up
+/// every terminal it holds.
+#[tauri::command]
+pub async fn terminal_quit_and_stop(
+    app: tauri::AppHandle,
+    terminals: State<'_, Terminals>,
+) -> AppResult<()> {
+    let client = terminals.client().ok();
+    let stopped = run_off_thread(move || match client {
+        Some(client) => client.stop_all(),
+        None => Ok(()),
+    })
+    .await;
+    if let Err(error) = &stopped {
+        eprintln!("longclaw: stopping the terminals failed, booting the host out: {error:?}");
+    }
+    // A job that is not loaded answers an error, and has nothing to boot out.
+    let _ = run_off_thread(|| {
+        let _ = longclaw_terminal_host::agent::bootout(longclaw_terminal_host::agent::LABEL);
+        Ok(())
+    })
+    .await;
+    app.exit(0);
+    Ok(())
 }
 
 /// Attach the pane whose frames go to `on_frame`, and answer its attachment,
