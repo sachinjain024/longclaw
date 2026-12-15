@@ -273,6 +273,19 @@ describe("the rail's + tile in the app (LC-291a 1.2)", () => {
 });
 
 describe("opening a terminal (LC-291a 3.2)", () => {
+  it("explains why ⌘T cannot start a shell in a missing folder", async () => {
+    vi.mocked(api.listProjects).mockResolvedValue([
+      { ...registry[0], reachable: false },
+    ]);
+    render(<App />);
+    await screen.findByText("Folder not found");
+    fireEvent.keyDown(document, { key: "t", metaKey: true });
+    expect(api.createTerminal).not.toHaveBeenCalled();
+    expect(
+      screen.getByText("Locate the project's folder to open a terminal"),
+    ).toBeTruthy();
+  });
+
   it.each(["⌘T", "New terminal", "New Terminal", "palette"])(
     "starts a shell for the selected project from %s",
     async (action) => {

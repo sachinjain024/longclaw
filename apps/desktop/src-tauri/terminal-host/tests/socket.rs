@@ -181,6 +181,24 @@ fn the_bundled_command_follows_installed_commands_on_path() {
 }
 
 #[test]
+fn the_bundled_command_is_optional_when_its_folder_cannot_go_on_path() {
+    let host = Host::start();
+    let mut client = host.client();
+    client.send(Request::Create {
+        size: SIZE,
+        cwd: Some(host.dir.clone()),
+        cli_dir: Some("/Apps:Local/LongClaw.app/Contents/MacOS".into()),
+        ticket: None,
+    });
+    let (Message::Created { id, .. }, _) = client.recv() else {
+        panic!("expected a terminal")
+    };
+    client.attach(&id);
+    client.type_line(&id, "echo alive-$((1+1))");
+    client.output_until("alive-2");
+}
+
+#[test]
 fn a_missing_project_root_refuses_creation_instead_of_opening_at_home() {
     let host = Host::start();
     let mut client = host.client();

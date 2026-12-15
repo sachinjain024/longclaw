@@ -53,6 +53,8 @@ pub async fn terminal_create(
 ) -> AppResult<CreatedTerminal> {
     let client = terminals.client()?;
     let project = state.find_project(&project_id)?;
+    // The registry looks up the stored id, then refreshes it from disk.
+    // A different project may now occupy the registered folder.
     if !project.reachable || project.id != project_id {
         return Err(AppError::new(
             ErrorCode::ProjectUnavailable,

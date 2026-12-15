@@ -101,7 +101,11 @@ import { OwlMark } from "./OwlMark";
 import { splitPath, tildeAbbreviate } from "./pathDisplay";
 import { sectionMoveOf, type ProjectLanding } from "./projectOrder";
 import { keyshortcutsFor, projectInitial } from "./projectDisplay";
-import { ProjectColumn, terminalName } from "./ProjectColumn";
+import {
+  MISSING_TERMINAL_FOLDER,
+  ProjectColumn,
+  terminalName,
+} from "./ProjectColumn";
 import { ProjectRail } from "./ProjectRail";
 import { ProjectSettings } from "./ProjectSettings";
 import { QuickCreate } from "./QuickCreate";
@@ -613,7 +617,13 @@ export function App() {
     [activeProjectId],
   );
   const newTerminal = useCallback(() => {
-    if (!TERMINALS || !project?.reachable) return;
+    if (!TERMINALS || !project) return;
+    if (!project.reachable) {
+      useMutationStore
+        .getState()
+        .raise({ message: MISSING_TERMINAL_FOLDER, tone: "danger" });
+      return;
+    }
     const projectId = project.id;
     // Start at xterm's default size. Its first fit resizes the PTY.
     void createTerminal(projectId, { cols: 80, rows: 24 }).then(
@@ -932,7 +942,10 @@ export function App() {
         });
         return;
       }
-      if (event.key !== "Escape" || layerOpen || !filtering) return;
+      // Board keeps its filter and open ticket while a terminal is selected
+      // (LC-291a, story 15), including when focus is on a sidebar row.
+      if (event.key !== "Escape" || selectedTerminal || layerOpen || !filtering)
+        return;
       clearFilter();
     };
     document.addEventListener("keydown", onKeyDown);
@@ -952,6 +965,7 @@ export function App() {
     project,
     projectMenu,
     selectedKey,
+    selectedTerminal,
     settingsMenuOpen,
     settingsOpen,
     unreachable,

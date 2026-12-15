@@ -176,9 +176,11 @@ pub fn spawn(spawn: Spawn) -> io::Result<Shell> {
         // Keep installed copies ahead of the bundle, even under launchd.
         let path =
             std::env::var_os("PATH").unwrap_or_else(|| "/usr/bin:/bin:/usr/sbin:/sbin".into());
-        let path = std::env::join_paths(std::env::split_paths(&path).chain([dir]))
-            .map_err(io::Error::other)?;
-        command.env("PATH", path);
+        // A colon in a folder name cannot be represented in PATH. In that
+        // case leave the inherited path alone and still open the shell.
+        if let Ok(path) = std::env::join_paths(std::env::split_paths(&path).chain([dir])) {
+            command.env("PATH", path);
+        }
     }
     command
         .arg0(format!("-{name}"))

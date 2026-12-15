@@ -1,5 +1,8 @@
 import { ViewGlyph } from "./ViewGlyph";
 
+export const MISSING_TERMINAL_FOLDER =
+  "Locate the project's folder to open a terminal";
+
 /**
  * The project column's tab list, under the identity header (LC-291a 1.3): Board,
  * then the project's Terminals. Behind the `terminals` flag, in the place the
@@ -17,9 +20,7 @@ export function ProjectColumn(props: {
   selected?: string;
   onSelect: (id?: string) => void;
 }) {
-  const refusal = props.unreachable
-    ? "Locate the project's folder to open a terminal"
-    : undefined;
+  const refusal = props.unreachable ? MISSING_TERMINAL_FOLDER : undefined;
   function tab(name: string, id?: string) {
     const current = props.selected === id;
     return (
