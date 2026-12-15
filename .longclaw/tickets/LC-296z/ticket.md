@@ -3,14 +3,14 @@ format: longclaw.ticket/v1
 id: 531f2aea-91a8-40dd-aa1c-ab2c4536614a
 key: LC-296z
 title: CommandLineInstall focus test reads activeElement before the focus effect runs, and flakes on CI
-status: todo
+status: in_review
 priority: p3
 labels:
   - frontend
   - ready-for-agent
 type: bug
 created_at: 2026-12-15T10:45:38.202Z
-updated_at: 2026-12-15T10:45:38.202Z
+updated_at: 2026-12-15T10:52:08.629Z
 ---
 
 `CommandLineInstall.test.tsx` › *installing through the administrator prompt* › **returns focus to the pane's primary when the sheet closes without an install** is flaky on CI. It failed the Desktop quality gate on PR #128 (run 49519457571, attempt 1, head `e69a0ed`), a PR that does not touch the file:
@@ -37,9 +37,9 @@ The component is right: in the app, focus does reach the button. Only the test r
 
 ## What a fix has to do
 
-- [ ] Wait for focus, not for the button: `await waitFor(() => expect(document.activeElement).toBe(retry))`, or an equivalent that waits on the effect.
-- [ ] Check the file's sibling focus tests (the `after the password sheet, in the %s` describe, both surfaces) for the same `findBy…` then synchronous `activeElement` shape, and fix them the same way.
-- [ ] Do not change `useFocusAfterSheet` to focus synchronously in order to green the test. The passive effect is not the defect.
+- [x] Wait for focus, not for the button: `await waitFor(() => expect(document.activeElement).toBe(retry))`, or an equivalent that waits on the effect.
+- [x] Check the file's sibling focus tests (the `after the password sheet, in the %s` describe, both surfaces) for the same `findBy…` then synchronous `activeElement` shape, and fix them the same way.
+- [x] Do not change `useFocusAfterSheet` to focus synchronously in order to green the test. The passive effect is not the defect.
 
 ## Activity
 
@@ -53,4 +53,36 @@ actor:
   name: Claude Code
 -->
 ### Claude Code created this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3ea60623
+kind: update
+occurred_at: 2026-12-15T10:51:19.584Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: todo
+    to: in_progress
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f4062475
+kind: update
+occurred_at: 2026-12-15T10:52:08.629Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: in_progress
+    to: in_review
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
