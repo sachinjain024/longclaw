@@ -144,14 +144,24 @@ const dieBeforeSubmit = (status) =>
    The upload is spent and the ticket exists, so the one wrong move from here is
    a rebuild: it re-signs a new CDHash and abandons the ticket just earned. Any
    status can land here, 65 included (Apple accepted, but the ticket was not yet
-   served), so this does not claim to know which. */
-const dieAfterAccept = (status) =>
+   served), so this does not claim to know which.
+
+   `stapleBySwap` throwing lands here too: a copy or a rename failing is no
+   more a reason to rebuild than a status is. Every throw but one leaves the
+   bundle exactly as found. The exception is a swap whose put-back also failed,
+   which leaves the bundle path empty and names where the original is. So the
+   path existing is what decides which of the two this says. The exit-73
+   repair is about a status, so a throw is not shown it. */
+const dieAfterAccept = (failure, { repair = false } = {}) =>
   die(
-    `Stapling the app after Apple accepted it: stapler exited ${status ?? "on a signal"}.\n` +
+    `Stapling the app after Apple accepted it: ${failure}.\n` +
       "  The submission already finished and Apple holds a ticket for this exact build.\n" +
-      `  ${APP_BUNDLE} was left as it was — the staple went to a copy, which was discarded.\n` +
+      (existsSync(APP_BUNDLE)
+        ? `  ${APP_BUNDLE} was left as it was; stapler is only ever handed a copy.\n`
+        : `  ${APP_BUNDLE} is not in place. Move the original back from where the first line\n` +
+          "  says it is before anything else; it still carries its signature.\n") +
       "  Do not rebuild: a rebuild re-signs the app and this ticket no longer applies.\n" +
-      `${stapleRepair}\n` +
+      (repair ? `${stapleRepair}\n` : "") +
       "  Then run this again with --no-build, which staples the ticket that already exists\n" +
       "  without uploading again.",
   );
@@ -257,8 +267,16 @@ try {
       "--wait",
     ]);
     console.log("\n▸ Stapling the app");
-    const stapling = stapleBySwap(APP_BUNDLE);
-    if (stapling.verdict !== "stapled") dieAfterAccept(stapling.status);
+    let stapling;
+    try {
+      stapling = stapleBySwap(APP_BUNDLE);
+    } catch (error) {
+      dieAfterAccept(error instanceof Error ? error.message : String(error));
+    }
+    if (stapling.verdict !== "stapled")
+      dieAfterAccept(`stapler exited ${stapling.status ?? "on a signal"}`, {
+        repair: true,
+      });
   }
   if (!stapled(APP_BUNDLE)) die("the app still has no stapled ticket");
 

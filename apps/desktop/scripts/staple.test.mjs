@@ -125,6 +125,18 @@ describe("stapleBySwap", () => {
     };
   };
 
+  it("leaves the bundle as found when it cannot be moved aside", () => {
+    expect(() =>
+      stapleBySwap(bundle, {
+        copy,
+        staple: stapler(0),
+        rename: renameFailing(1),
+      }),
+    ).toThrow(/rename 1 refused/);
+    expect(readFileSync(ticket(bundle), "utf8")).toBe("old ticket");
+    expect(readdirSync(root)).toEqual(["LongClaw.app"]);
+  });
+
   it("puts the original back when the stapled copy cannot be swapped in", () => {
     expect(() =>
       stapleBySwap(bundle, {
