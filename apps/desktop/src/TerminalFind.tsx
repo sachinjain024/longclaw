@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type Ref } from "react";
 
 /**
  * ⌘F in a terminal: finds in the pane's scrollback with xterm's search
@@ -7,8 +7,8 @@ import { useState } from "react";
  * It floats over the pane's top right rather than taking a row, because a
  * row would shrink the pane and resize the PTY under whatever is running.
  * Typing finds from the match it is on; Return steps forward, ⇧Return back.
- * Its field is not the shell, so `Esc` here is its own: it closes the bar and
- * the pane takes focus back.
+ * Nothing in it is the shell, so `Esc` anywhere in the bar, its buttons
+ * included, is its own: it closes the bar and the pane takes focus back.
  */
 export function TerminalFind(props: {
   /** The terminal's name, for the field's label. */
@@ -20,6 +20,8 @@ export function TerminalFind(props: {
   ) => boolean;
   onClear: () => void;
   onClose: () => void;
+  /** The field, so ⌘F with the bar already open can go back to it. */
+  ref?: Ref<HTMLInputElement>;
 }) {
   const [query, setQuery] = useState("");
   const [missing, setMissing] = useState(false);
@@ -30,8 +32,18 @@ export function TerminalFind(props: {
   }
 
   return (
-    <div className="terminal-find" role="search">
+    <div
+      className="terminal-find"
+      role="search"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        props.onClose();
+      }}
+    >
       <input
+        ref={props.ref}
         autoFocus
         className="input compact"
         type="text"
@@ -54,14 +66,9 @@ export function TerminalFind(props: {
           setMissing(!props.onFind(next, "next", { incremental: true }));
         }}
         onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            step(event.shiftKey ? "previous" : "next");
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            props.onClose();
-          }
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          step(event.shiftKey ? "previous" : "next");
         }}
       />
       <span className="terminal-find-status" role="status">

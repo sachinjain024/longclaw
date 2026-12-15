@@ -98,10 +98,10 @@ export function TerminalView(props: {
     (direction === "next"
       ? search.current?.findNext(query, options)
       : search.current?.findPrevious(query, options)) ?? false;
-  const clearFind = () => {
-    search.current?.clearDecorations();
-    terminal.current?.clearSelection();
-  };
+  // Decorations only. Without the `decorations` option the add-on shows a
+  // match by selecting it, and that selection is kept so the match just
+  // found can still be copied with ⌘C after the bar closes.
+  const clearFind = () => search.current?.clearDecorations();
   useImperativeHandle(
     ref,
     () => ({
@@ -115,7 +115,7 @@ export function TerminalView(props: {
   const [menuAt, setMenuAt] = useState<Point>();
   const [finding, setFinding] = useState(false);
   // ⌘F again, with the bar already open, goes back to its field.
-  const findBar = useRef<HTMLDivElement>(null);
+  const findField = useRef<HTMLInputElement>(null);
   const paneActions: PaneActions = {
     selection: () => terminal.current?.getSelection() ?? "",
     paste: (text) => terminal.current?.paste(text),
@@ -246,8 +246,10 @@ export function TerminalView(props: {
           event.preventDefault();
           event.stopPropagation();
           if (!finding) setFinding(true);
-          else findBar.current?.querySelector("input")?.select();
-          findBar.current?.querySelector("input")?.focus();
+          else {
+            findField.current?.focus();
+            findField.current?.select();
+          }
         }}
         onContextMenu={(event) => {
           event.preventDefault();
@@ -256,8 +258,9 @@ export function TerminalView(props: {
       >
         <div className={TERMINAL_VIEW_CLASS} ref={host} />
         {finding && (
-          <div ref={findBar} className="terminal-find-anchor">
+          <div className="terminal-find-anchor">
             <TerminalFind
+              ref={findField}
               name={props.name}
               onFind={find}
               onClear={clearFind}

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TerminalFind } from "./TerminalFind";
 
@@ -78,6 +79,36 @@ describe("finding in a terminal's scrollback (LC-291a 3.5)", () => {
     expect(heard).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Close find" }));
     expect(close).toHaveBeenCalledTimes(2);
+  });
+
+  it("closes on Esc from any of its buttons, without the app hearing it", () => {
+    const { close } = setup();
+    const heard = vi.fn();
+    document.addEventListener("keydown", heard);
+    for (const name of ["Previous match", "Next match", "Close find"]) {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.keyDown(button, { key: "Escape" });
+    }
+    document.removeEventListener("keydown", heard);
+    expect(close).toHaveBeenCalledTimes(3);
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it("hands its field to a ref, so ⌘F can go back to it", () => {
+    const field = createRef<HTMLInputElement>();
+    render(
+      <TerminalFind
+        ref={field}
+        name="zsh"
+        onFind={() => true}
+        onClear={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    expect(field.current).toBe(
+      screen.getByRole("textbox", { name: "Find in zsh" }),
+    );
   });
 
   it("puts its buttons in the Tab order", () => {

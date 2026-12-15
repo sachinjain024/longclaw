@@ -7915,6 +7915,8 @@ html.theme-transition *::after {
   min-width: 0;
   min-height: 0;
   flex: 1;
+  /* The anchor for ⌘F's search, which floats over the top right (3.5). */
+  position: relative;
   padding: var(--lc-space-2) var(--lc-space-3);
   background: var(--lc-terminal-background);
   color: var(--lc-terminal-foreground);
@@ -7932,10 +7934,6 @@ html.theme-transition *::after {
 /* ⌘F's scrollback search (LC-291a 3.5). It floats over the pane's top right
    rather than taking a row, which would shrink the pane and resize the PTY.
    It is an app surface on the tile, so it names its own ink. */
-.terminal-pane {
-  position: relative;
-}
-
 .terminal-find-anchor {
   position: absolute;
   top: var(--lc-space-2);
@@ -7948,7 +7946,7 @@ html.theme-transition *::after {
   gap: var(--lc-space-1);
   border: 1px solid var(--lc-line);
   border-radius: var(--lc-radius-panel);
-  padding: 4px;
+  padding: var(--lc-space-1);
   color: var(--lc-ink);
   background: var(--lc-raised);
   box-shadow: var(--lc-shadow-menu);

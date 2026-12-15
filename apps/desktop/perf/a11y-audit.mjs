@@ -2811,10 +2811,14 @@ async function auditTerminalKeys(browser) {
       `ready=${JSON.stringify(found)} readyxyz=${JSON.stringify(missing)}`,
       SHELL_KEYS,
     );
+    // From a button rather than the field: the bar's Esc is the bar's
+    // wherever focus is in it.
+    await page.keyboard.press("Tab");
+    const button = await focused(page);
     await page.keyboard.press("Escape");
     await settle(page);
     check(
-      "Esc closes the search and the shell has focus again",
+      `Esc on ${where(button)} closes the search and the shell has focus again`,
       !(await visible(page, ".terminal-find")) && (await inShell()),
       `focus=${where(await focused(page))}`,
       SHELL_KEYS,

@@ -330,7 +330,7 @@ This section is appended so that no cited line above it moves.
 - **⌘F in a pane** opens the scrollback search over the pane's top right, its
   field focused; ⌘F again selects the query. Typing finds as it goes, `Return`
   and `⇧Return` step to the next and previous match, and its buttons are Tab
-  stops. Its field is not the shell, so `Esc` there closes the search and
+  stops. Nothing in it is the shell, so `Esc` in it closes the search and
   focus goes back to the shell.
 - **⌘T** opens a terminal in the current project and selects it; so does the
   **+** on the Terminals heading (scene K, variant A), a Tab stop with an
