@@ -44,12 +44,15 @@ impl Terminals {
     }
 }
 
+/// _New Terminal_ (LC-291a 3.2), and from a ticket (3.7): `ticket` is the
+/// key its shell is started for, set in it as `LONGCLAW_TICKET`.
 #[tauri::command]
 pub async fn terminal_create(
     project_id: String,
     state: State<'_, crate::AppState>,
     cols: u16,
     rows: u16,
+    ticket: Option<String>,
     terminals: State<'_, Terminals>,
 ) -> AppResult<CreatedTerminal> {
     let client = terminals.client()?;
@@ -63,7 +66,21 @@ pub async fn terminal_create(
             true,
         ));
     }
-    run_off_thread(move || client.create(Size { cols, rows }, Some(project.root_path.into()))).await
+    // A key is the one thing this puts in a shell's environment from the
+    // webview, so it is held to a key's shape: never a line, never a NUL.
+    if let Some(key) = &ticket {
+        if !crate::core::storage::valid_ticket_key(key) {
+            return Err(AppError::new(
+                ErrorCode::TicketNotFound,
+                "A terminal can only be started for a ticket key.",
+                false,
+            ));
+        }
+    }
+    run_off_thread(move || {
+        client.create(Size { cols, rows }, Some(project.root_path.into()), ticket)
+    })
+    .await
 }
 
 /// Every terminal the host holds, with what its automatic name is made of

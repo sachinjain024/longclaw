@@ -11,6 +11,7 @@ import { belowAnchor, useFocusReturn, usePointPlacement } from "./popover";
 import type { Point } from "./popover";
 import { opensContextMenu } from "./TicketContextMenu";
 import { renameTo } from "./terminalNames";
+import { splitNumber } from "./ticketTerminals";
 
 /** One row of the list: the name it goes by, and the automatic one. */
 export interface TerminalRow {
@@ -19,6 +20,10 @@ export interface TerminalRow {
   name: string;
   /** The automatic name, the rename field's placeholder (`rename.placeholder`). */
   automatic: string;
+  /** The ticket it was started from (3.7), for _Open Ticket_. */
+  ticket?: string;
+  /** `ticketTerminalBase`: the name a later one's number is added to. */
+  base?: string;
 }
 
 /**
@@ -34,9 +39,10 @@ export interface TerminalRow {
  *   not the shell, so `Esc` is the app's.
  * - A drag or `⌥↑` / `⌥↓` reorders; new terminals arrive at the bottom.
  * - Right-click, `⇧F10` or the context-menu key opens the row's menu:
- *   _Rename_, a rule, then _Close Terminal_ (3.6). Its other rows arrive with
- *   what they do: the splits (5.1), _Open Ticket_ (3.7) and _Restart Shell_
- *   (3.8).
+ *   _Rename_, _Open Ticket KEY_ on a ticket's terminal (3.7), a rule, then
+ *   _Close Terminal_ (3.6). Its other rows arrive with what they do: the
+ *   splits (5.1) and _Restart Shell_ (3.8).
+ * - A ticket terminal's number stays clear of the ellipsis (3.7).
  */
 export function TerminalList(props: {
   rows: readonly TerminalRow[];
@@ -48,6 +54,8 @@ export function TerminalList(props: {
   onMove: (id: string, landing: number) => void;
   /** _Close Terminal_: ⌘W's close, asking first when anything runs (3.6). */
   onClose: (id: string) => void;
+  /** _Open Ticket KEY_, on a ticket's terminal (3.7). */
+  onOpenTicket: (id: string, key: string) => void;
 }) {
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
   const [focusId, setFocusId] = useState<string>();
@@ -237,7 +245,7 @@ export function TerminalList(props: {
                 <span className="tab-glyph" aria-hidden="true">
                   ›_
                 </span>
-                <span className="tab-name">{row.name}</span>
+                <TerminalName name={row.name} base={row.base} />
               </button>
             )}
           </div>
@@ -250,6 +258,7 @@ export function TerminalList(props: {
           point={menu.point}
           anchor={rowRefs.current.get(menu.id) ?? null}
           onRename={() => setRenaming(menu.id)}
+          onOpenTicket={(key) => props.onOpenTicket(menu.id, key)}
           onCloseTerminal={() => props.onClose(menu.id)}
           onClose={() => setMenu(undefined)}
         />
@@ -305,9 +314,11 @@ function RowMenu(props: {
   point?: Point;
   anchor: HTMLElement | null;
   onRename: () => void;
+  onOpenTicket: (key: string) => void;
   onCloseTerminal: () => void;
   onClose: () => void;
 }) {
+  const ticket = props.row.ticket;
   useFocusReturn(props.anchor);
   const popover = useRef<HTMLDivElement>(null);
   const [origin] = useState(
@@ -321,6 +332,16 @@ function RowMenu(props: {
       label: "Rename",
       run: props.onRename,
     },
+    ...(ticket
+      ? [
+          {
+            kind: "action" as const,
+            id: "open-ticket",
+            label: `Open Ticket ${ticket}`,
+            run: () => props.onOpenTicket(ticket),
+          },
+        ]
+      : []),
     { kind: "rule", id: "close-rule" },
     {
       kind: "action",
@@ -339,5 +360,20 @@ function RowMenu(props: {
       popoverRef={popover}
       onDismiss={props.onClose}
     />
+  );
+}
+
+/**
+ * A terminal's name in a row or the header: the text shortens and a ticket
+ * terminal's number does not (LC-291a 3.7), so `LC-7 · Fix the drag 2` is never
+ * cut to `LC-7 · Fix the dr…`.
+ */
+export function TerminalName(props: { name: string; base?: string }) {
+  const { text, number } = splitNumber(props.name, props.base);
+  return (
+    <>
+      <span className="tab-name">{text}</span>
+      {number && <span className="term-name-n">{number}</span>}
+    </>
   );
 }

@@ -122,6 +122,8 @@
     "board-card-acknowledged": 136,
     "board-card-properties": 132,
     "board-card-acknowledged-properties": 160,
+    "board-card-two-rows": 132,
+    "board-card-acknowledged-two-rows": 160,
     "statusbar": 26,
     "board-stack": "calc(100vh - 149px)",
     "panel-gutter": 16,

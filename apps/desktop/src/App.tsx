@@ -55,6 +55,15 @@ import { dropEdge, gapUnder, landingFor, reordered } from "./checklistOrder";
 import { automaticName, UNNAMED } from "./terminalNames";
 import { TerminalHeader } from "./TerminalHeader";
 import {
+  type TicketTerminalMenu,
+  type TicketTerminalRow,
+} from "./ticketTerminalMenu";
+import {
+  terminalStatusWords,
+  ticketTerminalBase,
+  ticketTerminalName,
+} from "./ticketTerminals";
+import {
   canDockTicketPanel,
   cycleTab,
   layerIsOpen,
@@ -279,6 +288,8 @@ type ProjectTerminals = {
   ids: string[];
   selected?: string;
   names?: Record<string, string>;
+  /** The ticket each was started from, by id (3.7): `LONGCLAW_TICKET`. */
+  tickets?: Record<string, string>;
 };
 
 /** How often the sidebar asks the host what its terminals are running. */
@@ -724,9 +735,22 @@ export function App() {
     () =>
       (tabs?.ids ?? []).map((id) => {
         const automatic = automaticName(summaries.get(id));
-        return { id, automatic, name: tabs?.names?.[id] ?? automatic };
+        const ticket = tabs?.tickets?.[id];
+        const row = ticket
+          ? tickets.find((one) => one.key === ticket)
+          : undefined;
+        return {
+          id,
+          automatic,
+          name: tabs?.names?.[id] ?? automatic,
+          ticket,
+          base:
+            ticket && row?.state === "indexed"
+              ? ticketTerminalBase(ticket, row.title)
+              : undefined,
+        };
       }),
-    [tabs, summaries],
+    [tabs, summaries, tickets],
   );
   const selectedRow = terminalRows.find((row) => row.id === selectedTerminal);
   const renameTerminal = useCallback(
@@ -763,35 +787,57 @@ export function App() {
   );
   /** The open terminal's pane, for the palette's _Clear Terminal_. */
   const terminalPane = useRef<TerminalViewHandle>(null);
-  const newTerminal = useCallback(() => {
-    if (!TERMINALS || !project) return;
-    if (!project.reachable) {
-      useMutationStore
-        .getState()
-        .raise({ message: MISSING_TERMINAL_FOLDER, tone: "danger" });
-      return;
-    }
-    const projectId = project.id;
-    // Start at xterm's default size. Its first fit resizes the PTY.
-    void createTerminal(projectId, { cols: 80, rows: 24 }).then(
-      ({ id }) => {
-        setTerminals((current) => ({
-          ...current,
-          [projectId]: {
-            ...current[projectId],
-            ids: [...(current[projectId]?.ids ?? []), id],
-            selected: id,
-          },
-        }));
-        if (useLongClawStore.getState().activeProjectId === projectId)
-          setError(undefined);
-      },
-      (error) => {
-        if (useLongClawStore.getState().activeProjectId === projectId)
-          setError(normalizeError(error));
-      },
-    );
-  }, [project, setError]);
+  /**
+   * Starts a shell in the project root and opens it. From a ticket (3.7) it
+   * carries the key, is named for the ticket, and `then` docks the panel.
+   */
+  const startTerminal = useCallback(
+    (from?: { key: string; name: string }, then?: () => void) => {
+      if (!TERMINALS || !project) return;
+      if (!project.reachable) {
+        useMutationStore
+          .getState()
+          .raise({ message: MISSING_TERMINAL_FOLDER, tone: "danger" });
+        return;
+      }
+      const projectId = project.id;
+      // Start at xterm's default size. Its first fit resizes the PTY.
+      const size = { cols: 80, rows: 24 };
+      void (
+        from
+          ? createTerminal(projectId, size, from.key)
+          : createTerminal(projectId, size)
+      ).then(
+        ({ id }) => {
+          setTerminals((current) => {
+            const group = current[projectId];
+            return {
+              ...current,
+              [projectId]: {
+                ...group,
+                ids: [...(group?.ids ?? []), id],
+                selected: id,
+                ...(from && {
+                  names: { ...group?.names, [id]: from.name },
+                  tickets: { ...group?.tickets, [id]: from.key },
+                }),
+              },
+            };
+          });
+          if (useLongClawStore.getState().activeProjectId === projectId) {
+            setError(undefined);
+            then?.();
+          }
+        },
+        (error) => {
+          if (useLongClawStore.getState().activeProjectId === projectId)
+            setError(normalizeError(error));
+        },
+      );
+    },
+    [project, setError],
+  );
+  const newTerminal = useCallback(() => startTerminal(), [startTerminal]);
   /**
    * ⌘W's close (LC-291a 3.6). A terminal running anything asks first; the
    * host is asked at the press, so a job started a moment ago counts. What
@@ -820,12 +866,15 @@ export function App() {
               if (!projectId || !owner) return current;
               const names = { ...owner.names };
               delete names[id];
+              const linked = { ...owner.tickets };
+              delete linked[id];
               return {
                 ...current,
                 [projectId]: {
                   ids: owner.ids.filter((one) => one !== id),
                   selected: tabAfterClose(owner.ids, id, owner.selected),
                   names,
+                  tickets: linked,
                 },
               };
             });
@@ -934,17 +983,77 @@ export function App() {
   /**
    * The header's ticket chip. Unlike Board and ⌘K, it does not leave the
    * terminal, and it does not touch the ticket Board has open (LC-291a 3.4).
-   * The dock is its own key. 3.7 is what first calls this.
+   * The dock is its own key.
    */
   const [dockedKey, setDockedKey] = useState<string>();
+  /** False while the dock is beside a terminal just started from it (3.7). */
+  const [dockTakesFocus, setDockTakesFocus] = useState(true);
   const openDockedTicket = useCallback(
-    (key: string) => {
+    (key: string, takeFocus = true) => {
       // One ticket, one panel: docking it closes Board's, if Board had it open.
       setSelectedKey((current) => (current === key ? undefined : current));
       setDockedKey(key);
+      setDockTakesFocus(takeFocus);
       reviewTicket(key);
     },
     [reviewTicket],
+  );
+  /**
+   * Starting a terminal from a ticket, or picking one of its open ones
+   * (3.7): either way the terminal is the tab, and on a window wide enough
+   * the ticket docks beside it. Below the floor its panel closes. Focus is
+   * the shell's, because the next thing typed is `claude` or a command.
+   */
+  const dockBeside = useCallback(
+    (key: string) => {
+      if (canDock) openDockedTicket(key, false);
+      else setSelectedKey((current) => (current === key ? undefined : current));
+      requestAnimationFrame(() => terminalPane.current?.focus());
+    },
+    [canDock, openDockedTicket],
+  );
+  /** The ticket's open terminals, for its menus and the palette. */
+  const ticketTerminals = useCallback(
+    (key: string): TicketTerminalRow[] =>
+      terminalRows
+        .filter((row) => row.ticket === key)
+        .map((row) => ({
+          id: row.id,
+          name: row.name,
+          base: row.base,
+          status: terminalStatusWords(summaries.get(row.id)),
+        })),
+    [terminalRows, summaries],
+  );
+  const newTicketTerminal = useCallback(
+    (key: string) => {
+      const row = tickets.find((ticket) => ticket.key === key);
+      if (row?.state !== "indexed") return;
+      const name = ticketTerminalName(
+        key,
+        row.title,
+        terminalRows.map((one) => one.name),
+      );
+      startTerminal({ key, name }, () => dockBeside(key));
+    },
+    [tickets, terminalRows, startTerminal, dockBeside],
+  );
+  const openTicketTerminal = useCallback(
+    (id: string) => {
+      const key = tabs?.tickets?.[id];
+      selectTab(id);
+      if (key) dockBeside(key);
+    },
+    [tabs, selectTab, dockBeside],
+  );
+  /** A ticket's terminal menu, for every place that opens it (3.7). */
+  const terminalMenuFor = useCallback(
+    (key: string): TicketTerminalMenu => ({
+      terminals: ticketTerminals(key),
+      onNew: () => newTicketTerminal(key),
+      onOpen: openTicketTerminal,
+    }),
+    [ticketTerminals, newTicketTerminal, openTicketTerminal],
   );
   const closeDockedTicket = useCallback(() => {
     setDockedKey(undefined);
@@ -2932,6 +3041,16 @@ export function App() {
               onRenameTerminal={renameTerminal}
               onMoveTerminal={moveTerminal}
               onCloseTerminal={requestClose}
+              // Beside its terminal when the window can dock it; below the
+              // floor the ticket opens on Board, as ⌘K opens one.
+              onOpenTicket={(id, key) => {
+                if (!canDock) {
+                  openTicket(key);
+                  return;
+                }
+                selectTab(id);
+                openDockedTicket(key);
+              }}
             />
           )}
           {!TERMINALS && (
@@ -3261,6 +3380,7 @@ export function App() {
                           now={now}
                           focusRequest={cardFocus}
                           onSelect={openTicket}
+                          terminalMenu={TERMINALS ? terminalMenuFor : undefined}
                           onChangePriority={changePriority}
                           onChangeStatus={changeStatus}
                           // The context menu's property submenus, which no surface
@@ -3313,6 +3433,7 @@ export function App() {
                           now={now}
                           focusRequest={cardFocus}
                           onSelect={openTicket}
+                          terminalMenu={TERMINALS ? terminalMenuFor : undefined}
                           onChangePriority={changePriority}
                           onChangeStatus={changeStatus}
                           onChangeProperty={changeProperty}
@@ -3342,9 +3463,11 @@ export function App() {
                         exited={
                           summaries.get(selectedTerminal)?.exited ?? false
                         }
+                        ticketKey={selectedRow?.ticket}
+                        nameBase={selectedRow?.base}
                         showTicketChip={canDock}
                         onRename={renameTerminal}
-                        onOpenTicket={openDockedTicket}
+                        onOpenTicket={(key) => openDockedTicket(key)}
                         onClose={requestClose}
                       />
                     )}
@@ -3426,6 +3549,8 @@ export function App() {
                 }
                 // Its own gate, not `S`/`P`'s: ⌘L follows the tab switch's rule.
                 dockCloseActive={docked && !hidden && !appLayerOpen}
+                terminalMenu={TERMINALS ? terminalMenuFor(panelKey) : undefined}
+                focusOnOpen={docked ? dockTakesFocus : true}
                 onClose={() =>
                   docked ? closeDockedTicket() : closeTicket(panelKey)
                 }
@@ -3656,6 +3781,22 @@ export function App() {
                 ? () => {
                     dismissPalette();
                     newTerminal();
+                  }
+                : undefined
+            }
+            ticketTerminals={
+              TERMINALS && commandTarget
+                ? {
+                    key: commandTarget.key,
+                    terminals: ticketTerminals(commandTarget.key),
+                    onNew: () => {
+                      dismissPalette();
+                      newTicketTerminal(commandTarget.key);
+                    },
+                    onOpen: (id) => {
+                      dismissPalette();
+                      openTicketTerminal(id);
+                    },
                   }
                 : undefined
             }

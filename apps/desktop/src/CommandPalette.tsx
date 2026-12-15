@@ -241,6 +241,17 @@ export interface PaletteTab {
 export function CommandPalette(props: {
   onNewTerminal?: () => void;
   /**
+   * The open ticket's terminal actions (LC-291a 3.7): a group named for the
+   * ticket, first at the root, with _New Terminal for KEY_ and the ticket's
+   * open terminals. Absent with no ticket open, and in the release palette.
+   */
+  ticketTerminals?: {
+    key: string;
+    terminals: readonly { id: string; name: string }[];
+    onNew: () => void;
+    onOpen: (id: string) => void;
+  };
+  /**
    * The open project's tabs, Board first (LC-291a 3.4). Absent is the release
    * palette, which has no Tabs group. A query narrows them by name along with
    * the commands.
@@ -527,6 +538,27 @@ export function CommandPalette(props: {
   const unreachable = !props.project.reachable;
   const tabGroup = props.tabs?.length ? "Tabs" : undefined;
   const commandGroup = tabGroup ? "Commands" : undefined;
+  const forTicket = props.ticketTerminals;
+  const ticketRows: PaletteRow[] = forTicket
+    ? [
+        {
+          id: "ticket-terminal:new",
+          label: `New Terminal for ${forTicket.key}`,
+          group: forTicket.key,
+          glyph: <RootGlyph>+</RootGlyph>,
+          disabled: unreachable,
+          reason: unreachable ? NO_FOLDER : undefined,
+          run: forTicket.onNew,
+        },
+        ...forTicket.terminals.map((terminal) => ({
+          id: `ticket-terminal:${terminal.id}`,
+          label: terminal.name,
+          group: forTicket.key,
+          glyph: <RootGlyph>›_</RootGlyph>,
+          run: () => forTicket.onOpen(terminal.id),
+        })),
+      ]
+    : [];
   const tabRows: PaletteRow[] = (props.tabs ?? []).map((tab) => ({
     id: `tab:${tab.id}`,
     label: tab.name,
@@ -692,6 +724,7 @@ export function CommandPalette(props: {
       : []),
   ];
   const root: PaletteRow[] = [
+    ...ticketRows,
     ...tabRows,
     ...commands.map((row) =>
       commandGroup ? { ...row, group: commandGroup } : row,

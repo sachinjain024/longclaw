@@ -25,6 +25,10 @@ import { belowAnchor, useFocusReturn, usePointPlacement } from "./popover";
 import type { Point } from "./popover";
 import { itemFor } from "./rovingFocus";
 import { ticketMenuItems } from "./ticketMenu";
+import {
+  ticketTerminalItems,
+  type TicketTerminalMenu,
+} from "./ticketTerminalMenu";
 import type {
   IndexedTicket,
   PropertiesConfig,
@@ -87,6 +91,12 @@ export interface TicketActions {
    * relative to a project folder no surface has ever been told (LC-222).
    */
   onCopyPath: (ticket: TicketRow) => void;
+  /**
+   * The ticket's terminals (LC-291a 3.7): _New Terminal_ and its open ones
+   * lead its right-click menu, as they make the panel's **Terminal** menu.
+   * Absent in the release build.
+   */
+  terminalMenu?: (key: string) => TicketTerminalMenu;
 }
 
 /**
@@ -262,6 +272,14 @@ function TicketContextMenu(props: {
     },
     { properties: props.properties, today: props.today },
   );
+  // A file that would not read has no title to name a terminal for.
+  const terminals =
+    indexed && act.terminalMenu
+      ? ticketTerminalItems(indexed.key, act.terminalMenu(indexed.key))
+      : [];
+  const rows = terminals.length
+    ? [...terminals, { kind: "rule" as const, id: "terminals-rule" }, ...items]
+    : items;
 
   if (picking && indexed) {
     const held = indexed[picking];
@@ -284,7 +302,7 @@ function TicketContextMenu(props: {
   return (
     <MenuList
       label={`${ticket.key} actions`}
-      items={items}
+      items={rows}
       position={position}
       popoverRef={popover}
       // No anchor: a menu opened at the pointer has no trigger to toggle, so a

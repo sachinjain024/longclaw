@@ -1862,6 +1862,116 @@ button:disabled {
   height: var(--lc-size-board-card-acknowledged-properties);
 }
 
+/* The rebuilt card (LC-291a 3.7; review of scene L), behind the `terminals`
+   flag: the properties row is gone, and under the title is a status row
+   (type icon, points, the checklist and its pie) and a labels row, each drawn
+   only when it has something in it. Taller only with both, by the labels
+   row's 20px and its 4px margin; `isTallCard` in boardGeometry.ts decides
+   which cards those are and card-height-guard.mjs adds the rows up. */
+.ticket-row.has-two-rows {
+  height: var(--lc-size-board-card-two-rows);
+}
+
+.ticket-row.has-two-rows.acknowledged {
+  height: var(--lc-size-board-card-acknowledged-two-rows);
+}
+
+/* Every mark here is a fixed width, so nothing in the row gives way. */
+.card-status .estimate {
+  flex: none;
+  color: var(--lc-ink-3);
+  font-family: var(--lc-type-code-font);
+  font-size: 10.5px;
+}
+
+.card-status .estimate.foreign {
+  color: var(--lc-ink-disabled);
+  font-style: italic;
+}
+
+.type-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+
+/* The type in its own label colour, as its chip's dot was. */
+.type-icon.type-blue {
+  color: var(--lc-label-blue);
+}
+
+.type-icon.type-cyan {
+  color: var(--lc-label-cyan);
+}
+
+.type-icon.type-purple {
+  color: var(--lc-label-purple);
+}
+
+.type-icon.type-pink {
+  color: var(--lc-label-pink);
+}
+
+.type-icon.type-red {
+  color: var(--lc-label-red);
+}
+
+.type-icon.type-orange {
+  color: var(--lc-label-orange);
+}
+
+.type-icon.type-amber {
+  color: var(--lc-label-amber);
+}
+
+.type-icon.type-gray {
+  color: var(--lc-label-gray);
+}
+
+/* The checklist as a pie, in the colour the meter was. */
+.progress-pie {
+  flex: none;
+  color: var(--lc-ink-3);
+}
+
+.ticket-row.acknowledged.acknowledged-agent .progress-pie {
+  color: var(--lc-accent-agent);
+}
+
+.ticket-row.acknowledged.acknowledged-human .progress-pie {
+  color: var(--lc-accent-human);
+}
+
+.ticket-row.acknowledged.acknowledged-unknown .progress-pie {
+  color: var(--lc-warn);
+}
+
+/* Up to three labels, each shortening with an ellipsis rather than wrapping. */
+.card-labels {
+  margin-top: 4px;
+}
+
+.ticket-meta.card-labels {
+  gap: 6px;
+}
+
+/* With nothing in the status row, the labels stand where it would be. */
+.card-labels.alone {
+  margin-top: 0;
+}
+
+.card-labels .label-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.card-labels .label-name {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* A card that can be picked up says so with the cursor, and the one in the air
    is dimmed so the drop line reads as its destination. */
 .ticket-row.draggable {
@@ -8100,7 +8210,44 @@ html.theme-transition *::after {
 }
 
 .terminal-header h2.term-name {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
   cursor: text;
+}
+
+.terminal-header h2.term-name .tab-name {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A ticket terminal's number (LC-291a 3.7): `KEY · title 2` is told from its
+   first by the number alone, so the title shortens and the number does not,
+   in the row, the header and the ticket's menu. */
+.term-name-n,
+.menu-label-tail {
+  flex: none;
+  color: var(--lc-ink-3);
+  font: 400 11px var(--lc-font-mono);
+}
+
+.tab-link .tab-name:has(+ .term-name-n) {
+  flex: 0 1 auto;
+}
+
+/* A menu that lists terminals by name stays a menu's width, and the names
+   give way (review of scene C). */
+.menu-popover:has(.menu-label.shortens) {
+  width: 300px;
+}
+
+.menu-label.shortens {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .terminal-header .term-state {

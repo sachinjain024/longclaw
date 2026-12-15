@@ -104,8 +104,14 @@ impl HostClient {
         }
     }
 
-    /// Start a shell of `size` in `cwd`, the project's root.
-    pub fn create(&self, size: Size, cwd: Option<PathBuf>) -> AppResult<CreatedTerminal> {
+    /// Start a shell of `size` in `cwd`, the project's root; `ticket` is the
+    /// key a ticket's terminal is started for (`LONGCLAW_TICKET`).
+    pub fn create(
+        &self,
+        size: Size,
+        cwd: Option<PathBuf>,
+        ticket: Option<String>,
+    ) -> AppResult<CreatedTerminal> {
         valid(size)?;
         let mut stream = self.connect()?;
         send(
@@ -117,7 +123,7 @@ impl HostClient {
                 cli_dir: std::env::current_exe()
                     .ok()
                     .and_then(|exe| exe.parent().map(Path::to_path_buf)),
-                ticket: None,
+                ticket,
             },
             b"",
         )?;
@@ -616,15 +622,15 @@ mod tests {
     #[test]
     fn a_gone_host_is_started_once_and_a_live_one_is_used() {
         let (client, launches) = client();
-        client.create(SIZE, None).unwrap();
-        client.create(SIZE, None).unwrap();
+        client.create(SIZE, None, None).unwrap();
+        client.create(SIZE, None, None).unwrap();
         assert_eq!(launches.load(Ordering::SeqCst), 1);
     }
 
     #[test]
     fn a_pane_gets_the_snapshot_then_its_shells_output() {
         let (client, _) = client();
-        let terminal = client.create(SIZE, None).unwrap();
+        let terminal = client.create(SIZE, None, None).unwrap();
         let (sink, frames) = frame_sink();
         client.attach(&terminal.id, sink).unwrap();
         match frames.recv_timeout(WAIT).unwrap() {
@@ -636,9 +642,25 @@ mod tests {
     }
 
     #[test]
+    fn a_ticket_terminal_has_its_key_in_the_environment() {
+        let (client, _) = client();
+        let terminal = client.create(SIZE, None, Some("LC-291a".into())).unwrap();
+        let (sink, frames) = frame_sink();
+        client.attach(&terminal.id, sink).unwrap();
+        assert!(matches!(
+            frames.recv_timeout(WAIT),
+            Ok(TerminalFrame::Snapshot { .. })
+        ));
+        client
+            .input(&terminal.id, b"echo ticket-$((1+1))-$LONGCLAW_TICKET\n")
+            .unwrap();
+        output_until(&frames, "ticket-2-LC-291a");
+    }
+
+    #[test]
     fn a_resize_reaches_the_shell() {
         let (client, _) = client();
-        let terminal = client.create(SIZE, None).unwrap();
+        let terminal = client.create(SIZE, None, None).unwrap();
         let (sink, frames) = frame_sink();
         client.attach(&terminal.id, sink).unwrap();
         assert!(matches!(
@@ -663,7 +685,7 @@ mod tests {
     #[test]
     fn the_exit_is_the_last_frame() {
         let (client, _) = client();
-        let terminal = client.create(SIZE, None).unwrap();
+        let terminal = client.create(SIZE, None, None).unwrap();
         let (sink, frames) = frame_sink();
         client.attach(&terminal.id, sink).unwrap();
         client.input(&terminal.id, b"exit 3\n").unwrap();
@@ -685,7 +707,7 @@ mod tests {
     #[test]
     fn a_detached_shell_keeps_running_and_reattaches_with_its_screen() {
         let (client, _) = client();
-        let terminal = client.create(SIZE, None).unwrap();
+        let terminal = client.create(SIZE, None, None).unwrap();
         let (sink, frames) = frame_sink();
         let first = client.attach(&terminal.id, sink).unwrap();
         assert!(matches!(
@@ -716,7 +738,7 @@ mod tests {
     #[test]
     fn a_late_detach_leaves_the_pane_that_took_over() {
         let (client, _) = client();
-        let terminal = client.create(SIZE, None).unwrap();
+        let terminal = client.create(SIZE, None, None).unwrap();
         let (sink, _old) = frame_sink();
         let first = client.attach(&terminal.id, sink).unwrap();
         let (sink, frames) = frame_sink();
@@ -736,7 +758,7 @@ mod tests {
     fn an_older_attach_that_finishes_late_leaves_the_newer_pane() {
         let (client, _) = client();
         let client = Arc::new(client);
-        let terminal = client.create(SIZE, None).unwrap();
+        let terminal = client.create(SIZE, None, None).unwrap();
 
         // The older pane's attach stops at its snapshot until the newer pane
         // has attached; then it finishes.
@@ -776,7 +798,7 @@ mod tests {
         let (client, _) = client();
         let folder = tempfile::tempdir().unwrap();
         let terminal = client
-            .create(SIZE, Some(folder.path().to_path_buf()))
+            .create(SIZE, Some(folder.path().to_path_buf()), None)
             .unwrap();
         let (sink, frames) = frame_sink();
         client.attach(&terminal.id, sink).unwrap();
@@ -811,7 +833,7 @@ mod tests {
     #[test]
     fn clearing_comes_back_on_the_panes_stream() {
         let (client, _) = client();
-        let terminal = client.create(SIZE, None).unwrap();
+        let terminal = client.create(SIZE, None, None).unwrap();
         let (sink, frames) = frame_sink();
         client.attach(&terminal.id, sink).unwrap();
         frames.recv_timeout(WAIT).unwrap(); // the snapshot
@@ -832,7 +854,7 @@ mod tests {
     #[test]
     fn a_running_terminal_says_so_and_closing_it_ends_its_pane() {
         let (client, _) = client();
-        let terminal = client.create(SIZE, None).unwrap();
+        let terminal = client.create(SIZE, None, None).unwrap();
         let (sink, frames) = frame_sink();
         client.attach(&terminal.id, sink).unwrap();
         frames.recv_timeout(WAIT).unwrap(); // the snapshot
@@ -878,8 +900,8 @@ mod tests {
             0,
             "no host is started only to be stopped"
         );
-        client.create(SIZE, None).unwrap();
-        client.create(SIZE, None).unwrap();
+        client.create(SIZE, None, None).unwrap();
+        client.create(SIZE, None, None).unwrap();
         client.stop_all().unwrap();
         assert!(client.list().unwrap().is_empty());
     }
@@ -887,7 +909,7 @@ mod tests {
     #[test]
     fn clearing_a_terminal_no_pane_holds_is_refused() {
         let (client, _) = client();
-        let terminal = client.create(SIZE, None).unwrap();
+        let terminal = client.create(SIZE, None, None).unwrap();
         let error = client.clear(&terminal.id).unwrap_err();
         assert!(matches!(error.code, ErrorCode::NotFound), "{error:?}");
     }
@@ -895,7 +917,7 @@ mod tests {
     #[test]
     fn input_to_a_terminal_no_pane_holds_is_refused() {
         let (client, _) = client();
-        let terminal = client.create(SIZE, None).unwrap();
+        let terminal = client.create(SIZE, None, None).unwrap();
         let error = client.input(&terminal.id, b"x").unwrap_err();
         assert!(matches!(error.code, ErrorCode::NotFound), "{error:?}");
     }
@@ -912,7 +934,9 @@ mod tests {
     #[test]
     fn a_size_out_of_range_never_reaches_the_host() {
         let (client, launches) = client();
-        assert!(client.create(Size { cols: 1, rows: 24 }, None).is_err());
+        assert!(client
+            .create(Size { cols: 1, rows: 24 }, None, None)
+            .is_err());
         assert_eq!(launches.load(Ordering::SeqCst), 0);
     }
 
@@ -932,7 +956,7 @@ mod tests {
                 Ok(())
             }),
         );
-        let error = client.create(SIZE, None).unwrap_err();
+        let error = client.create(SIZE, None, None).unwrap_err();
         assert!(error.recoverable, "{error:?}");
         assert_eq!(
             error.context.get("host").map(String::as_str),
@@ -950,7 +974,7 @@ mod tests {
     fn a_host_that_cannot_be_started_is_an_error_to_retry() {
         let launch: Launcher = Box::new(|| Err(io::Error::other("no build")));
         let client = HostClient::new(folder(), launch);
-        let error = client.create(SIZE, None).unwrap_err();
+        let error = client.create(SIZE, None, None).unwrap_err();
         assert!(error.recoverable, "{error:?}");
     }
 }

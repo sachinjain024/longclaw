@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-15T19:04:24.147Z
+updated_at: 2026-12-15T20:04:26.041Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -315,7 +315,7 @@ The prototype review ran on PR #113 and settled on 2026-12-03 with all twelve sc
 
 ## Copy deck
 
-The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3 and the scrollback search's nine strings added in 3.5 (for review), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
+The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (for review) and one refusal added in 3.7 (for review), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
 
 | id | kind | where | text | status |
 | --- | --- | --- | --- | --- |
@@ -404,6 +404,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `card.type.aria` | aria-label | A card's type icon; its name is also the tooltip | Type: {name} | new |
 | `card.estimate.points` | card value | A card's estimate, on a points system | {n}pt | changed |
 | `ticket.term.footnote` | menu hint | Foot of the ticket's Terminal menu | Opens in {root} | new |
+| `ticket.term.refused` | refusal | Error toast if a terminal is asked for with something that is not a ticket key; no control in the app can send one (added in 3.7, for review) | A terminal can only be started for a ticket key. | new |
 | `card.menu.aria` | aria-label | Right-click on a board card or list row | {key} actions | new |
 | `ticket.panel.close` | aria-label | Ticket panel close | Close ticket | existing |
 | `palette.aria` | aria-label | The palette dialog | Command palette | existing |
@@ -497,7 +498,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 3.5b Terminals: manual check of the ⌘F field with a real Japanese IME in the built app — Return commits a candidate without stepping, Esc cancels it without closing the bar <!-- longclaw:item=ck_e4f75a5e -->
 - [x] 3.6 Terminals: ⌘W pane/terminal close with running warning; Board not closable; Close Window loses ⌘W; ⌘⌥Q Quit and Stop All Terminals <!-- longclaw:item=ck_00d0318c -->
 - [ ] 3.6a Terminals: manual check of the native menu in a running app with the terminals flag on — ⌘W beeps on Board, Close Window has no shortcut (and with no key window), ⌥⌘Q Quit and Stop All Terminals <!-- longclaw:item=ck_d77a6222 -->
-- [ ] 3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (type icon, points, checklist pie) and labels row <!-- longclaw:item=ck_03c4e070 -->
+- [x] 3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (type icon, points, checklist pie) and labels row <!-- longclaw:item=ck_03c4e070 -->
 - [ ] 3.8 Terminals: row statuses (needs you, working, running, exited) and the rail's needs-you badge <!-- longclaw:item=ck_6497018b -->
 - [ ] 3.9 Terminals: removing a project stops its terminals; unreachable project keeps live shells, blocks new ones <!-- longclaw:item=ck_6d4b7394 -->
 - [ ] 4.1 Restart: reattach on launch, restore project, tab, focus, splits and sizes, scrollback; TerminalStore <!-- longclaw:item=ck_1912329a -->
@@ -2235,4 +2236,23 @@ changes:
     to: "20"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e72aa908
+kind: update
+occurred_at: 2026-12-15T20:04:26.041Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_03c4e070.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+3.7 built behind the terminals flag. The ticket panel's Terminal button (first in its header actions), a card's and a list row's right-click menu (leading the existing rows, then a rule) and ⌘K (a group named for the open ticket, first at the root) offer New Terminal and the ticket's open terminals. New Terminal opens a plain shell in the project root with LONGCLAW_TICKET set (terminal_create takes the key, held to a key's shape), named KEY · title, then the lowest free number; the number is split off only against the ticket's own base name, so a title ending in a number is not cut, and it stays clear of the ellipsis in the row, header and menu. Either choice opens the terminal and, where the window can dock, docks the ticket beside it without taking focus from the shell; below the floor Board's panel closes. The row menu gains Open Ticket KEY. The card's lower rows are rebuilt behind the flag only (release keeps the properties row): status row (type icon in its label colour, points as 3pt, fraction and 12px pie, no pie when finished) and labels row (up to three, shortening), each drawn only when it has content; taller only with both, via new tokens board-card-two-rows / -acknowledged-two-rows, which card-height-guard now adds up. a11y:audit A14 walks it by keyboard. One new string, ticket.term.refused, added to the deck for review.
 <!-- /longclaw:event -->

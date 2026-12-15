@@ -122,6 +122,18 @@ const acknowledgedWithProperties = tokenLength(
   "height",
   "board-card-acknowledged-properties",
 );
+// The rebuilt card (LC-291a 3.7, behind the `terminals` flag): a status row and
+// a labels row under the title, taller than the plain card only with both.
+const withTwoRows = tokenLength(
+  ".ticket-row.has-two-rows",
+  "height",
+  "board-card-two-rows",
+);
+const acknowledgedWithTwoRows = tokenLength(
+  ".ticket-row.has-two-rows.acknowledged",
+  "height",
+  "board-card-acknowledged-two-rows",
+);
 
 // The frame the rows sit inside. `padding` is the block token and the inline one
 // in a single declaration, so it is checked whole and the block half taken from
@@ -151,6 +163,18 @@ const foot = leadingLength(".ticket-meta", "height");
 const secondRow =
   leadingLength(".card-second", "height") +
   leadingLength(".card-second", "margin-bottom");
+
+// The labels row, the whole difference a rebuilt card with both rows makes: the
+// status row is the plain card's own foot (`.ticket-meta`), and the labels row
+// is another one under it, held off it by its margin. It must be a foot itself,
+// or its height is not the 20px added here.
+const labelsRow =
+  leadingLength(".ticket-meta", "height") +
+  leadingLength(".card-labels", "margin-top");
+if (declaration(".card-labels.alone", "margin-top") !== "0")
+  findings.push(
+    "`.card-labels.alone` does not take its margin back, so a card with labels and no status is taller than the plain card it is placed as",
+  );
 
 // The acknowledgement footer, which is the whole difference between the two
 // heights: its margin, the rule above it, its padding and one line of mono.
@@ -214,17 +238,31 @@ if (
     `\`--lc-size-board-card-acknowledged-properties\` is ${acknowledgedWithProperties}px and that card draws ${acknowledged + secondRow}px (${acknowledged} + ${secondRow} of second row), so the two ways a card can grow do not add up together`,
   );
 
+if (readable(withTwoRows, card, labelsRow) && withTwoRows !== card + labelsRow)
+  findings.push(
+    `\`--lc-size-board-card-two-rows\` is ${withTwoRows}px and a card with a status row and a labels row draws ${card + labelsRow}px (${card} + ${labelsRow} of labels row), so a column misplaces every card below one with both`,
+  );
+
+if (
+  readable(acknowledgedWithTwoRows, acknowledged, labelsRow) &&
+  acknowledgedWithTwoRows !== acknowledged + labelsRow
+)
+  findings.push(
+    `\`--lc-size-board-card-acknowledged-two-rows\` is ${acknowledgedWithTwoRows}px and that card draws ${acknowledged + labelsRow}px (${acknowledged} + ${labelsRow} of labels row), so an acknowledged card with both rows misplaces the cards below it`,
+  );
+
 report({
-  // Five: the title's clamp is an assertion in its own right — it is the one
-  // LC-166 was filed for — and LC-227's second footer row doubled the heights.
+  // Eight: the title's clamp is an assertion in its own right — it is the one
+  // LC-166 was filed for — LC-227's second footer row doubled the heights, and
+  // LC-291a's rebuilt rows add a pair and the margin the labels give back.
   // A pass line that counted only the base pair would stop naming the checks
   // most likely to be the ones that broke.
   name: "card-height-guard",
   findings,
-  checked: 5,
+  checked: 8,
   noun: "board card invariants",
   remedy:
     "term(s) the board's pinned card heights no longer add up to — fix the sum in src/tokens/design-tokens.json and src/boardGeometry.ts together, or the column jitters:",
   clean:
-    "the title reserves every line it clamps, and all four card heights are the sum of the rows styles.css draws inside them",
+    "the title reserves every line it clamps, and all six card heights are the sum of the rows styles.css draws inside them",
 });

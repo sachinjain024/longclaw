@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { TerminalName } from "./TerminalList";
 import { renameTo } from "./terminalNames";
 
 /**
@@ -20,8 +21,10 @@ export function TerminalHeader(props: {
   /** The automatic name, the field's placeholder when a rename empties it. */
   automatic: string;
   exited: boolean;
-  /** Set on a terminal started from a ticket (3.7). Absent until then. */
+  /** Set on a terminal started from a ticket (3.7). */
   ticketKey?: string;
+  /** Its `ticketTerminalBase`, so the header keeps its number whole. */
+  nameBase?: string;
   /** False below the 60-column floor: the chip is not drawn. */
   showTicketChip: boolean;
   onRename: (id: string, name: string | undefined) => void;
@@ -60,7 +63,7 @@ export function TerminalHeader(props: {
           title="Double-click to rename"
           onDoubleClick={() => setRenaming(true)}
         >
-          {props.name}
+          <TerminalName name={props.name} base={props.nameBase} />
         </h2>
       )}
       {chip && (

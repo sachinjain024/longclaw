@@ -90,6 +90,10 @@ import { mutate, type Mutation, useMutationStore } from "./mutations";
 import { RawFileView } from "./RawFileView";
 import { priorityLabel, statusLabel } from "./tickets";
 import { metaFieldFor } from "./TicketMetaMenu";
+import {
+  TicketTerminalButton,
+  type TicketTerminalMenu,
+} from "./ticketTerminalMenu";
 import { Timeline } from "./Timeline";
 import { isComment } from "./timelineEvents";
 import type {
@@ -395,6 +399,17 @@ interface TicketPanelProps {
    * `S`/`P` work does not move ⌘L with it.
    */
   dockCloseActive?: boolean;
+  /**
+   * The ticket's terminals, for the header's **Terminal** button (LC-291a
+   * 3.7). Absent in the release build, which has no button.
+   */
+  terminalMenu?: TicketTerminalMenu;
+  /**
+   * Whether opening moves focus into the panel, as it does by default. A
+   * ticket docked beside the terminal just started from it does not: the
+   * shell has the keys, because `claude` is what is typed next (3.7).
+   */
+  focusOnOpen?: boolean;
 }
 
 export function TicketPanel(props: TicketPanelProps) {
@@ -746,8 +761,10 @@ export function TicketPanel(props: TicketPanelProps) {
    * (`a11y-audit.mjs`, A1). The panel is *entered* once; it does not re-enter
    * itself because something above it changed shape.
    */
+  const focusOnOpen = props.focusOnOpen ?? true;
   useEffect(() => {
-    panelRef.current?.focus();
+    if (focusOnOpen) panelRef.current?.focus();
+    // Entered once per ticket: a later change to the flag is not an opening.
   }, [ticketKey]);
 
   /**
@@ -1723,6 +1740,14 @@ export function TicketPanel(props: TicketPanelProps) {
             settled mark out of this header. */}
         <WriteIndicator idle={detail?.relativePath} reports="transient" />
         <div className="panel-header-actions">
+          {/* Before the panel's other actions (copy deck `ticket.term.button`). */}
+          {ticket && props.terminalMenu && (
+            <TicketTerminalButton
+              ticketKey={ticketKey}
+              menu={props.terminalMenu}
+              projectPath={props.projectPath}
+            />
+          )}
           {props.archived && <span className="archived-chip">archived</span>}
           {/* A file this build cannot read has no frontmatter to flip. The
               label is the action, not the state, so it is also the name

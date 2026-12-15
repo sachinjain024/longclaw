@@ -95,7 +95,8 @@ function itemFor(items: MenuItem[], id: string): MenuItem {
 
 /** A rule has no label, and asking one for its label is a broken expectation. */
 function labelOf(item: MenuItem): string {
-  if (item.kind === "rule") throw new Error(`${item.id} is a rule`);
+  if (item.kind === "rule" || item.kind === "note")
+    throw new Error(`${item.id} is a ${item.kind}`);
   return item.label;
 }
 
@@ -180,7 +181,12 @@ describe("a ticket's context menu", () => {
     // menu is the one that had it — two rows, one marked (LC-222's review).
     for (const ticket of [INDEXED, DEGRADED]) {
       for (const item of ticketMenuItems(ticket, actions(), context())) {
-        if (item.kind === "rule" || item.kind === "group") continue;
+        if (
+          item.kind === "rule" ||
+          item.kind === "group" ||
+          item.kind === "note"
+        )
+          continue;
         expect([item.id, item.glyph !== undefined]).toEqual([item.id, true]);
       }
     }
@@ -270,7 +276,12 @@ describe("the four properties on a ticket's context menu", () => {
   /** A row's own hint, which is what it says before it is opened. */
   function hintOf(items: MenuItem[], id: string) {
     const row = itemFor(items, id);
-    if (row.kind === "rule" || row.kind === "group" || row.kind === "choice") {
+    if (
+      row.kind === "rule" ||
+      row.kind === "group" ||
+      row.kind === "note" ||
+      row.kind === "choice"
+    ) {
       throw new Error(`${id} carries no hint`);
     }
     return row.hint;
@@ -488,11 +499,13 @@ describe("the four properties on a ticket's context menu", () => {
     // than absent, and the quick picks and every Clear are the same.
     const items = ticketMenuItems(held, actions(), context(withAll));
     for (const item of items) {
-      if (item.kind === "rule" || item.kind === "group") continue;
+      if (item.kind === "rule" || item.kind === "group" || item.kind === "note")
+        continue;
       expect([item.id, item.glyph !== undefined]).toEqual([item.id, true]);
       if (item.kind !== "submenu") continue;
       for (const row of item.items) {
-        if (row.kind === "rule" || row.kind === "group") continue;
+        if (row.kind === "rule" || row.kind === "group" || row.kind === "note")
+          continue;
         expect([row.id, row.glyph !== undefined]).toEqual([row.id, true]);
       }
     }

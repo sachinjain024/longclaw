@@ -30,6 +30,10 @@ import { resetMutations } from "./mutations";
 import type { ProjectReference, StreamEnvelope, TicketRow } from "./types";
 import type * as TerminalHeaderModule from "./TerminalHeader";
 import type * as TicketPanelModule from "./TicketPanel";
+import {
+  TicketTerminalButton,
+  type TicketTerminalMenu,
+} from "./ticketTerminalMenu";
 
 vi.mock("./features", () => ({
   TERMINALS: true,
@@ -54,8 +58,8 @@ vi.mock("./TerminalPane", () => ({
 }));
 
 /**
- * The header, with the ticket chip 3.7 will draw stood in for: nothing in
- * 3.4 starts a terminal from a ticket, so this is the only way to dock one.
+ * The header, with a stand-in for its ticket chip that docks LC-1 from any
+ * terminal: the 3.4 tests dock a ticket without starting a terminal from it.
  */
 vi.mock("./TerminalHeader", async (importOriginal) => {
   const real = await importOriginal<typeof TerminalHeaderModule>();
@@ -84,10 +88,13 @@ vi.mock("./TicketPanel", async (importOriginal) => ({
     reloadSignal: number;
     removedSignal: number;
     onArchive: (archived: boolean) => void;
+    terminalMenu?: TicketTerminalMenu;
+    focusOnOpen?: boolean;
   }) => (
     <aside
       aria-label={`Ticket ${props.ticketKey}`}
       hidden={props.hidden}
+      data-focus-on-open={String(props.focusOnOpen ?? true)}
       data-docked={props.docked ? "true" : "false"}
       data-reload={props.reloadSignal}
       data-removed={props.removedSignal}
@@ -97,6 +104,13 @@ vi.mock("./TicketPanel", async (importOriginal) => ({
       <button type="button" onClick={() => props.onArchive(true)}>
         Archive
       </button>
+      {props.terminalMenu && (
+        <TicketTerminalButton
+          ticketKey={props.ticketKey}
+          menu={props.terminalMenu}
+          projectPath="~/Alpha"
+        />
+      )}
     </aside>
   ),
 }));
@@ -1263,5 +1277,218 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
       within(again).getByRole("button", { name: "Quit and Stop" }),
     );
     expect(api.quitAndStopTerminals).toHaveBeenCalledOnce();
+  });
+});
+
+describe("starting a terminal from a ticket (LC-291a 3.7)", () => {
+  let width: PropertyDescriptor | undefined;
+  beforeEach(() => {
+    width = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: 1440,
+    });
+    let created = 0;
+    vi.mocked(api.createTerminal).mockImplementation(async () => ({
+      id: `t${++created}`,
+      pid: created,
+    }));
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    withTicketLC1();
+  });
+  afterEach(() => {
+    if (width) Object.defineProperty(window, "innerWidth", width);
+  });
+
+  async function openLC1() {
+    const rail = await openApp();
+    fireEvent.click(within(rail).getByRole("button", { name: "Alpha, ⌘1" }));
+    await screen.findByRole("navigation", { name: "Alpha" });
+    fireEvent.click(
+      await waitFor(() => {
+        const card = document.querySelector("[data-ticket-key='LC-1']");
+        if (!card) throw new Error("no card yet");
+        return card;
+      }),
+    );
+    return screen.findByRole("complementary", { name: "Ticket LC-1" });
+  }
+
+  function terminalMenu(panel: HTMLElement) {
+    fireEvent.click(
+      within(panel).getByRole("button", { name: "Terminal for LC-1" }),
+    );
+    return screen.getByRole("menu", { name: "Terminal for LC-1" });
+  }
+
+  it("opens a shell named for the ticket, with its key, and docks the ticket", async () => {
+    const panel = await openLC1();
+    const menu = terminalMenu(panel);
+    // A ticket with no terminal yet: New Terminal alone, and where it opens.
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((row) => row.textContent),
+    ).toEqual(["New Terminal"]);
+    expect(within(menu).getByText("Opens in ~/Alpha")).toBeTruthy();
+    fireEvent.click(
+      within(menu).getByRole("menuitem", { name: "New Terminal" }),
+    );
+
+    await screen.findByRole("group", { name: "LC-1 · Keep me" });
+    expect(api.createTerminal).toHaveBeenCalledExactlyOnceWith(
+      "project-1",
+      { cols: 80, rows: 24 },
+      "LC-1",
+    );
+    const column = screen.getByRole("navigation", { name: "Alpha" });
+    expect(
+      within(column)
+        .getByRole("button", { name: "LC-1 · Keep me" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    // One ticket, one panel: Board's goes and the dock holds it.
+    await waitFor(() =>
+      expect(
+        document.querySelectorAll("aside[aria-label='Ticket LC-1']"),
+      ).toHaveLength(1),
+    );
+    const docked = document.querySelector<HTMLElement>(
+      "aside[aria-label='Ticket LC-1']",
+    )!;
+    expect(docked.dataset.docked).toBe("true");
+    expect(docked.hidden).toBe(false);
+    // That the shell then has the keys is a WebKit question: a new pane
+    // focuses once its font has loaded (a11y:audit A14).
+    expect(docked.dataset.focusOnOpen).toBe("false");
+  });
+
+  it("names the next one with the next free number, and lists both", async () => {
+    const panel = await openLC1();
+    fireEvent.click(
+      within(terminalMenu(panel)).getByRole("menuitem", {
+        name: "New Terminal",
+      }),
+    );
+    await screen.findByRole("group", { name: "LC-1 · Keep me" });
+    const docked = await waitFor(() => {
+      const aside = document.querySelector<HTMLElement>(
+        "aside[data-docked='true']",
+      );
+      if (!aside) throw new Error("not docked yet");
+      return aside;
+    });
+    fireEvent.click(
+      within(terminalMenu(docked)).getByRole("menuitem", {
+        name: "New Terminal",
+      }),
+    );
+    await screen.findByRole("group", { name: "LC-1 · Keep me 2" });
+    expect(api.createTerminal).toHaveBeenLastCalledWith(
+      "project-1",
+      { cols: 80, rows: 24 },
+      "LC-1",
+    );
+    // The header keeps the number clear of the ellipsis.
+    const header = document.querySelector(".terminal-header h2")!;
+    expect(header.querySelector(".tab-name")?.textContent).toBe(
+      "LC-1 · Keep me",
+    );
+    expect(header.querySelector(".term-name-n")?.textContent).toBe("2");
+
+    const menu = terminalMenu(
+      document.querySelector<HTMLElement>("aside[data-docked='true']")!,
+    );
+    const rows = within(menu).getAllByRole("menuitem");
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
+      null,
+      "LC-1 · Keep me, Idle",
+      "LC-1 · Keep me 2, Idle",
+    ]);
+    // Picking an open terminal switches to it.
+    fireEvent.click(rows[1]);
+    const column = screen.getByRole("navigation", { name: "Alpha" });
+    await waitFor(() =>
+      expect(
+        within(column)
+          .getByRole("button", { name: "LC-1 · Keep me" })
+          .getAttribute("aria-current"),
+      ).toBe("page"),
+    );
+  });
+
+  it("offers the same from the card's right-click menu and from ⌘K", async () => {
+    const panel = await openLC1();
+    fireEvent.click(
+      within(terminalMenu(panel)).getByRole("menuitem", {
+        name: "New Terminal",
+      }),
+    );
+    await screen.findByRole("group", { name: "LC-1 · Keep me" });
+    const column = screen.getByRole("navigation", { name: "Alpha" });
+    fireEvent.click(within(column).getByRole("button", { name: "Board" }));
+
+    fireEvent.contextMenu(document.querySelector("[data-ticket-key='LC-2']")!);
+    const cardMenu = screen.getByRole("menu", { name: "LC-2 actions" });
+    expect(within(cardMenu).getAllByRole("menuitem")[0].textContent).toBe(
+      "New Terminal",
+    );
+    fireEvent.click(
+      within(cardMenu).getByRole("menuitem", { name: "New Terminal" }),
+    );
+    await screen.findByRole("group", { name: "LC-2 · Also here" });
+    expect(api.createTerminal).toHaveBeenLastCalledWith(
+      "project-1",
+      { cols: 80, rows: 24 },
+      "LC-2",
+    );
+
+    fireEvent.click(within(column).getByRole("button", { name: "Board" }));
+    fireEvent.click(document.querySelector("[data-ticket-key='LC-1']")!);
+    await screen.findByRole("complementary", { name: "Ticket LC-1" });
+    // The panel holds focus in the app; the stand-in does not take it, so
+    // LC-2's card, focused by its menu, would be the palette's ticket.
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    fireEvent.keyDown(document, { key: "k", metaKey: true });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Command palette",
+    });
+    const options = within(dialog).getAllByRole("option");
+    expect(options[0].textContent).toContain("New Terminal for LC-1");
+    expect(options[1].textContent).toContain("LC-1 · Keep me");
+    fireEvent.click(options[1]);
+    await waitFor(() =>
+      expect(
+        within(column)
+          .getByRole("button", { name: "LC-1 · Keep me" })
+          .getAttribute("aria-current"),
+      ).toBe("page"),
+    );
+  });
+
+  it("opens a ticket terminal's ticket from its row menu", async () => {
+    const panel = await openLC1();
+    fireEvent.click(
+      within(terminalMenu(panel)).getByRole("menuitem", {
+        name: "New Terminal",
+      }),
+    );
+    const column = screen.getByRole("navigation", { name: "Alpha" });
+    const row = await within(column).findByRole("button", {
+      name: "LC-1 · Keep me",
+    });
+    // Close the dock, then ask the row for its ticket back.
+    fireEvent.keyDown(document, { key: "l", metaKey: true });
+    fireEvent.contextMenu(row);
+    const menu = screen.getByRole("menu", { name: "LC-1 · Keep me actions" });
+    fireEvent.click(
+      within(menu).getByRole("menuitem", { name: "Open Ticket LC-1" }),
+    );
+    await waitFor(() =>
+      expect(
+        document.querySelector<HTMLElement>("aside[data-docked='true']")
+          ?.hidden,
+      ).toBe(false),
+    );
   });
 });
