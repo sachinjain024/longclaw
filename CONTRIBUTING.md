@@ -81,9 +81,12 @@ with the spec or needs a decision, or CI fails for a reason outside the
 change. Typing the command is your permission for it to merge PRs that pass;
 it merges nothing else.
 
-The review loop uses two user-level skills, `sj-review-pr` and
-`sj-address-pr-review`. Without them it falls back to this repo's
-`code-review` skill and writes the same PR comments. Run steps one after
+The review loop uses two more skills from this repo, which also work on their
+own on any PR: `/proj-review-pr` reviews the current branch's PR and posts the
+verdict as a comment, and `/proj-address-pr-review` fixes the latest review
+and reports back on the PR. The review's security scan needs the user-level
+`security-audit` skill; without it, the review says the scan was skipped. Run
+steps one after
 another, never in parallel, since each branches from the previous merge. Start
 it in a fresh session, because Claude Code may not see a new skill until it
 restarts.

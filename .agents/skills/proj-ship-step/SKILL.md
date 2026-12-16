@@ -1,6 +1,6 @@
 ---
 name: proj-ship-step
-description: Ship one or more steps of a ticket, spec or plan, one at a time, each in a fresh context. The main session coordinates. For each step a builder subagent implements the step and opens a PR, a fresh reviewer subagent follows sj-review-pr each round, the builder addresses every finding following sj-address-pr-review, and the PR is squash-merged once the review approves it and CI is green. Use when the user types /proj-ship-step or asks to implement, review and merge steps one after another.
+description: Ship one or more steps of a ticket, spec or plan, one at a time, each in a fresh context. The main session coordinates. For each step a builder subagent implements the step and opens a PR, a fresh reviewer subagent follows proj-review-pr each round, the builder addresses every finding following proj-address-pr-review, and the PR is squash-merged once the review approves it and CI is green. Use when the user types /proj-ship-step or asks to implement, review and merge steps one after another.
 argument-hint: "<steps> of <ticket, spec or plan> [max-rounds=10] [check-in=10m]"
 disable-model-invocation: true
 compatibility: Claude Code with subagents (Agent tool, SendMessage), git, and gh logged in
@@ -91,26 +91,6 @@ Check-ins that find progress say nothing.
   project's docs require it for the step, and stop it, by its pid, before
   returning.
 
-## The review skills
-
-The review loop uses two user-level skills, `sj-review-pr` and
-`sj-address-pr-review`, from `~/.claude/skills/`. They are not in this repo.
-Check for both files before the first step. If either is missing, use the
-fallback below and say so in the opening message.
-
-- **Review fallback:** the reviewer follows this repo's `code-review` skill
-  against the PR's diff and the ticket. It posts one PR comment that starts
-  with the line `<!-- sj-review-pr -->`, names the head sha it reviewed, and
-  gives a `### Verdict` (Approve or Request changes) and numbered findings,
-  each labelled Critical, Required, Optional, Nit or FYI, with a `file:line`.
-- **Address fallback:** the builder takes each numbered finding as Fix,
-  Disagree (with evidence), Question or Defer, re-runs the gate, pushes, and
-  posts one PR comment that starts with `<!-- sj-address-pr-review -->`,
-  listing each point's outcome in the review's order.
-
-Both fallbacks write the same markers, so the rest of this skill works
-unchanged.
-
 ## Before the first step (coordinator)
 
 1. Read the project's `CLAUDE.md` and `AGENTS.md`, and the source well enough
@@ -156,18 +136,18 @@ holds the context of how the step was built.
 Each round:
 
 1. **Review (a new reviewer subagent each round).** Spawn a new
-   `general-purpose` subagent to follow `~/.claude/skills/sj-review-pr/SKILL.md`
+   `general-purpose` subagent to follow `.agents/skills/proj-review-pr/SKILL.md`
    for PR `<n>` in the repo. Tell it the PR number and the source, and nothing
    about how the code was written, and give it the heartbeat file path and
    the heartbeat and no-hanging-jobs rules. It posts the review comment.
 2. **Read the verdict yourself** from the PR, not from the subagent's summary:
-   the newest `<!-- sj-review-pr -->` comment from
+   the newest `<!-- proj-review-pr -->` comment from
    `gh pr view <n> --json comments,headRefOid`. Check that it names the
    current head sha.
 3. **Exit check.** If the verdict is Approve and no findings are open (no
    Critical, Required, Optional, Consider or Nit), leave the loop.
 4. **Address.** Use `SendMessage` to send the builder the review comment's URL
-   and tell it to follow `~/.claude/skills/sj-address-pr-review/SKILL.md`: fix
+   and tell it to follow `.agents/skills/proj-address-pr-review/SKILL.md`: fix
    every finding, including Optional and Nit ones, unless one is wrong or
    conflicts with the spec or project rules (then Disagree, with evidence),
    re-run the gate, push, post the report comment, and return the new head
@@ -179,7 +159,7 @@ Each round:
 
 ### 3. Exit gate (coordinator), all of which must hold
 
-- The latest `sj-review-pr` verdict is Approve, for the PR's current head sha,
+- The latest `proj-review-pr` verdict is Approve, for the PR's current head sha,
   with no open findings. A Disagree that the next review accepted counts as
   closed.
 - CI is green on that head. Wait for it with a bounded loop in the
