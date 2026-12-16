@@ -11,6 +11,7 @@ export default function TerminalPane({
   active,
   onError,
   onClose,
+  onRestart,
   ref,
 }: {
   id: string;
@@ -20,6 +21,8 @@ export default function TerminalPane({
   onError: (error: AppError) => void;
   /** The pane menu's _Close Pane_: this terminal's close (3.6). */
   onClose?: (id: string) => void;
+  /** Return in an ended shell: a new shell in its place (3.8). */
+  onRestart?: (id: string) => void;
   ref?: Ref<TerminalViewHandle>;
 }) {
   const session = useMemo(() => terminalSession(id, onError), [id, onError]);
@@ -31,6 +34,7 @@ export default function TerminalPane({
       active={active}
       focusOnOpen={active}
       onClose={onClose && (() => onClose(id))}
+      onRestart={onRestart && (() => onRestart(id))}
       onOpenLink={(url) =>
         void openTerminalLink(url).catch((error) =>
           onError(normalizeError(error)),

@@ -26,6 +26,8 @@ export function ProjectColumn(props: {
   onCloseTerminal: (id: string) => void;
   /** A ticket terminal's row menu, _Open Ticket KEY_ (3.7). */
   onOpenTicket: (id: string, key: string) => void;
+  /** An ended shell's row menu, _Restart Shell_ (3.8). */
+  onRestartTerminal: (id: string) => void;
 }) {
   const refusal = props.unreachable ? MISSING_TERMINAL_FOLDER : undefined;
   function board() {
@@ -84,6 +86,7 @@ export function ProjectColumn(props: {
             onMove={props.onMoveTerminal}
             onClose={props.onCloseTerminal}
             onOpenTicket={props.onOpenTicket}
+            onRestart={props.onRestartTerminal}
           />
         ) : (
           <>

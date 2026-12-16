@@ -53,6 +53,7 @@ import {
 } from "./properties";
 import { dropEdge, gapUnder, landingFor, reordered } from "./checklistOrder";
 import { automaticName, UNNAMED } from "./terminalNames";
+import { terminalState } from "./terminalStatus";
 import { TerminalHeader } from "./TerminalHeader";
 import {
   type TicketTerminalMenu,
@@ -329,7 +330,10 @@ function sameSummaries(
         held.exited === summary.exited &&
         held.title === summary.title &&
         held.cwd === summary.cwd &&
-        held.command === summary.command
+        held.command === summary.command &&
+        // The row's status reads these two (3.8).
+        held.running === summary.running &&
+        held.exitCode === summary.exitCode
       );
     })
   );
@@ -762,6 +766,7 @@ export function App() {
           id,
           automatic,
           name: tabs?.names?.[id] ?? automatic,
+          state: terminalState(summaries.get(id)),
           ticket,
           base:
             ticket && row?.state === "indexed"
@@ -878,6 +883,68 @@ export function App() {
     [project, setError],
   );
   const newTerminal = useCallback(() => startTerminal(), [startTerminal]);
+  /**
+   * Return in an ended shell, or its row's _Restart Shell_ (LC-291a 3.8): a
+   * new shell in the project root takes the ended one's place, with its
+   * position, the name given it and the ticket it was started for, and the
+   * ended one is let go of. The tab stays where it was, on the new shell if
+   * it was on the old one. Held from the press to the host's answer, so a
+   * second Return in that window does not start a second shell.
+   */
+  const restartingIds = useRef(new Set<string>());
+  const restartTerminal = useCallback(
+    (id: string) => {
+      if (!TERMINALS || !project || restartingIds.current.has(id)) return;
+      const projectId = project.id;
+      const group = terminals[projectId];
+      if (!group?.ids.includes(id)) return;
+      if (!project.reachable) {
+        useMutationStore
+          .getState()
+          .raise({ message: MISSING_TERMINAL_FOLDER, tone: "danger" });
+        return;
+      }
+      restartingIds.current.add(id);
+      const ticket = group.tickets?.[id];
+      const size = { cols: 80, rows: 24 };
+      void (
+        ticket
+          ? createTerminal(projectId, size, ticket)
+          : createTerminal(projectId, size)
+      )
+        .then(
+          ({ id: fresh }) => {
+            setTerminals((current) => {
+              const owner = current[projectId];
+              if (!owner?.ids.includes(id)) return current;
+              const moved = <T,>(record?: Record<string, T>) => {
+                if (!record || !(id in record)) return record;
+                const { [id]: value, ...rest } = record;
+                return { ...rest, [fresh]: value };
+              };
+              return {
+                ...current,
+                [projectId]: {
+                  ids: owner.ids.map((one) => (one === id ? fresh : one)),
+                  selected: owner.selected === id ? fresh : owner.selected,
+                  names: moved(owner.names),
+                  tickets: moved(owner.tickets),
+                  ticketNames: moved(owner.ticketNames),
+                },
+              };
+            });
+            // The ended shell is only a screen now; the host forgets it.
+            void closeTerminal(id).catch(() => {});
+          },
+          (error) => {
+            if (useLongClawStore.getState().activeProjectId === projectId)
+              setError(normalizeError(error));
+          },
+        )
+        .finally(() => restartingIds.current.delete(id));
+    },
+    [project, terminals, setError],
+  );
   /**
    * ⌘W's close (LC-291a 3.6). A terminal running anything asks first; the
    * host is asked at the press, so a job started a moment ago counts. What
@@ -3081,6 +3148,7 @@ export function App() {
               onRenameTerminal={renameTerminal}
               onMoveTerminal={moveTerminal}
               onCloseTerminal={requestClose}
+              onRestartTerminal={restartTerminal}
               // Beside its terminal when the window can dock it; below the
               // floor the ticket opens on Board, as ⌘K opens one.
               onOpenTicket={(id, key) => {
@@ -3500,9 +3568,7 @@ export function App() {
                         id={selectedTerminal}
                         name={selectedRow?.name ?? UNNAMED}
                         automatic={selectedRow?.automatic ?? UNNAMED}
-                        exited={
-                          summaries.get(selectedTerminal)?.exited ?? false
-                        }
+                        state={selectedRow?.state ?? terminalState(undefined)}
                         ticketKey={selectedRow?.ticket}
                         nameBase={selectedRow?.base}
                         showTicketChip={canDock}
@@ -3529,6 +3595,7 @@ export function App() {
                             active={row.id === selectedTerminal}
                             onError={setError}
                             onClose={requestClose}
+                            onRestart={restartTerminal}
                           />
                         </Suspense>
                       </div>

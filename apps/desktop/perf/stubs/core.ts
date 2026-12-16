@@ -449,8 +449,24 @@ export async function invoke<T>(
       return { id: `t${++terminalCount}`, pid: terminalCount } as T;
     }
     if (command === "terminal_attach") {
+      const channel = args?.onFrame as Channel<TerminalFrame>;
+      // How `a11y:audit` ends a shell (3.8): the exit frame down its pane's
+      // stream, and the code in `terminal_list` from then on.
+      const ending = window as unknown as {
+        terminalExited?: Record<string, number | null>;
+        endTerminal?: (id: string, code: number | null) => void;
+        terminalChannels?: Record<string, Channel<TerminalFrame>>;
+      };
+      (ending.terminalChannels ??= {})[args?.id as string] = channel;
+      ending.endTerminal ??= (id, code) => {
+        (ending.terminalExited ??= {})[id] = code;
+        ending.terminalChannels?.[id]?.onmessage({
+          event: "exit",
+          data: { code, signal: code === null ? 9 : null },
+        });
+      };
       // One line of output, so ⌘F has scrollback to find in (3.5).
-      (args?.onFrame as Channel<TerminalFrame>).onmessage({
+      channel.onmessage({
         event: "snapshot",
         data: {
           cols: 80,
@@ -478,6 +494,7 @@ export async function invoke<T>(
       terminalRunning?: string[];
       terminalClosed?: string[];
       quitAndStop?: number;
+      terminalExited?: Record<string, number | null>;
     };
     if (command === "terminal_close") {
       (harness.terminalClosed ??= []).push(args?.id as string);
@@ -490,16 +507,19 @@ export async function invoke<T>(
     // A shell at its prompt, each in a folder of its own so their automatic
     // names (`shell-1 · zsh`) tell them apart. A closed one is gone.
     if (command === "terminal_list")
-      return Array.from({ length: terminalCount }, (_, index) => ({
-        id: `t${index + 1}`,
-        exited: false,
-        title: null,
-        cwd: `/tmp/shell-${index + 1}`,
-        command: "zsh",
-        running: (harness.terminalRunning ?? []).includes(`t${index + 1}`),
-      })).filter(
-        (one) => !(harness.terminalClosed ?? []).includes(one.id),
-      ) as T;
+      return Array.from({ length: terminalCount }, (_, index) => {
+        const id = `t${index + 1}`;
+        const exited = harness.terminalExited ?? {};
+        return {
+          id,
+          exited: id in exited,
+          title: null,
+          cwd: `/tmp/shell-${index + 1}`,
+          command: "zsh",
+          running: (harness.terminalRunning ?? []).includes(id),
+          exitCode: exited[id] ?? null,
+        };
+      }).filter((one) => !(harness.terminalClosed ?? []).includes(one.id)) as T;
   }
   // The real command supplies the native user's home for display-only tilde
   // abbreviation. This fixture project lives under /tmp, so the concrete stub

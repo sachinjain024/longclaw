@@ -690,43 +690,79 @@ async function probeTerminalHeader(browser, px) {
     await page.keyboard.press("Meta+t");
     await page.waitForSelector(".terminal-header", { timeout: 10_000 });
     if (SELF_TEST) await page.addStyleTag({ content: TERMINAL_PRE_FIX_CSS });
-    const seen = await page.evaluate(() => {
-      const header = document.querySelector(".terminal-header");
-      const actions = header?.querySelector(".toolbar-actions");
-      if (!header || !actions) return null;
-      const box = (element) => element.getBoundingClientRect();
-      const headerBox = box(header);
-      const name = header.querySelector(".term-name");
-      const nameBox = name ? box(name) : null;
-      const actionsBox = box(actions);
-      const buttons = [...actions.children].map(box);
-      const tallest = Math.max(...buttons.map((button) => button.height));
-      const past = buttons.some((button) => button.right > headerBox.right + 1);
-      // One row means the actions share the name's line. A wrap puts them
-      // under it, which a header that stays 62px tall does not reveal.
-      const sameLine =
-        nameBox !== null &&
-        actionsBox.top < nameBox.bottom &&
-        nameBox.top < actionsBox.bottom;
-      return {
-        header: Math.round(headerBox.height),
-        actions: Math.round(actionsBox.height),
-        tallest: Math.round(tallest),
-        past,
-        sameLine,
-        buttons: buttons.length,
-      };
-    });
-    check(
-      "the terminal header is one row",
-      seen !== null &&
-        seen.buttons === 3 &&
-        !seen.past &&
-        seen.sameLine &&
-        seen.actions <= seen.tallest + 1,
-      seen
-        ? `header ${seen.header}px, actions ${seen.actions}px, button ${seen.tallest}px, ${seen.sameLine ? "one line" : "wrapped"}`
-        : "no terminal header",
+    const measure = () =>
+      page.evaluate(() => {
+        const header = document.querySelector(".terminal-header");
+        const actions = header?.querySelector(".toolbar-actions");
+        if (!header || !actions) return null;
+        const box = (element) => element.getBoundingClientRect();
+        const headerBox = box(header);
+        const name = header.querySelector(".term-name");
+        const nameBox = name ? box(name) : null;
+        const actionsBox = box(actions);
+        const buttons = [...actions.children].map(box);
+        const tallest = Math.max(...buttons.map((button) => button.height));
+        const past = buttons.some(
+          (button) => button.right > headerBox.right + 1,
+        );
+        // One row means the actions share the name's line. A wrap puts them
+        // under it, which a header that stays 62px tall does not reveal.
+        const sameLine =
+          nameBox !== null &&
+          actionsBox.top < nameBox.bottom &&
+          nameBox.top < actionsBox.bottom;
+        return {
+          header: Math.round(headerBox.height),
+          actions: Math.round(actionsBox.height),
+          tallest: Math.round(tallest),
+          past,
+          sameLine,
+          buttons: buttons.length,
+          status:
+            header.querySelector(".term-state")?.textContent?.trim() ?? "",
+        };
+      });
+    const report = (name, seen, also = true) =>
+      check(
+        name,
+        seen !== null &&
+          also &&
+          seen.buttons === 3 &&
+          !seen.past &&
+          seen.sameLine &&
+          seen.actions <= seen.tallest + 1,
+        seen
+          ? `header ${seen.header}px, actions ${seen.actions}px, button ${seen.tallest}px, ${seen.sameLine ? "one line" : "wrapped"}${seen.status ? `, status ${JSON.stringify(seen.status)}` : ""}`
+          : "no terminal header",
+      );
+    report("the terminal header is one row", await measure());
+
+    // An ended shell's sentence is the header's longest status, and the one
+    // it shows on screen (LC-291a 3.8): the row must hold with it too.
+    // The harness's host can end a shell once its pane has attached.
+    await page
+      .waitForFunction(() => !!window.terminalChannels?.t1, undefined, {
+        timeout: 5000,
+      })
+      .catch(() => {});
+    await page.evaluate(() => window.endTerminal?.("t1", 127));
+    const said = await page
+      .waitForFunction(
+        () =>
+          document
+            .querySelector(".terminal-header .term-state")
+            ?.textContent?.startsWith("The shell exited with code 127."),
+        undefined,
+        { timeout: 5000 },
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+    report(
+      "the terminal header is one row with an ended shell's sentence",
+      await measure(),
+      said,
     );
   } finally {
     await context.close();
@@ -785,7 +821,8 @@ async function main() {
   if (SELF_TEST && process.env.LONGCLAW_TERMINALS === "1") {
     const everRed = results.some((row) =>
       row.checks.some(
-        (item) => item.name === "the terminal header is one row" && !item.ok,
+        (item) =>
+          item.name.startsWith("the terminal header is one row") && !item.ok,
       ),
     );
     console.log(

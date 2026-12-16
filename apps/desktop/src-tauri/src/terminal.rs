@@ -168,6 +168,7 @@ mod json_contract_tests {
                 cwd: Some("/Users/me/longclaw".to_owned()),
                 command: Some("npm run dev".to_owned()),
                 running: true,
+                exit_code: None,
             },
             TerminalSummary {
                 id: "t2".to_owned(),
@@ -176,6 +177,7 @@ mod json_contract_tests {
                 cwd: None,
                 command: None,
                 running: false,
+                exit_code: Some(1),
             },
         ];
         assert_eq!(

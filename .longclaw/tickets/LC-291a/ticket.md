@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-15T21:18:45.172Z
+updated_at: 2026-12-16T03:28:16.578Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -100,7 +100,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - **Agent running:** a dotted circle. It turns while the agent works, and stays still for an agent without hooks.
   - **Command running:** no mark. The row is the terminal glyph and the name.
   - **Idle shell:** nothing.
-  - **Exited:** the row dims and shows `exited N`. Enter restarts the shell.
+  - **Exited:** the row dims and shows `exited N`, or plain `exited` when there is no code to give (a signal ended the shell, or it was handed over between hosts). Return in its pane starts a new shell in its place, as does _Restart Shell_ in its row menu (settled in 3.8).
   - macOS notifications and a Dock badge are a separate follow-up ticket. There is no "unread output" state.
 
 ## Keyboard
@@ -315,7 +315,7 @@ The prototype review ran on PR #113 and settled on 2026-12-03 with all twelve sc
 
 ## Copy deck
 
-The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (for review) and one refusal added in 3.7 (for review), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
+The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (for review) and one refusal added in 3.7 (for review) and two status rows added in 3.8 (for review), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
 
 | id | kind | where | text | status |
 | --- | --- | --- | --- | --- |
@@ -344,6 +344,8 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `status.exited` | status | Row, right edge | exited {code} | new |
 | `status.exited.dead` | status | Terminal header, aria: a shell that ended in a project that can't be found | The shell exited with code {code}. | new |
 | `status.exited.long` | status | Terminal header, aria | The shell exited with code {code}. Press Return to start a new one. | new |
+| `status.exited.nocode` | status | Row, right edge, when there is no code to give: a signal ended the shell, or it was handed over (added in 3.8, for review) | exited | new |
+| `status.exited.long.nocode` | status | Terminal header, aria, when there is no code to give (added in 3.8, for review) | The shell exited. Press Return to start a new one. | new |
 | `status.stopped` | status | Row, right edge, after the terminal host crashed | stopped | new |
 | `status.stopped.long` | status | Terminal header, aria, after a host crash | The shell stopped unexpectedly | new |
 | `term.row.aria` | aria-label | A terminal row | {name}, {status} | new |
@@ -501,14 +503,14 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (type icon, points, checklist pie) and labels row <!-- longclaw:item=ck_03c4e070 -->
 - [ ] 3.7a Terminals: re-run perf:board and perf:list with the terminals flag on at 60 Hz and quote the numbers (3.7's runs were at 30 Hz, so not comparable) <!-- longclaw:item=ck_ac936b7e -->
 - [ ] 3.7b Terminals: copy review of ticket.term.refused and a browser check of the card's type icon and points (3.7's test data had neither) <!-- longclaw:item=ck_7f42bd68 -->
-- [ ] 3.8 Terminals: row statuses (needs you, working, running, exited) and the rail's needs-you badge <!-- longclaw:item=ck_6497018b -->
+- [x] 3.8 Terminals: row statuses for an ended shell (dims, exited N or plain exited when there is no code; Return in its pane or Restart Shell starts a new one) and a running command, and the exit code in the ticket's terminal menu (narrowed: the agent statuses and the rail's badge moved to 6.1 and 6.2) <!-- longclaw:item=ck_6497018b -->
 - [ ] 3.9 Terminals: removing a project stops its terminals; unreachable project keeps live shells, blocks new ones <!-- longclaw:item=ck_6d4b7394 -->
 - [ ] 4.1 Restart: reattach on launch, restore project, tab, focus, splits and sizes, scrollback; TerminalStore <!-- longclaw:item=ck_1912329a -->
 - [ ] 4.2 Restart: logout/reboot restores fresh shells in place; host crash banner with Resume or Restart shell and Show log <!-- longclaw:item=ck_c2b29bee -->
 - [ ] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals, and typing latency now that a pane sends input one command at a time (batch input if it shows; PR #125) <!-- longclaw:item=ck_b5c96ca0 -->
 - [ ] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers <!-- longclaw:item=ck_401f4b87 -->
-- [ ] 6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only <!-- longclaw:item=ck_269e6b8f -->
-- [ ] 6.2 Agents: one hook adapter per agent (Claude Code, Codex, Grok, Gemini CLI; Antigravity status only); install automatically; verify and repair on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches; clean removal <!-- longclaw:item=ck_05b350be -->
+- [ ] 6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only; the host keeps each terminal's agent status (needs you, working, done) from its events and lists it (moved from 3.8) <!-- longclaw:item=ck_269e6b8f -->
+- [ ] 6.2 Agents: one hook adapter per agent (Claude Code, Codex, Grok, Gemini CLI; Antigravity status only); install automatically; verify and repair on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches; clean removal; the row and header statuses needs you (filled bell, row outlined and washed in the human accent), working (turning dotted circle) and done (check in a ring), live.needs, and the rail's needs-you badge (moved from 3.8) <!-- longclaw:item=ck_05b350be -->
 - [ ] 6.3 Agents: automatic resume after logout/reboot; probe:terminal agent-resume case <!-- longclaw:item=ck_9129f9d1 -->
 - [ ] 7.1 Updates: frozen hello handshake; handover wired into the update flow; failed-handover message <!-- longclaw:item=ck_7ad8c2a6 -->
 - [ ] 7.2 Updates: probe:terminal handover against the previous released host; audit:network shows no host peer <!-- longclaw:item=ck_de32316a -->
@@ -2320,4 +2322,84 @@ changes:
     to: "23"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_51c2c494
+kind: update
+occurred_at: 2026-12-16T03:28:01.309Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ee723404
+kind: update
+occurred_at: 2026-12-16T03:28:16.476Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6497018b.text
+    from: "3.8 Terminals: row statuses (needs you, working, running, exited) and the rail's needs-you badge"
+    to: "3.8 Terminals: row statuses for an ended shell (dims, exited N or plain exited when there is no code; Return in its pane or Restart Shell starts a new one) and a running command, and the exit code in the ticket's terminal menu (narrowed: the agent statuses and the rail's badge moved to 6.1 and 6.2)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2c9f6b5b
+kind: update
+occurred_at: 2026-12-16T03:28:16.511Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_269e6b8f.text
+    from: "6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only"
+    to: "6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only; the host keeps each terminal's agent status (needs you, working, done) from its events and lists it (moved from 3.8)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_36eb973a
+kind: update
+occurred_at: 2026-12-16T03:28:16.543Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_05b350be.text
+    from: "6.2 Agents: one hook adapter per agent (Claude Code, Codex, Grok, Gemini CLI; Antigravity status only); install automatically; verify and repair on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches; clean removal"
+    to: "6.2 Agents: one hook adapter per agent (Claude Code, Codex, Grok, Gemini CLI; Antigravity status only); install automatically; verify and repair on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches; clean removal; the row and header statuses needs you (filled bell, row outlined and washed in the human accent), working (turning dotted circle) and done (check in a ring), live.needs, and the rail's needs-you badge (moved from 3.8)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_0a08a03b
+kind: update
+occurred_at: 2026-12-16T03:28:16.578Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6497018b.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+3.8 narrowed by the user's decision (option B), because needs you, working and done come only from the agents' hooks, which 6.1 and 6.2 build: 3.8 ships what can be shown truthfully today. Built behind the terminals flag: the host lists each ended terminal's exit code (protocol 6; none when a signal ended it or it was adopted in a handover). An ended shell's row dims and shows exited N, or plain exited with no code (new deck rows status.exited.nocode and status.exited.long.nocode, for review); the header shows status.exited.long; Return in the ended pane, or Restart Shell in its row menu (exited only), puts a new shell in its place with its position, given name and ticket. A running command is named in the row's tooltip and label, with no mark; an idle shell shows nothing. The ticket's terminal menu says exited N. Moved to 6.1/6.2: needs you, working, done, their marks, live.needs and the rail's needs-you badge. Left out: the agent's mark from the foreground process (the prototype's marks are stand-ins and the shipped marks an open asset question); status marks in the Quit and Stop list; live.exited; a ticket terminal following a retitle. a11y:audit A15 walks it by keyboard.
 <!-- /longclaw:event -->

@@ -44,9 +44,21 @@ vi.mock("./features", () => ({
  * The pane, stood in for: xterm.js needs a real WebKit (`npm run matrix`).
  * What the app hands it — its name, and its handle — is what is asserted.
  */
-const pane = vi.hoisted(() => ({ clear: vi.fn(), focus: vi.fn() }));
+const pane = vi.hoisted(() => ({
+  clear: vi.fn(),
+  focus: vi.fn(),
+  /** Each pane's `onRestart`, by its name: Return in an ended shell (3.8). */
+  restart: new Map<string, (() => void) | undefined>(),
+}));
 vi.mock("./TerminalPane", () => ({
-  default: (props: { name: string; ref?: Ref<unknown> }) => {
+  default: (props: {
+    id: string;
+    name: string;
+    onRestart?: (id: string) => void;
+    ref?: Ref<unknown>;
+  }) => {
+    const { id, onRestart } = props;
+    pane.restart.set(props.name, onRestart && (() => onRestart(id)));
     useImperativeHandle(props.ref, () => ({
       clear: pane.clear,
       focus: pane.focus,
@@ -474,6 +486,7 @@ describe("naming and arranging terminals (LC-291a 3.3)", () => {
         cwd: "/tmp/Bravo",
         command: "zsh",
         running: false,
+        exitCode: null,
       },
     ];
     const column = await openTerminals(1);
@@ -496,6 +509,7 @@ describe("naming and arranging terminals (LC-291a 3.3)", () => {
         cwd: "/tmp/Bravo",
         command: "zsh",
         running: false,
+        exitCode: null,
       },
     ];
     const column = await openTerminals(1);
@@ -1034,6 +1048,7 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
     cwd: `/tmp/${id}`,
     command,
     running,
+    exitCode: null,
   });
   beforeEach(() => {
     let created = 0;
@@ -1566,5 +1581,193 @@ describe("starting a terminal from a ticket (LC-291a 3.7)", () => {
           ?.hidden,
       ).toBe(false),
     );
+  });
+});
+
+describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
+  let summaries: api.TerminalSummary[];
+  const summary = (
+    id: string,
+    more: Partial<api.TerminalSummary> = {},
+  ): api.TerminalSummary => ({
+    id,
+    exited: false,
+    title: null,
+    cwd: `/tmp/${id}`,
+    command: "zsh",
+    running: false,
+    exitCode: null,
+    ...more,
+  });
+  const end = (id: string, exitCode: number | null) => {
+    summaries = summaries.map((one) =>
+      one.id === id ? { ...one, exited: true, exitCode } : one,
+    );
+  };
+  beforeEach(() => {
+    let created = 0;
+    summaries = [];
+    pane.restart.clear();
+    vi.mocked(api.createTerminal).mockImplementation(async () => {
+      created += 1;
+      summaries = [...summaries, summary(`t${created}`)];
+      return { id: `t${created}`, pid: created };
+    });
+    vi.mocked(api.listTerminals).mockImplementation(async () => summaries);
+    vi.mocked(api.closeTerminal).mockImplementation(async (id) => {
+      summaries = summaries.filter((one) => one.id !== id);
+    });
+  });
+
+  async function openTerminals(count: number) {
+    const rail = await openApp();
+    fireEvent.click(within(rail).getByRole("button", { name: "Alpha, ⌘1" }));
+    const column = await screen.findByRole("navigation", { name: "Alpha" });
+    for (let made = 1; made <= count; made += 1) {
+      fireEvent.keyDown(document, { key: "t", metaKey: true });
+      await waitFor(() =>
+        expect(column.querySelectorAll(".terminal-row")).toHaveLength(made),
+      );
+    }
+    await waitFor(
+      () =>
+        expect(
+          [...column.querySelectorAll(".terminal-row")].every((row) =>
+            row.textContent?.includes("· zsh"),
+          ),
+        ).toBe(true),
+      { timeout: 2500 },
+    );
+    return column;
+  }
+
+  const LONG_3 =
+    "The shell exited with code 3. Press Return to start a new one.";
+
+  it("dims the row, shows its code, and says what Return does", async () => {
+    const column = await openTerminals(2);
+    end("t1", 3);
+    const row = await within(column).findByRole(
+      "button",
+      { name: `t1 · zsh, ${LONG_3}` },
+      { timeout: 2500 },
+    );
+    expect(row.classList.contains("exited")).toBe(true);
+    expect(row.querySelector(".tab-exit")?.textContent).toBe("exited 3");
+    expect(row.getAttribute("title")).toBe(LONG_3);
+    // t2 is open, so its header is the one drawn; t1's is drawn once opened.
+    fireEvent.click(row);
+    await waitFor(() =>
+      expect(document.querySelector(".term-state")?.textContent).toBe(LONG_3),
+    );
+    const idle = within(column).getByRole("button", { name: "t2 · zsh" });
+    expect(idle.classList.contains("exited")).toBe(false);
+    expect(idle.querySelector(".tab-exit")).toBeNull();
+  });
+
+  it("says plain exited when there is no code to give", async () => {
+    const column = await openTerminals(1);
+    end("t1", null);
+    const row = await within(column).findByRole(
+      "button",
+      { name: "t1 · zsh, The shell exited. Press Return to start a new one." },
+      { timeout: 2500 },
+    );
+    expect(row.querySelector(".tab-exit")?.textContent).toBe("exited");
+  });
+
+  it("names a running command in the row's words", async () => {
+    const column = await openTerminals(1);
+    summaries = [summary("t1", { running: true, command: "npm run dev" })];
+    await within(column).findByRole(
+      "button",
+      { name: "t1 · npm run dev, npm run dev is running" },
+      { timeout: 2500 },
+    );
+  });
+
+  it("offers Restart Shell on an ended shell's row, and only there", async () => {
+    const column = await openTerminals(2);
+    fireEvent.contextMenu(
+      within(column).getByRole("button", { name: "t2 · zsh" }),
+    );
+    const live = await screen.findByRole("menu", { name: "t2 · zsh actions" });
+    expect(
+      within(live).queryByRole("menuitem", { name: "Restart Shell" }),
+    ).toBeNull();
+    fireEvent.keyDown(live, { key: "Escape" });
+
+    end("t1", 0);
+    const row = await within(column).findByRole(
+      "button",
+      { name: /^t1 · zsh, The shell exited/ },
+      { timeout: 2500 },
+    );
+    fireEvent.contextMenu(row);
+    const menu = await screen.findByRole("menu", { name: "t1 · zsh actions" });
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Rename", "Restart Shell", "Close Terminal⌘W"]);
+    fireEvent.click(
+      within(menu).getByRole("menuitem", { name: "Restart Shell" }),
+    );
+
+    // A new shell in the ended one's place: same row, same position, and the
+    // ended one is let go of.
+    await waitFor(() => expect(api.closeTerminal).toHaveBeenCalledWith("t1"));
+    const calls = vi.mocked(api.createTerminal).mock.calls;
+    expect(calls.at(-1)).toEqual([calls[0][0], { cols: 80, rows: 24 }]);
+    await waitFor(() =>
+      expect(
+        [...column.querySelectorAll(".terminal-row")].map(
+          (one) => (one as HTMLElement).dataset.terminalId,
+        ),
+      ).toEqual(["t3", "t2"]),
+    );
+    // t2 was the open tab, and stays it.
+    expect(
+      within(column)
+        .getByRole("button", { name: "t2 · zsh" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    // The menu's row is gone: focus goes to the row in its place.
+    await waitFor(() =>
+      expect(
+        (document.activeElement?.closest(".terminal-row") as HTMLElement)
+          ?.dataset.terminalId,
+      ).toBe("t3"),
+    );
+  });
+
+  it("restarts on Return in the ended pane, and keeps the name given it", async () => {
+    const column = await openTerminals(1);
+    fireEvent.doubleClick(
+      within(column).getByRole("button", { name: "t1 · zsh" }),
+    );
+    const field = within(column).getByRole("textbox", {
+      name: "Terminal name",
+    });
+    fireEvent.change(field, { target: { value: "server" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    end("t1", 1);
+    await within(column).findByRole(
+      "button",
+      { name: /^server, The shell exited with code 1/ },
+      { timeout: 2500 },
+    );
+    // Pressed twice before the host answers, it still starts one shell.
+    act(() => {
+      pane.restart.get("server")?.();
+      pane.restart.get("server")?.();
+    });
+    await waitFor(() => expect(api.closeTerminal).toHaveBeenCalledWith("t1"));
+    const fresh = await within(column).findByRole("button", { name: "server" });
+    expect(
+      fresh.closest(".terminal-row")?.getAttribute("data-terminal-id"),
+    ).toBe("t2");
+    expect(fresh.getAttribute("aria-current")).toBe("page");
+    expect(api.createTerminal).toHaveBeenCalledTimes(2);
   });
 });

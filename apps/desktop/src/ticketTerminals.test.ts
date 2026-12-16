@@ -68,17 +68,37 @@ describe("keeping the number clear of the ellipsis", () => {
 describe("a terminal's status in words (ticket.term.attached.aria)", () => {
   it("says an ended shell, a running command or an idle prompt", () => {
     expect(
-      terminalStatusWords({ exited: true, running: false, command: "zsh" }),
+      terminalStatusWords({
+        exited: true,
+        exitCode: 1,
+        running: false,
+        command: "zsh",
+      }),
+    ).toBe("exited 1");
+    // No code to give: a signal ended it, or it was handed over.
+    expect(
+      terminalStatusWords({
+        exited: true,
+        exitCode: null,
+        running: false,
+        command: "zsh",
+      }),
     ).toBe("exited");
     expect(
       terminalStatusWords({
         exited: false,
+        exitCode: null,
         running: true,
         command: "npm run dev",
       }),
     ).toBe("npm run dev is running");
     expect(
-      terminalStatusWords({ exited: false, running: false, command: "zsh" }),
+      terminalStatusWords({
+        exited: false,
+        exitCode: null,
+        running: false,
+        command: "zsh",
+      }),
     ).toBe("Idle");
     expect(terminalStatusWords(undefined)).toBe("Idle");
   });

@@ -72,6 +72,8 @@ pub struct TerminalSummary {
     pub command: Option<String>,
     /// Whether anything besides the shell is on it (LC-291a 3.6): ⌘W warns.
     pub running: bool,
+    /// The code an ended shell exited with (3.8), when there is one to give.
+    pub exit_code: Option<i32>,
 }
 
 /// One attached pane: the writing half of its connection, behind a lock of its
@@ -148,6 +150,7 @@ impl HostClient {
                     cwd: info.cwd.map(|path| path.to_string_lossy().into_owned()),
                     command: info.command,
                     running: info.running,
+                    exit_code: info.exit_code,
                 })
                 .collect()),
             (Message::Error(error), _) => Err(refused(error)),

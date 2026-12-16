@@ -527,6 +527,11 @@ export interface TerminalSummary {
    * host's running rule, LC-291a 3.6): ⌘W asks before closing it.
    */
   running: boolean;
+  /**
+   * The code an ended shell exited with (3.8): the row's `exited N`. `null`
+   * while it runs, and when a signal ended it or it was adopted in a handover.
+   */
+  exitCode: number | null;
 }
 
 /** Every terminal the host holds, across projects. */

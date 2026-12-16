@@ -13,7 +13,8 @@
  * The keyboard is the shell's (3.5, `terminalKeys.ts`): only a fixed list of
  * app chords leaves the pane, every other key is stopped at it, and xterm
  * leaves the kept chords alone so the shell does not see them too. ⌘F opens
- * the scrollback search over the pane.
+ * the scrollback search over the pane. Once the shell has ended, Return
+ * starts a new one in its place (3.8), as the header says.
  *
  * There is deliberately no seam between this and xterm.js (spec § Testing
  * Decisions): the renderer is a library, checked in a real WebKit by `npm run
@@ -84,6 +85,8 @@ export function TerminalView(props: {
   active?: boolean;
   /** The pane menu's _Close Pane_ (3.6). */
   onClose?: () => void;
+  /** Return in an ended shell: a new shell in its place (3.8). */
+  onRestart?: () => void;
   ref?: Ref<TerminalViewHandle>;
 }) {
   const { session, onOpenLink, ref, active } = props;
@@ -96,6 +99,8 @@ export function TerminalView(props: {
   // handler it was built with, so it calls through this.
   const openLink = useRef(onOpenLink);
   openLink.current = onOpenLink;
+  const restart = useRef(props.onRestart);
+  restart.current = props.onRestart;
 
   const find: TerminalViewHandle["find"] = (query, direction, options) =>
     (direction === "next"
@@ -156,8 +161,16 @@ export function TerminalView(props: {
       term.loadAddon(
         new WebLinksAddon(linkActivator((uri) => openLink.current(uri))),
       );
+      // Whether the stream is over: Return then restarts the shell (3.8).
+      let ended = false;
       // A kept chord is the app's alone: ⌥⌘← must not also be an arrow.
-      term.attachCustomKeyEventHandler((event) => !xtermSkipsKey(event));
+      term.attachCustomKeyEventHandler((event) => {
+        if (ended && isRestartKey(event)) {
+          if (event.type === "keydown") restart.current?.();
+          return false;
+        }
+        return !xtermSkipsKey(event);
+      });
       term.open(element);
       element.dataset.renderer = loadWebgl(term, element) ? "webgl" : "dom";
       terminal.current = term;
@@ -179,6 +192,7 @@ export function TerminalView(props: {
       const detach = session.attach((frame) => {
         if (player.play(frame) === "exited") {
           term.options.disableStdin = true;
+          ended = true;
         }
       });
       // A tab that is not showing is `display: none`. Fitting it would tell
@@ -285,6 +299,18 @@ export function TerminalView(props: {
         />
       )}
     </>
+  );
+}
+
+/** Return alone, not mid-composition: what restarts an ended shell. */
+function isRestartKey(event: KeyboardEvent): boolean {
+  return (
+    event.key === "Enter" &&
+    !event.isComposing &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey
   );
 }
 

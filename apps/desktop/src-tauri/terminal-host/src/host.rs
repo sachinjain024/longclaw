@@ -829,7 +829,11 @@ impl Terminal {
     }
 
     fn info(&self) -> TerminalInfo {
-        let exited = self.state.lock().unwrap().exit.is_some();
+        let (exited, exit_code) = match &self.state.lock().unwrap().exit {
+            Some(Message::Exit { code, .. }) => (true, *code),
+            Some(_) => (true, None),
+            None => (false, None),
+        };
         let group = if exited {
             None
         } else {
@@ -868,6 +872,7 @@ impl Terminal {
             cwd,
             command,
             running,
+            exit_code,
         }
     }
 
