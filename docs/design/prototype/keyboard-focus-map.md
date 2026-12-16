@@ -354,8 +354,8 @@ This section is appended so that no cited line above it moves.
   focus stays on it; a drag does the same.
 - **A terminal row** opens its menu on right-click, `⇧F10` or the context-menu
   key: Rename, Split Vertically, Split Horizontally, Open Ticket (ticket
-  terminals), Restart Shell (exited terminals), Close Terminal. 3.3 builds
-  _Rename_; each other row arrives with what it does. `Return` on a focused row,
+  terminals), Restart Shell (exited terminals, 3.8), Close Terminal. `Return` in
+  an ended shell's pane starts a new shell in its place (3.8). `Return` on a focused row,
   a double-click on the row or on the header name, or _Rename_ starts an inline
   rename: `Return` saves, `Esc` cancels (focus is in the sidebar, so `Esc` is
   the app's), emptying the field restores the automatic name, and focus returns

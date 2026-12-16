@@ -47,7 +47,8 @@ use serde_json::Value;
 /// 3 adds the app's CLI directory to create. 4 adds `clear`, and each
 /// terminal's title, folder and command to `terminals`. 5 adds `close` and
 /// `stop`, and whether each terminal is running something to `terminals`.
-pub const PROTOCOL_VERSION: u32 = 5;
+/// 6 adds each ended terminal's exit code to `terminals`.
+pub const PROTOCOL_VERSION: u32 = 6;
 
 /// The largest header or payload either side accepts.
 pub const MAX_FRAME: u32 = 16 * 1024 * 1024;
@@ -223,6 +224,12 @@ pub struct TerminalInfo {
     /// it is.
     #[serde(default)]
     pub running: bool,
+    /// The code an ended shell exited with (LC-291a 3.8): the row's
+    /// `exited N`. `None` while it runs, and when there is no code to give:
+    /// a signal ended it, or it was adopted in a handoff and is not this
+    /// host's child to collect.
+    #[serde(default)]
+    pub exit_code: Option<i32>,
 }
 
 /// A refused request, in ADR 0010's shape.

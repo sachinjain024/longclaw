@@ -18,6 +18,7 @@ function summary(
     cwd: "/Users/me/longclaw",
     command: "zsh",
     running: false,
+    exitCode: null,
     ...more,
   };
 }

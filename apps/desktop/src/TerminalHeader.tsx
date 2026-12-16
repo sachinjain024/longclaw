@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { TerminalName } from "./TerminalList";
 import { renameTo } from "./terminalNames";
+import { statusWords, type TerminalState } from "./terminalStatus";
 
 /**
  * A terminal tab's one-row header (LC-291a 3.4; ticket § Tabs, copy deck
@@ -8,9 +9,9 @@ import { renameTo } from "./terminalNames";
  *
  * The name renames in place. The ticket chip, on a ticket terminal and only
  * while the window can dock the panel, opens that ticket beside the terminal.
- * The status is its words for a screen reader. An ended shell's sentence
- * waits for 3.8, when the exit code exists and Return restarts the shell.
- * The three icon buttons are
+ * The status is its words for a screen reader, and an ended shell's are on
+ * screen too, because they say what Return does (3.8). The three icon
+ * buttons are
  * the header's. Close does ⌘W's work (3.6); the splits do theirs in 5.1.
  */
 
@@ -20,7 +21,8 @@ export function TerminalHeader(props: {
   name: string;
   /** The automatic name, the field's placeholder when a rename empties it. */
   automatic: string;
-  exited: boolean;
+  /** What it is doing (3.8). */
+  state: TerminalState;
   /** Set on a terminal started from a ticket (3.7). */
   ticketKey?: string;
   /** Its `ticketTerminalBase`, so the header keeps its number whole. */
@@ -77,7 +79,7 @@ export function TerminalHeader(props: {
           {chip}
         </button>
       )}
-      <HeaderStatus exited={props.exited} />
+      <HeaderStatus state={props.state} />
       <div className="toolbar-actions">
         {/* The split titles leave out the chords while a press does
           nothing: the copy deck's `Split Vertically ⌘D` and `Split
@@ -120,15 +122,20 @@ export function TerminalHeader(props: {
 }
 
 /**
- * An ended shell is named, without a code and without promising that Return
- * restarts it: both arrive in 3.8. A shell that has not ended says nothing.
- * The host summary cannot yet tell a long command from an idle prompt, and
- * "Idle" (`status.idle`) would be the wrong word for the command.
+ * The header's status (ticket § Tabs; review of scene B): no words on screen,
+ * only for a screen reader, except an ended shell's, which say that Return
+ * starts a new one. The agent statuses' marks arrive with their hooks (6.1,
+ * 6.2); a running command and an idle shell have none.
  */
-function HeaderStatus(props: { exited: boolean }) {
+function HeaderStatus(props: { state: TerminalState }) {
+  const words = statusWords(props.state);
   return (
     <span className="term-state">
-      {props.exited && <span className="visually-hidden">exited</span>}
+      {props.state.kind === "exited" ? (
+        <span>{words}</span>
+      ) : (
+        <span className="visually-hidden">{words}</span>
+      )}
     </span>
   );
 }

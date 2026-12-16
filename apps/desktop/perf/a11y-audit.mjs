@@ -24,7 +24,7 @@
  *   npm run a11y:audit                 # rows A1–A9, over the release build's sidebar
  *   npm run a11y:audit -- --only=A3    # one row while it is being written
  *   npm run a11y:audit -- --self-test  # break the build, expect the rows to fail
- *   npm run a11y:audit:terminals       # A10–A14, over a build with the terminals flag on
+ *   npm run a11y:audit:terminals       # A10–A15, over a build with the terminals flag on
  */
 
 import { mkdirSync } from "node:fs";
@@ -56,12 +56,12 @@ const TICKETS = Number(argument("tickets", "600"));
  * The npm script builds and runs in one environment, so the variable that
  * turned the flag on for `vite build` is the one read here. A flag-on build
  * has the rail where A2 and A8 walk the Starred and Local rows, so it runs its
- * own rows, A10 to A14, and a flag-off build runs the rest.
+ * own rows, A10 to A15, and a flag-off build runs the rest.
  */
 const TERMINALS_BUILD = process.env.LONGCLAW_TERMINALS === "1";
 const ONLY = argument(
   "only",
-  TERMINALS_BUILD ? "A10,A11,A12,A13,A14" : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
+  TERMINALS_BUILD ? "A10,A11,A12,A13,A14,A15" : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
 ).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
 /** 1440×900 is the matrix's window; halving the CSS viewport is A5's 200%. */
@@ -3140,6 +3140,164 @@ async function auditTicketTerminals(browser) {
   }
 }
 
+/* ---------- A15: an ended shell and restarting it (LC-291a 3.8) ---------- */
+
+const ENDED_SHELL =
+  "keyboard-focus-map.md:355-358 — an ended shell's row menu has Restart Shell, and Return in its pane starts a new shell";
+
+/**
+ * An ended shell from the keyboard alone: its header and its row say it ended
+ * and with what code, in words a screen reader gets; `Return` in its pane
+ * starts a new shell in its place, focused; and the row's menu, reached by
+ * Tab and opened with `⇧F10`, offers _Restart Shell_, which does the same and
+ * leaves focus on the row in its place. The harness's host ends a shell with
+ * `endTerminal` (`stubs/core.ts`).
+ */
+async function auditEndedShell(browser) {
+  row("A15", "An ended shell: its words, Return, and Restart Shell");
+  const { context, page } = await board(browser, {
+    query: { projects: "3", terminals: "1" },
+    // Return in a pane reaches nobody: the shell ends and stays ended.
+    selfTest: (target) =>
+      target.evaluate(() => {
+        window.addEventListener(
+          "keydown",
+          (event) => {
+            if (
+              event.key === "Enter" &&
+              event.target?.closest?.(".terminal-view")
+            )
+              event.stopImmediatePropagation();
+          },
+          true,
+        );
+      }),
+  });
+  const inShell = () =>
+    page.evaluate(() => !!document.activeElement?.closest(".terminal-view"));
+  const ids = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(".terminal-row")].map(
+        (one) => one.dataset.terminalId,
+      ),
+    );
+  const closed = () => page.evaluate(() => window.terminalClosed ?? []);
+  const rowLabel = () =>
+    page.evaluate(
+      () =>
+        document
+          .querySelector(".terminal-row .tab-link")
+          ?.getAttribute("aria-label") ?? "",
+    );
+  const waitFor = (predicate, arg) =>
+    page.waitForFunction(predicate, arg, { timeout: 5000 }).then(
+      () => true,
+      () => false,
+    );
+  const LONG_3 =
+    "The shell exited with code 3. Press Return to start a new one.";
+  const LONG_NONE = "The shell exited. Press Return to start a new one.";
+  try {
+    if (!(await builtWithTerminals(page))) return;
+    await page.keyboard.press("Meta+t");
+    if (
+      !(await waitFor(
+        () => !!document.activeElement?.closest(".terminal-view"),
+      ))
+    ) {
+      check("⌘T opens a terminal", false, "", ENDED_SHELL);
+      return;
+    }
+    await settle(page);
+
+    await page.evaluate(() => window.endTerminal?.("t1", 3));
+    // The row and the header follow the host's list, asked each second.
+    const said = await waitFor(
+      (long) =>
+        document.querySelector(".terminal-header .term-state")?.textContent ===
+        long,
+      LONG_3,
+    );
+    const label = await rowLabel();
+    const edge = await textOf(page, ".terminal-row .tab-exit");
+    check(
+      "an ended shell's header says what Return does, and its row says the code",
+      said && label === `shell-1 · zsh, ${LONG_3}` && edge === "exited 3",
+      `header=${JSON.stringify(await textOf(page, ".terminal-header .term-state"))} row=${JSON.stringify(label)} edge=${JSON.stringify(edge)}`,
+      ENDED_SHELL,
+    );
+
+    const stillInShell = await inShell();
+    await page.keyboard.press("Enter");
+    const restarted = await waitFor(
+      () =>
+        (window.terminalClosed ?? []).includes("t1") &&
+        document.querySelector(".terminal-row")?.dataset.terminalId === "t2",
+    );
+    await waitFor(() => !!document.activeElement?.closest(".terminal-view"));
+    check(
+      "Return in the ended pane starts a new shell in its place, focused",
+      stillInShell && restarted && (await inShell()),
+      `inShellBefore=${stillInShell} rows=${JSON.stringify(await ids())} closed=${JSON.stringify(await closed())} focus=${where(await focused(page))}`,
+      ENDED_SHELL,
+    );
+
+    await page.evaluate(() => window.endTerminal?.("t2", null));
+    const plain = await waitFor(
+      (long) =>
+        document
+          .querySelector(".terminal-row .tab-link")
+          ?.getAttribute("aria-label")
+          ?.endsWith(long) ?? false,
+      LONG_NONE,
+    );
+    check(
+      "a shell with no code to give says plain exited",
+      plain && (await textOf(page, ".terminal-row .tab-exit")) === "exited",
+      `row=${JSON.stringify(await rowLabel())}`,
+      ENDED_SHELL,
+    );
+
+    // To Board with ⌃Tab, then back by Tab to the list's one stop.
+    await page.keyboard.press("Control+Tab");
+    await settle(page);
+    const toRow = await tabTo(
+      page,
+      (at) => at.className.includes("tab-link") && at.label.endsWith(LONG_NONE),
+      20,
+      "Shift+Tab",
+    );
+    await page.keyboard.press("Shift+F10");
+    await settle(page);
+    const toRestart = await tabTo(
+      page,
+      (at) => at.text === "Restart Shell",
+      6,
+      "ArrowDown",
+    );
+    await page.keyboard.press("Enter");
+    const again = await waitFor(
+      () =>
+        (window.terminalClosed ?? []).includes("t2") &&
+        document.querySelector(".terminal-row")?.dataset.terminalId === "t3",
+    );
+    await settle(page);
+    const onRow = await page.evaluate(
+      () =>
+        document.activeElement?.closest(".terminal-row")?.dataset.terminalId ??
+        "",
+    );
+    check(
+      "the row's menu offers Restart Shell, which restarts it and leaves focus on the row in its place",
+      toRow.found && toRestart.found && again && onRow === "t3",
+      `row=${toRow.found} (${toRow.presses} presses) restart=${toRestart.found} rows=${JSON.stringify(await ids())} focus=${where(await focused(page))}`,
+      ENDED_SHELL,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 const AUDITS = [
   ["A1", auditLifecycle],
   ["A2", auditFocusOrder],
@@ -3155,6 +3313,7 @@ const AUDITS = [
   ["A12", auditTerminalKeys],
   ["A13", auditTerminalClose],
   ["A14", auditTicketTerminals],
+  ["A15", auditEndedShell],
 ];
 
 async function main() {

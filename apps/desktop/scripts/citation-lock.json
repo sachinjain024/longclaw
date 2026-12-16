@@ -222,6 +222,8 @@
     "334": "focus goes back to the shell.",
     "344": "- **⌘W** closes the focused pane, and the terminal with its last pane. With a",
     "348": "(_Quit and Stop All Terminals_) asks first, listing what will stop.",
+    "355": "- **A terminal row** opens its menu on right-click, `⇧F10` or the context-menu",
+    "358": "an ended shell's pane starts a new shell in its place (3.8). `Return` on a focused row,",
     "366": "- **The ticket's Terminal button** opens one menu (_New Terminal_, a rule, the",
     "369": "panel docked beside it where the window allows."
   },

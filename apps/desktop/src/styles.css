@@ -8038,6 +8038,18 @@ html.theme-transition *::after {
   white-space: nowrap;
 }
 
+/* An ended shell's row (LC-291a 3.8): the name dims, and `exited N` follows
+   it at the right edge, in the mono note type, never shortening. */
+.tab-link.exited .tab-name {
+  color: var(--lc-ink-3);
+}
+
+.tab-link .tab-exit {
+  flex: none;
+  color: var(--lc-ink-3);
+  font: 400 11px var(--lc-font-mono);
+}
+
 /* The Terminals section's empty state, as the prototype sets it: the note type
    in ink-3, on the rows' own inset. Scoped to the column, because the release
    sidebar's `.project-section p` would otherwise win on specificity. */

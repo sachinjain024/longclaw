@@ -12,6 +12,12 @@ import type { Point } from "./popover";
 import { opensContextMenu } from "./TicketContextMenu";
 import { renameTo } from "./terminalNames";
 import { splitNumber } from "./ticketTerminals";
+import {
+  exitedShort,
+  rowAriaLabel,
+  rowTitle,
+  type TerminalState,
+} from "./terminalStatus";
 
 /** One row of the list: the name it goes by, and the automatic one. */
 export interface TerminalRow {
@@ -24,6 +30,8 @@ export interface TerminalRow {
   ticket?: string;
   /** `ticketTerminalBase`: the name a later one's number is added to. */
   base?: string;
+  /** What it is doing (3.8): idle until the host has said. */
+  state?: TerminalState;
 }
 
 /**
@@ -39,10 +47,13 @@ export interface TerminalRow {
  *   not the shell, so `Esc` is the app's.
  * - A drag or `⌥↑` / `⌥↓` reorders; new terminals arrive at the bottom.
  * - Right-click, `⇧F10` or the context-menu key opens the row's menu:
- *   _Rename_, _Open Ticket KEY_ on a ticket's terminal (3.7), a rule, then
- *   _Close Terminal_ (3.6). Its other rows arrive with what they do: the
- *   splits (5.1) and _Restart Shell_ (3.8).
+ *   _Rename_, _Open Ticket KEY_ on a ticket's terminal (3.7), _Restart Shell_
+ *   on an ended one (3.8), a rule, then _Close Terminal_ (3.6). The splits
+ *   arrive with 5.1.
  * - A ticket terminal's number stays clear of the ellipsis (3.7).
+ * - The status follows the name, in words in the tooltip and the label
+ *   (3.8): an ended shell dims and shows `exited N`; a running command and an
+ *   idle shell show no mark.
  */
 export function TerminalList(props: {
   rows: readonly TerminalRow[];
@@ -56,6 +67,11 @@ export function TerminalList(props: {
   onClose: (id: string) => void;
   /** _Open Ticket KEY_, on a ticket's terminal (3.7). */
   onOpenTicket: (id: string, key: string) => void;
+  /**
+   * _Restart Shell_, on an ended shell's row (3.8). Answers the id of the
+   * terminal that took the row's place, or nothing when no restart happened.
+   */
+  onRestart: (id: string) => Promise<string | undefined>;
 }) {
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
   const [focusId, setFocusId] = useState<string>();
@@ -70,8 +86,35 @@ export function TerminalList(props: {
     focusRow(refocus.current);
     refocus.current = undefined;
   });
-
   const ids = props.rows.map((row) => row.id);
+  /**
+   * _Restart Shell_ puts a new terminal in the row's place (3.8), so the row
+   * the menu hands focus back to is gone once the host answers. Focus goes to
+   * the row that took its place, named by its id, and only once the restart
+   * has said it happened: a refused or failed one leaves nothing pending.
+   */
+  const restarted = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    const fresh = restarted.current;
+    if (fresh === undefined || !rowRefs.current.has(fresh)) return;
+    restarted.current = undefined;
+    focusRow(fresh);
+  });
+  function restart(id: string) {
+    void props.onRestart(id).then((fresh) => {
+      if (fresh === undefined) return;
+      // Only while focus is still where the menu left it: on the old row, or
+      // nowhere because that row has gone.
+      const at = document.activeElement;
+      const old = rowRefs.current.get(id);
+      if (at && at !== document.body && at !== old) return;
+      if (rowRefs.current.has(fresh)) focusRow(fresh);
+      // An id restartTerminal answers always takes the row: finishClose is the
+      // only code that removes one, and a restart checks it first.
+      else restarted.current = fresh;
+    });
+  }
+
   const reorderable = ids.length > 1;
   const stopId =
     (focusId !== undefined && ids.includes(focusId) && focusId) ||
@@ -201,6 +244,7 @@ export function TerminalList(props: {
     >
       {props.rows.map((row, index) => {
         const current = props.selected === row.id;
+        const state = row.state ?? { kind: "idle" };
         return (
           <div
             key={row.id}
@@ -232,10 +276,12 @@ export function TerminalList(props: {
                   "project-link",
                   "tab-link",
                   current && "selected",
+                  state.kind === "exited" && "exited",
                 )}
                 aria-current={current ? "page" : undefined}
                 aria-haspopup="menu"
-                title={row.name}
+                aria-label={rowAriaLabel(row.name, state)}
+                title={rowTitle(row.name, state)}
                 onFocus={() => setFocusId(row.id)}
                 onClick={() => props.onSelect(row.id)}
                 onDoubleClick={() => setRenaming(row.id)}
@@ -246,6 +292,11 @@ export function TerminalList(props: {
                   ›_
                 </span>
                 <TerminalName name={row.name} base={row.base} />
+                {state.kind === "exited" && (
+                  <span className="tab-exit" aria-hidden="true">
+                    {exitedShort(state.code)}
+                  </span>
+                )}
               </button>
             )}
           </div>
@@ -259,6 +310,7 @@ export function TerminalList(props: {
           anchor={rowRefs.current.get(menu.id) ?? null}
           onRename={() => setRenaming(menu.id)}
           onOpenTicket={(key) => props.onOpenTicket(menu.id, key)}
+          onRestart={() => restart(menu.id)}
           onCloseTerminal={() => props.onClose(menu.id)}
           onClose={() => setMenu(undefined)}
         />
@@ -315,10 +367,12 @@ function RowMenu(props: {
   anchor: HTMLElement | null;
   onRename: () => void;
   onOpenTicket: (key: string) => void;
+  onRestart: () => void;
   onCloseTerminal: () => void;
   onClose: () => void;
 }) {
   const ticket = props.row.ticket;
+  const ended = props.row.state?.kind === "exited";
   useFocusReturn(props.anchor);
   const popover = useRef<HTMLDivElement>(null);
   const [origin] = useState(
@@ -339,6 +393,16 @@ function RowMenu(props: {
             id: "open-ticket",
             label: `Open Ticket ${ticket}`,
             run: () => props.onOpenTicket(ticket),
+          },
+        ]
+      : []),
+    ...(ended
+      ? [
+          {
+            kind: "action" as const,
+            id: "restart",
+            label: "Restart Shell",
+            run: props.onRestart,
           },
         ]
       : []),

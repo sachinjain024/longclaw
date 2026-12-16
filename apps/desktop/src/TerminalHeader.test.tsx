@@ -17,7 +17,7 @@ function header(
       id="t1"
       name="longclaw · zsh"
       automatic="longclaw · zsh"
-      exited={false}
+      state={{ kind: "idle" }}
       showTicketChip
       onRename={onRename}
       onOpenTicket={onOpenTicket}
@@ -39,7 +39,8 @@ describe("the terminal header (LC-291a 3.4)", () => {
     expect(
       screen.getByRole("button", { name: "Split horizontally" }),
     ).toBeTruthy();
-    expect(screen.queryByText("Idle")).toBeNull();
+    // No status on screen: an idle shell's word is read out only (3.8).
+    expect(screen.getByText("Idle").className).toBe("visually-hidden");
   });
 
   it("closes the terminal as ⌘W does, and says so (3.6)", () => {
@@ -102,7 +103,7 @@ describe("the terminal header (LC-291a 3.4)", () => {
     const props = {
       name: "longclaw · zsh",
       automatic: "longclaw · zsh",
-      exited: false,
+      state: { kind: "idle" } as const,
       showTicketChip: false,
       onRename,
       onClose: vi.fn(),
@@ -116,10 +117,23 @@ describe("the terminal header (LC-291a 3.4)", () => {
     expect(onRename).toHaveBeenCalledWith("t1", "build");
   });
 
-  it("does not promise that Return restarts an exited shell", () => {
-    header({ exited: true });
+  it("says on screen what Return does for an ended shell (3.8)", () => {
+    header({ state: { kind: "exited", code: 3 } });
     const status = document.querySelector(".term-state");
-    expect(status?.textContent).toBe("exited");
-    expect(status?.querySelector(".visually-hidden")).toBeTruthy();
+    expect(status?.textContent).toBe(
+      "The shell exited with code 3. Press Return to start a new one.",
+    );
+    expect(status?.querySelector(".visually-hidden")).toBeNull();
+  });
+
+  it("reads a running command and an idle shell out, showing nothing", () => {
+    header({ state: { kind: "running", command: "npm run dev" } });
+    const status = document.querySelector(".term-state .visually-hidden");
+    expect(status?.textContent).toBe("npm run dev is running");
+    cleanup();
+    header();
+    expect(
+      document.querySelector(".term-state .visually-hidden")?.textContent,
+    ).toBe("Idle");
   });
 });

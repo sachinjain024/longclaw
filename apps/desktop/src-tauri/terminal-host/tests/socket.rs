@@ -585,6 +585,32 @@ fn an_exit_is_the_last_frame_and_survives_a_reattach() {
     let terminals = later.list();
     assert!(terminals[0].exited);
     assert_eq!(terminals[0].attached, 0);
+    // The row's `exited 3` (LC-291a 3.8) is read from the list.
+    assert_eq!(terminals[0].exit_code, Some(3));
+}
+
+/// A shell a signal ended has no exit code of its own, so the list says it
+/// ended without a number rather than one the shell never chose (3.8).
+#[test]
+fn a_shell_a_signal_ended_is_listed_without_a_code() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    client.attach(&id);
+    client.type_line(&id, "kill -9 $$");
+    assert_eq!(client.exit(), (None, Some(9)));
+    let info = listed_when(&host, &id, |info| info.exited);
+    assert_eq!(info.exit_code, None);
+}
+
+/// A running terminal has no exit code to list.
+#[test]
+fn a_running_shell_is_listed_without_a_code() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    let info = listed_when(&host, &id, |info| !info.exited);
+    assert_eq!(info.exit_code, None);
 }
 
 /// A shell that ends with a job still running has ended all the same, even
@@ -804,6 +830,9 @@ fn an_adopted_shell_reports_its_exit() {
     client.type_line(&id, "exit 7");
     // Not our child, so no status: the exit says the shell went, not how.
     assert_eq!(client.exit(), (None, None));
+    // And the list says the same: `exited`, with no number (3.8).
+    let info = listed_when(&host, &id, |info| info.exited);
+    assert_eq!(info.exit_code, None);
 }
 
 #[test]

@@ -15,6 +15,7 @@
  */
 
 import type { TerminalSummary } from "./api";
+import { exitedShort, statusWords, terminalState } from "./terminalStatus";
 
 /** One of a ticket's open terminals, as its menus list it. */
 export interface TicketTerminal {
@@ -74,14 +75,16 @@ export function nameInTicketMenu(name: string, key: string): string {
 /**
  * The words a ticket's menu says a terminal is doing (copy deck
  * `ticket.term.attached.aria`, `{name}, {status}`), from what the host last
- * said of it. The agent statuses arrive with 3.8; until then a terminal is an
- * ended shell, a running command or an idle prompt.
+ * said of it (3.8): an ended shell with its code (`status.exited`), a running
+ * command, or an idle prompt. The agent statuses arrive with their hooks
+ * (6.1, 6.2). The menu says `exited 1` rather than the header's sentence,
+ * whose Return belongs to the pane.
  */
 export function terminalStatusWords(
-  summary: Pick<TerminalSummary, "exited" | "running" | "command"> | undefined,
+  summary:
+    | Pick<TerminalSummary, "exited" | "exitCode" | "running" | "command">
+    | undefined,
 ): string {
-  if (summary?.exited) return "exited";
-  if (summary?.running && summary.command)
-    return `${summary.command} is running`;
-  return "Idle";
+  const state = terminalState(summary);
+  return state.kind === "exited" ? exitedShort(state.code) : statusWords(state);
 }
