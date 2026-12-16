@@ -984,7 +984,9 @@ export function App() {
       )
         return undefined;
       const projectId = project.id;
-      const group = terminals[projectId];
+      // As last changed, not as the render that handed out this callback
+      // saw them: a Return can land after the terminal has closed.
+      const group = terminalsNow.current[projectId];
       if (!group?.ids.includes(id) || group.dead?.includes(id))
         return undefined;
       // Read now rather than from the render that made this callback: a
@@ -1030,6 +1032,13 @@ export function App() {
             },
           };
         });
+        // `setTerminals` applies at once, so the ref says whether the new
+        // shell took the row. If the row went meanwhile, nothing shows it,
+        // and the ended one was closed with its row.
+        if (!terminalsNow.current[projectId]?.ids.includes(fresh)) {
+          void closeTerminal(fresh).catch(() => {});
+          return undefined;
+        }
         // The ended shell is only a screen now; the host forgets it.
         void closeTerminal(id).catch(() => {});
         return fresh;
@@ -1042,7 +1051,7 @@ export function App() {
         closedIds.current.delete(id);
       }
     },
-    [project, terminals, setError],
+    [project, setTerminals, setError],
   );
   /**
    * What _Remove from app_ says it will close (3.9): the project's live

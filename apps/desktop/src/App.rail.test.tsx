@@ -1810,11 +1810,15 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       { name: /^t1 · zsh, The shell exited/ },
       { timeout: 2500 },
     );
-    // Return pressed as the folder goes: once the app has drawn the loss, a
-    // dead pane has no restart to call (3.9), so this one is the last before.
+    // Return pressed as the folder goes, in the same batch: once the app has
+    // drawn the loss the shell is dead and has no restart to call (3.9).
     const restart = pane.restart.get("t1 · zsh");
-    loseFolder();
     act(() => {
+      useLongClawStore.setState((state) => ({
+        projects: state.projects.map((one) =>
+          one.id === state.activeProjectId ? { ...one, reachable: false } : one,
+        ),
+      }));
       void restart?.();
     });
     expect(
@@ -1900,6 +1904,27 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       ).toBe("t3"),
     );
     expect(api.closeTerminal).toHaveBeenCalledWith("t2");
+  });
+
+  it("starts no shell for a Return that lands after its terminal closed, before the pane is gone", async () => {
+    const column = await openTerminals(1);
+    end("t1", 0);
+    await within(column).findByRole(
+      "button",
+      { name: /^t1 · zsh, The shell exited/ },
+      { timeout: 2500 },
+    );
+    // The pane's Return, as the render before the close handed it out.
+    const restart = pane.restart.get("t1 · zsh");
+    fireEvent.keyDown(document, { key: "w", metaKey: true });
+    await waitFor(() =>
+      expect(column.querySelectorAll(".terminal-row")).toHaveLength(0),
+    );
+    act(() => {
+      void restart?.();
+    });
+    await new Promise((settle) => setTimeout(settle, 50));
+    expect(api.createTerminal).toHaveBeenCalledTimes(1);
   });
 
   it("starts no restart for a terminal a close is under way for", async () => {
