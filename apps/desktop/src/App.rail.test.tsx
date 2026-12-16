@@ -2192,6 +2192,44 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       expect(screen.queryByRole("alert")).toBeNull();
     });
 
+    it("stops a restart's new shell when the removal answers before React has drawn it", async () => {
+      let removed: () => void = () => {};
+      vi.mocked(api.removeProject).mockImplementation(
+        () => new Promise((resolve) => (removed = () => resolve(undefined))),
+      );
+      const column = await openTerminals(1);
+      end("t1", 0);
+      await within(column).findByRole(
+        "button",
+        { name: /^t1 · zsh, The shell exited/ },
+        { timeout: 2500 },
+      );
+      let started: (created: api.CreatedTerminal) => void = () => {};
+      vi.mocked(api.createTerminal).mockImplementationOnce(
+        () => new Promise((resolve) => (started = resolve)),
+      );
+      const dialog = await removeFromSettings();
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "Remove from app" }),
+      );
+      await waitFor(() => expect(api.removeProject).toHaveBeenCalled());
+      act(() => {
+        void pane.restart.get("t1 · zsh")?.();
+      });
+      await waitFor(() => expect(api.createTerminal).toHaveBeenCalledTimes(2));
+      // Both answers in one batch: the restart swaps t9 in, and the removal
+      // runs before anything is rendered or any effect has run.
+      await act(async () => {
+        started({ id: "t9", pid: 9 });
+        removed();
+      });
+      await waitFor(() => expect(api.closeTerminal).toHaveBeenCalledWith("t9"));
+      expect(
+        vi.mocked(api.closeTerminal).mock.calls.filter(([id]) => id === "t1"),
+      ).toHaveLength(1);
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
     it("stops nothing when the removal itself fails", async () => {
       vi.mocked(api.removeProject).mockRejectedValue(new Error("No registry"));
       await openTerminals(1);

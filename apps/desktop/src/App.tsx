@@ -701,8 +701,28 @@ export function App() {
    */
   const guide = emptyProject ? createFirstTicket : undefined;
   // Host ids live only for this app session. Keep them out of device preferences.
-  const [terminals, setTerminals] = useState<Record<string, ProjectTerminals>>(
-    {},
+  const [terminals, setTerminalsState] = useState<
+    Record<string, ProjectTerminals>
+  >({});
+  /**
+   * The terminals as last changed, ahead of any render (3.9): every change
+   * goes through `setTerminals`, which writes this before React has drawn
+   * it, so a removal that answers in between still finds a restart's new
+   * shell and not the one it replaced.
+   */
+  const terminalsNow = useRef(terminals);
+  const setTerminals = useCallback(
+    (
+      update: (
+        current: Record<string, ProjectTerminals>,
+      ) => Record<string, ProjectTerminals>,
+    ) => {
+      const next = update(terminalsNow.current);
+      if (next === terminalsNow.current) return;
+      terminalsNow.current = next;
+      setTerminalsState(next);
+    },
+    [],
   );
   const tabs = project ? terminals[project.id] : undefined;
   const selectedTerminal = TERMINALS ? tabs?.selected : undefined;
@@ -848,11 +868,6 @@ export function App() {
   );
   /** The open terminal's pane, for the palette's _Clear Terminal_. */
   const terminalPane = useRef<TerminalViewHandle>(null);
-  /** The terminals as last committed, for a removal that was awaited (3.9). */
-  const terminalsNow = useRef(terminals);
-  useEffect(() => {
-    terminalsNow.current = terminals;
-  }, [terminals]);
   /** The host's latest word on each terminal, for a name chosen at resolve. */
   const summariesNow = useRef(summaries);
   useEffect(() => {
@@ -1058,8 +1073,8 @@ export function App() {
    */
   const stopProjectTerminals = useCallback(
     (projectId: string) => {
-      // From the latest commit, not this render: the removal is awaited, and
-      // a restart or start that lands meanwhile changes the project's ids.
+      // As last changed, not as this render saw them: the removal is
+      // awaited, and a restart or start that lands meanwhile changes the ids.
       const group = terminalsNow.current[projectId];
       if (!group) return;
       setTerminals((current) => {
