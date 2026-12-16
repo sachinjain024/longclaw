@@ -240,8 +240,8 @@ through the app's own `HostClient` and serializes every frame as the pane's
 Channel does: 20 terminals filled past the 10,000-line scrollback are left by
 one client and attached at once by the next, as a project's panes are at
 launch; keys are typed at a bash prompt one at a time and in a 100 keys/s
-burst sent one command at a time; and 25 MB of output is timed to the
-Channel. The webview half, `terminal-trace.tsx`, mounts 20 real
+burst sent one command at a time; and 400,000 lines of output (about 27 MB)
+are timed to the Channel. The webview half, `terminal-trace.tsx`, mounts 20 real
 `TerminalView`s over the real `terminalSession` (one shown, the rest
 `hidden`, as in `App`) with only the IPC stubbed. Each pane is handed the
 snapshot the host half took, as Channel JSON, with a device-attributes query

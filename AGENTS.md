@@ -380,7 +380,10 @@ developer Mac and misses the ≤50ms p95 budget even at the harness's 600-ticket
 floor size. Raising the number to fit the runner would have been greening the gate.
 So **run `perf:board` and `perf:list` yourself when you touch a lane, a row, a
 comparator, or a selector**, and quote the numbers — nothing else will catch it.
-V0-42 is the open item for a gate that works on a runner.
+V0-42 is the open item for a gate that works on a runner. The same goes for
+`perf:terminal`, also outside `verify`: run it when you touch
+`terminalSession.ts`, `TerminalView`, the host's snapshot or the client's
+attach path, and quote the numbers.
 
 **If `verify` goes red on the native watcher, suspect the environment before the
 code.** An npm-launched `test:watcher` once timed out while the identical direct

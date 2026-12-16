@@ -11,7 +11,8 @@
  *  1. **The host half**, `src-tauri/tests/terminal_performance.rs`: a release
  *     host process driven through the app's own `HostClient`, every frame
  *     serialized as the pane's Channel would. It reattaches 20 terminals with
- *     full scrollback, times keystroke to echo, and pushes 25 MB of output.
+ *     full scrollback, times keystroke to echo, and pushes 400,000 lines
+ *     (about 27 MB) of output.
  *  2. **The webview half**, `perf/terminal-trace.tsx` in WebKit: the real
  *     `TerminalView` and `terminalSession` over a stub IPC. Twenty panes draw
  *     the snapshot the host half took; keys typed through the real session

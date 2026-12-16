@@ -19,7 +19,7 @@
 //!   `terminalSession.ts` sends them: each waits for the one before it to
 //!   answer. p95 within one 60 Hz frame (16.7 ms) both ways, so the host and
 //!   the client leave the input → paint budget (50 ms p95) to the webview.
-//! - **throughput**: a 25 MB burst of output from the shell to the Channel, at
+//! - **throughput**: 400,000 lines (about 27 MB) from the shell to the Channel, at
 //!   10 MB/s or better: a 10 MB build log through in a second.
 //!
 //! Ignored by default: `perf/terminal-trace.mjs` builds the host and passes it
