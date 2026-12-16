@@ -94,7 +94,7 @@ Adding a docs page, a blog post or a release note is one Markdown file plus, for
 docs, one line in `DOCS_NAV` (`src/lib/site.ts`).
 
 **Four skills cover the routine work; use them rather than working from memory.**
-They, `lc-build-prototype` (below, under _UX prototypes_), and `proj-ship-step`,
+They, `proj-build-prototype` (below, under _UX prototypes_), and `proj-ship-step`,
 `proj-review-pr` and `proj-address-pr-review` (see CONTRIBUTING, _Shipping
 ticket steps with agents_) are the only
 first-party skills in `.agents/skills/` — everything else there
@@ -126,7 +126,7 @@ one standalone HTML file per ticket, the app's own tokens and `styles.css`, the
 components' real markup, and the CSS it proposes in `<style id="proposed">`
 apart from the harness's own.
 
-**Build one with the `lc-build-prototype` skill** — it takes a ticket key or a
+**Build one with the `proj-build-prototype` skill** — it takes a ticket key or a
 spec path, starts from a template that already has the driver, the copy deck
 and a feedback panel that turns a reviewer's notes into Markdown for the
 ticket, and walks every scene in both appearances before handing over.

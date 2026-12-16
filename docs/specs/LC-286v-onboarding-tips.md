@@ -245,7 +245,7 @@ For whoever ships this after the prototype is reviewed. Not decisions yet.
 
 ## Prototype
 
-Build with `lc-build-prototype` against this spec, before any `src/` work.
+Build with `proj-build-prototype` against this spec, before any `src/` work.
 Scenes worth having:
 
 1. Ordinary launch, board, one tip (palette).

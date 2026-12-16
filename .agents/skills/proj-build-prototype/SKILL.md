@@ -1,5 +1,5 @@
 ---
-name: lc-build-prototype
+name: proj-build-prototype
 description: Build the reviewable HTML UX prototype for a LongClaw ticket or spec in docs/ux/prototypes/, with scenes, a copy deck and a feedback panel. Use when the user wants a UI prototype, mockup or copy deck for a ticket or spec before code is written, or brings back review feedback on one.
 ---
 
@@ -118,7 +118,7 @@ literals that reach the screen.
 ## 5. Build it
 
 ```sh
-cp .agents/skills/lc-build-prototype/template.html docs/ux/prototypes/<KEY>-<Title-In-Words>.html
+cp .agents/skills/proj-build-prototype/template.html docs/ux/prototypes/<KEY>-<Title-In-Words>.html
 ```
 
 The template already has these parts working; fill in every `TODO(prototype)`:
