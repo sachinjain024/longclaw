@@ -8,7 +8,7 @@ page only says which tool to reach for and what it leaves behind.
 
 | #   | Stage          | Command / skill                                                    | Leaves behind                                                                |
 | --- | -------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| 1   | Capture        | `/proj-qa`                                                         | A LongClaw ticket per report or idea                                         |
+| 1   | Capture        | `/proj-file-bugs`                                                  | A LongClaw ticket per report or idea                                         |
 | 2   | Triage         | `/triage`                                                          | A categorised ticket with a triage label, or a request for more information  |
 | 3   | Sharpen        | `/grill-with-docs`                                                 | Decisions in the ticket; ADRs and glossary terms where they were settled     |
 | 4   | Spec           | `/to-spec`                                                         | `docs/specs/<KEY>-<slug>.md`, referenced from the ticket, `ready-for-agent`  |
@@ -16,14 +16,18 @@ page only says which tool to reach for and what it leaves behind.
 | 6   | Plan           | Numbered checklist steps in the ticket                             | `0.1`, `1.1`, `1.2`, … rows in the ticket's checklist                        |
 | 7   | Build + review | `/proj-ship-step`                                                  | One merged PR per step, each step ticked                                     |
 | –   | By hand        | `/implement` + `tdd`, `/proj-review-pr`, `/proj-address-pr-review` | The same, one stage at a time                                                |
+| 8   | Regression     | `/proj-regression`                                                 | A pass/fail/skip report; a ticket per reproducible failure                   |
 
 Not every ticket needs every stage. A small bug goes 1 → 7 with one checklist
 step. A ticket with no screens skips 5. A large ticket with open questions
 that one session cannot hold goes through `/wayfinder` between 2 and 4.
 
-## 1. Capture: `/proj-qa`
+## 1. Capture: `/proj-file-bugs`
 
-Talk through what you saw or what you want. `proj-qa` asks two or three
+This stage files tickets; it does not test anything. You did the testing, or
+`proj-regression` (stage 8) did and filed its own.
+
+Talk through what you saw or what you want. `proj-file-bugs` asks two or three
 questions at most, looks for an existing ticket first, and files each report
 as its own ticket with the `longclaw` CLI, in domain language and without file
 paths. A bug gets steps to reproduce; an idea gets _The idea_, _Why_ and _Open
@@ -128,6 +132,23 @@ subagent.
 | Merge     | `gh pr merge --squash`    | Only once the latest review approves the current head and CI is green, and only when the user says so |
 
 Repeat review and address until the verdict is Approve with nothing open.
+
+## 8. Regression: `/proj-regression`
+
+```text
+/proj-regression            # quick: the gate, every WebKit probe, a11y:audit, matrix
+/proj-regression full       # adds the self-tests, perf budgets and bundle probes
+/proj-regression changed    # the gate plus the checks AGENTS.md ties to what changed
+```
+
+The agent's own QA. It runs the checks the repository already defines, one at
+a time, reruns a failure once to tell a regression from a flake, files each
+reproducible failure as a ticket (or comments on the one that already covers
+it), and ends with a pass/fail/skip table for one commit. A skip is never a
+pass, and `audit:network` is never run, because it needs a person at the app.
+Run it before a release, after a large merge, or when a run of PRs has
+touched the same surface. It finds regressions in what the probes cover; it
+does not explore the app.
 
 ## Along the way
 

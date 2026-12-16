@@ -1,0 +1,3 @@
+interface:
+  display_name: "Regression Pass"
+  short_description: "Run every check, rerun failures, file regressions as tickets"

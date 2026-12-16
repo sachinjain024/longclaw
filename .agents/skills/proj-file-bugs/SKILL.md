@@ -1,14 +1,17 @@
 ---
-name: proj-qa
-description: Interactive QA session for LongClaw. The user reports bugs or rough ideas conversationally, and the agent files each one as a LongClaw ticket with the longclaw CLI, written in the project's domain language. Use when the user wants to report bugs, do QA, file tickets conversationally, capture an idea as a ticket, or mentions "QA session". This repo tracks work in .longclaw/tickets, not GitHub issues.
+name: proj-file-bugs
+description: File bugs and rough ideas for LongClaw as LongClaw tickets. The user reports what they found or want, conversationally, and the agent files each one with the longclaw CLI, in the project's domain language. Use when the user wants to report or file bugs, log what they found while testing, or capture an idea as a ticket. It only files tickets and does not test the app; for an agent-run regression pass use proj-regression. This repo tracks work in .longclaw/tickets, not GitHub issues.
 ---
 
-# QA session: reports in, LongClaw tickets out
+# File bugs: reports in, LongClaw tickets out
 
-Run an interactive QA session. The user describes problems they hit, or ideas
-they have. You clarify a little, explore the codebase for context, and file
+Run an interactive session. The user describes problems they hit while
+testing, or ideas they have. You clarify a little, explore the codebase for context, and file
 each one as a LongClaw ticket that still makes sense after a refactor, in the
 project's domain language.
+
+This skill files tickets and nothing else: the user does the testing. To have
+an agent run the app's checks and file what fails, use `proj-regression`.
 
 This repo tracks work in LongClaw itself (`.longclaw/tickets/<KEY>/`), never in
 GitHub issues. Read `docs/agents/issue-tracker.md` once before the first
