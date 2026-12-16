@@ -884,64 +884,87 @@ export function App() {
   );
   const newTerminal = useCallback(() => startTerminal(), [startTerminal]);
   /**
+   * The terminals a close is under way for, from the press to the host's
+   * answer or a Cancel: a second ⌘W, or the header's Close, in that window
+   * would close it twice, and the host refuses the second as unknown. A
+   * restart is not started for one either (3.8).
+   */
+  const closingIds = useRef(new Set<string>());
+  /** Every terminal a close has removed, so a restart that answers after its
+   *  terminal was closed knows its new shell has no row to go to (3.8). */
+  const closedIds = useRef(new Set<string>());
+  /**
    * Return in an ended shell, or its row's _Restart Shell_ (LC-291a 3.8): a
    * new shell in the project root takes the ended one's place, with its
    * position, the name given it and the ticket it was started for, and the
    * ended one is let go of. The tab stays where it was, on the new shell if
    * it was on the old one. Held from the press to the host's answer, so a
    * second Return in that window does not start a second shell.
+   *
+   * Answers the new shell's id once it has taken the row, or nothing when the
+   * restart was refused, failed, or found its row closed meanwhile; then the
+   * new shell, which no row would show, is closed too.
    */
   const restartingIds = useRef(new Set<string>());
   const restartTerminal = useCallback(
-    (id: string) => {
-      if (!TERMINALS || !project || restartingIds.current.has(id)) return;
+    async (id: string): Promise<string | undefined> => {
+      if (
+        !TERMINALS ||
+        !project ||
+        restartingIds.current.has(id) ||
+        closingIds.current.has(id)
+      )
+        return undefined;
       const projectId = project.id;
       const group = terminals[projectId];
-      if (!group?.ids.includes(id)) return;
+      if (!group?.ids.includes(id)) return undefined;
       if (!project.reachable) {
         useMutationStore
           .getState()
           .raise({ message: MISSING_TERMINAL_FOLDER, tone: "danger" });
-        return;
+        return undefined;
       }
       restartingIds.current.add(id);
       const ticket = group.tickets?.[id];
       const size = { cols: 80, rows: 24 };
-      void (
-        ticket
+      try {
+        const { id: fresh } = await (ticket
           ? createTerminal(projectId, size, ticket)
-          : createTerminal(projectId, size)
-      )
-        .then(
-          ({ id: fresh }) => {
-            setTerminals((current) => {
-              const owner = current[projectId];
-              if (!owner?.ids.includes(id)) return current;
-              const moved = <T,>(record?: Record<string, T>) => {
-                if (!record || !(id in record)) return record;
-                const { [id]: value, ...rest } = record;
-                return { ...rest, [fresh]: value };
-              };
-              return {
-                ...current,
-                [projectId]: {
-                  ids: owner.ids.map((one) => (one === id ? fresh : one)),
-                  selected: owner.selected === id ? fresh : owner.selected,
-                  names: moved(owner.names),
-                  tickets: moved(owner.tickets),
-                  ticketNames: moved(owner.ticketNames),
-                },
-              };
-            });
-            // The ended shell is only a screen now; the host forgets it.
-            void closeTerminal(id).catch(() => {});
-          },
-          (error) => {
-            if (useLongClawStore.getState().activeProjectId === projectId)
-              setError(normalizeError(error));
-          },
-        )
-        .finally(() => restartingIds.current.delete(id));
+          : createTerminal(projectId, size));
+        if (closingIds.current.has(id) || closedIds.current.has(id)) {
+          // Closed while the new shell was starting: nothing shows it.
+          void closeTerminal(fresh).catch(() => {});
+          return undefined;
+        }
+        setTerminals((current) => {
+          const owner = current[projectId];
+          if (!owner?.ids.includes(id)) return current;
+          const moved = <T,>(record?: Record<string, T>) => {
+            if (!record || !(id in record)) return record;
+            const { [id]: value, ...rest } = record;
+            return { ...rest, [fresh]: value };
+          };
+          return {
+            ...current,
+            [projectId]: {
+              ids: owner.ids.map((one) => (one === id ? fresh : one)),
+              selected: owner.selected === id ? fresh : owner.selected,
+              names: moved(owner.names),
+              tickets: moved(owner.tickets),
+              ticketNames: moved(owner.ticketNames),
+            },
+          };
+        });
+        // The ended shell is only a screen now; the host forgets it.
+        void closeTerminal(id).catch(() => {});
+        return fresh;
+      } catch (error) {
+        if (useLongClawStore.getState().activeProjectId === projectId)
+          setError(normalizeError(error));
+        return undefined;
+      } finally {
+        restartingIds.current.delete(id);
+      }
     },
     [project, terminals, setError],
   );
@@ -952,12 +975,6 @@ export function App() {
    * the terminal that took its place, or to Board.
    */
   const [closing, setClosing] = useState<{ id: string; name: string }>();
-  /**
-   * The terminals a close is under way for, from the press to the host's
-   * answer or a Cancel: a second ⌘W, or the header's Close, in that window
-   * would close it twice, and the host refuses the second as unknown.
-   */
-  const closingIds = useRef(new Set<string>());
   /** Bumped by each close, for the effect below to move focus after it. */
   const [closedCount, setClosedCount] = useState(0);
   const finishClose = useCallback(
@@ -968,6 +985,7 @@ export function App() {
       void closeTerminal(id)
         .then(
           () => {
+            closedIds.current.add(id);
             setTerminals((current) => {
               const owner = projectId && current[projectId];
               if (!projectId || !owner) return current;

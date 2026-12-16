@@ -67,8 +67,11 @@ export function TerminalList(props: {
   onClose: (id: string) => void;
   /** _Open Ticket KEY_, on a ticket's terminal (3.7). */
   onOpenTicket: (id: string, key: string) => void;
-  /** _Restart Shell_, on an ended shell's row (3.8). */
-  onRestart: (id: string) => void;
+  /**
+   * _Restart Shell_, on an ended shell's row (3.8). Answers the id of the
+   * terminal that took the row's place, or nothing when no restart happened.
+   */
+  onRestart: (id: string) => Promise<string | undefined>;
 }) {
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
   const [focusId, setFocusId] = useState<string>();
@@ -86,16 +89,29 @@ export function TerminalList(props: {
   const ids = props.rows.map((row) => row.id);
   /**
    * _Restart Shell_ puts a new terminal in the row's place (3.8), so the row
-   * the menu would hand focus back to is gone once the host answers. Focus
-   * goes to the row that took its place instead.
+   * the menu hands focus back to is gone once the host answers. Focus goes to
+   * the row that took its place, named by its id, and only once the restart
+   * has said it happened: a refused or failed one leaves nothing pending.
    */
-  const restarted = useRef<{ index: number; from: string }>(undefined);
+  const restarted = useRef<string>(undefined);
   useLayoutEffect(() => {
-    const pending = restarted.current;
-    if (!pending || ids[pending.index] === pending.from) return;
+    const fresh = restarted.current;
+    if (fresh === undefined || !rowRefs.current.has(fresh)) return;
     restarted.current = undefined;
-    if (pending.index < ids.length) focusRow(ids[pending.index]);
+    focusRow(fresh);
   });
+  function restart(id: string) {
+    void props.onRestart(id).then((fresh) => {
+      if (fresh === undefined) return;
+      // Only while focus is still where the menu left it: on the old row, or
+      // nowhere because that row has gone.
+      const at = document.activeElement;
+      const old = rowRefs.current.get(id);
+      if (at && at !== document.body && at !== old) return;
+      if (rowRefs.current.has(fresh)) focusRow(fresh);
+      else restarted.current = fresh;
+    });
+  }
 
   const reorderable = ids.length > 1;
   const stopId =
@@ -292,10 +308,7 @@ export function TerminalList(props: {
           anchor={rowRefs.current.get(menu.id) ?? null}
           onRename={() => setRenaming(menu.id)}
           onOpenTicket={(key) => props.onOpenTicket(menu.id, key)}
-          onRestart={() => {
-            restarted.current = { index: ids.indexOf(menu.id), from: menu.id };
-            props.onRestart(menu.id);
-          }}
+          onRestart={() => restart(menu.id)}
           onCloseTerminal={() => props.onClose(menu.id)}
           onClose={() => setMenu(undefined)}
         />

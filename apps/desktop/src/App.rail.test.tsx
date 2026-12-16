@@ -27,6 +27,7 @@ import * as api from "./api";
 import { resetDevicePreferences } from "./devicePreferences";
 import { NO_PROPERTIES } from "./properties";
 import { resetMutations } from "./mutations";
+import { useLongClawStore } from "./state";
 import type { ProjectReference, StreamEnvelope, TicketRow } from "./types";
 import type * as TerminalHeaderModule from "./TerminalHeader";
 import type * as TicketPanelModule from "./TicketPanel";
@@ -1769,5 +1770,190 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     ).toBe("t2");
     expect(fresh.getAttribute("aria-current")).toBe("page");
     expect(api.createTerminal).toHaveBeenCalledTimes(2);
+  });
+
+  /** The open project's folder goes missing, as the watcher would say. */
+  const loseFolder = () =>
+    act(() =>
+      useLongClawStore.setState((state) => ({
+        projects: state.projects.map((one) =>
+          one.id === state.activeProjectId ? { ...one, reachable: false } : one,
+        ),
+      })),
+    );
+  const focusedRow = () =>
+    (document.activeElement?.closest(".terminal-row") as HTMLElement | null)
+      ?.dataset.terminalId;
+
+  /** Opens t1's row menu once its shell has ended, and picks Restart Shell. */
+  async function restartFromMenu(column: HTMLElement) {
+    const row = await within(column).findByRole(
+      "button",
+      { name: /^t1 · zsh, The shell exited/ },
+      { timeout: 2500 },
+    );
+    row.focus();
+    fireEvent.contextMenu(row);
+    const menu = await screen.findByRole("menu", { name: "t1 · zsh actions" });
+    fireEvent.click(
+      within(menu).getByRole("menuitem", { name: "Restart Shell" }),
+    );
+  }
+
+  it("leaves nothing pending when a restart is refused: a later close moves no focus", async () => {
+    const column = await openTerminals(2);
+    fireEvent.click(within(column).getByRole("button", { name: "t1 · zsh" }));
+    end("t1", 0);
+    loseFolder();
+    await restartFromMenu(column);
+    expect(
+      await screen.findByText("Locate the project's folder to open a terminal"),
+    ).toBeTruthy();
+    expect(api.createTerminal).toHaveBeenCalledTimes(2);
+
+    // ⌘W closes the ended t1 at once. The row below takes its index, and
+    // focus must not be pulled onto it.
+    fireEvent.keyDown(document, { key: "w", metaKey: true });
+    await waitFor(() => expect(api.closeTerminal).toHaveBeenCalledWith("t1"));
+    await waitFor(() =>
+      expect(column.querySelectorAll(".terminal-row")).toHaveLength(1),
+    );
+    expect(focusedRow()).toBeUndefined();
+  });
+
+  it("says why a restart failed, keeps the ended row, and leaves nothing pending", async () => {
+    const column = await openTerminals(2);
+    fireEvent.click(within(column).getByRole("button", { name: "t1 · zsh" }));
+    end("t1", 1);
+    vi.mocked(api.createTerminal).mockRejectedValueOnce(
+      new Error("Shell unavailable"),
+    );
+    await restartFromMenu(column);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(api.closeTerminal).not.toHaveBeenCalled();
+    expect(
+      within(column)
+        .getByRole("button", { name: /^t1 · zsh, The shell exited/ })
+        .classList.contains("exited"),
+    ).toBe(true);
+
+    fireEvent.keyDown(document, { key: "w", metaKey: true });
+    await waitFor(() =>
+      expect(column.querySelectorAll(".terminal-row")).toHaveLength(1),
+    );
+    expect(focusedRow()).toBeUndefined();
+  });
+
+  it("closes the new shell when its row was closed while it started", async () => {
+    const column = await openTerminals(1);
+    end("t1", 0);
+    await within(column).findByRole(
+      "button",
+      { name: /^t1 · zsh, The shell exited/ },
+      { timeout: 2500 },
+    );
+    let answer: (created: api.CreatedTerminal) => void = () => {};
+    vi.mocked(api.createTerminal).mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    act(() => {
+      void pane.restart.get("t1 · zsh")?.();
+    });
+    // ⌘W on the ended shell closes it without asking, mid-restart.
+    fireEvent.keyDown(document, { key: "w", metaKey: true });
+    await waitFor(() =>
+      expect(column.querySelectorAll(".terminal-row")).toHaveLength(0),
+    );
+    await act(async () => answer({ id: "t9", pid: 9 }));
+    await waitFor(() => expect(api.closeTerminal).toHaveBeenCalledWith("t9"));
+    expect(column.querySelector("[data-terminal-id='t9']")).toBeNull();
+  });
+
+  it("starts no restart for a terminal a close is under way for", async () => {
+    const column = await openTerminals(1);
+    end("t1", 0);
+    await within(column).findByRole(
+      "button",
+      { name: /^t1 · zsh, The shell exited/ },
+      { timeout: 2500 },
+    );
+    vi.mocked(api.closeTerminal).mockImplementationOnce(
+      () => new Promise(() => {}),
+    );
+    fireEvent.keyDown(document, { key: "w", metaKey: true });
+    await waitFor(() => expect(api.closeTerminal).toHaveBeenCalledWith("t1"));
+    act(() => {
+      void pane.restart.get("t1 · zsh")?.();
+    });
+    expect(api.createTerminal).toHaveBeenCalledTimes(1);
+  });
+
+  it("restarts a ticket terminal with its key, name and chip", async () => {
+    const width = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: 1440,
+    });
+    try {
+      withTicketLC1();
+      const rail = await openApp();
+      fireEvent.click(within(rail).getByRole("button", { name: "Alpha, ⌘1" }));
+      const column = await screen.findByRole("navigation", { name: "Alpha" });
+      fireEvent.click(
+        await waitFor(() => {
+          const card = document.querySelector("[data-ticket-key='LC-1']");
+          if (!card) throw new Error("no card yet");
+          return card;
+        }),
+      );
+      const panel = await screen.findByRole("complementary", {
+        name: "Ticket LC-1",
+      });
+      fireEvent.click(
+        within(panel).getByRole("button", { name: "Terminal for LC-1" }),
+      );
+      fireEvent.click(
+        within(
+          screen.getByRole("menu", { name: "Terminal for LC-1" }),
+        ).getByRole("menuitem", { name: "New Terminal" }),
+      );
+      await within(column).findByRole("button", { name: "LC-1 · Keep me" });
+      end("t1", 2);
+      await within(column).findByRole(
+        "button",
+        { name: /^LC-1 · Keep me, The shell exited with code 2/ },
+        { timeout: 2500 },
+      );
+      act(() => {
+        void pane.restart.get("LC-1 · Keep me")?.();
+      });
+      await waitFor(() => expect(api.closeTerminal).toHaveBeenCalledWith("t1"));
+      expect(vi.mocked(api.createTerminal).mock.calls.at(-1)?.[2]).toBe("LC-1");
+      const fresh = await within(column).findByRole("button", {
+        name: "LC-1 · Keep me",
+      });
+      expect(
+        fresh.closest(".terminal-row")?.getAttribute("data-terminal-id"),
+      ).toBe("t2");
+      // The header still has the ticket's chip, and a second terminal for
+      // the ticket still takes the next number.
+      expect(
+        screen.getByRole("button", { name: "Open ticket LC-1" }),
+      ).toBeTruthy();
+      const docked = document.querySelector(
+        "aside[data-docked='true']",
+      ) as HTMLElement;
+      fireEvent.click(
+        within(docked).getByRole("button", { name: "Terminal for LC-1" }),
+      );
+      fireEvent.click(
+        within(
+          screen.getByRole("menu", { name: "Terminal for LC-1" }),
+        ).getByRole("menuitem", { name: "New Terminal" }),
+      );
+      await within(column).findByRole("button", { name: "LC-1 · Keep me 2" });
+    } finally {
+      if (width) Object.defineProperty(window, "innerWidth", width);
+    }
   });
 });

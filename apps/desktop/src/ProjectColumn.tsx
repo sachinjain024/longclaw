@@ -27,7 +27,7 @@ export function ProjectColumn(props: {
   /** A ticket terminal's row menu, _Open Ticket KEY_ (3.7). */
   onOpenTicket: (id: string, key: string) => void;
   /** An ended shell's row menu, _Restart Shell_ (3.8). */
-  onRestartTerminal: (id: string) => void;
+  onRestartTerminal: (id: string) => Promise<string | undefined>;
 }) {
   const refusal = props.unreachable ? MISSING_TERMINAL_FOLDER : undefined;
   function board() {

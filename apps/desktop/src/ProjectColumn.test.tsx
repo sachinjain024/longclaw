@@ -21,7 +21,7 @@ const actions = {
   onMoveTerminal: () => {},
   onCloseTerminal: () => {},
   onOpenTicket: () => {},
-  onRestartTerminal: () => {},
+  onRestartTerminal: async () => undefined,
 };
 
 function column() {
