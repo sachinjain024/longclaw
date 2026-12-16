@@ -364,6 +364,31 @@ describe("useTerminalLifecycle", () => {
       expect(api.closeTerminal).toHaveBeenCalledWith("t2");
     });
 
+    it("keeps a pane the host would not close, and lets the others go", async () => {
+      vi.mocked(api.readTerminalStore).mockResolvedValue(storedSplit());
+      vi.mocked(api.listTerminals).mockResolvedValue([
+        summary("t1"),
+        summary("t2"),
+        summary("t9"),
+      ]);
+      vi.mocked(api.closeTerminal).mockImplementation(async (id) => {
+        if (id === "t2") throw new Error("refused");
+      });
+      const { result } = lifecycle();
+      await waitFor(() =>
+        expect(result.current.shells.reattaching.size).toBe(0),
+      );
+      act(() => result.current.actions.requestClose("t1"));
+      await waitFor(() => expect(setError).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(
+          result.current.view.terminalRows[0].panes.map((pane) => pane.id),
+        ).toEqual(["t2"]),
+      );
+      expect(result.current.view.terminalRows[0].id).toBe("t1");
+      vi.mocked(api.closeTerminal).mockImplementation(async () => {});
+    });
+
     it("restarts one ended pane in its place, and the row keeps its id", async () => {
       vi.mocked(api.readTerminalStore).mockResolvedValue(storedSplit());
       vi.mocked(api.listTerminals).mockResolvedValue([

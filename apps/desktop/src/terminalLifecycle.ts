@@ -1022,26 +1022,35 @@ export function useTerminalLifecycle({
         ),
       );
       // A shell the host no longer holds (4.2) has nothing to stop there.
-      void Promise.all(
+      // Each pane is settled on its own (5.1): one the host refused to close
+      // keeps its place, and the ones it did close leave the row, so the
+      // sidebar never holds a shell the host has already dropped.
+      void Promise.allSettled(
         panes.map((id) => (hostHolds(id) ? closeTerminal(id) : undefined)),
       )
-        .then(
-          () => {
-            for (const id of panes) {
-              if (restartingIds.current.has(id)) closedIds.current.add(id);
-              forgetShell(id);
-            }
-            setTerminals((current) => {
-              const owner = projectId && current[projectId];
-              if (!projectId || !owner) return current;
-              let next = owner;
-              for (const id of panes) next = withoutPane(next, id);
-              return { ...current, [projectId]: next };
-            });
-            setClosedCount((count) => count + 1);
-          },
-          (error) => setError(normalizeError(error)),
-        )
+        .then((results) => {
+          const gone = panes.filter(
+            (_, index) => results[index].status === "fulfilled",
+          );
+          const refused = results.find(
+            (result): result is PromiseRejectedResult =>
+              result.status === "rejected",
+          );
+          if (refused) setError(normalizeError(refused.reason));
+          if (gone.length === 0) return;
+          for (const id of gone) {
+            if (restartingIds.current.has(id)) closedIds.current.add(id);
+            forgetShell(id);
+          }
+          setTerminals((current) => {
+            const owner = projectId && current[projectId];
+            if (!projectId || !owner) return current;
+            let next = owner;
+            for (const id of gone) next = withoutPane(next, id);
+            return { ...current, [projectId]: next };
+          });
+          setClosedCount((count) => count + 1);
+        })
         .finally(() => {
           for (const id of panes) closingIds.current.delete(id);
         });

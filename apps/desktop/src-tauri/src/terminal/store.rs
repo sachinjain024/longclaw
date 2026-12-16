@@ -18,9 +18,12 @@
 //! terminal one pane shows, and a split holds two children, side by side
 //! (`vertical`, ⌘D) or stacked (`horizontal`, ⇧⌘D), and the share of the
 //! first. A terminal's `id` names its sidebar row: it is the host terminal of
-//! the pane it was started with, so an unsplit one is exactly what 4.1 wrote,
-//! `{ id, layout: { kind: "pane", id } }`, and it stays the row's name once
-//! that pane is closed out of a split. The pane that had focus is `focused`.
+//! the pane it was started with, and it stays the row's name in a split once
+//! that pane is closed out of it. An unsplit terminal is always exactly what
+//! 4.1 wrote, `{ id, layout: { kind: "pane", id } }`, its id its one pane's:
+//! a row left with one pane is written under that pane's id, because a
+//! pre-5.1 build takes a terminal's id for its shell. The pane that had focus
+//! is `focused`.
 //!
 //! **Downgrades.** The version stays 1, because a document without a split is
 //! one a pre-5.1 build reads as it always did. A document holding a split is
@@ -171,8 +174,10 @@ impl TerminalLayout {
 
 impl TerminalStoreDocument {
     /// Refuses a document the app could not read back: one of another
-    /// version, a terminal or a pane listed twice, a focused pane its
-    /// terminal does not hold, or a split that leaves a child no room.
+    /// version, a terminal or a pane listed twice, an unsplit terminal whose
+    /// pane is not its own id (which a pre-5.1 build would misread), a
+    /// focused pane its terminal does not hold, or a split that leaves a
+    /// child no room.
     fn check(&self) -> AppResult<()> {
         if self.version != STORE_VERSION {
             return Err(invalid(format!(
@@ -189,6 +194,14 @@ impl TerminalStoreDocument {
                         "The terminal {} is listed twice in the layout.",
                         terminal.id
                     )));
+                }
+                if let TerminalLayout::Pane { id, .. } = &terminal.layout {
+                    if *id != terminal.id {
+                        return Err(invalid(format!(
+                            "The terminal {} shows the pane {id} alone, so it should be named for it.",
+                            terminal.id
+                        )));
+                    }
                 }
                 let leaves = terminal.layout.leaves();
                 if let Some(focused) = &terminal.focused {
@@ -514,17 +527,38 @@ mod tests {
     }
 
     /// The pane a terminal was started with can be closed out of its split,
-    /// and the row keeps its id.
+    /// and while it is still split the row keeps its id.
     #[test]
-    fn a_terminal_whose_first_pane_was_closed_keeps_its_id() {
+    fn a_split_whose_first_pane_was_closed_keeps_its_id() {
         let mut kept = sample();
         let terminal = &mut kept.projects.get_mut("project-1").unwrap().terminals[2];
+        terminal.layout = TerminalLayout::Split {
+            direction: SplitDirection::Horizontal,
+            share: 0.25,
+            first: Box::new(TerminalLayout::Pane {
+                id: "t4".to_owned(),
+                dead: false,
+            }),
+            second: Box::new(TerminalLayout::Pane {
+                id: "t5".to_owned(),
+                dead: true,
+            }),
+        };
+        kept.check().unwrap();
+    }
+
+    /// Unsplit, a terminal's id is its pane's, or a pre-5.1 build would take
+    /// the closed pane for its shell and leave the live one with no row.
+    #[test]
+    fn an_unsplit_terminal_named_for_another_pane_is_refused() {
+        let mut stray = sample();
+        let terminal = &mut stray.projects.get_mut("project-1").unwrap().terminals[2];
         terminal.layout = TerminalLayout::Pane {
             id: "t4".to_owned(),
             dead: false,
         };
         terminal.focused = None;
-        kept.check().unwrap();
+        assert!(stray.check().is_err());
     }
 
     #[test]

@@ -396,7 +396,8 @@ checklist as a small pie.
     and a `split` holds two children, `vertical` (side by side, ⌘D) or
     `horizontal` (stacked, ⇧⌘D), with the `share` of the first. A split
     terminal keeps its `focused` pane. An unsplit terminal is written exactly
-    as 4.1 wrote it, and the document stays version 1.
+    as 4.1 wrote it, under its one pane's id even when that is not the pane
+    it was started with, and the document stays version 1.
   - **A pre-5.1 build moves a store holding a split aside.** It does not know
     the `split` kind, so it renames `terminals.json` to
     `terminals.invalid.json` and starts with no stored terminals; the shells

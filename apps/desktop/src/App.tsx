@@ -1089,17 +1089,23 @@ export function App() {
       // left alone, and with Close Window no longer holding ⌘W the Mac beeps.
       // Nor does it reach past a layer, or close the terminal from inside
       // the ticket docked beside it.
+      /**
+       * Whether a terminal's own chords — ⌘W, ⌘D, ⇧⌘D, ⌥⌘ + arrows — act:
+       * only on an open terminal, never past a layer or a warning, and never
+       * from inside the ticket docked beside it. One rule, so they agree.
+       */
+      const terminalChordsAct = () =>
+        Boolean(selectedTerminal) &&
+        !overlayOpen &&
+        !closing &&
+        !quitStop &&
+        !layerIsOpen() &&
+        !(
+          event.target instanceof Element &&
+          event.target.closest(".ticket-panel")
+        );
       if (TERMINALS && isCloseChord(event)) {
-        if (
-          !selectedTerminal ||
-          overlayOpen ||
-          closing ||
-          quitStop ||
-          layerIsOpen() ||
-          (event.target instanceof Element &&
-            event.target.closest(".ticket-panel"))
-        )
-          return;
+        if (!selectedTerminal || !terminalChordsAct()) return;
         event.preventDefault();
         // The focused pane, and the terminal with its last (5.1).
         if (!event.repeat)
@@ -1113,16 +1119,7 @@ export function App() {
       const split = TERMINALS ? splitChord(event) : undefined;
       const across = TERMINALS ? paneChord(event) : undefined;
       if (split || across) {
-        if (
-          !selectedTerminal ||
-          overlayOpen ||
-          closing ||
-          quitStop ||
-          layerIsOpen() ||
-          (event.target instanceof Element &&
-            event.target.closest(".ticket-panel"))
-        )
-          return;
+        if (!terminalChordsAct()) return;
         event.preventDefault();
         if (split && !event.repeat) splitTerminal(split);
         if (across) {

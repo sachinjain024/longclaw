@@ -32,7 +32,9 @@ export type { TerminalLayout } from "./terminalLayout";
  *
  * A row's id is the host terminal it was started with. Unsplit, that is its
  * one pane; split (5.1), its panes are `layouts[id]`'s leaves, and the row
- * keeps its id once that first pane is closed out of the split. Everything
+ * keeps its id for the session once that first pane is closed out of the
+ * split, so its stage is not remounted. The store writes a row left with one
+ * pane under that pane's id (`toStoreDocument`). Everything
  * said of a shell — `dead` here, and the lifecycle's stopped, lost and
  * reconnecting sets — names a pane; everything said of a row — its name,
  * ticket and place — names the row.
@@ -252,16 +254,29 @@ export function toStoreDocument(
 ): TerminalStoreDocument {
   const projects: TerminalStoreDocument["projects"] = {};
   for (const [projectId, group] of Object.entries(terminals)) {
+    /**
+     * The id each row is written under. A row whose first pane was closed out
+     * of a split, leaving one pane, is written under that pane's id, exactly
+     * as 4.1 wrote an unsplit terminal: a pre-5.1 build takes a terminal's id
+     * for its shell, and would otherwise relaunch the closed one and leave
+     * the live one with no row (5.1 review). The next launch reads it so.
+     */
+    const storedId = (id: string) => {
+      const layout = group.layouts?.[id];
+      return layout?.kind === "pane" ? layout.id : id;
+    };
     projects[projectId] = {
-      selected: group.selected ?? null,
-      terminals: group.ids.map((id) => {
-        const layout = group.layouts?.[id];
-        const focused = layout ? group.focused?.[id] : undefined;
+      selected: group.selected === undefined ? null : storedId(group.selected),
+      terminals: group.ids.map((row) => {
+        const id = storedId(row);
+        const held = group.layouts?.[row];
+        const layout = held?.kind === "split" ? held : undefined;
+        const focused = layout ? group.focused?.[row] : undefined;
         return {
           id,
-          name: group.names?.[id] ?? null,
-          ticket: group.tickets?.[id] ?? null,
-          ticketName: group.ticketNames?.[id] ?? null,
+          name: group.names?.[row] ?? null,
+          ticket: group.tickets?.[row] ?? null,
+          ticketName: group.ticketNames?.[row] ?? null,
           dead: Boolean(group.dead?.includes(id)),
           // Unsplit, exactly as 4.1 wrote it, so a store with no split is
           // still one a pre-5.1 build reads.

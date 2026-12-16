@@ -232,6 +232,31 @@ describe("split terminals in the TerminalStore (LC-291a 5.1)", () => {
     expect(focusedPaneOf(back, "a")).toBe("a");
   });
 
+  it("writes a row left with one pane under that pane's id, as 4.1 would", () => {
+    const split = splitTerminal(one, "a", "a", "b", "vertical");
+    const left = withoutPane(split, "a");
+    // The row keeps its id for the session, so its stage is not remounted…
+    expect(left.ids).toEqual(["a"]);
+    // …and the store names it for its one pane, which a pre-5.1 build reads.
+    expect(toStoreDocument({ p: left }).projects.p).toEqual({
+      selected: "b",
+      terminals: [
+        {
+          id: "b",
+          name: null,
+          ticket: null,
+          ticketName: null,
+          dead: false,
+          layout: { kind: "pane", id: "b" },
+        },
+      ],
+    });
+    expect(fromStoreDocument(toStoreDocument({ p: left })).p).toEqual({
+      ids: ["b"],
+      selected: "b",
+    });
+  });
+
   it("moves focus off a closed pane to the one beside it", () => {
     let group = splitTerminal(one, "a", "a", "b", "vertical");
     group = splitTerminal(group, "a", "b", "c", "horizontal");
