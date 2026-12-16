@@ -220,6 +220,7 @@
     "323": "new terminal becomes current and its pane takes keyboard focus.",
     "324": "- **Inside a terminal pane every key goes to the shell** (3.5, built behind the",
     "334": "focus goes back to the shell.",
+    "341": "- **⌘D** splits the focused pane side by side, **⇧⌘D** stacked (5.1); the new",
     "344": "- **⌘W** closes the focused pane, and the terminal with its last pane. With a",
     "348": "(_Quit and Stop All Terminals_) asks first, listing what will stop.",
     "355": "- **A terminal row** opens its menu on right-click, `⇧F10` or the context-menu",

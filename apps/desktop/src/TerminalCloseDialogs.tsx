@@ -5,18 +5,21 @@ import { CLOSE_COPY, QUIT_STOP_COPY, type RunningLine } from "./terminalClose";
 /**
  * ⌘W's warning on a terminal running anything (LC-291a 3.6; copy deck
  * `close.*`). One sentence whatever runs: it does not name the process.
- * Focus opens on Cancel and `Esc` cancels, as every confirm does.
+ * Focus opens on Cancel and `Esc` cancels, as every confirm does. On one pane
+ * of a split it asks about the pane (5.1, `close.title.pane`).
  */
 export function CloseTerminalConfirm(props: {
   name: string;
+  /** One pane of a split, not the terminal. */
+  pane?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
   return (
     <ConfirmDialog
-      title={CLOSE_COPY.title(props.name)}
+      title={props.pane ? CLOSE_COPY.titlePane : CLOSE_COPY.title(props.name)}
       body={<p>{CLOSE_COPY.body}</p>}
-      confirmLabel={CLOSE_COPY.confirm}
+      confirmLabel={props.pane ? CLOSE_COPY.confirmPane : CLOSE_COPY.confirm}
       cancelLabel={CLOSE_COPY.cancel}
       onConfirm={props.onConfirm}
       onCancel={props.onCancel}

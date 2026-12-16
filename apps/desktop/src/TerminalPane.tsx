@@ -3,14 +3,17 @@ import { openTerminalLink } from "./api";
 import { normalizeError } from "./errors";
 import { terminalSession } from "./terminalSession";
 import { TerminalView, type TerminalViewHandle } from "./TerminalView";
+import type { SplitDirection } from "./terminalLayout";
 import type { AppError } from "./types";
 
 export default function TerminalPane({
   id,
   name,
+  label,
   active,
   onError,
   onClose,
+  onSplit,
   onRestart,
   onLost,
   hostless,
@@ -18,11 +21,18 @@ export default function TerminalPane({
 }: {
   id: string;
   name: string;
-  /** The open tab. A pane that is not showing stays mounted, so its scroll does. */
+  /** The pane's label in a split (5.1, `term.pane.aria`). */
+  label?: string;
+  /**
+   * The open tab's focused pane. A pane that is not showing stays mounted, so
+   * its scroll does; one that becomes this takes keyboard focus.
+   */
   active?: boolean;
   onError: (error: AppError) => void;
   /** The pane menu's _Close Pane_: this terminal's close (3.6). */
   onClose?: (id: string) => void;
+  /** The pane menu's _Split Vertically_ and _Split Horizontally_ (5.1). */
+  onSplit?: (id: string, direction: SplitDirection) => void;
   /** Return in an ended shell: a new shell in its place (3.8). Absent for a
    *  dead shell, which never starts again (3.9). */
   onRestart?: (id: string) => void;
@@ -48,9 +58,11 @@ export default function TerminalPane({
       ref={ref}
       session={session}
       name={name}
+      label={label}
       active={active}
       focusOnOpen={active}
       onClose={onClose && (() => onClose(id))}
+      onSplit={onSplit && ((direction) => onSplit(id, direction))}
       onRestart={onRestart && (() => onRestart(id))}
       onLost={onLost && (() => onLost(id))}
       onOpenLink={(url) =>

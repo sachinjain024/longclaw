@@ -53,6 +53,7 @@ import {
   TERMINAL_VIEW_CLASS,
   xtermSkipsKey,
 } from "./terminalKeys";
+import type { SplitDirection } from "./terminalLayout";
 
 /** What a pane offers the header and the keys that will drive it. */
 export interface TerminalViewHandle {
@@ -73,8 +74,13 @@ export interface TerminalViewHandle {
 
 export function TerminalView(props: {
   session: TerminalSession;
-  /** The terminal's name: the pane's label (`term.pane.aria.single`). */
+  /** The terminal's name: the scrollback search's (`term.find.aria`). */
   name: string;
+  /**
+   * The pane's own label: the name alone unsplit (`term.pane.aria.single`),
+   * `{name}, pane {n} of {total}` in a split (`term.pane.aria`; 5.1).
+   */
+  label?: string;
   /** Opens a ⌘-clicked link. The allow-list is the opener's. */
   onOpenLink: (uri: string) => void;
   focusOnOpen?: boolean;
@@ -86,6 +92,8 @@ export function TerminalView(props: {
   active?: boolean;
   /** The pane menu's _Close Pane_ (3.6). */
   onClose?: () => void;
+  /** The pane menu's splits (5.1). */
+  onSplit?: (direction: SplitDirection) => void;
   /** Return in an ended shell: a new shell in its place (3.8). Absent for a
    *  dead shell, which never starts again (3.9). */
   onRestart?: () => void;
@@ -141,6 +149,7 @@ export function TerminalView(props: {
     selectAll: () => terminal.current?.selectAll(),
     clear: () => session.clear(),
     close: props.onClose,
+    split: props.onSplit,
   };
 
   useEffect(() => {
@@ -289,7 +298,7 @@ export function TerminalView(props: {
       <div
         className="terminal-pane"
         role="group"
-        aria-label={props.name}
+        aria-label={props.label ?? props.name}
         onKeyDown={(event) => {
           if (!isFindChord(event)) return;
           // The scrollback's, not the board's filter behind the tab.

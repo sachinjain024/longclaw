@@ -74,7 +74,14 @@ import {
   CloseTerminalConfirm,
   QuitAndStopConfirm,
 } from "./TerminalCloseDialogs";
-import { isCloseChord, isQuitAndStopChord } from "./terminalKeys";
+import {
+  isCloseChord,
+  isQuitAndStopChord,
+  paneChord,
+  splitChord,
+} from "./terminalKeys";
+import { TerminalSplits } from "./TerminalSplits";
+import { rowOfPane } from "./terminalStore";
 import { classes } from "./classes";
 import { TERMINALS, loadTerminalPane } from "./features";
 import { copyToClipboard } from "./clipboard";
@@ -484,14 +491,20 @@ export function App() {
       newTerminal,
       dismissRenewed,
       restartTerminal,
+      restartPane,
       restartLive,
       paneLost,
       showLog,
       removalTerminals,
       stopProjectTerminals,
       requestClose,
+      requestClosePane,
       cancelClose,
       confirmClose,
+      splitTerminal,
+      focusPane,
+      movePaneFocus,
+      resizeSplit,
     },
   } = useTerminalLifecycle({ projects, activeProjectId, tickets, setError });
   /** The project whose `⋮` menu is open, as the store holds it *now*. */
@@ -671,8 +684,24 @@ export function App() {
     return () => window.removeEventListener("resize", measure);
   }, []);
   const canDock = TERMINALS && canDockTicketPanel(viewportWidth, columnPx);
-  /** The open terminal's pane, for the palette's _Clear Terminal_. */
-  const terminalPane = useRef<TerminalViewHandle>(null);
+  /** Every mounted pane's handle, by its host terminal's id (5.1). */
+  const paneHandles = useRef(new Map<string, TerminalViewHandle>());
+  /** The open terminal's focused pane, as last drawn. */
+  const focusedPaneNow = useRef<string>(undefined);
+  focusedPaneNow.current = selectedRow?.focused;
+  /**
+   * The open terminal's focused pane (5.1), for the palette's _Clear
+   * Terminal_ and wherever focus goes back to the shell.
+   */
+  const terminalPane = useMemo(
+    () => ({
+      get current(): TerminalViewHandle | null {
+        const id = focusedPaneNow.current;
+        return (id !== undefined && paneHandles.current.get(id)) || null;
+      },
+    }),
+    [],
+  );
   /**
    * After a close, focus goes to the tab it left open, once that is drawn:
    * its pane, or Board's surface. Read from the committed tab, not from the
@@ -701,11 +730,13 @@ export function App() {
   }>();
   const nameOf = useCallback(
     (summary: TerminalSummary) => {
+      // A pane's shell is named for its terminal's row (5.1).
       for (const group of Object.values(terminals)) {
-        const given = group.names?.[summary.id];
+        const row = rowOfPane(group, summary.id);
+        if (row === undefined) continue;
+        const given = group.names?.[row];
         if (given) return given;
-        if (group.ids.includes(summary.id))
-          return automaticFor(group, summary.id, summary);
+        return automaticFor(group, row, summary);
       }
       return automaticName(summary);
     },
@@ -788,7 +819,7 @@ export function App() {
           status:
             row.state.kind === "stopped"
               ? STOPPED_SHORT
-              : terminalStatusWords(summaries.get(row.id)),
+              : terminalStatusWords(summaries.get(row.focused)),
         })),
     [terminalRows, summaries],
   );
@@ -1070,7 +1101,34 @@ export function App() {
         )
           return;
         event.preventDefault();
-        if (!event.repeat) requestClose(selectedTerminal);
+        // The focused pane, and the terminal with its last (5.1).
+        if (!event.repeat)
+          requestClosePane(focusedPaneNow.current ?? selectedTerminal);
+        return;
+      }
+      // ⌘D splits the open terminal's focused pane side by side, ⇧⌘D stacks
+      // it, and ⌥⌘ + an arrow moves to the pane beside it (5.1). Like ⌘W,
+      // none of them reaches past a layer or acts from the docked ticket,
+      // and on Board they do nothing.
+      const split = TERMINALS ? splitChord(event) : undefined;
+      const across = TERMINALS ? paneChord(event) : undefined;
+      if (split || across) {
+        if (
+          !selectedTerminal ||
+          overlayOpen ||
+          closing ||
+          quitStop ||
+          layerIsOpen() ||
+          (event.target instanceof Element &&
+            event.target.closest(".ticket-panel"))
+        )
+          return;
+        event.preventDefault();
+        if (split && !event.repeat) splitTerminal(split);
+        if (across) {
+          const next = movePaneFocus(across);
+          if (next !== undefined) paneHandles.current.get(next)?.focus();
+        }
         return;
       }
       if (isChord(event, "k")) {
@@ -1211,7 +1269,9 @@ export function App() {
     closing,
     newTerminal,
     quitStop,
-    requestClose,
+    requestClosePane,
+    splitTerminal,
+    movePaneFocus,
     requestQuitAndStop,
     createSurface,
     filtering,
@@ -2805,6 +2865,7 @@ export function App() {
               onMoveTerminal={moveTerminal}
               onCloseTerminal={requestClose}
               onRestartTerminal={restartTerminal}
+              onSplitTerminal={(id, direction) => splitTerminal(direction, id)}
               // Beside its terminal when the window can dock it; below the
               // floor the ticket opens on Board, as ⌘K opens one.
               onOpenTicket={(id, key) => {
@@ -3232,6 +3293,8 @@ export function App() {
                         onRename={renameTerminal}
                         onOpenTicket={(key) => openDockedTicket(key)}
                         onClose={requestClose}
+                        onSplit={(direction) => splitTerminal(direction)}
+                        split={(selectedRow?.panes.length ?? 1) > 1}
                       />
                     )}
                     {terminalRows.map((row) => (
@@ -3240,61 +3303,90 @@ export function App() {
                         className="terminal-stage"
                         hidden={row.id !== selectedTerminal}
                       >
-                        <TerminalBanner
-                          dead={
-                            row.state.kind === "exited" &&
-                            Boolean(row.state.dead)
+                        <TerminalSplits
+                          layout={row.layout}
+                          focused={row.focused}
+                          onResize={(path, share) =>
+                            resizeSplit(row.id, path, share)
                           }
-                          reconnecting={
-                            reattaching.has(row.id) || lostIds.has(row.id)
-                          }
-                          stopped={row.state.kind === "stopped"}
-                          renewed={renewedIds.has(row.id)}
-                          onClose={() => requestClose(row.id)}
-                          onRestart={() => void restartTerminal(row.id)}
-                          // The host's log explains a crash, not a shell
-                          // that could not be started again (4.2).
-                          onShowLog={
-                            unstartedIds.has(row.id) ? undefined : showLog
-                          }
-                          onDismiss={() => {
-                            dismissRenewed(row.id);
-                            terminalPane.current?.focus();
+                          // A click or Tab into a pane gives it focus within
+                          // its terminal (5.1).
+                          onFocusPane={(id) => focusPane(row.id, id)}
+                          renderPane={(id, index, total) => {
+                            const state =
+                              row.panes.find((pane) => pane.id === id)?.state ??
+                              row.state;
+                            const dead =
+                              state.kind === "exited" && Boolean(state.dead);
+                            const showing =
+                              row.id === selectedTerminal && id === row.focused;
+                            return (
+                              <>
+                                <TerminalBanner
+                                  dead={dead}
+                                  reconnecting={
+                                    reattaching.has(id) || lostIds.has(id)
+                                  }
+                                  stopped={state.kind === "stopped"}
+                                  renewed={renewedIds.has(id)}
+                                  // _Close Terminal_, as its label says.
+                                  onClose={() => requestClose(row.id)}
+                                  onRestart={() => void restartPane(id)}
+                                  // The host's log explains a crash, not a
+                                  // shell that could not be started again (4.2).
+                                  onShowLog={
+                                    unstartedIds.has(id) ? undefined : showLog
+                                  }
+                                  onDismiss={() => {
+                                    dismissRenewed(id);
+                                    paneHandles.current.get(id)?.focus();
+                                  }}
+                                />
+                                {reattaching.has(id) ? (
+                                  // Attached once the host has said it still
+                                  // holds this shell (4.1).
+                                  <div className="terminal-pane" />
+                                ) : (
+                                  <Suspense fallback={null}>
+                                    <TerminalPane
+                                      // A pane whose host handed over
+                                      // attaches anew.
+                                      key={reattached[id] ?? 0}
+                                      id={id}
+                                      ref={(handle) => {
+                                        if (handle)
+                                          paneHandles.current.set(id, handle);
+                                        else paneHandles.current.delete(id);
+                                      }}
+                                      name={row.name}
+                                      label={
+                                        total > 1
+                                          ? `${row.name}, pane ${index + 1} of ${total}`
+                                          : undefined
+                                      }
+                                      active={showing}
+                                      onError={setError}
+                                      onClose={requestClosePane}
+                                      onSplit={(_pane, direction) => {
+                                        focusPane(row.id, id);
+                                        splitTerminal(direction, row.id);
+                                      }}
+                                      // A dead shell has no folder to start
+                                      // a new one in, so Return in it does
+                                      // nothing (3.9).
+                                      onRestart={dead ? undefined : restartLive}
+                                      onLost={paneLost}
+                                      // Never attached to a shell the host
+                                      // does not hold (4.2), whichever way
+                                      // the pane mounts.
+                                      hostless={hostlessIds.has(id)}
+                                    />
+                                  </Suspense>
+                                )}
+                              </>
+                            );
                           }}
                         />
-                        {reattaching.has(row.id) ? (
-                          // Attached once the host has said it still holds
-                          // this shell (4.1).
-                          <div className="terminal-pane" />
-                        ) : (
-                          <Suspense fallback={null}>
-                            <TerminalPane
-                              // A pane whose host handed over attaches anew.
-                              key={reattached[row.id] ?? 0}
-                              id={row.id}
-                              ref={
-                                row.id === selectedTerminal
-                                  ? terminalPane
-                                  : undefined
-                              }
-                              name={row.name}
-                              active={row.id === selectedTerminal}
-                              onError={setError}
-                              onClose={requestClose}
-                              // A dead shell has no folder to start a new one
-                              // in, so Return in it does nothing (3.9).
-                              onRestart={
-                                row.state.kind === "exited" && row.state.dead
-                                  ? undefined
-                                  : restartLive
-                              }
-                              onLost={paneLost}
-                              // Never attached to a shell the host does not
-                              // hold (4.2), whichever way the pane mounts.
-                              hostless={hostlessIds.has(row.id)}
-                            />
-                          </Suspense>
-                        )}
                       </div>
                     ))}
                   </div>
@@ -3469,8 +3561,9 @@ export function App() {
         {TERMINALS && closing && (
           <CloseTerminalConfirm
             name={closing.name}
-            onCancel={() => cancelClose(closing.id)}
-            onConfirm={() => confirmClose(closing.id)}
+            pane={closing.pane}
+            onCancel={cancelClose}
+            onConfirm={confirmClose}
           />
         )}
         {TERMINALS && quitStop && (

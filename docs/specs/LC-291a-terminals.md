@@ -392,6 +392,15 @@ checklist as a small pie.
   terminal state in Application Support, keyed by project id: names, order,
   layout and sizes, ticket links, and the last tab per project. Nothing goes in
   `.longclaw/`.
+  - A terminal's layout is a tree (5.1): a `pane` leaf names one host terminal,
+    and a `split` holds two children, `vertical` (side by side, ⌘D) or
+    `horizontal` (stacked, ⇧⌘D), with the `share` of the first. A split
+    terminal keeps its `focused` pane. An unsplit terminal is written exactly
+    as 4.1 wrote it, and the document stays version 1.
+  - **A pre-5.1 build moves a store holding a split aside.** It does not know
+    the `split` kind, so it renames `terminals.json` to
+    `terminals.invalid.json` and starts with no stored terminals; the shells
+    keep running in the host, unlisted. A store with no split reads as before.
 - **The agent hook installer (new, in the app's Rust side).** It has one adapter
   per agent: the settings file, the key the hook goes under, and how the agent's
   events map to _working_, _done_, _needs you_ and a session id. Install, the

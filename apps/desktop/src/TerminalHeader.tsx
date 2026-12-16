@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { TerminalName } from "./TerminalList";
+import type { SplitDirection } from "./terminalLayout";
 import { renameTo } from "./terminalNames";
 import { statusWords, type TerminalState } from "./terminalStatus";
 
@@ -11,8 +12,9 @@ import { statusWords, type TerminalState } from "./terminalStatus";
  * while the window can dock the panel, opens that ticket beside the terminal.
  * The status is its words for a screen reader, and an ended shell's are on
  * screen too, because they say what Return does (3.8). The three icon
- * buttons are
- * the header's. Close does ⌘W's work (3.6); the splits do theirs in 5.1.
+ * buttons are the header's: the splits do ⌘D's and ⇧⌘D's work on the focused
+ * pane (5.1), and Close closes the whole terminal, which is ⌘W's only while
+ * it has one pane (3.6; `term.header.close.title.single`).
  */
 
 export function TerminalHeader(props: {
@@ -31,8 +33,12 @@ export function TerminalHeader(props: {
   showTicketChip: boolean;
   onRename: (id: string, name: string | undefined) => void;
   onOpenTicket?: (key: string) => void;
-  /** ⌘W's close, asking first when anything is running (3.6). */
+  /** The terminal's close, asking first when anything is running (3.6). */
   onClose: (id: string) => void;
+  /** ⌘D and ⇧⌘D: the focused pane, split (5.1). */
+  onSplit?: (direction: SplitDirection) => void;
+  /** Whether the terminal has more than one pane (5.1). */
+  split?: boolean;
 }) {
   const [renaming, setRenaming] = useState(false);
   // Pinned while the field is open, so a tab switch that blurs the field
@@ -81,17 +87,14 @@ export function TerminalHeader(props: {
       )}
       <HeaderStatus state={props.state} />
       <div className="toolbar-actions">
-        {/* The split titles leave out the chords while a press does
-          nothing: the copy deck's `Split Vertically ⌘D` and `Split
-          Horizontally ⇧⌘D` come back with 5.1. Until splits exist a terminal
-          has one pane, so Close carries ⌘W (`term.header.close.title.single`). */}
         <button
           type="button"
           tabIndex={0}
           className="icon-button"
           aria-label="Split vertically"
-          title="Split Vertically"
-          aria-disabled="true"
+          title="Split Vertically ⌘D"
+          aria-keyshortcuts="Meta+D"
+          onClick={() => props.onSplit?.("vertical")}
         >
           <SplitIcon axis="vertical" />
         </button>
@@ -100,8 +103,9 @@ export function TerminalHeader(props: {
           tabIndex={0}
           className="icon-button"
           aria-label="Split horizontally"
-          title="Split Horizontally"
-          aria-disabled="true"
+          title="Split Horizontally ⇧⌘D"
+          aria-keyshortcuts="Meta+Shift+D"
+          onClick={() => props.onSplit?.("horizontal")}
         >
           <SplitIcon axis="horizontal" />
         </button>
@@ -110,8 +114,10 @@ export function TerminalHeader(props: {
           tabIndex={0}
           className="icon-button"
           aria-label="Close terminal"
-          title="Close Terminal ⌘W"
-          aria-keyshortcuts="Meta+W"
+          // Split, ⌘W closes a pane, so the button that closes every pane
+          // does not claim it (`term.header.close.title`).
+          title={props.split ? "Close Terminal" : "Close Terminal ⌘W"}
+          aria-keyshortcuts={props.split ? undefined : "Meta+W"}
           onClick={() => props.onClose(props.id)}
         >
           <CloseIcon />

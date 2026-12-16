@@ -8,6 +8,8 @@ import {
   isCloseChord,
   isFindChord,
   isQuitAndStopChord,
+  paneChord,
+  splitChord,
   xtermSkipsKey,
   type KeyPress,
 } from "./terminalKeys";
@@ -181,5 +183,26 @@ describe("the close and quit chords (LC-291a 3.6)", () => {
         cmd("œ", { altKey: true, shiftKey: true, code: "KeyQ" }),
       ),
     ).toBe(false);
+  });
+});
+
+describe("the split chords (LC-291a 5.1)", () => {
+  it("reads ⌘D as side by side and ⇧⌘D as stacked, and nothing else", () => {
+    expect(splitChord(cmd("d"))).toBe("vertical");
+    expect(splitChord(cmd("D", { shiftKey: true }))).toBe("horizontal");
+    expect(splitChord(key("d", { ctrlKey: true }))).toBeUndefined();
+    expect(splitChord(cmd("d", { altKey: true }))).toBeUndefined();
+    expect(splitChord(cmd("e"))).toBeUndefined();
+    // Both leave the pane for the app, and the shell never sees them.
+    expect(xtermSkipsKey(cmd("d"))).toBe(true);
+    expect(xtermSkipsKey(cmd("D", { shiftKey: true }))).toBe(true);
+  });
+
+  it("reads ⌥⌘ + an arrow as the pane on that side", () => {
+    expect(paneChord(cmd("ArrowLeft", { altKey: true }))).toBe("left");
+    expect(paneChord(cmd("ArrowDown", { altKey: true }))).toBe("down");
+    expect(paneChord(cmd("ArrowLeft"))).toBeUndefined();
+    expect(paneChord(key("ArrowLeft", { altKey: true }))).toBeUndefined();
+    expect(xtermSkipsKey(cmd("ArrowUp", { altKey: true }))).toBe(true);
   });
 });

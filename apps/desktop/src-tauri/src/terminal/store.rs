@@ -14,10 +14,20 @@
 //! contract (`ipc-contract.json`, `terminalStore`), and a write that does not
 //! fit it is refused rather than stored for the next launch to trip on.
 //!
-//! **Layout.** A terminal is one pane today, so its layout is one leaf naming
-//! the host terminal it shows. Splits (5.1) add a second kind — two children
-//! and the share each has — beside it, which is why a terminal carries a
-//! layout at all rather than being one id.
+//! **Layout.** A terminal is a tree of panes (5.1): a leaf names the host
+//! terminal one pane shows, and a split holds two children, side by side
+//! (`vertical`, ⌘D) or stacked (`horizontal`, ⇧⌘D), and the share of the
+//! first. A terminal's `id` names its sidebar row: it is the host terminal of
+//! the pane it was started with, so an unsplit one is exactly what 4.1 wrote,
+//! `{ id, layout: { kind: "pane", id } }`, and it stays the row's name once
+//! that pane is closed out of a split. The pane that had focus is `focused`.
+//!
+//! **Downgrades.** The version stays 1, because a document without a split is
+//! one a pre-5.1 build reads as it always did. A document holding a split is
+//! not: a pre-5.1 build does not know the `split` kind, so it moves the whole
+//! file aside as `terminals.invalid.json` and starts with no stored terminals
+//! (the shells keep running in the host, unlisted). That is the price of
+//! opening an older build after splitting, and it costs layout, never a shell.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -36,7 +46,7 @@ const STORE_ACTION: &str = "Saving your terminals' layout";
 pub const STORE_VERSION: u32 = 1;
 
 /// The whole store, keyed by project id.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalStoreDocument {
     pub version: u32,
@@ -54,7 +64,7 @@ impl Default for TerminalStoreDocument {
 }
 
 /// One project's terminals, and its last tab.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectTerminalState {
     /// The terminal the project was last on, or `None` for Board.
@@ -66,7 +76,7 @@ pub struct ProjectTerminalState {
 }
 
 /// One sidebar row.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StoredTerminal {
     pub id: String,
@@ -80,23 +90,89 @@ pub struct StoredTerminal {
     #[serde(default)]
     pub ticket_name: Option<String>,
     /// Its shell ended while the project's folder could not be found, so it
-    /// never starts again (3.9).
+    /// never starts again (3.9). Said of the pane `id` names; another pane
+    /// of a split says it on its own leaf (5.1).
     #[serde(default)]
     pub dead: bool,
     pub layout: TerminalLayout,
+    /// The pane that had focus (5.1), one of the layout's leaves. Absent
+    /// means `id`'s, which is all an unsplit terminal has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focused: Option<String>,
 }
 
-/// What a terminal's area shows. One pane today; 5.1 adds splits.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// What a terminal's area shows (5.1): one pane, or a split of two.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum TerminalLayout {
     /// One pane, showing the host terminal `id`.
-    Pane { id: String },
+    Pane {
+        id: String,
+        /// This pane's shell is dead (3.9), for a pane other than the
+        /// terminal's own `id`, whose death the terminal's `dead` says.
+        #[serde(default, skip_serializing_if = "is_false")]
+        dead: bool,
+    },
+    /// Two panes or splits, side by side or stacked, `share` of the room
+    /// going to `first`.
+    Split {
+        direction: SplitDirection,
+        share: f64,
+        first: Box<TerminalLayout>,
+        second: Box<TerminalLayout>,
+    },
+}
+
+/// Which way a split lays its two children out (iTerm2's words): `vertical`
+/// puts them side by side with a vertical divider, `horizontal` stacks them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SplitDirection {
+    Vertical,
+    Horizontal,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+impl TerminalLayout {
+    /// The host terminals the panes show, first to last.
+    pub fn leaves(&self) -> Vec<&str> {
+        match self {
+            Self::Pane { id, .. } => vec![id.as_str()],
+            Self::Split { first, second, .. } => {
+                let mut ids = first.leaves();
+                ids.extend(second.leaves());
+                ids
+            }
+        }
+    }
+
+    /// Whether every split's share leaves both children some room.
+    fn shares_fit(&self) -> bool {
+        match self {
+            Self::Pane { .. } => true,
+            Self::Split {
+                share,
+                first,
+                second,
+                ..
+            } => {
+                share.is_finite()
+                    && *share > 0.0
+                    && *share < 1.0
+                    && first.shares_fit()
+                    && second.shares_fit()
+            }
+        }
+    }
 }
 
 impl TerminalStoreDocument {
     /// Refuses a document the app could not read back: one of another
-    /// version, or a terminal listed twice.
+    /// version, a terminal or a pane listed twice, a focused pane its
+    /// terminal does not hold, or a split that leaves a child no room.
     fn check(&self) -> AppResult<()> {
         if self.version != STORE_VERSION {
             return Err(invalid(format!(
@@ -105,13 +181,36 @@ impl TerminalStoreDocument {
             )));
         }
         let mut seen = std::collections::HashSet::new();
+        let mut rows = std::collections::HashSet::new();
         for state in self.projects.values() {
             for terminal in &state.terminals {
-                if !seen.insert(terminal.id.as_str()) {
+                if !rows.insert(terminal.id.as_str()) {
                     return Err(invalid(format!(
                         "The terminal {} is listed twice in the layout.",
                         terminal.id
                     )));
+                }
+                let leaves = terminal.layout.leaves();
+                if let Some(focused) = &terminal.focused {
+                    if !leaves.contains(&focused.as_str()) {
+                        return Err(invalid(format!(
+                            "The terminal {} has focus on a pane it does not hold.",
+                            terminal.id
+                        )));
+                    }
+                }
+                if !terminal.layout.shares_fit() {
+                    return Err(invalid(format!(
+                        "The terminal {} has a split that leaves a pane no room.",
+                        terminal.id
+                    )));
+                }
+                for leaf in leaves {
+                    if !seen.insert(leaf) {
+                        return Err(invalid(format!(
+                            "The terminal {leaf} is listed twice in the layout."
+                        )));
+                    }
                 }
             }
         }
@@ -206,7 +305,9 @@ mod tests {
                         dead: false,
                         layout: TerminalLayout::Pane {
                             id: "t1".to_owned(),
+                            dead: false,
                         },
+                        focused: None,
                     },
                     StoredTerminal {
                         id: "t2".to_owned(),
@@ -216,7 +317,37 @@ mod tests {
                         dead: true,
                         layout: TerminalLayout::Pane {
                             id: "t2".to_owned(),
+                            dead: false,
                         },
+                        focused: None,
+                    },
+                    StoredTerminal {
+                        id: "t3".to_owned(),
+                        name: None,
+                        ticket: None,
+                        ticket_name: None,
+                        dead: false,
+                        layout: TerminalLayout::Split {
+                            direction: SplitDirection::Vertical,
+                            share: 0.5,
+                            first: Box::new(TerminalLayout::Pane {
+                                id: "t3".to_owned(),
+                                dead: false,
+                            }),
+                            second: Box::new(TerminalLayout::Split {
+                                direction: SplitDirection::Horizontal,
+                                share: 0.25,
+                                first: Box::new(TerminalLayout::Pane {
+                                    id: "t4".to_owned(),
+                                    dead: false,
+                                }),
+                                second: Box::new(TerminalLayout::Pane {
+                                    id: "t5".to_owned(),
+                                    dead: true,
+                                }),
+                            }),
+                        },
+                        focused: Some("t4".to_owned()),
                     },
                 ],
             },
@@ -321,6 +452,99 @@ mod tests {
         assert!(store.write(twice).is_err());
         assert_eq!(store.read(), sample());
         assert_eq!(TerminalStore::load(dir.path()).read(), sample());
+    }
+
+    /// Pre-5.1 `terminals.json`, verbatim in shape: one pane per terminal,
+    /// no `focused`, no leaf `dead`. 5.1 reads it unchanged.
+    #[test]
+    fn a_store_written_before_splits_reads_as_unsplit_terminals() {
+        let document: TerminalStoreDocument = serde_json::from_value(serde_json::json!({
+            "version": 1,
+            "projects": { "p": { "selected": "t1", "terminals": [
+                { "id": "t1", "name": null, "ticket": null, "ticketName": null,
+                  "dead": true, "layout": { "kind": "pane", "id": "t1" } }
+            ] } }
+        }))
+        .unwrap();
+        document.check().unwrap();
+        let terminal = &document.projects["p"].terminals[0];
+        assert_eq!(terminal.layout.leaves(), vec!["t1"]);
+        assert_eq!(terminal.focused, None);
+        assert!(terminal.dead);
+    }
+
+    /// An unsplit terminal is written exactly as 4.1 wrote it, so a pre-5.1
+    /// build goes on reading a store that holds no split.
+    #[test]
+    fn an_unsplit_terminal_is_written_as_a_pre_split_build_reads_it() {
+        let json = serde_json::to_value(&sample().projects["project-1"].terminals[0]).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "id": "t1", "name": "dev server", "ticket": null, "ticketName": null,
+                "dead": false, "layout": { "kind": "pane", "id": "t1" }
+            })
+        );
+    }
+
+    #[test]
+    fn a_pane_listed_in_two_terminals_is_refused() {
+        let dir = temp();
+        let store = TerminalStore::load(dir.path());
+        let mut twice = sample();
+        twice.projects.insert(
+            "project-2".to_owned(),
+            ProjectTerminalState {
+                selected: None,
+                terminals: vec![StoredTerminal {
+                    id: "t5".to_owned(),
+                    name: None,
+                    ticket: None,
+                    ticket_name: None,
+                    dead: false,
+                    layout: TerminalLayout::Pane {
+                        id: "t5".to_owned(),
+                        dead: false,
+                    },
+                    focused: None,
+                }],
+            },
+        );
+        assert!(store.write(twice).is_err());
+    }
+
+    /// The pane a terminal was started with can be closed out of its split,
+    /// and the row keeps its id.
+    #[test]
+    fn a_terminal_whose_first_pane_was_closed_keeps_its_id() {
+        let mut kept = sample();
+        let terminal = &mut kept.projects.get_mut("project-1").unwrap().terminals[2];
+        terminal.layout = TerminalLayout::Pane {
+            id: "t4".to_owned(),
+            dead: false,
+        };
+        terminal.focused = None;
+        kept.check().unwrap();
+    }
+
+    #[test]
+    fn focus_on_a_pane_the_terminal_does_not_hold_is_refused() {
+        let mut stray = sample();
+        stray.projects.get_mut("project-1").unwrap().terminals[2].focused = Some("t1".to_owned());
+        assert!(stray.check().is_err());
+    }
+
+    #[test]
+    fn a_split_that_leaves_a_pane_no_room_is_refused() {
+        for share in [0.0, 1.0, -0.2, f64::NAN] {
+            let mut squeezed = sample();
+            if let TerminalLayout::Split { share: held, .. } =
+                &mut squeezed.projects.get_mut("project-1").unwrap().terminals[2].layout
+            {
+                *held = share;
+            }
+            assert!(squeezed.check().is_err(), "share {share} was accepted");
+        }
     }
 
     #[test]

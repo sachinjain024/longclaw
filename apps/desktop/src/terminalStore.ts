@@ -11,9 +11,31 @@
  * document and back, and decides what survives a reattach.
  */
 
+import { tabAfterClose } from "./terminalClose";
+import {
+  leaves,
+  neighbour,
+  pane,
+  removePane,
+  replacePane,
+  splitPane,
+  type PaneDirection,
+  type SplitDirection,
+  type TerminalLayout,
+} from "./terminalLayout";
+
+export type { TerminalLayout } from "./terminalLayout";
+
 /**
  * A project's terminals, in sidebar order, and the names people gave them
  * (LC-291a 3.3).
+ *
+ * A row's id is the host terminal it was started with. Unsplit, that is its
+ * one pane; split (5.1), its panes are `layouts[id]`'s leaves, and the row
+ * keeps its id once that first pane is closed out of the split. Everything
+ * said of a shell — `dead` here, and the lifecycle's stopped, lost and
+ * reconnecting sets — names a pane; everything said of a row — its name,
+ * ticket and place — names the row.
  */
 export type ProjectTerminals = {
   ids: string[];
@@ -34,13 +56,174 @@ export type ProjectTerminals = {
    * folder is found again, because a dead shell never starts somewhere else.
    */
   dead?: readonly string[];
+  /**
+   * Each split terminal's panes (5.1), by row id. A row without one is the
+   * single pane its id names.
+   */
+  layouts?: Record<string, TerminalLayout>;
+  /** The pane of a split terminal that has focus (5.1), by row id. */
+  focused?: Record<string, string>;
 };
 
+/** A row's panes, laid out. */
+export function layoutOf(
+  group: ProjectTerminals | undefined,
+  row: string,
+): TerminalLayout {
+  return group?.layouts?.[row] ?? pane(row);
+}
+
+/** A row's panes, first to last. */
+export function panesOf(
+  group: ProjectTerminals | undefined,
+  row: string,
+): string[] {
+  return leaves(layoutOf(group, row));
+}
+
+/** The pane of a row that has focus, or would take it. */
+export function focusedPaneOf(
+  group: ProjectTerminals | undefined,
+  row: string,
+): string {
+  const panes = panesOf(group, row);
+  const focused = group?.focused?.[row];
+  return focused !== undefined && panes.includes(focused) ? focused : panes[0];
+}
+
+/** The row a pane is in. */
+export function rowOfPane(
+  group: ProjectTerminals | undefined,
+  id: string,
+): string | undefined {
+  return group?.ids.find((row) => panesOf(group, row).includes(id));
+}
+
+/** Every pane of every row in a project, in sidebar order. */
+export function groupPaneIds(group: ProjectTerminals | undefined): string[] {
+  return (group?.ids ?? []).flatMap((row) => panesOf(group, row));
+}
+
+/** A record with `key` set, or taken out when `value` is undefined. */
+function withEntry<T>(
+  record: Record<string, T> | undefined,
+  key: string,
+  value: T | undefined,
+): Record<string, T> | undefined {
+  const next = { ...record };
+  if (value === undefined) delete next[key];
+  else next[key] = value;
+  return Object.keys(next).length > 0 ? next : undefined;
+}
+
 /**
- * What a terminal's area shows: one pane, naming the host terminal in it.
- * Splits (5.1) add a second kind beside this one.
+ * `group` with `row`'s `target` pane split (⌘D, ⇧⌘D; 5.1): `fresh` takes the
+ * second half, and focus.
  */
-export type TerminalLayout = { kind: "pane"; id: string };
+export function splitTerminal(
+  group: ProjectTerminals,
+  row: string,
+  target: string,
+  fresh: string,
+  direction: SplitDirection,
+): ProjectTerminals {
+  return {
+    ...group,
+    layouts: withEntry(
+      group.layouts,
+      row,
+      splitPane(layoutOf(group, row), target, fresh, direction),
+    ),
+    focused: withEntry(group.focused, row, fresh),
+  };
+}
+
+/** `group` with `row`'s panes laid out as `layout` (a divider's drag). */
+export function withLayout(
+  group: ProjectTerminals,
+  row: string,
+  layout: TerminalLayout,
+): ProjectTerminals {
+  return { ...group, layouts: withEntry(group.layouts, row, layout) };
+}
+
+/** `group` with `row`'s focus on `id` (a click, ⌥⌘ + an arrow). */
+export function withFocusedPane(
+  group: ProjectTerminals,
+  row: string,
+  id: string,
+): ProjectTerminals {
+  if (focusedPaneOf(group, row) === id) return group;
+  return {
+    ...group,
+    focused: withEntry(
+      group.focused,
+      row,
+      // An unsplit row's focus is its one pane, and is not written down.
+      group.layouts?.[row] ? id : undefined,
+    ),
+  };
+}
+
+/**
+ * `group` with the pane `id` closed out of its split (⌘W, _Close Pane_):
+ * its sibling takes its room, and focus, if it had it, moves to the pane
+ * beside it. A row's last pane is closed with the row (`withoutTerminal`).
+ */
+export function withoutPane(
+  group: ProjectTerminals,
+  id: string,
+): ProjectTerminals {
+  const row = rowOfPane(group, id);
+  if (row === undefined) return group;
+  const layout = layoutOf(group, row);
+  const left = removePane(layout, id);
+  if (left === undefined) return withoutTerminal(group, row);
+  let focused = group.focused?.[row];
+  if (focused === id || focused === undefined) {
+    const directions: PaneDirection[] = ["left", "up", "right", "down"];
+    focused =
+      directions
+        .map((direction) => neighbour(layout, id, direction))
+        .find((one) => one !== undefined) ?? leaves(left)[0];
+  }
+  const single = left.kind === "pane" && left.id === row;
+  return {
+    ...group,
+    layouts: withEntry(group.layouts, row, single ? undefined : left),
+    focused: withEntry(group.focused, row, single ? undefined : focused),
+    dead: group.dead?.filter((one) => one !== id),
+  };
+}
+
+/**
+ * `group` without `row` and everything said of it or its panes (⌘W on a last
+ * pane, _Close Terminal_; 3.6). The tab moves to the row that took its
+ * place, or to Board.
+ */
+export function withoutTerminal(
+  group: ProjectTerminals,
+  row: string,
+): ProjectTerminals {
+  const panes = panesOf(group, row);
+  const without = <T>(record?: Record<string, T>) => {
+    const next = { ...record };
+    delete next[row];
+    return next;
+  };
+  const layouts = without(group.layouts);
+  const focused = without(group.focused);
+  return {
+    ids: group.ids.filter((one) => one !== row),
+    selected: tabAfterClose(group.ids, row, group.selected),
+    names: without(group.names),
+    tickets: without(group.tickets),
+    ticketNames: without(group.ticketNames),
+    dead: group.dead?.filter((one) => !panes.includes(one) && one !== row),
+    ...(Object.keys(layouts).length > 0 && { layouts }),
+    ...(Object.keys(focused).length > 0 && { focused }),
+  };
+}
 
 /** One sidebar row, as `store.rs` keeps it. */
 export interface StoredTerminal {
@@ -50,6 +233,8 @@ export interface StoredTerminal {
   ticketName: string | null;
   dead: boolean;
   layout: TerminalLayout;
+  /** A split terminal's focused pane (5.1). */
+  focused?: string;
 }
 
 /** The whole store, keyed by project id (`ipc-contract.json`). */
@@ -69,17 +254,55 @@ export function toStoreDocument(
   for (const [projectId, group] of Object.entries(terminals)) {
     projects[projectId] = {
       selected: group.selected ?? null,
-      terminals: group.ids.map((id) => ({
-        id,
-        name: group.names?.[id] ?? null,
-        ticket: group.tickets?.[id] ?? null,
-        ticketName: group.ticketNames?.[id] ?? null,
-        dead: Boolean(group.dead?.includes(id)),
-        layout: { kind: "pane", id },
-      })),
+      terminals: group.ids.map((id) => {
+        const layout = group.layouts?.[id];
+        const focused = layout ? group.focused?.[id] : undefined;
+        return {
+          id,
+          name: group.names?.[id] ?? null,
+          ticket: group.tickets?.[id] ?? null,
+          ticketName: group.ticketNames?.[id] ?? null,
+          dead: Boolean(group.dead?.includes(id)),
+          // Unsplit, exactly as 4.1 wrote it, so a store with no split is
+          // still one a pre-5.1 build reads.
+          layout: layout ? storedLayout(layout, id, group.dead) : pane(id),
+          ...(focused !== undefined &&
+            leaves(layout!).includes(focused) && { focused }),
+        };
+      }),
     };
   }
   return { version: 1, projects };
+}
+
+/** A split's leaves as stored: a dead pane other than the row's own says so. */
+function storedLayout(
+  layout: TerminalLayout,
+  row: string,
+  dead: readonly string[] | undefined,
+): TerminalLayout {
+  if (layout.kind === "pane")
+    return layout.id !== row && dead?.includes(layout.id)
+      ? { kind: "pane", id: layout.id, dead: true }
+      : pane(layout.id);
+  return {
+    ...layout,
+    first: storedLayout(layout.first, row, dead),
+    second: storedLayout(layout.second, row, dead),
+  };
+}
+
+/** A stored layout as the app holds it, and its dead panes. */
+function heldLayout(layout: TerminalLayout, dead: string[]): TerminalLayout {
+  if (layout.kind === "pane") {
+    if (layout.dead) dead.push(layout.id);
+    return pane(layout.id);
+  }
+  return {
+    ...layout,
+    first: heldLayout(layout.first, dead),
+    second: heldLayout(layout.second, dead),
+  };
 }
 
 /** The document, as the sidebar's terminals. */
@@ -105,6 +328,22 @@ export function fromStoreDocument(
     const dead = state.terminals
       .filter((terminal) => terminal.dead)
       .map((terminal) => terminal.id);
+    const layouts: Record<string, TerminalLayout> = {};
+    const focused: Record<string, string> = {};
+    for (const terminal of state.terminals) {
+      const layout = heldLayout(terminal.layout, dead);
+      if (layout.kind === "pane" && layout.id === terminal.id) continue;
+      layouts[terminal.id] = layout;
+      const panes = leaves(layout);
+      focused[terminal.id] =
+        terminal.focused !== undefined && panes.includes(terminal.focused)
+          ? terminal.focused
+          : panes[0];
+    }
+    if (Object.keys(layouts).length > 0) {
+      group.layouts = layouts;
+      group.focused = focused;
+    }
     if (names) group.names = names;
     if (tickets) group.tickets = tickets;
     if (ticketNames) group.ticketNames = ticketNames;
@@ -138,19 +377,23 @@ export function withStored(
       tickets: { ...kept.tickets, ...group.tickets },
       ticketNames: { ...kept.ticketNames, ...group.ticketNames },
       ...(dead.length > 0 && { dead: [...new Set(dead)] }),
+      ...((kept.layouts || group.layouts) && {
+        layouts: { ...kept.layouts, ...group.layouts },
+        focused: { ...kept.focused, ...group.focused },
+      }),
     };
   }
   return next;
 }
 
-/** Every terminal the sidebar holds, across projects. */
+/** Every pane the sidebar holds, across projects: its host terminals. */
 export function storedTerminalIds(
   terminals: Record<string, ProjectTerminals>,
 ): string[] {
-  return Object.values(terminals).flatMap((group) => group.ids);
+  return Object.values(terminals).flatMap(groupPaneIds);
 }
 
-/** A terminal and the project it belongs to (4.2). */
+/** A pane's host terminal and the project it belongs to (4.2). */
 export type TerminalPlace = { projectId: string; id: string };
 
 /**
@@ -165,20 +408,35 @@ export function notHeld(
   held: ReadonlySet<string>,
 ): TerminalPlace[] {
   return Object.entries(terminals).flatMap(([projectId, group]) =>
-    group.ids.filter((id) => !held.has(id)).map((id) => ({ projectId, id })),
+    groupPaneIds(group)
+      .filter((id) => !held.has(id))
+      .map((id) => ({ projectId, id })),
   );
 }
 
 /**
  * `group` with `fresh` in `id`'s place (3.8, 4.2): its position, the tab if
  * it was on it, the name given it, and the ticket it was started for. What
- * `id` was is left to whoever closes it.
+ * `id` was is left to whoever closes it. In a split (5.1) the shell is one
+ * pane's, so only that pane changes, and the row keeps its id.
  */
 export function replaceTerminal(
   group: ProjectTerminals,
   id: string,
   fresh: string,
 ): ProjectTerminals {
+  const row = rowOfPane(group, id);
+  const layout = row === undefined ? undefined : group.layouts?.[row];
+  if (row !== undefined && layout) {
+    return {
+      ...group,
+      layouts: withEntry(group.layouts, row, replacePane(layout, id, fresh)),
+      focused:
+        group.focused?.[row] === id
+          ? withEntry(group.focused, row, fresh)
+          : group.focused,
+    };
+  }
   const moved = <T>(record?: Record<string, T>) => {
     if (!record || !(id in record)) return record;
     const { [id]: value, ...rest } = record;
@@ -191,6 +449,8 @@ export function replaceTerminal(
     tickets: moved(group.tickets),
     ticketNames: moved(group.ticketNames),
     dead: group.dead,
+    ...(group.layouts && { layouts: group.layouts }),
+    ...(group.focused && { focused: group.focused }),
   };
 }
 

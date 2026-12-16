@@ -115,8 +115,11 @@ export function tabAfterClose(
 /** Copy deck `close.*` and `quitstop.*`, settled in review of scene E. */
 export const CLOSE_COPY = {
   title: (name: string) => `Close “${name}”?`,
+  /** ⌘W on one pane of a split (5.1). */
+  titlePane: "Close this pane?",
   body: "A process is still running here. Closing stops it.",
   confirm: "Close",
+  confirmPane: "Close Pane",
   cancel: "Cancel",
 } as const;
 

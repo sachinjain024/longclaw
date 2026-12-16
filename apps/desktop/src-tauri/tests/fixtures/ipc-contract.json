@@ -398,6 +398,27 @@
             "ticketName": "LC-7 · Fix the build",
             "dead": true,
             "layout": { "kind": "pane", "id": "t2" }
+          },
+          {
+            "id": "t3",
+            "name": null,
+            "ticket": null,
+            "ticketName": null,
+            "dead": false,
+            "layout": {
+              "kind": "split",
+              "direction": "vertical",
+              "share": 0.5,
+              "first": { "kind": "pane", "id": "t3" },
+              "second": {
+                "kind": "split",
+                "direction": "horizontal",
+                "share": 0.25,
+                "first": { "kind": "pane", "id": "t4" },
+                "second": { "kind": "pane", "id": "t5", "dead": true }
+              }
+            },
+            "focused": "t4"
           }
         ]
       }

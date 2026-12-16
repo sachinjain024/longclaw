@@ -1,12 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import ipcContractJson from "../src-tauri/tests/fixtures/ipc-contract.json";
+import { leaves, pane } from "./terminalLayout";
 import {
+  focusedPaneOf,
   fromStoreDocument,
   latestWriter,
   notHeld,
   replaceTerminal,
+  rowOfPane,
+  splitTerminal,
   storedTerminalIds,
   toStoreDocument,
+  withFocusedPane,
+  withoutPane,
+  withoutTerminal,
   withStored,
   type ProjectTerminals,
   type TerminalStoreDocument,
@@ -16,6 +23,34 @@ const fixture = ipcContractJson.terminalStore as TerminalStoreDocument;
 
 /** The fixture as the app holds it. */
 const held: Record<string, ProjectTerminals> = {
+  "project-1": {
+    ids: ["t1", "t2", "t3"],
+    selected: "t1",
+    names: { t1: "dev server" },
+    tickets: { t2: "LC-7" },
+    ticketNames: { t2: "LC-7 · Fix the build" },
+    dead: ["t2", "t5"],
+    layouts: {
+      t3: {
+        kind: "split",
+        direction: "vertical",
+        share: 0.5,
+        first: pane("t3"),
+        second: {
+          kind: "split",
+          direction: "horizontal",
+          share: 0.25,
+          first: pane("t4"),
+          second: pane("t5"),
+        },
+      },
+    },
+    focused: { t3: "t4" },
+  },
+};
+
+/** Before splits (4.1): one pane per terminal. */
+const unsplit: Record<string, ProjectTerminals> = {
   "project-1": {
     ids: ["t1", "t2"],
     selected: "t1",
@@ -65,13 +100,13 @@ describe("the TerminalStore's document (LC-291a 4.1)", () => {
 describe("a terminal started before the store answered (LC-291a 4.1)", () => {
   it("keeps its row below the stored ones, and the tab it chose", () => {
     expect(
-      withStored(held, {
+      withStored(unsplit, {
         "project-1": { ids: ["t5"], selected: "t5" },
         "project-2": { ids: ["t6"] },
       }),
     ).toEqual({
       "project-1": {
-        ...held["project-1"],
+        ...unsplit["project-1"],
         ids: ["t1", "t2", "t5"],
         selected: "t5",
       },
@@ -80,13 +115,13 @@ describe("a terminal started before the store answered (LC-291a 4.1)", () => {
   });
 
   it("is the stored terminals when nothing was started", () => {
-    expect(withStored(held, {})).toEqual(held);
+    expect(withStored(unsplit, {})).toEqual(unsplit);
   });
 });
 
 describe("what a reattach finds the host no longer holds (LC-291a 4.2)", () => {
   it("names each terminal the host lost, with its project, in sidebar order", () => {
-    const two = { ...held, "project-2": { ids: ["t7", "t8"] } };
+    const two = { ...unsplit, "project-2": { ids: ["t7", "t8"] } };
     expect(notHeld(two, new Set(["t1", "t8"]))).toEqual([
       { projectId: "project-1", id: "t2" },
       { projectId: "project-2", id: "t7" },
@@ -94,13 +129,13 @@ describe("what a reattach finds the host no longer holds (LC-291a 4.2)", () => {
   });
 
   it("is nothing when the host holds them all", () => {
-    expect(notHeld(held, new Set(["t1", "t2"]))).toEqual([]);
+    expect(notHeld(unsplit, new Set(["t1", "t2"]))).toEqual([]);
   });
 });
 
 describe("a new shell in an old one's place (LC-291a 3.8, 4.2)", () => {
   it("takes its position, tab, name, ticket and ticket name", () => {
-    expect(replaceTerminal(held["project-1"], "t2", "t5")).toEqual({
+    expect(replaceTerminal(unsplit["project-1"], "t2", "t5")).toEqual({
       ids: ["t1", "t5"],
       selected: "t1",
       names: { t1: "dev server" },
@@ -108,7 +143,9 @@ describe("a new shell in an old one's place (LC-291a 3.8, 4.2)", () => {
       ticketNames: { t5: "LC-7 · Fix the build" },
       dead: ["t2"],
     });
-    expect(replaceTerminal(held["project-1"], "t1", "t6").selected).toBe("t6");
+    expect(replaceTerminal(unsplit["project-1"], "t1", "t6").selected).toBe(
+      "t6",
+    );
   });
 });
 
@@ -148,5 +185,87 @@ describe("the store's writer (LC-291a 4.1)", () => {
     writer(2);
     await vi.waitFor(() => expect(write).toHaveBeenLastCalledWith(2));
     expect(failed).toHaveBeenCalledExactlyOnceWith(new Error("disk full"));
+  });
+});
+
+describe("split terminals in the TerminalStore (LC-291a 5.1)", () => {
+  const one: ProjectTerminals = { ids: ["a"], selected: "a" };
+
+  it("splits the focused pane and gives the new one focus", () => {
+    const split = splitTerminal(one, "a", "a", "b", "vertical");
+    expect(leaves(split.layouts!.a)).toEqual(["a", "b"]);
+    expect(focusedPaneOf(split, "a")).toBe("b");
+    expect(rowOfPane(split, "b")).toBe("a");
+    expect(storedTerminalIds({ p: split })).toEqual(["a", "b"]);
+    expect(notHeld({ p: split }, new Set(["a"]))).toEqual([
+      { projectId: "p", id: "b" },
+    ]);
+  });
+
+  it("writes an unsplit terminal as 4.1 did, and a split with its focus", () => {
+    expect(toStoreDocument({ p: one }).projects.p.terminals[0]).toEqual({
+      id: "a",
+      name: null,
+      ticket: null,
+      ticketName: null,
+      dead: false,
+      layout: { kind: "pane", id: "a" },
+    });
+    const split = splitTerminal(one, "a", "a", "b", "horizontal");
+    const stored = toStoreDocument({ p: split }).projects.p.terminals[0];
+    expect(stored.focused).toBe("b");
+    expect(fromStoreDocument(toStoreDocument({ p: split }))).toEqual({
+      p: split,
+    });
+  });
+
+  it("closes a pane out of its split, and the row's id stays", () => {
+    const split = splitTerminal(one, "a", "a", "b", "vertical");
+    const left = withoutPane(split, "a");
+    expect(left.ids).toEqual(["a"]);
+    expect(left.layouts?.a).toEqual(pane("b"));
+    expect(focusedPaneOf(left, "a")).toBe("b");
+    // Back to the row's own pane: nothing is written beyond 4.1's shape.
+    const back = withoutPane(split, "b");
+    expect(back.layouts).toBeUndefined();
+    expect(back.focused).toBeUndefined();
+    expect(focusedPaneOf(back, "a")).toBe("a");
+  });
+
+  it("moves focus off a closed pane to the one beside it", () => {
+    let group = splitTerminal(one, "a", "a", "b", "vertical");
+    group = splitTerminal(group, "a", "b", "c", "horizontal");
+    expect(focusedPaneOf(group, "a")).toBe("c");
+    expect(focusedPaneOf(withoutPane(group, "c"), "a")).toBe("a");
+    group = withFocusedPane(group, "a", "b");
+    expect(focusedPaneOf(withoutPane(group, "b"), "a")).toBe("a");
+  });
+
+  it("closes the row with its last pane, and forgets its panes", () => {
+    const split = {
+      ...splitTerminal(
+        { ids: ["a", "z"], selected: "a" },
+        "a",
+        "a",
+        "b",
+        "vertical",
+      ),
+      dead: ["b"],
+    };
+    const left = withoutTerminal(split, "a");
+    expect(left.ids).toEqual(["z"]);
+    expect(left.selected).toBe("z");
+    expect(left.layouts).toBeUndefined();
+    expect(left.dead).toEqual([]);
+    expect(withoutPane(withoutPane(split, "a"), "b").ids).toEqual(["z"]);
+  });
+
+  it("restarts one pane of a split in its place, keeping the row's id", () => {
+    const split = splitTerminal(one, "a", "a", "b", "vertical");
+    const restarted = replaceTerminal(split, "a", "a2");
+    expect(restarted.ids).toEqual(["a"]);
+    expect(leaves(restarted.layouts!.a)).toEqual(["a2", "b"]);
+    const focused = replaceTerminal(split, "b", "b2");
+    expect(focusedPaneOf(focused, "a")).toBe("b2");
   });
 });

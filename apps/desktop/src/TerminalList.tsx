@@ -10,6 +10,7 @@ import { MenuList, type MenuItem } from "./MenuList";
 import { belowAnchor, useFocusReturn, usePointPlacement } from "./popover";
 import type { Point } from "./popover";
 import { opensContextMenu } from "./TicketContextMenu";
+import type { SplitDirection } from "./terminalLayout";
 import { renameTo } from "./terminalNames";
 import { splitNumber } from "./ticketTerminals";
 import {
@@ -33,6 +34,8 @@ export interface TerminalRow {
   base?: string;
   /** What it is doing (3.8): idle until the host has said. */
   state?: TerminalState;
+  /** Its panes (5.1): one row, however many. */
+  panes?: readonly { id: string }[];
 }
 
 /**
@@ -50,7 +53,7 @@ export interface TerminalRow {
  * - Right-click, `⇧F10` or the context-menu key opens the row's menu:
  *   _Rename_, _Open Ticket KEY_ on a ticket's terminal (3.7), _Restart Shell_
  *   on an ended one that is not dead (3.8, 3.9) or a stopped one (4.2), a
- *   rule, then _Close Terminal_ (3.6). The splits arrive with 5.1.
+ *   rule, then _Close Terminal_ (3.6); the splits follow _Rename_ (5.1).
  * - A ticket terminal's number stays clear of the ellipsis (3.7).
  * - The status follows the name, in words in the tooltip and the label
  *   (3.8): an ended shell dims and shows `exited N`, a stopped one (4.2)
@@ -68,6 +71,8 @@ export function TerminalList(props: {
   onClose: (id: string) => void;
   /** _Open Ticket KEY_, on a ticket's terminal (3.7). */
   onOpenTicket: (id: string, key: string) => void;
+  /** _Split Vertically_ and _Split Horizontally_: its focused pane (5.1). */
+  onSplit?: (id: string, direction: SplitDirection) => void;
   /**
    * _Restart Shell_, on an ended shell's row (3.8). Answers the id of the
    * terminal that took the row's place, or nothing when no restart happened.
@@ -317,6 +322,7 @@ export function TerminalList(props: {
           anchor={rowRefs.current.get(menu.id) ?? null}
           onRename={() => setRenaming(menu.id)}
           onOpenTicket={(key) => props.onOpenTicket(menu.id, key)}
+          onSplit={(direction) => props.onSplit?.(menu.id, direction)}
           onRestart={() => restart(menu.id)}
           onCloseTerminal={() => props.onClose(menu.id)}
           onClose={() => setMenu(undefined)}
@@ -374,6 +380,7 @@ function RowMenu(props: {
   anchor: HTMLElement | null;
   onRename: () => void;
   onOpenTicket: (key: string) => void;
+  onSplit: (direction: SplitDirection) => void;
   onRestart: () => void;
   onCloseTerminal: () => void;
   onClose: () => void;
@@ -395,6 +402,20 @@ function RowMenu(props: {
       id: "rename",
       label: "Rename",
       run: props.onRename,
+    },
+    {
+      kind: "action",
+      id: "split-vertical",
+      label: "Split Vertically",
+      hint: "⌘D",
+      run: () => props.onSplit("vertical"),
+    },
+    {
+      kind: "action",
+      id: "split-horizontal",
+      label: "Split Horizontally",
+      hint: "⇧⌘D",
+      run: () => props.onSplit("horizontal"),
     },
     ...(ticket
       ? [
@@ -421,8 +442,9 @@ function RowMenu(props: {
       kind: "action",
       id: "close",
       label: "Close Terminal",
-      // A terminal has one pane until splits (5.1), so ⌘W closes it.
-      hint: "⌘W",
+      // ⌘W closes a pane, so it is this row's only while it has one (5.1;
+      // `menu.hint.close`).
+      ...((props.row.panes?.length ?? 1) <= 1 && { hint: "⌘W" }),
       run: props.onCloseTerminal,
     },
   ];
