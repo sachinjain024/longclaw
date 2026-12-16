@@ -7,7 +7,7 @@ status: in_progress
 priority: none
 type: chore
 created_at: 2026-12-16T03:31:36.262Z
-updated_at: 2026-12-16T03:32:52.452Z
+updated_at: 2026-12-16T03:34:45.843Z
 ---
 
 Shipping a ticket with agents leaned on skills that lived only in one contributor's ~/.claude (sj-ship-step, sj-review-pr, sj-address-pr-review, security-audit), so the loop could not be run from a fresh checkout, and the route from a rough idea to a merged PR (triage, grilling, spec, UX prototype, checklist plan, implementation, review) was written down nowhere. This ticket makes the repo self-contained: first-party proj- skills for the step-by-step ship loop and the PR review loop, security-audit vendored and tracked in skills-lock.json, the prototype skill renamed to the proj- prefix, a proj-qa that files LongClaw tickets instead of GitHub issues, and one workflow guide naming the command and skill for each stage. The commits ride on the LC-291a 3.8 branch for now and move to their own PR later.
@@ -20,8 +20,8 @@ Shipping a ticket with agents leaned on skills that lived only in one contributo
 - [x] proj-review-pr reviews with the repo's code-review skill and security-audit's diff review mode <!-- longclaw:item=ck_2f079d7f -->
 - [x] proj-address-pr-review checks its fixes with the code-review skill before pushing <!-- longclaw:item=ck_19d11201 -->
 - [x] Rename lc-build-prototype to proj-build-prototype and re-point every reference <!-- longclaw:item=ck_7d7a169f -->
-- [ ] Add proj-qa, which files LongClaw tickets through the CLI instead of GitHub issues <!-- longclaw:item=ck_7caa5cfa -->
-- [ ] Write the dev workflow guide (idea to merged PR) and link it from AGENTS.md and CONTRIBUTING.md <!-- longclaw:item=ck_0f2a4201 -->
+- [x] Add proj-qa, which files LongClaw tickets through the CLI instead of GitHub issues <!-- longclaw:item=ck_7caa5cfa -->
+- [x] Write the dev workflow guide (idea to merged PR) and link it from AGENTS.md and CONTRIBUTING.md <!-- longclaw:item=ck_0f2a4201 -->
 - [ ] Move these commits off the LC-291a 3.8 branch into their own PR <!-- longclaw:item=ck_ee066b1b -->
 
 ## Activity
@@ -128,6 +128,38 @@ actor:
   name: Claude Code
 changes:
   - field: checklist.ck_7d7a169f.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3e21c6ab
+kind: update
+occurred_at: 2026-12-16T03:34:45.813Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_7caa5cfa.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8a3dc21b
+kind: update
+occurred_at: 2026-12-16T03:34:45.843Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_0f2a4201.checked
     from: "false"
     to: "true"
 -->

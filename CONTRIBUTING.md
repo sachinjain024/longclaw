@@ -55,6 +55,11 @@ without being asked.
 
 ### Shipping ticket steps with agents
 
+The whole route, from a rough idea through triage, spec, UX and the
+checklist plan to a merged PR, is in
+[the dev workflow](docs/agents/workflow.md). This section covers its last
+stage.
+
 When a ticket's checklist is split into numbered steps, Claude Code can ship
 them one PR at a time with the `proj-ship-step` skill
 (`.agents/skills/proj-ship-step/`):
