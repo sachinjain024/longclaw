@@ -53,6 +53,41 @@ Branch before you change anything. Update `main` from `origin/main`, cut a topic
 branch from it, and commit only there — not on `main`, and never merge to `main`
 without being asked.
 
+### Shipping ticket steps with agents
+
+When a ticket's checklist is split into numbered steps, Claude Code can ship
+them one PR at a time with the `proj-ship-step` skill
+(`.agents/skills/proj-ship-step/`):
+
+```text
+/proj-ship-step 3.5-3.9 of LC-291a max-rounds=10 check-in=10m
+```
+
+Your session acts as the coordinator and does not write code. For each step it:
+
+1. starts a new builder subagent, which branches from an up-to-date `main`,
+   implements only that step, runs the gate and opens a PR;
+2. starts a new reviewer subagent each round, which reviews the PR without
+   knowing how the code was written and posts its verdict as a PR comment;
+3. sends the findings back to the builder, which fixes every one (optional
+   ones and nits included) or disagrees with evidence, until a review approves
+   the current head with nothing open, up to `max-rounds` rounds;
+4. waits for green CI, squash-merges, and moves on with a new builder.
+
+Every `check-in` minutes it reads a heartbeat file each subagent writes, and
+nudges or replaces one that has gone quiet. It stops and asks, leaving the PR
+open, when the rounds run out, a fixed finding comes back, a finding conflicts
+with the spec or needs a decision, or CI fails for a reason outside the
+change. Typing the command is your permission for it to merge PRs that pass;
+it merges nothing else.
+
+The review loop uses two user-level skills, `sj-review-pr` and
+`sj-address-pr-review`. Without them it falls back to this repo's
+`code-review` skill and writes the same PR comments. Run steps one after
+another, never in parallel, since each branches from the previous merge. Start
+it in a fresh session, because Claude Code may not see a new skill until it
+restarts.
+
 ## Development
 
 ```sh

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Ship Steps"
+  short_description: "Implement, review and merge ticket steps, one PR each"
