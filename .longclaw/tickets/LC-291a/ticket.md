@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-16T10:11:19.344Z
+updated_at: 2026-12-16T10:21:02.919Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -507,10 +507,10 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 3.7b Terminals: browser check of the card's type icon and points (3.7's test data had neither); ticket.term.refused copy approved 2026-12-16 <!-- longclaw:item=ck_7f42bd68 -->
 - [x] 3.8 Terminals: row statuses for an ended shell (dims, exited N or plain exited when there is no code; Return in its pane or Restart Shell starts a new one) and a running command, and the exit code in the ticket's terminal menu (narrowed: the agent statuses and the rail's badge moved to 6.1 and 6.2) <!-- longclaw:item=ck_6497018b -->
 - [x] 3.9 Terminals: removing a project stops its terminals; unreachable project keeps live shells, blocks new ones <!-- longclaw:item=ck_6d4b7394 -->
-- [x] 4.1 Restart: reattach on launch, restore project, tab, focus, splits and sizes, scrollback; TerminalStore <!-- longclaw:item=ck_1912329a -->
+- [x] 4.1 Restart: reattach on launch, restore project, tab, focused terminal, scrollback (host snapshot); TerminalStore with each terminal's one-pane layout (narrowed: split layout and sizes moved to 5.1, as splits do not exist yet) <!-- longclaw:item=ck_1912329a -->
 - [ ] 4.2 Restart: logout/reboot restores fresh shells in place; host crash banner with Resume or Restart shell and Show log <!-- longclaw:item=ck_c2b29bee -->
 - [ ] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals, and typing latency now that a pane sends input one command at a time (batch input if it shows; PR #125) <!-- longclaw:item=ck_b5c96ca0 -->
-- [ ] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers <!-- longclaw:item=ck_401f4b87 -->
+- [ ] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers; split layout, sizes and focused pane kept in the TerminalStore (a split layout kind beside 4.1's pane) and restored on launch (moved from 4.1); note a pre-5.1 build moves a store holding splits aside <!-- longclaw:item=ck_401f4b87 -->
 - [ ] 6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only; the host keeps each terminal's agent status (needs you, working, done) from its events and lists it (moved from 3.8) <!-- longclaw:item=ck_269e6b8f -->
 - [ ] 6.2 Agents: one hook adapter per agent (Claude Code, Codex, Grok, Gemini CLI; Antigravity status only); install automatically; verify and repair on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches; clean removal; the row and header statuses needs you (filled bell, row outlined and washed in the human accent), working (turning dotted circle) and done (check in a ring), live.needs, and the rail's needs-you badge (moved from 3.8) <!-- longclaw:item=ck_05b350be -->
 - [ ] 6.3 Agents: automatic resume after logout/reboot; probe:terminal agent-resume case <!-- longclaw:item=ck_9129f9d1 -->
@@ -2487,6 +2487,38 @@ changes:
   - field: checklist.ck_1912329a.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1d82e9ab
+kind: update
+occurred_at: 2026-12-16T10:21:02.878Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1912329a.text
+    from: "4.1 Restart: reattach on launch, restore project, tab, focus, splits and sizes, scrollback; TerminalStore"
+    to: "4.1 Restart: reattach on launch, restore project, tab, focused terminal, scrollback (host snapshot); TerminalStore with each terminal's one-pane layout (narrowed: split layout and sizes moved to 5.1, as splits do not exist yet)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_610d6a91
+kind: update
+occurred_at: 2026-12-16T10:21:02.919Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_401f4b87.text
+    from: "5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers"
+    to: "5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers; split layout, sizes and focused pane kept in the TerminalStore (a split layout kind beside 4.1's pane) and restored on launch (moved from 4.1); note a pre-5.1 build moves a store holding splits aside"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
