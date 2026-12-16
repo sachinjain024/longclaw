@@ -237,7 +237,8 @@ npm run probe:drag                    # where a dragged ticket actually lands
 npm run probe:checklist               # whether the add-row is still on screen
 npm run probe:labels                  # whether defining a label keeps the draft
 npm run probe:update                  # whether a real bundle survives a failed update
-npm run probe:terminal                # whether a shell survives a host handover
+npm run probe:terminal                # whether a shell survives a host handover and a restart
+npm run perf:terminal                 # reattaching 20 terminals, typing, throughput
 npm run matrix                        # theme × appearance visual regression
 npm run a11y:audit                    # accessibility Part A, keyboard-only, in WebKit
 npm run a11y:audit -- --self-test     # the same, expecting every row to go red
@@ -379,7 +380,10 @@ developer Mac and misses the ≤50ms p95 budget even at the harness's 600-ticket
 floor size. Raising the number to fit the runner would have been greening the gate.
 So **run `perf:board` and `perf:list` yourself when you touch a lane, a row, a
 comparator, or a selector**, and quote the numbers — nothing else will catch it.
-V0-42 is the open item for a gate that works on a runner.
+V0-42 is the open item for a gate that works on a runner. The same goes for
+`perf:terminal`, also outside `verify`: run it when you touch
+`terminalSession.ts`, `TerminalView`, the host's snapshot or the client's
+attach path, and quote the numbers.
 
 **If `verify` goes red on the native watcher, suspect the environment before the
 code.** An npm-launched `test:watcher` once timed out while the identical direct

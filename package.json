@@ -39,6 +39,7 @@
     "probe:labels": "npm --prefix apps/desktop run probe:labels --",
     "probe:update": "npm --prefix apps/desktop run probe:update --",
     "probe:terminal": "npm --prefix apps/desktop run probe:terminal --",
+    "perf:terminal": "npm --prefix apps/desktop run perf:terminal --",
     "release:binary-audit": "npm --prefix apps/desktop run release:binary-audit",
     "release:macos": "npm --prefix apps/desktop run release:macos --",
     "release:gatekeeper-check": "npm --prefix apps/desktop run release:gatekeeper-check --",
