@@ -193,20 +193,18 @@ export function keepLive(
  * Hands `write` one value at a time, and of those that arrived while one was
  * in flight only the latest: two writes racing to the file could otherwise
  * land in the wrong order and leave the older layout on disk. A failed write
- * is not retried; the next change writes again.
+ * is handed to `failed` and not retried; the next change writes again.
  */
 export function latestWriter<T>(
   write: (value: T) => Promise<void>,
+  failed: (error: unknown) => void = () => {},
 ): (value: T) => void {
   let busy = false;
   let owed: { value: T } | undefined;
   const run = (value: T) => {
     busy = true;
     void write(value)
-      .catch(() => {
-        // The layout still works for this session; a failure to keep it is
-        // not a failure to apply it, and there is no surface to say so on.
-      })
+      .catch(failed)
       .finally(() => {
         busy = false;
         const next = owed;

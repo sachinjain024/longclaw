@@ -133,14 +133,16 @@ describe("the store's writer (LC-291a 4.1)", () => {
     expect(landed).toEqual([1, 3]);
   });
 
-  it("carries on after a write that fails", async () => {
+  it("says a write failed, and carries on after it", async () => {
     const write = vi
       .fn<(value: number) => Promise<void>>()
       .mockRejectedValueOnce(new Error("disk full"))
       .mockResolvedValue(undefined);
-    const writer = latestWriter(write);
+    const failed = vi.fn();
+    const writer = latestWriter(write, failed);
     writer(1);
     writer(2);
     await vi.waitFor(() => expect(write).toHaveBeenLastCalledWith(2));
+    expect(failed).toHaveBeenCalledExactlyOnceWith(new Error("disk full"));
   });
 });

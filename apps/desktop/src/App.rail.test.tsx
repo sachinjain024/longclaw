@@ -615,6 +615,78 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     ).toBeTruthy();
   });
 
+  it("gives up on a host that never answers, says why, and forgets nothing", async () => {
+    vi.mocked(api.readTerminalStore).mockResolvedValue(stored);
+    const cannotStart = {
+      code: "io",
+      message: "The terminal host could not be started: denied",
+      recoverable: true,
+    };
+    vi.mocked(api.listTerminals).mockRejectedValue(cannotStart);
+    await openAlpha();
+    expect(
+      await screen.findByRole("alert", {}, { timeout: 7000 }),
+    ).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "could not be started",
+    );
+    // The panes attach and say what they meet; the rows all stay.
+    expect(screen.queryByText("Reconnecting to your terminals…")).toBeNull();
+    expect(screen.getByRole("group", { name: "dev server" })).toBeTruthy();
+    expect(
+      vi
+        .mocked(api.writeTerminalStore)
+        .mock.calls.every(
+          ([document]) => document.projects["project-1"].terminals.length === 3,
+        ),
+    ).toBe(true);
+  }, 10000);
+
+  it("attaches a terminal started while the stored ones reconnect", async () => {
+    vi.mocked(api.readTerminalStore).mockResolvedValue(stored);
+    vi.mocked(api.listTerminals).mockImplementation(
+      () => new Promise(() => {}),
+    );
+    vi.mocked(api.createTerminal).mockResolvedValue({ id: "t5", pid: 5 });
+    await openAlpha();
+    await screen.findAllByText("Reconnecting to your terminals…");
+    fireEvent.keyDown(document, { key: "t", metaKey: true });
+    expect(await screen.findByRole("group", { name: "Terminal" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "dev server" })).toBeNull();
+  });
+
+  it("says once when the layout cannot be kept", async () => {
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    vi.mocked(api.writeTerminalStore).mockRejectedValue({
+      code: "io",
+      message: "Saving your terminals' layout failed",
+      recoverable: true,
+    });
+    let created = 0;
+    vi.mocked(api.createTerminal).mockImplementation(async () => ({
+      id: `t${++created}`,
+      pid: created,
+    }));
+    const column = await openAlpha();
+    fireEvent.keyDown(document, { key: "t", metaKey: true });
+    await waitFor(() => expect(rows(column)).toEqual(["t1"]));
+    expect(
+      await screen.findByText("Saving your terminals' layout failed"),
+    ).toBeTruthy();
+    const writes = vi.mocked(api.writeTerminalStore).mock.calls.length;
+    vi.mocked(api.writeTerminalStore).mockResolvedValue(undefined);
+    fireEvent.click(within(column).getByRole("button", { name: "Board" }));
+    await waitFor(() =>
+      expect(
+        vi.mocked(api.writeTerminalStore).mock.calls.length,
+      ).toBeGreaterThan(writes),
+    );
+    expect(
+      screen.getAllByText("Saving your terminals' layout failed"),
+    ).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("does not wake the host when nothing was left open", async () => {
     await openAlpha();
     await waitFor(() => expect(api.readTerminalStore).toHaveBeenCalled());

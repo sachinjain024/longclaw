@@ -200,10 +200,10 @@ pub async fn terminal_detach(
 }
 
 /// The terminals the app last showed, per project (LC-291a 4.1): read once
-/// at launch, before the host is asked which of them it still holds. A file
-/// read, so it never wakes the host.
+/// at launch, before the host is asked which of them it still holds. Read
+/// from memory, so it never waits on the disk or wakes the host.
 #[tauri::command]
-pub fn terminal_store_read(store: State<'_, TerminalStore>) -> TerminalStoreDocument {
+pub fn terminal_store_read(store: State<'_, Arc<TerminalStore>>) -> TerminalStoreDocument {
     store.read()
 }
 
@@ -211,9 +211,10 @@ pub fn terminal_store_read(store: State<'_, TerminalStore>) -> TerminalStoreDocu
 #[tauri::command]
 pub async fn terminal_store_write(
     document: TerminalStoreDocument,
-    store: State<'_, TerminalStore>,
+    store: State<'_, Arc<TerminalStore>>,
 ) -> AppResult<()> {
-    store.write(document)
+    let store = Arc::clone(&store);
+    run_off_thread(move || store.write(document)).await
 }
 
 /// Open a link a pane was ⌘-clicked on in the default browser: only a web

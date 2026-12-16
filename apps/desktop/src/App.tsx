@@ -314,6 +314,14 @@ const TERMINAL_NAMES_EVERY_MS = 1000;
 /** How long a reattach waits to ask again while the host is reconnecting. */
 const REATTACH_RETRY_MS = 1000;
 
+/**
+ * How many times a launch asks the host before it gives up and says why. A
+ * host that cannot be started, or holds its lock and never answers, is
+ * "recoverable" to every request, and would otherwise hold the stored panes
+ * on _Reconnecting_ for the whole session.
+ */
+const REATTACH_ATTEMPTS = 5;
+
 /** Whether a list says what `current` already holds, so a poll that changes
  *  nothing renders nothing. */
 function sameSummaries(
@@ -721,17 +729,22 @@ export function App() {
    * what, and the tab it was on; the host, which kept the shells running,
    * says which of them it still holds. The rows are drawn from the store at
    * once, and until the host answers each pane says it is reconnecting
-   * rather than attaching to a shell that may be gone. Nothing is written
-   * back until the store has been read, so a launch never overwrites it with
-   * nothing.
+   * rather than attaching to a shell that may be gone; a terminal started
+   * meanwhile is not one of them and attaches at once. A host that has not
+   * answered after a few tries is given up on: the error is shown and the
+   * panes attach, each saying what it meets, and nothing is forgotten,
+   * because "can't tell" is never "gone". Nothing is written back until the
+   * store has been read, so a launch never overwrites it with nothing.
    */
   const [storeLoaded, setStoreLoaded] = useState(false);
-  const [reattaching, setReattaching] = useState(false);
+  const [reattaching, setReattaching] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   useEffect(() => {
     if (!TERMINALS) return;
     let live = true;
     let retry: number | undefined;
-    const reattach = (stored: readonly string[]) => {
+    const reattach = (stored: readonly string[], attempt = 1) => {
       void listTerminals().then(
         (list) => {
           if (!live) return;
@@ -741,21 +754,21 @@ export function App() {
           for (const id of storedTerminalIds(terminalsNow.current))
             if (!stored.includes(id)) held.add(id);
           setTerminals((current) => keepLive(current, held));
-          setReattaching(false);
+          setReattaching(new Set());
         },
         (error) => {
           if (!live) return;
           const failure = normalizeError(error);
           // "Can't tell" is never "gone": a host that does not answer yet is
           // asked again, and nothing is forgotten meanwhile.
-          if (failure.recoverable) {
+          if (failure.recoverable && attempt < REATTACH_ATTEMPTS) {
             retry = window.setTimeout(
-              () => reattach(stored),
+              () => reattach(stored, attempt + 1),
               REATTACH_RETRY_MS,
             );
             return;
           }
-          setReattaching(false);
+          setReattaching(new Set());
           setError(failure);
         },
       );
@@ -768,7 +781,7 @@ export function App() {
         setStoreLoaded(true);
         const ids = storedTerminalIds(stored);
         if (ids.length === 0) return;
-        setReattaching(true);
+        setReattaching(new Set(ids));
         reattach(ids);
       },
       () => {
@@ -782,10 +795,23 @@ export function App() {
     };
     // Once, at launch.
   }, []);
+  /**
+   * Said once a session, as a toast rather than the error line, which the
+   * next terminal started clears: the layout still works, it just will not
+   * be there after a restart, and every later change would say it again.
+   */
+  const storeFailureShown = useRef(false);
   const writeStore = useMemo(
     () =>
-      latestWriter((document: TerminalStoreDocument) =>
-        writeTerminalStore(document),
+      latestWriter(
+        (document: TerminalStoreDocument) => writeTerminalStore(document),
+        (error) => {
+          if (storeFailureShown.current) return;
+          storeFailureShown.current = true;
+          useMutationStore
+            .getState()
+            .raise({ message: normalizeError(error).message, tone: "danger" });
+        },
       ),
     [],
   );
@@ -3812,10 +3838,10 @@ export function App() {
                             row.state.kind === "exited" &&
                             Boolean(row.state.dead)
                           }
-                          reconnecting={reattaching}
+                          reconnecting={reattaching.has(row.id)}
                           onClose={() => requestClose(row.id)}
                         />
-                        {reattaching ? (
+                        {reattaching.has(row.id) ? (
                           // Attached once the host has said it still holds
                           // this shell (4.1).
                           <div className="terminal-pane" />
