@@ -848,6 +848,11 @@ export function App() {
   );
   /** The open terminal's pane, for the palette's _Clear Terminal_. */
   const terminalPane = useRef<TerminalViewHandle>(null);
+  /** The terminals as last committed, for a removal that was awaited (3.9). */
+  const terminalsNow = useRef(terminals);
+  useEffect(() => {
+    terminalsNow.current = terminals;
+  }, [terminals]);
   /** The host's latest word on each terminal, for a name chosen at resolve. */
   const summariesNow = useRef(summaries);
   useEffect(() => {
@@ -1053,7 +1058,9 @@ export function App() {
    */
   const stopProjectTerminals = useCallback(
     (projectId: string) => {
-      const group = terminals[projectId];
+      // From the latest commit, not this render: the removal is awaited, and
+      // a restart or start that lands meanwhile changes the project's ids.
+      const group = terminalsNow.current[projectId];
       if (!group) return;
       setTerminals((current) => {
         if (!(projectId in current)) return current;
@@ -1069,7 +1076,7 @@ export function App() {
         );
       }
     },
-    [terminals, setError],
+    [setError],
   );
   /**
    * ⌘W's close (LC-291a 3.6). A terminal running anything asks first; the
@@ -3707,11 +3714,13 @@ export function App() {
                         className="terminal-stage"
                         hidden={row.id !== selectedTerminal}
                       >
-                        {row.state.kind === "exited" && row.state.dead && (
-                          <DeadShellBanner
-                            onClose={() => requestClose(row.id)}
-                          />
-                        )}
+                        <DeadShellBanner
+                          dead={
+                            row.state.kind === "exited" &&
+                            Boolean(row.state.dead)
+                          }
+                          onClose={() => requestClose(row.id)}
+                        />
                         <Suspense fallback={null}>
                           <TerminalPane
                             id={row.id}

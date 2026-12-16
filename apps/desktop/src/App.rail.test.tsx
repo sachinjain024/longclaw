@@ -2016,6 +2016,13 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     it("makes a shell that ends meanwhile dead: no Return, no Restart Shell, a banner that closes it", async () => {
       const column = await openTerminals(2);
       fireEvent.click(within(column).getByRole("button", { name: "t1 · zsh" }));
+      // The status region is on the page, empty, before the shell dies, so
+      // the banner put into it is announced.
+      const region = document.querySelector(
+        ".terminal-stage:not([hidden]) .term-banner-region",
+      ) as HTMLElement;
+      expect(region.getAttribute("role")).toBe("status");
+      expect(region.childElementCount).toBe(0);
       loseFolder();
       end("t1", 3);
       const row = await within(column).findByRole(
@@ -2040,8 +2047,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       ).toEqual(["Rename", "Close Terminal⌘W"]);
       fireEvent.keyDown(menu, { key: "Escape" });
 
-      const banner = document.querySelector(".term-banner") as HTMLElement;
-      expect(banner.getAttribute("role")).toBe("status");
+      const banner = region.querySelector(".term-banner") as HTMLElement;
       expect(banner.textContent).toContain(
         "This shell has ended, and its project's folder can't be found.",
       );
@@ -2146,6 +2152,44 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       fireEvent.click(within(rail).getByRole("button", { name: /^Bravo/ }));
       const bravo = await screen.findByRole("navigation", { name: "Bravo" });
       expect(within(bravo).getByText("No terminals yet.")).toBeTruthy();
+    });
+
+    it("stops the shell a restart put in place while the removal was answering", async () => {
+      let removed: () => void = () => {};
+      vi.mocked(api.removeProject).mockImplementation(
+        () => new Promise((resolve) => (removed = () => resolve(undefined))),
+      );
+      const column = await openTerminals(1);
+      end("t1", 0);
+      await within(column).findByRole(
+        "button",
+        { name: /^t1 · zsh, The shell exited/ },
+        { timeout: 2500 },
+      );
+      const dialog = await removeFromSettings();
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "Remove from app" }),
+      );
+      await waitFor(() => expect(api.removeProject).toHaveBeenCalled());
+      // Return in the ended pane while the removal is still out: t2 takes
+      // t1's row, and t1 is closed by the restart.
+      act(() => {
+        void pane.restart.get("t1 · zsh")?.();
+      });
+      await waitFor(() =>
+        expect(
+          column
+            .querySelector(".terminal-row")
+            ?.getAttribute("data-terminal-id"),
+        ).toBe("t2"),
+      );
+      await act(async () => removed());
+      await waitFor(() => expect(api.closeTerminal).toHaveBeenCalledWith("t2"));
+      // t1 is closed once, by the restart, and not again by the removal.
+      expect(
+        vi.mocked(api.closeTerminal).mock.calls.filter(([id]) => id === "t1"),
+      ).toHaveLength(1);
+      expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("stops nothing when the removal itself fails", async () => {

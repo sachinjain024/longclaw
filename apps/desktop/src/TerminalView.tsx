@@ -171,8 +171,9 @@ export function TerminalView(props: {
           return false;
         }
         // A dead shell (3.9) has nothing to restart and nothing to type to,
-        // so the pane holds no keys back from the page: ⇧Tab reaches its
-        // banner's Close Terminal, the one control it has.
+        // so the pane lets Tab and ⇧Tab move focus rather than keeping them
+        // for the shell: ⇧Tab reaches its banner's Close Terminal, the one
+        // control it has.
         if (ended && !restart.current && event.key === "Tab") return false;
         return !xtermSkipsKey(event);
       });

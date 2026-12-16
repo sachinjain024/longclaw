@@ -7,8 +7,9 @@ import type { TerminalSummary } from "./api";
  *
  * Built so far: an ended shell, a running command and an idle prompt, from
  * what the host lists each second, and a dead shell (3.9): one that ended in
- * a project whose folder could not be found, which never starts again. The agent statuses (needs you, working,
- * done) come from the agents' hooks and arrive with them (6.1, 6.2).
+ * a project whose folder could not be found, which never starts again. The
+ * agent statuses (needs you, working, done) come from the agents' hooks and
+ * arrive with them (6.1, 6.2).
  */
 export type TerminalState =
   | {

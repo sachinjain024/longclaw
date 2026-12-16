@@ -124,8 +124,9 @@ export function TerminalHeader(props: {
 /**
  * The header's status (ticket § Tabs; review of scene B): no words on screen,
  * only for a screen reader, except an ended shell's, which say that Return
- * starts a new one, or for a dead shell (3.9) only that it exited. The agent statuses' marks arrive with their hooks (6.1,
- * 6.2); a running command and an idle shell have none.
+ * starts a new one, or for a dead shell (3.9) only that it exited. The agent
+ * statuses' marks arrive with their hooks (6.1, 6.2); a running command and an
+ * idle shell have none.
  */
 function HeaderStatus(props: { state: TerminalState }) {
   const words = statusWords(props.state);
