@@ -8305,3 +8305,31 @@ html.theme-transition *::after {
     var(--lc-type-label-leading) var(--lc-type-label-font);
   letter-spacing: 0.06em;
 }
+
+/* A dead shell's banner (LC-291a 3.9; prototype scene I): at the top of the
+   pane, in its dark frame, before the output rather than over it, so the
+   last lines the shell wrote are never hidden. The shell has ended, so the
+   rows it takes resize nothing that is still running. */
+.terminal-stage:has(> .term-banner) {
+  background: var(--lc-terminal-background);
+}
+
+.term-banner {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lc-space-2) var(--lc-space-3);
+  margin: var(--lc-space-2) var(--lc-space-2) 0;
+  border: 1px solid var(--lc-warn-border);
+  border-radius: var(--lc-radius-control);
+  padding: 8px 10px;
+  background: var(--lc-warn-surface);
+  color: var(--lc-warn-ink);
+  font-size: var(--lc-type-small-size);
+}
+
+.term-banner-text {
+  flex: 1 1 200px;
+  min-width: 0;
+}

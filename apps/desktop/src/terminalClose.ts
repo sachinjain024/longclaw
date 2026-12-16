@@ -56,6 +56,34 @@ export function quitStopLines(
 }
 
 /**
+ * What _Remove from app_ lists as closing (LC-291a 3.9; copy deck
+ * `remove.terminals`): the project's terminals whose shells are still live,
+ * idle ones included, since removing stops every one, in sidebar order, the
+ * first few named and the rest counted. An ended shell has nothing left to
+ * stop, so it is closed without being listed. A terminal the host has not
+ * described yet is live.
+ */
+export function removalLines(
+  ids: readonly string[],
+  summaries: ReadonlyMap<string, TerminalSummary>,
+  name: (id: string) => string,
+): { shown: RunningLine[]; more: number } {
+  const live = ids.filter((id) => !summaries.get(id)?.exited);
+  return {
+    shown: live.slice(0, QUIT_STOP_LISTED).map((id) => {
+      const named = name(id);
+      const summary = summaries.get(id);
+      return {
+        id,
+        name: named,
+        command: summary?.running ? unsaid(named, summary) : null,
+      };
+    }),
+    more: Math.max(0, live.length - QUIT_STOP_LISTED),
+  };
+}
+
+/**
  * The command, unless the name already ends with it: an automatic name is
  * `{dir} · {command}`, and saying it twice reads as two things running.
  */
@@ -97,5 +125,16 @@ export const QUIT_STOP_COPY = {
   body: "These are still running, and quitting this way stops them:",
   note: "Use ⌘Q to only quit the app. The processes keep running and will be here when you open the app again.",
   confirm: "Quit and Stop",
+  more: (count: number) => `and ${count} more`,
+} as const;
+
+/**
+ * Copy deck `remove.*` with the terminals flag on (3.9), settled in review of
+ * scene I. The body is the same with or without terminals; the list follows
+ * when there are live ones. `more` is `remove.terminals.more`, new in 3.9.
+ */
+export const REMOVE_COPY = {
+  body: "Project files and tickets live in the directory. You can open the project anytime later.",
+  terminals: "The following active terminals will get closed:",
   more: (count: number) => `and ${count} more`,
 } as const;

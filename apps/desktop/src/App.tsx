@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type DragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
@@ -55,6 +56,7 @@ import { dropEdge, gapUnder, landingFor, reordered } from "./checklistOrder";
 import { automaticName, UNNAMED } from "./terminalNames";
 import { terminalState } from "./terminalStatus";
 import { TerminalHeader } from "./TerminalHeader";
+import { DeadShellBanner } from "./DeadShellBanner";
 import {
   type TicketTerminalMenu,
   type TicketTerminalRow,
@@ -76,6 +78,7 @@ import type { TerminalViewHandle } from "./TerminalView";
 import {
   closeNeedsWarning,
   quitStopLines,
+  removalLines,
   tabAfterClose,
   type RunningLine,
 } from "./terminalClose";
@@ -298,6 +301,12 @@ type ProjectTerminals = {
    * the number stays held until the terminal closes.
    */
   ticketNames?: Record<string, string>;
+  /**
+   * The terminals whose shells are dead (3.9; review of scene I): each ended
+   * while its project's folder could not be found. They stay dead once the
+   * folder is found again, because a dead shell never starts somewhere else.
+   */
+  dead?: readonly string[];
 };
 
 /**
@@ -754,6 +763,31 @@ export function App() {
       window.clearInterval(timer);
     };
   }, [anyTerminals]);
+  /**
+   * An ended shell seen while its project's folder cannot be found is dead
+   * for good (3.9): it is written down here, so finding the folder again
+   * does not bring Return back. Rows read the same rule from the project's
+   * state at once, so there is no frame in which a dead shell offers one.
+   */
+  useEffect(() => {
+    if (!TERMINALS) return;
+    setTerminals((current) => {
+      let next = current;
+      for (const [projectId, group] of Object.entries(current)) {
+        const owner = projects.find((one) => one.id === projectId);
+        if (!owner || owner.reachable) continue;
+        const ended = group.ids.filter(
+          (id) => summaries.get(id)?.exited && !group.dead?.includes(id),
+        );
+        if (ended.length === 0) continue;
+        next = {
+          ...next,
+          [projectId]: { ...group, dead: [...(group.dead ?? []), ...ended] },
+        };
+      }
+      return next;
+    });
+  }, [projects, summaries]);
   const terminalRows = useMemo(
     () =>
       (tabs?.ids ?? []).map((id) => {
@@ -766,7 +800,10 @@ export function App() {
           id,
           automatic,
           name: tabs?.names?.[id] ?? automatic,
-          state: terminalState(summaries.get(id)),
+          state: terminalState(
+            summaries.get(id),
+            unreachable || Boolean(tabs?.dead?.includes(id)),
+          ),
           ticket,
           base:
             ticket && row?.state === "indexed"
@@ -774,7 +811,7 @@ export function App() {
               : undefined,
         };
       }),
-    [tabs, summaries, tickets],
+    [tabs, summaries, tickets, unreachable],
   );
   const selectedRow = terminalRows.find((row) => row.id === selectedTerminal);
   const renameTerminal = useCallback(
@@ -838,6 +875,16 @@ export function App() {
           : createTerminal(projectId, size)
       ).then(
         ({ id }) => {
+          // Removed while its shell was starting (3.9): no row would show it,
+          // and removing a project stops its shells.
+          if (
+            !useLongClawStore
+              .getState()
+              .projects.some((one) => one.id === projectId)
+          ) {
+            void closeTerminal(id).catch(() => {});
+            return;
+          }
           setTerminals((current) => {
             const group = current[projectId];
             // Named here, from the names the group holds now, rather than at
@@ -918,8 +965,14 @@ export function App() {
         return undefined;
       const projectId = project.id;
       const group = terminals[projectId];
-      if (!group?.ids.includes(id)) return undefined;
-      if (!project.reachable) {
+      if (!group?.ids.includes(id) || group.dead?.includes(id))
+        return undefined;
+      // Read now rather than from the render that made this callback: a
+      // Return pressed as the folder goes must not start a shell (3.9).
+      const reachable = useLongClawStore
+        .getState()
+        .projects.find((one) => one.id === projectId)?.reachable;
+      if (!reachable) {
         useMutationStore
           .getState()
           .raise({ message: MISSING_TERMINAL_FOLDER, tone: "danger" });
@@ -953,6 +1006,7 @@ export function App() {
               names: moved(owner.names),
               tickets: moved(owner.tickets),
               ticketNames: moved(owner.ticketNames),
+              dead: owner.dead,
             },
           };
         });
@@ -969,6 +1023,53 @@ export function App() {
       }
     },
     [project, terminals, setError],
+  );
+  /**
+   * What _Remove from app_ says it will close (3.9): the project's live
+   * terminals, by the names the sidebar shows. Nothing with the flag off,
+   * which keeps the dialog's release body.
+   */
+  const removalTerminals = useCallback(
+    (projectId: string) => {
+      if (!TERMINALS) return undefined;
+      const group = terminals[projectId];
+      return removalLines(
+        group?.ids ?? [],
+        summaries,
+        (id) =>
+          group?.names?.[id] ?? automaticFor(group, id, summaries.get(id)),
+      );
+    },
+    [terminals, summaries],
+  );
+  /**
+   * Removing a project stops its shells and forgets its terminals (3.9; ticket
+   * § Projects that move or go away). Run once the removal has landed, so a
+   * removal that fails stops nothing. A close already under way is left to
+   * finish; a restart still starting closes its new shell when it lands, as
+   * it does after any close. Nothing of a project's terminals outlives it:
+   * the `TerminalStore` (4.1) and the host's resume records (6.1) will be
+   * dropped here too.
+   */
+  const stopProjectTerminals = useCallback(
+    (projectId: string) => {
+      const group = terminals[projectId];
+      if (!group) return;
+      setTerminals((current) => {
+        if (!(projectId in current)) return current;
+        const rest = { ...current };
+        delete rest[projectId];
+        return rest;
+      });
+      for (const id of group.ids) {
+        if (closingIds.current.has(id)) continue;
+        if (restartingIds.current.has(id)) closedIds.current.add(id);
+        void closeTerminal(id).catch((error) =>
+          setError(normalizeError(error)),
+        );
+      }
+    },
+    [terminals, setError],
   );
   /**
    * ⌘W's close (LC-291a 3.6). A terminal running anything asks first; the
@@ -1005,6 +1106,7 @@ export function App() {
                   names,
                   tickets: linked,
                   ticketNames,
+                  dead: owner.dead?.filter((one) => one !== id),
                 },
               };
             });
@@ -2386,6 +2488,7 @@ export function App() {
     try {
       await removeProject(projectId);
       removeProjectReference(projectId);
+      if (TERMINALS) stopProjectTerminals(projectId);
       setRemovingProject(undefined);
       setProjectMenu(undefined);
       if (!wasOpen) {
@@ -3468,6 +3571,7 @@ export function App() {
                   {!project.reachable ? (
                     <UnreachableProject
                       project={project}
+                      removeTerminals={removalTerminals(project.id)}
                       onLocate={() => void relocateActiveProject(project.id)}
                       onRemove={() => void forgetProject(project.id)}
                     />
@@ -3603,6 +3707,11 @@ export function App() {
                         className="terminal-stage"
                         hidden={row.id !== selectedTerminal}
                       >
+                        {row.state.kind === "exited" && row.state.dead && (
+                          <DeadShellBanner
+                            onClose={() => requestClose(row.id)}
+                          />
+                        )}
                         <Suspense fallback={null}>
                           <TerminalPane
                             id={row.id}
@@ -3615,7 +3724,13 @@ export function App() {
                             active={row.id === selectedTerminal}
                             onError={setError}
                             onClose={requestClose}
-                            onRestart={restartTerminal}
+                            // A dead shell has no folder to start a new one
+                            // in, so Return in it does nothing (3.9).
+                            onRestart={
+                              row.state.kind === "exited" && row.state.dead
+                                ? undefined
+                                : restartTerminal
+                            }
                           />
                         </Suspense>
                       </div>
@@ -3733,6 +3848,7 @@ export function App() {
             onTheme={(theme) => void changeTheme(project, theme)}
             onLocate={() => void relocateActiveProject(project.id)}
             onRemove={() => void forgetProject(project.id)}
+            removeTerminals={removalTerminals(project.id)}
             onWrite={(message, write) =>
               writeProjectFile({ message, write, onWritten: upsertProject })
             }
@@ -3780,6 +3896,7 @@ export function App() {
         {removingProject && (
           <RemoveProjectConfirm
             project={removingProject}
+            terminals={removalTerminals(removingProject.id)}
             onCancel={() => setRemovingProject(undefined)}
             onConfirm={() => void forgetProject(removingProject.id)}
           />
@@ -4598,6 +4715,8 @@ function NoMatches(props: {
  */
 function UnreachableProject(props: {
   project: ProjectReference;
+  /** What removing closes, with the terminals flag on (LC-291a 3.9). */
+  removeTerminals?: ComponentProps<typeof RemoveProjectConfirm>["terminals"];
   onLocate: () => void;
   onRemove: () => void;
 }) {
@@ -4632,6 +4751,7 @@ function UnreachableProject(props: {
       {confirmingRemove && (
         <RemoveProjectConfirm
           project={props.project}
+          terminals={props.removeTerminals}
           onConfirm={() => {
             setConfirmingRemove(false);
             props.onRemove();

@@ -85,7 +85,8 @@ export function TerminalView(props: {
   active?: boolean;
   /** The pane menu's _Close Pane_ (3.6). */
   onClose?: () => void;
-  /** Return in an ended shell: a new shell in its place (3.8). */
+  /** Return in an ended shell: a new shell in its place (3.8). Absent for a
+   *  dead shell, which never starts again (3.9). */
   onRestart?: () => void;
   ref?: Ref<TerminalViewHandle>;
 }) {
@@ -169,6 +170,10 @@ export function TerminalView(props: {
           if (event.type === "keydown") restart.current?.();
           return false;
         }
+        // A dead shell (3.9) has nothing to restart and nothing to type to,
+        // so the pane holds no keys back from the page: ⇧Tab reaches its
+        // banner's Close Terminal, the one control it has.
+        if (ended && !restart.current && event.key === "Tab") return false;
         return !xtermSkipsKey(event);
       });
       term.open(element);

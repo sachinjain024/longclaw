@@ -44,6 +44,17 @@ describe("what a terminal is doing (LC-291a 3.8, ticket § Terminals)", () => {
     expect(terminalState(undefined)).toEqual({ kind: "idle" });
   });
 
+  it("is dead when it ended in a project whose folder is gone (3.9)", () => {
+    const ended = summary({ exited: true, exitCode: 3 });
+    expect(terminalState(ended, true)).toEqual({
+      kind: "exited",
+      code: 3,
+      dead: true,
+    });
+    // A live shell is not dead, whatever its project: it keeps running.
+    expect(terminalState(summary(), true)).toEqual({ kind: "idle" });
+  });
+
   it("is idle when running names no command to say", () => {
     expect(terminalState(summary({ running: true, command: null }))).toEqual({
       kind: "idle",
@@ -64,6 +75,16 @@ describe("an ended shell's words (copy deck status.exited*)", () => {
     );
     expect(exitedLong(null)).toBe(
       "The shell exited. Press Return to start a new one.",
+    );
+  });
+});
+
+describe("a dead shell's words (copy deck status.exited.dead, 3.9)", () => {
+  it("drops what Return does: there is no folder to start a new one in", () => {
+    expect(exitedLong(3, true)).toBe("The shell exited with code 3.");
+    expect(exitedLong(null, true)).toBe("The shell exited.");
+    expect(statusWords({ kind: "exited", code: 0, dead: true })).toBe(
+      "The shell exited with code 0.",
     );
   });
 });

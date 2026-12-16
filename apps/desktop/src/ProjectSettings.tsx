@@ -25,7 +25,14 @@
  * be a write with nowhere to land.
  */
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import {
   addProjectLabel,
   addProjectTypeValue,
@@ -104,6 +111,8 @@ export function ProjectSettings(props: {
   onTheme: (theme: string) => void;
   onLocate: () => void;
   onRemove: () => void;
+  /** What removing closes, with the terminals flag on (LC-291a 3.9). */
+  removeTerminals?: ComponentProps<typeof RemoveProjectConfirm>["terminals"];
   /**
    * A write to the project file, acknowledged the way every other write in the
    * app is: `App` marks the disk busy, adopts what landed, raises the toast and
@@ -276,6 +285,7 @@ export function ProjectSettings(props: {
       {confirmingRemove && (
         <RemoveProjectConfirm
           project={props.project}
+          terminals={props.removeTerminals}
           onCancel={cancelConfirm}
           onConfirm={props.onRemove}
         />

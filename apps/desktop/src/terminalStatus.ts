@@ -6,7 +6,8 @@ import type { TerminalSummary } from "./api";
  * `status.*`, `term.row.aria`).
  *
  * Built so far: an ended shell, a running command and an idle prompt, from
- * what the host lists each second. The agent statuses (needs you, working,
+ * what the host lists each second, and a dead shell (3.9): one that ended in
+ * a project whose folder could not be found, which never starts again. The agent statuses (needs you, working,
  * done) come from the agents' hooks and arrive with them (6.1, 6.2).
  */
 export type TerminalState =
@@ -15,17 +16,27 @@ export type TerminalState =
       /** `null` when there is no code to give: a signal ended the shell, or
        *  it was adopted in a handover and was not the host's to collect. */
       code: number | null;
+      /** Ended while its project's folder could not be found (3.9; review of
+       *  scene I): Return starts nothing, and only Close Terminal is left. */
+      dead?: true;
     }
   | { kind: "running"; command: string }
   | { kind: "idle" };
 
-/** The state the host's latest word on a terminal says, idle until it speaks. */
+/**
+ * The state the host's latest word on a terminal says, idle until it speaks.
+ * `dead` says the shell, once ended, is dead (3.9); a live shell is not.
+ */
 export function terminalState(
   summary:
     | Pick<TerminalSummary, "exited" | "exitCode" | "running" | "command">
     | undefined,
+  dead = false,
 ): TerminalState {
-  if (summary?.exited) return { kind: "exited", code: summary.exitCode };
+  if (summary?.exited)
+    return dead
+      ? { kind: "exited", code: summary.exitCode, dead: true }
+      : { kind: "exited", code: summary.exitCode };
   // The host's running rule (3.6): anything besides the shell, in front or
   // behind, with the foreground command as its name.
   if (summary?.running && summary.command)
@@ -40,8 +51,14 @@ export function exitedShort(code: number | null): string {
 }
 
 /** The header, which keeps an ended shell's words because they say what
- *  Return does: `status.exited.long`, or `status.exited.long.nocode`. */
-export function exitedLong(code: number | null): string {
+ *  Return does: `status.exited.long`, or `status.exited.long.nocode`. A dead
+ *  shell's drop the second sentence, because Return does nothing there:
+ *  `status.exited.dead`, or `status.exited.dead.nocode` (3.9). */
+export function exitedLong(code: number | null, dead = false): string {
+  if (dead)
+    return code === null
+      ? "The shell exited."
+      : `The shell exited with code ${code}.`;
   return code === null
     ? "The shell exited. Press Return to start a new one."
     : `The shell exited with code ${code}. Press Return to start a new one.`;
@@ -51,7 +68,7 @@ export function exitedLong(code: number | null): string {
 export function statusWords(state: TerminalState): string {
   switch (state.kind) {
     case "exited":
-      return exitedLong(state.code);
+      return exitedLong(state.code, state.dead);
     case "running":
       return `${state.command} is running`;
     case "idle":
