@@ -1,11 +1,13 @@
 //! The terminal's commands (LC-291a, spec § IPC), behind the `terminals`
 //! feature: create, list, attach (a pane's `Channel`), input, resize, clear,
-//! detach, close, quitting with every terminal stopped, and opening a link a
-//! pane was ⌘-clicked on.
+//! detach, close, quitting with every terminal stopped, opening a link a
+//! pane was ⌘-clicked on, and reading and writing the `TerminalStore`.
 //!
-//! Each runs its work through `run_off_thread`: a plain Tauri command runs on
-//! the main thread, and these wait on the host's socket — or, for the first,
-//! on launchd starting the host.
+//! Each that waits on the host or the disk runs its work through
+//! `run_off_thread`: a plain Tauri command runs on the main thread, and these
+//! wait on the host's socket — or, for the first, on launchd starting the
+//! host — or on a file write. `terminal_store_read` only copies memory, so it
+//! answers where it is called.
 
 use std::sync::Arc;
 
@@ -15,6 +17,7 @@ use tauri::ipc::Channel;
 use tauri::State;
 
 use super::client::{launch_with_launchd, CreatedTerminal, HostClient, TerminalSummary};
+use super::store::{TerminalStore, TerminalStoreDocument};
 use super::{link_to_open, TerminalFrame};
 use crate::core::{AppError, AppResult, ErrorCode};
 use crate::run_off_thread;
@@ -196,6 +199,24 @@ pub async fn terminal_detach(
         Ok(())
     })
     .await
+}
+
+/// The terminals the app last showed, per project (LC-291a 4.1): read once
+/// at launch, before the host is asked which of them it still holds. Read
+/// from memory, so it never waits on the disk or wakes the host.
+#[tauri::command]
+pub fn terminal_store_read(store: State<'_, Arc<TerminalStore>>) -> TerminalStoreDocument {
+    store.read()
+}
+
+/// Replaces the stored layout with what the sidebar shows now (LC-291a 4.1).
+#[tauri::command]
+pub async fn terminal_store_write(
+    document: TerminalStoreDocument,
+    store: State<'_, Arc<TerminalStore>>,
+) -> AppResult<()> {
+    let store = Arc::clone(&store);
+    run_off_thread(move || store.write(document)).await
 }
 
 /// Open a link a pane was ⌘-clicked on in the default browser: only a web

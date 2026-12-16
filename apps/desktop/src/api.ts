@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { AttachSource } from "./attaching";
+import type { TerminalStoreDocument } from "./terminalStore";
 import type {
   AttachedFile,
   ChosenFile,
@@ -537,6 +538,21 @@ export interface TerminalSummary {
 /** Every terminal the host holds, across projects. */
 export async function listTerminals(): Promise<TerminalSummary[]> {
   return invoke("terminal_list");
+}
+
+/**
+ * The terminals the app last showed, per project (LC-291a 4.1): a file in
+ * Application Support, read without waking the host.
+ */
+export async function readTerminalStore(): Promise<TerminalStoreDocument> {
+  return invoke("terminal_store_read");
+}
+
+/** Replaces the stored terminals with what the sidebar shows now (4.1). */
+export async function writeTerminalStore(
+  document: TerminalStoreDocument,
+): Promise<void> {
+  return invoke("terminal_store_write", { document });
 }
 
 /**

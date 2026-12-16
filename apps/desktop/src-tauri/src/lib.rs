@@ -1140,6 +1140,12 @@ pub fn run() {
             // the host's socket, each terminal command says so itself.
             #[cfg(feature = "terminals")]
             app.manage(terminal::commands::Terminals::for_this_user());
+            // Where each project's terminals were left (LC-291a 4.1), beside
+            // the registry in Application Support.
+            #[cfg(feature = "terminals")]
+            app.manage(Arc::new(terminal::store::TerminalStore::load(
+                &app_data_dir,
+            )));
             // Tauri installs its default menu on macOS on its own; this is that
             // menu with the zoom items added to View (LC-258c).
             #[cfg(target_os = "macos")]
@@ -1220,6 +1226,10 @@ pub fn run() {
             terminal::commands::terminal_close,
             #[cfg(feature = "terminals")]
             terminal::commands::terminal_quit_and_stop,
+            #[cfg(feature = "terminals")]
+            terminal::commands::terminal_store_read,
+            #[cfg(feature = "terminals")]
+            terminal::commands::terminal_store_write,
             report_visible_ui,
             read_preferences,
             write_preferences,

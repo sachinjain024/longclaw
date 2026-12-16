@@ -377,6 +377,32 @@
       "exitCode": 1
     }
   ],
+  "terminalStore": {
+    "version": 1,
+    "projects": {
+      "project-1": {
+        "selected": "t1",
+        "terminals": [
+          {
+            "id": "t1",
+            "name": "dev server",
+            "ticket": null,
+            "ticketName": null,
+            "dead": false,
+            "layout": { "kind": "pane", "id": "t1" }
+          },
+          {
+            "id": "t2",
+            "name": null,
+            "ticket": "LC-7",
+            "ticketName": "LC-7 · Fix the build",
+            "dead": true,
+            "layout": { "kind": "pane", "id": "t2" }
+          }
+        ]
+      }
+    }
+  },
   "terminalErrors": {
     "reconnecting": {
       "code": "io",

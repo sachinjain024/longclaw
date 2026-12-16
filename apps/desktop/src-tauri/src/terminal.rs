@@ -2,13 +2,15 @@
 //! `terminals` feature: the frame a pane's output reaches the webview in, the
 //! host client that fills it (`client.rs`), the commands over both
 //! (`commands.rs`), the native menu's Close Window and Quit and Stop All
-//! Terminals (`menu.rs`), and the rule a link must pass to be opened. The webview
+//! Terminals (`menu.rs`), the per-machine layout the app reopens with
+//! (`store.rs`), and the rule a link must pass to be opened. The webview
 //! never opens a socket (spec § Modules, the host client).
 
 pub mod client;
 pub mod commands;
 #[cfg(target_os = "macos")]
 pub mod menu;
+pub mod store;
 
 use serde::Serialize;
 
