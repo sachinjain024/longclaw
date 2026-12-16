@@ -14,7 +14,7 @@ import { NO_PROPERTIES } from "./properties";
 import { useLongClawStore } from "./state";
 import type { TerminalStoreDocument } from "./terminalStore";
 import type { ProjectReference } from "./types";
-import { useTerminalLifecycle } from "./useTerminalLifecycle";
+import { useTerminalLifecycle } from "./terminalLifecycle";
 
 vi.mock("./features", () => ({ TERMINALS: true, loadTerminalPane: null }));
 
@@ -90,7 +90,6 @@ const setError = vi.fn();
 function lifecycle() {
   return renderHook(() =>
     useTerminalLifecycle({
-      project: alpha,
       projects: [alpha],
       activeProjectId: alpha.id,
       tickets: [],
@@ -116,16 +115,16 @@ describe("useTerminalLifecycle", () => {
     const { result } = lifecycle();
 
     await waitFor(() =>
-      expect(result.current.terminalRows.map((row) => row.id)).toEqual([
+      expect(result.current.view.terminalRows.map((row) => row.id)).toEqual([
         "t1",
         "t2",
       ]),
     );
-    expect(result.current.selectedTerminal).toBe("t1");
-    expect([...result.current.reattaching]).toEqual(["t1", "t2"]);
+    expect(result.current.view.selectedTerminal).toBe("t1");
+    expect([...result.current.shells.reattaching]).toEqual(["t1", "t2"]);
 
     act(() => answer([summary("t1"), summary("t2")]));
-    await waitFor(() => expect(result.current.reattaching.size).toBe(0));
+    await waitFor(() => expect(result.current.shells.reattaching.size).toBe(0));
     expect(api.createTerminal).not.toHaveBeenCalled();
     // Written back once read, never before: a launch does not empty it.
     expect(api.writeTerminalStore).toHaveBeenLastCalledWith(stored("t1", "t2"));
@@ -138,37 +137,41 @@ describe("useTerminalLifecycle", () => {
     const { result } = lifecycle();
 
     await waitFor(() =>
-      expect(result.current.terminalRows.map((row) => row.id)).toEqual([
+      expect(result.current.view.terminalRows.map((row) => row.id)).toEqual([
         "t1",
         "fresh",
       ]),
     );
-    expect(result.current.reattaching.size).toBe(0);
-    expect(result.current.renewedIds.has("fresh")).toBe(true);
+    expect(result.current.shells.reattaching.size).toBe(0);
+    expect(result.current.shells.renewedIds.has("fresh")).toBe(true);
     // The host never held t2, so it is not asked to close it.
     expect(api.closeTerminal).not.toHaveBeenCalled();
 
-    act(() => result.current.dismissRenewed("fresh"));
-    expect(result.current.renewedIds.has("fresh")).toBe(false);
+    act(() => result.current.actions.dismissRenewed("fresh"));
+    expect(result.current.shells.renewedIds.has("fresh")).toBe(false);
   });
 
   it("settles a lost pane as stopped once a list says the host went without it", async () => {
     vi.mocked(api.readTerminalStore).mockResolvedValue(stored("t1"));
     vi.mocked(api.listTerminals).mockResolvedValue([summary("t1")]);
     const { result } = lifecycle();
-    await waitFor(() => expect(result.current.reattaching.size).toBe(0));
+    await waitFor(() => expect(result.current.shells.reattaching.size).toBe(0));
 
     const answer = holdLists();
-    act(() => result.current.paneLost("t1"));
-    expect(result.current.lostIds.has("t1")).toBe(true);
+    act(() => result.current.actions.paneLost("t1"));
+    expect(result.current.shells.lostIds.has("t1")).toBe(true);
     // Return does nothing while the host may yet say it holds the shell.
-    act(() => result.current.restartLive("t1"));
+    act(() => result.current.actions.restartLive("t1"));
     expect(api.createTerminal).not.toHaveBeenCalled();
 
     act(() => answer([]));
-    await waitFor(() => expect(result.current.lostIds.has("t1")).toBe(false));
-    expect(result.current.hostlessIds.has("t1")).toBe(true);
-    expect(result.current.terminalRows[0].state).toEqual({ kind: "stopped" });
+    await waitFor(() =>
+      expect(result.current.shells.lostIds.has("t1")).toBe(false),
+    );
+    expect(result.current.shells.hostlessIds.has("t1")).toBe(true);
+    expect(result.current.view.terminalRows[0].state).toEqual({
+      kind: "stopped",
+    });
   });
 
   it("asks before closing a terminal that runs something, and closes it on confirm", async () => {
@@ -178,25 +181,27 @@ describe("useTerminalLifecycle", () => {
       summary("t2"),
     ]);
     const { result } = lifecycle();
-    await waitFor(() => expect(result.current.reattaching.size).toBe(0));
+    await waitFor(() => expect(result.current.shells.reattaching.size).toBe(0));
 
-    act(() => result.current.requestClose("t1"));
+    act(() => result.current.actions.requestClose("t1"));
     await waitFor(() =>
-      expect(result.current.closing).toEqual({ id: "t1", name: "zsh" }),
+      expect(result.current.view.closing).toEqual({ id: "t1", name: "zsh" }),
     );
-    act(() => result.current.cancelClose("t1"));
-    expect(result.current.closing).toBeUndefined();
+    act(() => result.current.actions.cancelClose("t1"));
+    expect(result.current.view.closing).toBeUndefined();
     expect(api.closeTerminal).not.toHaveBeenCalled();
 
-    act(() => result.current.requestClose("t1"));
-    await waitFor(() => expect(result.current.closing?.id).toBe("t1"));
-    act(() => result.current.confirmClose("t1"));
+    act(() => result.current.actions.requestClose("t1"));
+    await waitFor(() => expect(result.current.view.closing?.id).toBe("t1"));
+    act(() => result.current.actions.confirmClose("t1"));
     await waitFor(() =>
-      expect(result.current.terminalRows.map((row) => row.id)).toEqual(["t2"]),
+      expect(result.current.view.terminalRows.map((row) => row.id)).toEqual([
+        "t2",
+      ]),
     );
     expect(api.closeTerminal).toHaveBeenCalledWith("t1");
-    expect(result.current.closing).toBeUndefined();
-    expect(result.current.selectedTerminal).toBe("t2");
-    expect(result.current.closedCount).toBe(1);
+    expect(result.current.view.closing).toBeUndefined();
+    expect(result.current.view.selectedTerminal).toBe("t2");
+    expect(result.current.view.closedCount).toBe(1);
   });
 });

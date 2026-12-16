@@ -152,7 +152,7 @@ import { UNREAD_UPDATE_STATUS } from "./UpdatesPane";
 import { CHECK_INTERVAL_MS, isCheckDue } from "./updates";
 import { StatusBar } from "./StatusBar";
 import { useStarCount } from "./starCount";
-import { automaticFor, useTerminalLifecycle } from "./useTerminalLifecycle";
+import { automaticFor, useTerminalLifecycle } from "./terminalLifecycle";
 import type {
   AppError,
   CommandLineStatus,
@@ -453,20 +453,51 @@ export function App() {
   // here and handed to both shells (LC-257s).
   const stars = useStarCount();
 
-  const project = projects.find((item) => item.id === activeProjectId);
+  /** Every terminal the app holds, and the open project it is read against
+   *  (LC-291a 4.4). */
+  const {
+    project,
+    unreachable,
+    view: {
+      terminals,
+      tabs,
+      selectedTerminal,
+      summaries,
+      terminalRows,
+      selectedRow,
+      closing,
+      closedCount,
+    },
+    shells: {
+      reattaching,
+      reattached,
+      lostIds,
+      hostlessIds,
+      renewedIds,
+      unstartedIds,
+    },
+    actions: {
+      selectTab,
+      renameTerminal,
+      moveTerminal,
+      startTerminal,
+      newTerminal,
+      dismissRenewed,
+      restartTerminal,
+      restartLive,
+      paneLost,
+      showLog,
+      removalTerminals,
+      stopProjectTerminals,
+      requestClose,
+      cancelClose,
+      confirmClose,
+    },
+  } = useTerminalLifecycle({ projects, activeProjectId, tickets, setError });
   /** The project whose `⋮` menu is open, as the store holds it *now*. */
   const menuProject = projects.find(
     (item) => item.id === projectMenu?.projectId,
   );
-  /**
-   * A project whose folder the last read could not reach.
-   *
-   * Nothing is creatable here (`states.md:80-98`): quick create used to open over
-   * the unreachable screen offering `LC-1` as the next key, because the key is
-   * guessed from rows on screen and there are none — a collision waiting to
-   * happen the moment the folder came back (LC-140).
-   */
-  const unreachable = project !== undefined && !project.reachable;
   /**
    * Whether the active project's rows are actually in hand.
    *
@@ -625,43 +656,6 @@ export function App() {
    * cannot come to disagree about which state they are in.
    */
   const guide = emptyProject ? createFirstTicket : undefined;
-  const {
-    terminals,
-    tabs,
-    selectedTerminal,
-    selectTab,
-    summaries,
-    terminalRows,
-    selectedRow,
-    renameTerminal,
-    moveTerminal,
-    startTerminal,
-    newTerminal,
-    reattaching,
-    reattached,
-    lostIds,
-    hostlessIds,
-    renewedIds,
-    unstartedIds,
-    dismissRenewed,
-    restartTerminal,
-    restartLive,
-    paneLost,
-    showLog,
-    removalTerminals,
-    stopProjectTerminals,
-    closing,
-    closedCount,
-    requestClose,
-    cancelClose,
-    confirmClose,
-  } = useTerminalLifecycle({
-    project,
-    projects,
-    activeProjectId,
-    tickets,
-    setError,
-  });
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const [columnPx, setColumnPx] = useState(TERMINAL_COLUMN_FALLBACK_PX);
   useEffect(() => {

@@ -143,10 +143,9 @@ function useIdSet() {
 }
 
 export interface TerminalLifecycleInput {
-  /** The open project, if any. */
-  project: ProjectReference | undefined;
   /** Every project the app knows, for the shells a launch relaunches. */
   projects: readonly ProjectReference[];
+  /** The open project's id; the hook finds the project from it, once. */
   activeProjectId: string | undefined;
   /** The open project's tickets, for the rows of terminals started from one. */
   tickets: readonly TicketRow[];
@@ -154,12 +153,24 @@ export interface TerminalLifecycleInput {
 }
 
 export function useTerminalLifecycle({
-  project,
   projects,
   activeProjectId,
   tickets,
   setError,
 }: TerminalLifecycleInput) {
+  /** The open project, if any: `App` reads it from here, so the two cannot
+   *  come to disagree about which project is open. */
+  const project = projects.find((item) => item.id === activeProjectId);
+  /**
+   * A project whose folder the last read could not reach.
+   *
+   * Nothing is creatable here (`states.md:80-98`): quick create used to open over
+   * the unreachable screen offering `LC-1` as the next key, because the key is
+   * guessed from rows on screen and there are none — a collision waiting to
+   * happen the moment the folder came back (LC-140). A terminal row reads it
+   * too (3.9): its shell is dead while the folder is missing. Derived here
+   * once, and handed to `App`, so the row and the screen agree.
+   */
   const unreachable = project !== undefined && !project.reachable;
   // Host ids outlive the app with their shells, so they are kept in the
   // `TerminalStore` (4.1), never in device preferences.
@@ -1001,34 +1012,48 @@ export function useTerminalLifecycle({
     [finishClose],
   );
   return {
-    terminals,
-    tabs,
-    selectedTerminal,
-    selectTab,
-    summaries,
-    terminalRows,
-    selectedRow,
-    renameTerminal,
-    moveTerminal,
-    startTerminal,
-    newTerminal,
-    reattaching,
-    reattached,
-    lostIds,
-    hostlessIds,
-    renewedIds,
-    unstartedIds,
-    dismissRenewed,
-    restartTerminal,
-    restartLive,
-    paneLost,
-    showLog,
-    removalTerminals,
-    stopProjectTerminals,
-    closing,
-    closedCount,
-    requestClose,
-    cancelClose,
-    confirmClose,
+    /** The open project, and whether its folder answered. */
+    project,
+    unreachable,
+    /** What the sidebar and the open tab show. */
+    view: {
+      terminals,
+      tabs,
+      selectedTerminal,
+      summaries,
+      terminalRows,
+      selectedRow,
+      /** ⌘W's warning, while one is up. */
+      closing,
+      /** Bumped by each close, for focus to follow it. */
+      closedCount,
+    },
+    /** What is known of each shell beyond the host's list (4.1, 4.2). */
+    shells: {
+      reattaching,
+      reattached,
+      lostIds,
+      hostlessIds,
+      renewedIds,
+      unstartedIds,
+    },
+    /** Everything that changes a terminal. */
+    actions: {
+      selectTab,
+      renameTerminal,
+      moveTerminal,
+      startTerminal,
+      newTerminal,
+      dismissRenewed,
+      restartTerminal,
+      restartLive,
+      paneLost,
+      showLog,
+      removalTerminals,
+      stopProjectTerminals,
+      requestClose,
+      cancelClose,
+      confirmClose,
+    },
   };
 }
