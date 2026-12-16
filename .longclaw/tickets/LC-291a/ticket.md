@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-16T11:50:57.839Z
+updated_at: 2026-12-16T13:40:08.174Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -513,7 +513,8 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 4.1a Terminals: copy review of life.store.failed (the toast when the TerminalStore cannot be written, added in 4.1); needs the user's approval before the flag lifts <!-- longclaw:item=ck_29f0c6ce -->
 - [x] 4.2 Restart: logout/reboot restores fresh shells in place; host crash banner with Restart Shell and Show Log (narrowed: the banner's Resume {agent} moved to 6.3, as resume records arrive with 6.1) <!-- longclaw:item=ck_c2b29bee -->
 - [ ] 4.2a Terminals: copy review of life.reboot.shell (changed in 4.2: no old output is kept, and a logout, an unseen crash, or a crash left stopped before ⌘Q looks the same as a restart), life.crash.log.nohome (new in 4.2), life.crash's second use, a lost shell whose new shell could not be started, and status.stopped.long, which says nothing of Return although Return restarts a stopped shell since 4.2 (the rail rule says a stopped shell's words say what Return does); needs the user's approval before the flag lifts <!-- longclaw:item=ck_fdb77d02 -->
-- [ ] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals, and typing latency now that a pane sends input one command at a time (batch input if it shows; PR #125) <!-- longclaw:item=ck_b5c96ca0 -->
+- [x] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals, and typing latency now that a pane sends input one command at a time (batch input if it shows; PR #125) <!-- longclaw:item=ck_b5c96ca0 -->
+- [ ] 4.3a Restart: re-run perf:terminal at 60 Hz (4.3's run was at 30 Hz in Low Power Mode) and, if the shown pane still paints after 750 ms with 20 terminals, attach the shown pane first and the hidden ones after its snapshot is drawn (alone it painted in 153 ms; with 19 hidden panes parsing beside it, about 1.3 s) <!-- longclaw:item=ck_d0b99a40 -->
 - [ ] 4.4 Terminals: move the terminal lifecycle out of App.tsx into a useTerminalLifecycle hook (store read and write, reattach, relaunch, lost and stopped shells, restart and close; 3.6–4.2 code, about 376 lines from 4.2 alone), with no change in behaviour, before 5.1 adds splits (deferred from PR #146's review) <!-- longclaw:item=ck_4671a73e -->
 - [ ] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers; split layout, sizes and focused pane kept in the TerminalStore (a split layout kind beside 4.1's pane) and restored on launch (moved from 4.1); note a pre-5.1 build moves a store holding splits aside <!-- longclaw:item=ck_401f4b87 -->
 - [ ] 6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only; the host keeps each terminal's agent status (needs you, working, done) from its events and lists it (moved from 3.8) <!-- longclaw:item=ck_269e6b8f -->
@@ -2754,6 +2755,55 @@ actor:
 changes:
   - field: checklist.ck_4671a73e.moved
     from: "41"
+    to: "31"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c71b4fd3
+kind: update
+occurred_at: 2026-12-16T13:40:03.250Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b5c96ca0.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+4.3 done: probe:terminal gains a restart case (the app's connections all go while a shell runs a counter, a new one reattaches 1.5 s later: same pid, the counter kept going, the stream carries on from the snapshot, and the snapshot replayed into a screen model holds exactly the lines the pane held when it quit, scrollback included, then the ticks it missed; its --self-test has the host close the PTY when the app's connection goes, and the case sees the shell lost). New perf:terminal in two halves, with budgets decided from the spike's (the spec names the gate and no numbers; perf/README.md tabulates them): a release host through the app's HostClient, and 20 real TerminalViews over the real terminalSession in WebKit with only the IPC stubbed. Typing: input is sent one command at a time, and keys did not wait behind each other (keydown to command sent p95 2 ms at 100 keys/s; the host's input command answers in 0.21 ms p95), so batching was not needed; --round-trip=15 shows the wait row going red when a round trip outlasts the gap between keys. Reattach: the host has all 20 snapshots (12,000 lines each, 783 KB, 2.7 MB as Channel JSON) at the Channel in 76-134 ms, but in the webview the shown pane painted at about 1.3 s with 19 hidden panes parsing beside it, against 153 ms alone, over the 750 ms budget; the run was at 30 Hz in Low Power Mode, so not comparable, and 4.3a follows it up.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_53b66613
+kind: update
+occurred_at: 2026-12-16T13:40:07.913Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d0b99a40.added
+    to: "4.3a Restart: re-run perf:terminal at 60 Hz (4.3's run was at 30 Hz in Low Power Mode) and, if the shown pane still paints after 750 ms with 20 terminals, attach the shown pane first and the hidden ones after its snapshot is drawn (alone it painted in 153 ms; with 19 hidden panes parsing beside it, about 1.3 s)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3ec4fafb
+kind: update
+occurred_at: 2026-12-16T13:40:08.174Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d0b99a40.moved
+    from: "42"
     to: "31"
 -->
 ### Claude Code updated this ticket

@@ -219,3 +219,53 @@ it boots the job out when it is done. The cases are ignored tests in
 `src-tauri/terminal-host/tests/terminal_probe.rs`. `--self-test` has the old
 host close each PTY before sending it, and passes only if the probe sees the
 shell lost.
+
+Its restart case (LC-291a 4.3) is the app quitting and opening again: every
+connection the app had goes at once while a shell runs a counter, and a new
+one reattaches 1.5 s later. It passes only if the shell kept its pid, the
+counter kept going while nothing was attached, the stream carries on from the
+snapshot's last tick, and the screen matches — replayed into a screen model,
+the snapshot holds exactly the lines the app's pane held when it quit,
+scrollback included, then the ticks it missed. Under `--self-test` the host
+closes a terminal's PTY when the connection attached to it goes, and the case
+must see the shell lost.
+
+`npm run perf:terminal` (LC-291a 4.3) is the spec's throughput-and-reattach
+gate, plus the typing latency of a pane whose session sends input one command
+at a time (PR #125). It runs in two halves. The host half,
+`src-tauri/tests/terminal_performance.rs`, drives a release host process
+through the app's own `HostClient` and serializes every frame as the pane's
+Channel does: 20 terminals filled past the 10,000-line scrollback are left by
+one client and attached at once by the next, as a project's panes are at
+launch; keys are typed at a bash prompt one at a time and in a 100 keys/s
+burst sent one command at a time; and 25 MB of output is timed to the
+Channel. The webview half, `terminal-trace.tsx`, mounts 20 real
+`TerminalView`s over the real `terminalSession` (one shown, the rest
+`hidden`, as in `App`) with only the IPC stubbed. Each pane is handed the
+snapshot the host half took, as Channel JSON, with a device-attributes query
+at its end, so xterm's answer through the pane's input says the snapshot is
+drawn without instrumenting the product. Keys are typed with real key events
+through the session's queue, the stub answering after the host half's own
+input round trip and echoing after its echo, and output frames of the host
+half's average size are timed through the shown pane.
+
+The spec names this gate and no numbers, so its budgets were decided with it,
+each from an existing one:
+
+| Measurement                           | Budget        | From                                             |
+| ------------------------------------- | ------------- | ------------------------------------------------ |
+| Host: all 20 snapshots at the Channel | ≤ 750 ms      | the warm-start budget                            |
+| Host: keystroke → echo, both ways     | ≤ 16.7 ms p95 | one 60 Hz frame, leaving the rest to the webview |
+| Host and webview: throughput          | ≥ 10 MB/s     | a 10 MB build log through in a second            |
+| Webview: the shown pane painted       | ≤ 750 ms      | the warm-start budget                            |
+| Webview: all 20 panes drawn           | ≤ 2,500 ms    | the large-project load budget                    |
+| Webview: keydown → echo painted       | ≤ 50 ms p95   | the input → paint budget                         |
+| Webview: keydown → its command sent   | ≤ 16.7 ms p95 | one frame; over it, batch input                  |
+
+The one hop neither half holds is the WKWebView IPC transport, which only the
+built app can time. `--round-trip=<ms>` adds a figure for it to the stub's
+round trip; keys queue behind each other only once a round trip outlasts the
+gap between them, and `--round-trip=15` is the run going red to show the wait
+row can. `--panes=1` draws the shown pane's snapshot alone. Like `perf:board`,
+it reports the animation-frame cadence and calls a run that is not at 60 Hz
+not comparable.

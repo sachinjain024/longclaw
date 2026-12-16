@@ -26,11 +26,13 @@ export default defineConfig({
   build: {
     outDir: resolve(here, "../dist-perf"),
     emptyOutDir: true,
-    // The board harness, and one terminal pane for the matrix (LC-291a).
+    // The board harness, one terminal pane for the matrix, and twenty for
+    // `perf:terminal` (LC-291a).
     rollupOptions: {
       input: {
         main: resolve(here, "index.html"),
         terminal: resolve(here, "terminal.html"),
+        terminalTrace: resolve(here, "terminal-trace.html"),
       },
     },
   },

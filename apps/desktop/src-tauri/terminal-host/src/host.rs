@@ -361,6 +361,11 @@ impl Host {
         // The client is gone, or is the new host: leave every terminal it was
         // attached to, which drops the last senders and ends the writer.
         for terminal in attached {
+            if !handoff && handoff::sabotage("close-on-disconnect") {
+                // `probe:terminal --self-test`: the shell goes with the app
+                // that quit, as a terminal the app owned would.
+                close_master(&terminal.master);
+            }
             terminal.detach(connection);
         }
         drop(sender);
@@ -977,7 +982,8 @@ fn expect(stream: &mut UnixStream, wanted: impl Fn(&Request) -> bool) -> io::Res
 }
 
 /// The sabotage `probe:terminal --self-test` uses: put `/dev/null` where the
-/// PTY's master was, which hangs the shell up, and send that instead.
+/// PTY's master was, which hangs the shell up, and send that instead (or, for
+/// the restart case, keep it).
 fn close_master(master: &File) {
     if let Ok(null) = File::open("/dev/null") {
         // SAFETY: two valid descriptors.

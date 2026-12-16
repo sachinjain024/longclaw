@@ -26,6 +26,18 @@
 //!   the foreground group, and the case must see the background job missed
 //!   and left behind.
 //!
+//! - **restart** (checklist 4.3): the app quits and opens again while a shell
+//!   runs a counter. Every connection the app had goes at once, as it does
+//!   when the process ends, and a new one reattaches a moment later. The
+//!   shell kept its pid, the counter kept going while nothing was attached,
+//!   and the screen matches: replayed into a screen model, the reattach's
+//!   snapshot holds every line the app's pane held when it quit, scrollback
+//!   included, in order,
+//!   followed by the ticks it missed and nothing else, and the stream carries
+//!   on from the last of them. Under `--self-test` the host closes a
+//!   terminal's PTY when the connection attached to it goes, and the case
+//!   must see the shell lost.
+//!
 //! The builds come from `LONGCLAW_PROBE_OLD_HOST` and `LONGCLAW_PROBE_NEW_HOST`,
 //! both this build by default. With `LONGCLAW_PROBE_SELF_TEST=1` the old host
 //! closes each PTY before sending it, and a case passes only if it sees the
@@ -37,7 +49,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-use common::{wait_for, wait_until_listening, Client, TIMEOUT};
+use alacritty_terminal::event::VoidListener;
+use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::index::{Column, Line};
+use alacritty_terminal::term::{Config, Term};
+use alacritty_terminal::vte::ansi::Processor;
+use common::{wait_for, wait_until_listening, Client, SIZE, TIMEOUT};
 use longclaw_terminal_host::agent::{self, Bootstrap, Job};
 use longclaw_terminal_host::claim::SOCKET;
 use longclaw_terminal_host::jobs;
@@ -416,6 +433,160 @@ fn close() -> Vec<String> {
     }
     drop(run);
     checks.0
+}
+
+/// A pane's screen, as a model fed the bytes the pane was sent.
+struct Screen {
+    term: Term<VoidListener>,
+    parser: Processor,
+}
+
+impl Screen {
+    fn new() -> Screen {
+        Screen {
+            term: Term::new(Config::default(), &SIZE, VoidListener),
+            parser: Processor::new(),
+        }
+    }
+
+    fn feed(&mut self, bytes: &[u8]) {
+        self.parser.advance(&mut self.term, bytes);
+    }
+
+    /// Every line that holds anything, scrollback first, as text.
+    fn lines(&self) -> Vec<String> {
+        let grid = self.term.grid();
+        let top = -(grid.history_size() as i32);
+        (top..grid.screen_lines() as i32)
+            .map(|line| {
+                let row = &grid[Line(line)];
+                let text: String = (0..grid.columns()).map(|c| row[Column(c)].c).collect();
+                text.trim_end().to_owned()
+            })
+            .filter(|text| !text.is_empty())
+            .collect()
+    }
+}
+
+/// The restart case: each check that failed, as a sentence.
+fn restart() -> Vec<String> {
+    let build = build("LONGCLAW_PROBE_NEW_HOST");
+    println!("restart: {}", build.display());
+    let dir = std::env::temp_dir().join(format!("lctpr-{}", std::process::id()));
+    let socket = dir.join(SOCKET);
+    let mut command = host(&build, &dir);
+    if self_test() {
+        command.env("LONGCLAW_TERMINAL_HOST_SABOTAGE", "close-on-disconnect");
+    }
+    let _run = Run {
+        dir: dir.clone(),
+        hosts: vec![command.spawn().unwrap()],
+    };
+    wait_until_listening(&socket);
+
+    // The app before it quits: a pane attached to a shell running a counter,
+    // and what that pane was sent, drawn as it drew it.
+    let mut app = Client::connect(&socket);
+    let id = app.create();
+    let pid = app.list().into_iter().find(|t| t.id == id).unwrap().pid;
+    let shell = ProcessIdentity::of(pid).expect("the shell is running");
+    let mut pane = Client::connect(&socket);
+    let (_, repaint) = pane.attach(&id);
+    let mut before = Screen::new();
+    before.feed(repaint.as_bytes());
+    pane.type_line(
+        &id,
+        "seq -f scrollback-%g 1 60; i=0; while [ $i -lt 100000 ]; do i=$((i+1)); echo tick-$i; sleep 0.1; done",
+    );
+    before.feed(pane.output_until("tick-5\r").as_bytes());
+    let last_seen = ticks(&before.lines().join("\n")).into_iter().max();
+
+    // The app quits: every connection it had goes at once.
+    drop(pane);
+    drop(app);
+    std::thread::sleep(Duration::from_millis(1500));
+
+    let mut checks = Checks::default();
+    let mut check = |ok: bool, what: &str| checks.check(ok, what);
+    let listed = Client::connect(&socket).list();
+    let kept = listed.iter().find(|t| t.id == id);
+    check(
+        kept.is_some_and(|t| t.pid == pid && !t.exited),
+        "the terminal is listed with its shell's pid, still running",
+    );
+    check(shell.is_alive(), "the shell survived the app quitting");
+
+    // The app opens again and its pane reattaches.
+    let mut pane = Client::connect(&socket);
+    pane.send(Request::Attach { id: id.clone() });
+    let mut after = Screen::new();
+    let exited_at_once = match pane.recv() {
+        (Message::Snapshot { .. }, repaint) => {
+            after.feed(&repaint);
+            false
+        }
+        _ => true,
+    };
+    let (stream, exited) = read_for(&mut pane, Duration::from_secs(1));
+    check(!exited_at_once && !exited, "the terminal is still running");
+
+    let lines = after.lines();
+    let on_screen = ticks(&lines.join("\n")).into_iter().max();
+    check(
+        matches!((last_seen, on_screen), (Some(a), Some(b)) if b >= a + 5),
+        &format!(
+            "the counter kept going while the app was closed \
+             (the pane quit at {last_seen:?}, the screen came back at {on_screen:?})"
+        ),
+    );
+    let mut expected = before.lines();
+    if let (Some(a), Some(b)) = (last_seen, on_screen) {
+        expected.extend((a + 1..=b).map(|tick| format!("tick-{tick}")));
+    }
+    check(
+        lines == expected,
+        &format!(
+            "the screen matches: what the pane held when it quit, then the ticks it missed \
+             ({} lines back, {} expected)",
+            lines.len(),
+            expected.len()
+        ),
+    );
+    if lines != expected {
+        println!(
+            "    came back: {:?}",
+            lines.iter().rev().take(6).collect::<Vec<_>>()
+        );
+        println!(
+            "    expected:  {:?}",
+            expected.iter().rev().take(6).collect::<Vec<_>>()
+        );
+    }
+    let first_streamed = ticks(&stream).into_iter().next();
+    check(
+        matches!((on_screen, first_streamed), (Some(a), Some(b)) if b == a + 1),
+        &format!(
+            "the stream carried on from the screen \
+             (screen ended at {on_screen:?}, the stream began at {first_streamed:?})"
+        ),
+    );
+    let _ = shell.signal(libc::SIGKILL);
+    checks.0
+}
+
+#[test]
+#[ignore = "run by `npm run probe:terminal`"]
+fn probe_restart() {
+    let findings = restart();
+    if self_test() {
+        assert!(
+            !findings.is_empty(),
+            "self-test: the PTY closed with the app and the probe saw nothing wrong"
+        );
+        println!("self-test: the probe saw the shell lost with the app, as it must");
+    } else {
+        assert!(findings.is_empty(), "restart failed: {findings:#?}");
+    }
 }
 
 #[test]

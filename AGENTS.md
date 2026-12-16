@@ -237,7 +237,8 @@ npm run probe:drag                    # where a dragged ticket actually lands
 npm run probe:checklist               # whether the add-row is still on screen
 npm run probe:labels                  # whether defining a label keeps the draft
 npm run probe:update                  # whether a real bundle survives a failed update
-npm run probe:terminal                # whether a shell survives a host handover
+npm run probe:terminal                # whether a shell survives a host handover and a restart
+npm run perf:terminal                 # reattaching 20 terminals, typing, throughput
 npm run matrix                        # theme × appearance visual regression
 npm run a11y:audit                    # accessibility Part A, keyboard-only, in WebKit
 npm run a11y:audit -- --self-test     # the same, expecting every row to go red
