@@ -1,0 +1,125 @@
+import { CloseIcon } from "./TerminalHeader";
+
+const RECONNECTING = "Reconnecting to your terminals…";
+
+const DEAD_SHELL =
+  "This shell has ended, and its project's folder can't be found.";
+
+const STOPPED = "This terminal's shell stopped unexpectedly.";
+
+const RENEWED =
+  "The shell here stopped while LongClaw was closed, so this is a new one.";
+
+/**
+ * The banner over a terminal's pane, saying what happened to its shell when
+ * the pane alone cannot:
+ *
+ * - **Dead** (LC-291a 3.9; review of scene I; copy deck `gone.dead`,
+ *   `gone.close`): the shell ended while its project's folder could not be
+ *   found, so it never starts again, here or anywhere else, and does not wait
+ *   for the folder. Closing it is the one thing left to do.
+ * - **Stopped** (4.2; scene H; `life.crash`, `life.crash.restart`,
+ *   `life.crash.log`): the terminal host crashed while the app was open, and
+ *   the shell went with it. The pane keeps the screen it last showed; the
+ *   banner offers a new shell in its place and the host's log. Resuming an
+ *   agent (`life.crash.resume`) arrives with the agents' resume records (6.1,
+ *   6.3).
+ * - **Reconnecting** (4.1; `life.reconnecting`): a note while the app asks
+ *   the host whether it still holds the shell, at launch or after the host's
+ *   end of a pane's stream closed (4.2).
+ * - **Renewed** (4.2; `life.reboot.shell`, `life.banner.dismiss`): a note
+ *   that the shell here is new, because the one before it stopped while the
+ *   app was closed (a logout or restart of the Mac), until it is dismissed.
+ *
+ * The status region is there for every terminal, empty while there is
+ * nothing to say, and a banner is put into it when there is: a live region
+ * is announced reliably when content changes inside one already on the
+ * page, and unreliably when it arrives with its content (VoiceOver often
+ * says nothing). Empty, it takes no room.
+ */
+export function TerminalBanner(props: {
+  dead: boolean;
+  /**
+   * The app is asking the host whether it still holds the shell (LC-291a
+   * 4.1, 4.2; copy deck `life.reconnecting`).
+   */
+  reconnecting?: boolean;
+  /** The shell went with a crashed host (4.2). */
+  stopped?: boolean;
+  /** A new shell after the app was closed (4.2), until dismissed. */
+  renewed?: boolean;
+  onClose: () => void;
+  /** _Restart Shell_: a new shell in the stopped one's place. */
+  onRestart?: () => void;
+  /** _Show Log_: the host's log. */
+  onShowLog?: () => void;
+  /** The renewed note's dismiss. */
+  onDismiss?: () => void;
+}) {
+  const showing = props.dead
+    ? "dead"
+    : props.stopped
+      ? "stopped"
+      : props.reconnecting
+        ? "reconnecting"
+        : props.renewed
+          ? "renewed"
+          : undefined;
+  return (
+    <div className="term-banner-region" role="status">
+      {showing === "reconnecting" && (
+        <div className="term-banner info">
+          <span className="term-banner-text">{RECONNECTING}</span>
+        </div>
+      )}
+      {showing === "renewed" && (
+        <div className="term-banner info">
+          <span className="term-banner-text">{RENEWED}</span>
+          <button
+            type="button"
+            tabIndex={0}
+            className="icon-button"
+            aria-label="Dismiss"
+            onClick={props.onDismiss}
+          >
+            <CloseIcon />
+          </button>
+        </div>
+      )}
+      {showing === "stopped" && (
+        <div className="term-banner">
+          <span className="term-banner-text">{STOPPED}</span>
+          <button
+            type="button"
+            tabIndex={0}
+            className="primary small"
+            onClick={props.onRestart}
+          >
+            Restart Shell
+          </button>
+          <button
+            type="button"
+            tabIndex={0}
+            className="ghost small"
+            onClick={props.onShowLog}
+          >
+            Show Log
+          </button>
+        </div>
+      )}
+      {showing === "dead" && (
+        <div className="term-banner">
+          <span className="term-banner-text">{DEAD_SHELL}</span>
+          <button
+            type="button"
+            tabIndex={0}
+            className="secondary small"
+            onClick={props.onClose}
+          >
+            Close Terminal
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

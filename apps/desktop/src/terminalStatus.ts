@@ -6,8 +6,9 @@ import type { TerminalSummary } from "./api";
  * `status.*`, `term.row.aria`).
  *
  * Built so far: an ended shell, a running command and an idle prompt, from
- * what the host lists each second, and a dead shell (3.9): one that ended in
- * a project whose folder could not be found, which never starts again. The
+ * what the host lists each second, a dead shell (3.9): one that ended in a
+ * project whose folder could not be found, which never starts again, and a
+ * stopped one (4.2), whose shell went with a crashed host. The
  * agent statuses (needs you, working, done) come from the agents' hooks and
  * arrive with them (6.1, 6.2).
  */
@@ -21,6 +22,12 @@ export type TerminalState =
        *  scene I): Return starts nothing, and only Close Terminal is left. */
       dead?: true;
     }
+  /**
+   * The shell went with the terminal host, which crashed while the app was
+   * open (4.2; copy deck `status.stopped`): it did not end itself, so it has
+   * no code, and the pane keeps the screen it last showed.
+   */
+  | { kind: "stopped" }
   | { kind: "running"; command: string }
   | { kind: "idle" };
 
@@ -44,6 +51,10 @@ export function terminalState(
     return { kind: "running", command: summary.command };
   return { kind: "idle" };
 }
+
+/** The row's right edge and a ticket's menu after a host crash:
+ *  `status.stopped`. */
+export const STOPPED_SHORT = "stopped";
 
 /** The row's right edge and a ticket's menu: `status.exited`, or
  *  `status.exited.nocode` when there is no code to give. */
@@ -70,6 +81,8 @@ export function statusWords(state: TerminalState): string {
   switch (state.kind) {
     case "exited":
       return exitedLong(state.code, state.dead);
+    case "stopped":
+      return "The shell stopped unexpectedly";
     case "running":
       return `${state.command} is running`;
     case "idle":

@@ -12,6 +12,7 @@ export default function TerminalPane({
   onError,
   onClose,
   onRestart,
+  onLost,
   ref,
 }: {
   id: string;
@@ -24,6 +25,8 @@ export default function TerminalPane({
   /** Return in an ended shell: a new shell in its place (3.8). Absent for a
    *  dead shell, which never starts again (3.9). */
   onRestart?: (id: string) => void;
+  /** The host went before the shell did (4.2). */
+  onLost?: (id: string) => void;
   ref?: Ref<TerminalViewHandle>;
 }) {
   const session = useMemo(() => terminalSession(id, onError), [id, onError]);
@@ -36,6 +39,7 @@ export default function TerminalPane({
       focusOnOpen={active}
       onClose={onClose && (() => onClose(id))}
       onRestart={onRestart && (() => onRestart(id))}
+      onLost={onLost && (() => onLost(id))}
       onOpenLink={(url) =>
         void openTerminalLink(url).catch((error) =>
           onError(normalizeError(error)),

@@ -377,3 +377,7 @@ This section is appended so that no cited line above it moves.
   viewer, a confirm, the links menu): either would strand it over a tab
   nobody can see. A hidden panel draws no raw file view; docked, ⌘L closes
   the raw file view too, since it is the panel.
+- **A stopped shell** (4.2), whose shell went with a crashed terminal host,
+  keeps its screen and takes no keys. Its banner has _Restart Shell_ and _Show
+  Log_, and `⇧Tab` from the pane reaches them, _Show Log_ first; _Restart
+  Shell_ puts a new shell in its place and focus in its pane.

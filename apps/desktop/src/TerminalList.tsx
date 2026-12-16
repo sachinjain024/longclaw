@@ -14,6 +14,7 @@ import { renameTo } from "./terminalNames";
 import { splitNumber } from "./ticketTerminals";
 import {
   exitedShort,
+  STOPPED_SHORT,
   rowAriaLabel,
   rowTitle,
   type TerminalState,
@@ -48,12 +49,12 @@ export interface TerminalRow {
  * - A drag or `⌥↑` / `⌥↓` reorders; new terminals arrive at the bottom.
  * - Right-click, `⇧F10` or the context-menu key opens the row's menu:
  *   _Rename_, _Open Ticket KEY_ on a ticket's terminal (3.7), _Restart Shell_
- *   on an ended one that is not dead (3.8, 3.9), a rule, then _Close
- *   Terminal_ (3.6). The splits arrive with 5.1.
+ *   on an ended one that is not dead (3.8, 3.9) or a stopped one (4.2), a
+ *   rule, then _Close Terminal_ (3.6). The splits arrive with 5.1.
  * - A ticket terminal's number stays clear of the ellipsis (3.7).
  * - The status follows the name, in words in the tooltip and the label
- *   (3.8): an ended shell dims and shows `exited N`; a running command and an
- *   idle shell show no mark.
+ *   (3.8): an ended shell dims and shows `exited N`, a stopped one (4.2)
+ *   `stopped`; a running command and an idle shell show no mark.
  */
 export function TerminalList(props: {
   rows: readonly TerminalRow[];
@@ -277,6 +278,7 @@ export function TerminalList(props: {
                   "tab-link",
                   current && "selected",
                   state.kind === "exited" && "exited",
+                  state.kind === "stopped" && "stopped",
                 )}
                 aria-current={current ? "page" : undefined}
                 aria-haspopup="menu"
@@ -295,6 +297,11 @@ export function TerminalList(props: {
                 {state.kind === "exited" && (
                   <span className="tab-exit" aria-hidden="true">
                     {exitedShort(state.code)}
+                  </span>
+                )}
+                {state.kind === "stopped" && (
+                  <span className="tab-exit" aria-hidden="true">
+                    {STOPPED_SHORT}
                   </span>
                 )}
               </button>
@@ -374,7 +381,8 @@ function RowMenu(props: {
   const ticket = props.row.ticket;
   // A dead shell never starts again (3.9), so it offers no restart.
   const state = props.row.state;
-  const restartable = state?.kind === "exited" && !state.dead;
+  const restartable =
+    (state?.kind === "exited" && !state.dead) || state?.kind === "stopped";
   useFocusReturn(props.anchor);
   const popover = useRef<HTMLDivElement>(null);
   const [origin] = useState(

@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import ipcContractJson from "../src-tauri/tests/fixtures/ipc-contract.json";
 import {
   fromStoreDocument,
-  keepLive,
   latestWriter,
+  notHeld,
+  replaceTerminal,
   storedTerminalIds,
   toStoreDocument,
   withStored,
@@ -83,28 +84,31 @@ describe("a terminal started before the store answered (LC-291a 4.1)", () => {
   });
 });
 
-describe("reattaching keeps only what the host still holds (LC-291a 4.1)", () => {
-  it("forgets a terminal the host no longer has, with its name and ticket", () => {
-    expect(keepLive(held, new Set(["t1"]))).toEqual({
-      "project-1": {
-        ids: ["t1"],
-        selected: "t1",
-        names: { t1: "dev server" },
-        tickets: {},
-        ticketNames: {},
-        dead: [],
-      },
+describe("what a reattach finds the host no longer holds (LC-291a 4.2)", () => {
+  it("names each terminal the host lost, with its project, in sidebar order", () => {
+    const two = { ...held, "project-2": { ids: ["t7", "t8"] } };
+    expect(notHeld(two, new Set(["t1", "t8"]))).toEqual([
+      { projectId: "project-1", id: "t2" },
+      { projectId: "project-2", id: "t7" },
+    ]);
+  });
+
+  it("is nothing when the host holds them all", () => {
+    expect(notHeld(held, new Set(["t1", "t2"]))).toEqual([]);
+  });
+});
+
+describe("a new shell in an old one's place (LC-291a 3.8, 4.2)", () => {
+  it("takes its position, tab, name, ticket and ticket name", () => {
+    expect(replaceTerminal(held["project-1"], "t2", "t5")).toEqual({
+      ids: ["t1", "t5"],
+      selected: "t1",
+      names: { t1: "dev server" },
+      tickets: { t5: "LC-7" },
+      ticketNames: { t5: "LC-7 · Fix the build" },
+      dead: ["t2"],
     });
-  });
-
-  it("falls back to Board when the last tab's terminal is gone", () => {
-    expect(keepLive(held, new Set(["t2"]))["project-1"].selected).toBe(
-      undefined,
-    );
-  });
-
-  it("changes nothing when the host holds them all", () => {
-    expect(keepLive(held, new Set(["t1", "t2", "t9"]))).toBe(held);
+    expect(replaceTerminal(held["project-1"], "t1", "t6").selected).toBe("t6");
   });
 });
 

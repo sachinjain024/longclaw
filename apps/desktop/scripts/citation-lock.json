@@ -227,7 +227,9 @@
     "366": "- **The ticket's Terminal button** opens one menu (_New Terminal_, a rule, the",
     "369": "panel docked beside it where the window allows.",
     "370": "- **A dead shell in an unreachable project** (3.9) has one control, _Close",
-    "371": "Terminal_, in its banner; `Return` starts nothing and `⇧Tab` reaches it."
+    "371": "Terminal_, in its banner; `Return` starts nothing and `⇧Tab` reaches it.",
+    "380": "- **A stopped shell** (4.2), whose shell went with a crashed terminal host,",
+    "383": "Shell_ puts a new shell in its place and focus in its pane."
   },
   "components.md": {
     "3": "> Phase 0, Step 1 deliverable. Everything below consumes `--lc-*` tokens from",

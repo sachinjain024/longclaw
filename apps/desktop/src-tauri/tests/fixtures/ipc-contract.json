@@ -452,6 +452,9 @@
         "code": 0,
         "signal": null
       }
+    },
+    "lost": {
+      "event": "lost"
     }
   },
   "updateFailureReasons": [

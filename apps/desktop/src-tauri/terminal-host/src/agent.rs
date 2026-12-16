@@ -62,6 +62,10 @@ pub fn default_dir() -> Option<PathBuf> {
     Some(PathBuf::from(temp).join("longclaw-terminals"))
 }
 
+/// The host's log in [`support_dir`]: its standard error, which the app's
+/// _Show Log_ opens after a crash (LC-291a 4.2). It stays on the Mac.
+pub const LOG: &str = "host.log";
+
 /// Where the job's plist, its copies of the host and its log live:
 /// `~/Library/Application Support/io.longclaw.desktop/terminal-host`.
 pub fn support_dir() -> Option<PathBuf> {
@@ -92,7 +96,7 @@ impl Job {
             program,
             dir: None,
             shell: None,
-            log: support.join("host.log"),
+            log: support.join(LOG),
             throttle: THROTTLE,
         }
     }

@@ -860,7 +860,7 @@ fn reveal_reference(
 }
 
 /// What a doc reference's Open and Show in Finder say when macOS declines.
-fn hand_to_macos(accepted: bool, verb: &str, path: &Path) -> AppResult<()> {
+pub(crate) fn hand_to_macos(accepted: bool, verb: &str, path: &Path) -> AppResult<()> {
     if accepted {
         return Ok(());
     }
@@ -1230,6 +1230,8 @@ pub fn run() {
             terminal::commands::terminal_store_read,
             #[cfg(feature = "terminals")]
             terminal::commands::terminal_store_write,
+            #[cfg(feature = "terminals")]
+            terminal::commands::terminal_show_log,
             report_visible_ui,
             read_preferences,
             write_preferences,

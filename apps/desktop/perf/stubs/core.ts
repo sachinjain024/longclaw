@@ -465,6 +465,21 @@ export async function invoke<T>(
           data: { code, signal: code === null ? 9 : null },
         });
       };
+      // How `a11y:audit` crashes the host (4.2): every pane's stream closes
+      // with no exit, and the host launchd starts again holds none of them.
+      const crashing = window as unknown as {
+        terminalLost?: string[];
+        crashHost?: () => void;
+      };
+      crashing.crashHost ??= () => {
+        for (const [id, open] of Object.entries(
+          ending.terminalChannels ?? {},
+        )) {
+          (crashing.terminalLost ??= []).push(id);
+          open.onmessage({ event: "lost" });
+        }
+        ending.terminalChannels = {};
+      };
       // One line of output, so ⌘F has scrollback to find in (3.5).
       channel.onmessage({
         event: "snapshot",
@@ -507,6 +522,12 @@ export async function invoke<T>(
       if (at >= 0) projects.splice(at, 1);
       return undefined as T;
     }
+    // The crash banner's Show Log (4.2), counted for `a11y:audit`.
+    if (command === "terminal_show_log") {
+      const shown = window as unknown as { logShown?: number };
+      shown.logShown = (shown.logShown ?? 0) + 1;
+      return undefined as T;
+    }
     if (command === "terminal_quit_and_stop") {
       harness.quitAndStop = (harness.quitAndStop ?? 0) + 1;
       return undefined as T;
@@ -526,7 +547,14 @@ export async function invoke<T>(
           running: (harness.terminalRunning ?? []).includes(id),
           exitCode: exited[id] ?? null,
         };
-      }).filter((one) => !(harness.terminalClosed ?? []).includes(one.id)) as T;
+      }).filter(
+        (one) =>
+          !(harness.terminalClosed ?? []).includes(one.id) &&
+          !(
+            (window as unknown as { terminalLost?: string[] }).terminalLost ??
+            []
+          ).includes(one.id),
+      ) as T;
   }
   // The real command supplies the native user's home for display-only tilde
   // abbreviation. This fixture project lives under /tmp, so the concrete stub

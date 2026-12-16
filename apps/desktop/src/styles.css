@@ -8039,8 +8039,10 @@ html.theme-transition *::after {
 }
 
 /* An ended shell's row (LC-291a 3.8): the name dims, and `exited N` follows
-   it at the right edge, in the mono note type, never shortening. */
-.tab-link.exited .tab-name {
+   it at the right edge, in the mono note type, never shortening. A shell
+   that went with a crashed host (4.2) reads the same, with `stopped`. */
+.tab-link.exited .tab-name,
+.tab-link.stopped .tab-name {
   color: var(--lc-ink-3);
 }
 
@@ -8315,7 +8317,7 @@ html.theme-transition *::after {
 }
 
 /* Always on the page, so its live region is announced when the banner is
-   put in (`DeadShellBanner.tsx`); empty, it takes no room. */
+   put in (`TerminalBanner.tsx`); empty, it takes no room. */
 .term-banner-region {
   display: flex;
   flex: none;

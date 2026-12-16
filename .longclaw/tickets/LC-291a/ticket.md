@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-16T10:32:56.533Z
+updated_at: 2026-12-16T11:28:49.738Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -315,7 +315,7 @@ The prototype review ran on PR #113 and settled on 2026-12-03 with all twelve sc
 
 ## Copy deck
 
-The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (approved 2026-12-16) and one refusal added in 3.7 (approved 2026-12-16), two status rows added in 3.8 (approved 2026-12-16) and two rows added in 3.9 (approved 2026-12-16) and one toast added in 4.1 (`life.store.failed`, **not yet approved**: its copy needs the user's approval before the flag lifts, checklist 4.1a), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
+The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (approved 2026-12-16) and one refusal added in 3.7 (approved 2026-12-16), two status rows added in 3.8 (approved 2026-12-16) and two rows added in 3.9 (approved 2026-12-16) and one toast added in 4.1 (`life.store.failed`, **not yet approved**: its copy needs the user's approval before the flag lifts, checklist 4.1a), and in 4.2 a changed `life.reboot.shell` and one new error, `life.crash.log.nohome` (**not yet approved**, checklist 4.2a), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
 
 | id | kind | where | text | status |
 | --- | --- | --- | --- | --- |
@@ -459,9 +459,10 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `life.crash.resume` | button | Crash banner, agent terminals | Resume {agent} | new |
 | `life.crash.restart` | button | Crash banner | Restart Shell | new |
 | `life.crash.log` | button | Crash banner | Show Log | new |
+| `life.crash.log.nohome` | refusal | Show Log, on a Mac that gives the account no home folder (added in 4.2, **not yet approved**, checklist 4.2a); a log macOS will not open says the shared `macOS would not open host.log.` | Terminals need a home folder, and macOS did not give one. | new |
 | `life.store.failed` | toast | Once a session, when the terminals' layout cannot be saved to the TerminalStore (4.1); the shared write-error shape, `{action} failed for {file}. {why}` | Saving your terminals' layout failed for terminals.json. {why} | new |
 | `life.reboot.agent` | banner | A terminal after a logout or restart of the Mac, agent resumed | Your Mac restarted. {agent} was resumed where it left off. | new |
-| `life.reboot.shell` | banner | A terminal after a logout or restart of the Mac | Your Mac restarted, so this is a new shell. The output above is from before. | new |
+| `life.reboot.shell` | banner | A terminal whose shell stopped while LongClaw was closed (a logout, a restart of the Mac, or the host crashing unseen), now a new shell in its place; changed in 4.2, **not yet approved** (checklist 4.2a): nothing on the Mac keeps the old output, and the app cannot tell a restart from a logout or an unseen crash | The shell here stopped while LongClaw was closed, so this is a new one. | changed |
 | `life.banner.dismiss` | aria-label | Banner close | Dismiss | new |
 | `life.handover` | banner | Under the project column after an update whose handover failed | Your terminals are still running on the previous version. | new |
 | `life.handover.action` | button | Handover banner | Restart Terminals | new |
@@ -510,12 +511,13 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 3.9 Terminals: removing a project stops its terminals; unreachable project keeps live shells, blocks new ones <!-- longclaw:item=ck_6d4b7394 -->
 - [x] 4.1 Restart: reattach on launch, restore project, tab, focused terminal, scrollback (host snapshot); TerminalStore with each terminal's one-pane layout (narrowed: split layout and sizes moved to 5.1, as splits do not exist yet) <!-- longclaw:item=ck_1912329a -->
 - [ ] 4.1a Terminals: copy review of life.store.failed (the toast when the TerminalStore cannot be written, added in 4.1); needs the user's approval before the flag lifts <!-- longclaw:item=ck_29f0c6ce -->
-- [ ] 4.2 Restart: logout/reboot restores fresh shells in place; host crash banner with Resume or Restart shell and Show log <!-- longclaw:item=ck_c2b29bee -->
+- [x] 4.2 Restart: logout/reboot restores fresh shells in place; host crash banner with Restart Shell and Show Log (narrowed: the banner's Resume {agent} moved to 6.3, as resume records arrive with 6.1) <!-- longclaw:item=ck_c2b29bee -->
+- [ ] 4.2a Terminals: copy review of life.reboot.shell (changed in 4.2: no old output is kept, and a logout or unseen crash looks the same as a restart) and life.crash.log.nohome (new in 4.2); needs the user's approval before the flag lifts <!-- longclaw:item=ck_fdb77d02 -->
 - [ ] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals, and typing latency now that a pane sends input one command at a time (batch input if it shows; PR #125) <!-- longclaw:item=ck_b5c96ca0 -->
 - [ ] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers; split layout, sizes and focused pane kept in the TerminalStore (a split layout kind beside 4.1's pane) and restored on launch (moved from 4.1); note a pre-5.1 build moves a store holding splits aside <!-- longclaw:item=ck_401f4b87 -->
 - [ ] 6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only; the host keeps each terminal's agent status (needs you, working, done) from its events and lists it (moved from 3.8) <!-- longclaw:item=ck_269e6b8f -->
 - [ ] 6.2 Agents: one hook adapter per agent (Claude Code, Codex, Grok, Gemini CLI; Antigravity status only); install automatically; verify and repair on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches; clean removal; the row and header statuses needs you (filled bell, row outlined and washed in the human accent), working (turning dotted circle) and done (check in a ring), live.needs, and the rail's needs-you badge (moved from 3.8) <!-- longclaw:item=ck_05b350be -->
-- [ ] 6.3 Agents: automatic resume after logout/reboot; probe:terminal agent-resume case <!-- longclaw:item=ck_9129f9d1 -->
+- [ ] 6.3 Agents: automatic resume after logout/reboot; the crash banner's Resume {agent}, offered where the host holds a live record for the stopped terminal (moved from 4.2); probe:terminal agent-resume case <!-- longclaw:item=ck_9129f9d1 -->
 - [ ] 7.1 Updates: frozen hello handshake; handover wired into the update flow; failed-handover message <!-- longclaw:item=ck_7ad8c2a6 -->
 - [ ] 7.2 Updates: probe:terminal handover against the previous released host; audit:network shows no host peer <!-- longclaw:item=ck_de32316a -->
 - [ ] 8.1 Launch: lift the no-terminals rule (content brief §6, README, What is not here) <!-- longclaw:item=ck_48bf65b2 -->
@@ -2568,4 +2570,99 @@ changes:
     to: "27"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_fdaf7c9f
+kind: update
+occurred_at: 2026-12-16T11:28:05.681Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_816e3805
+kind: update
+occurred_at: 2026-12-16T11:28:29.727Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c2b29bee.text
+    from: "4.2 Restart: logout/reboot restores fresh shells in place; host crash banner with Resume or Restart shell and Show log"
+    to: "4.2 Restart: logout/reboot restores fresh shells in place; host crash banner with Restart Shell and Show Log (narrowed: the banner's Resume {agent} moved to 6.3, as resume records arrive with 6.1)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_bb388746
+kind: update
+occurred_at: 2026-12-16T11:28:29.767Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_9129f9d1.text
+    from: "6.3 Agents: automatic resume after logout/reboot; probe:terminal agent-resume case"
+    to: "6.3 Agents: automatic resume after logout/reboot; the crash banner's Resume {agent}, offered where the host holds a live record for the stopped terminal (moved from 4.2); probe:terminal agent-resume case"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4a716a73
+kind: update
+occurred_at: 2026-12-16T11:28:29.807Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_fdb77d02.added
+    to: "4.2a Terminals: copy review of life.reboot.shell (changed in 4.2: no old output is kept, and a logout or unseen crash looks the same as a restart) and life.crash.log.nohome (new in 4.2); needs the user's approval before the flag lifts"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f863770c
+kind: update
+occurred_at: 2026-12-16T11:28:49.708Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_fdb77d02.moved
+    from: "40"
+    to: "29"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2056ede3
+kind: update
+occurred_at: 2026-12-16T11:28:49.738Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c2b29bee.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+4.2 built behind the terminals flag. Logout or reboot: a stored terminal the host no longer holds comes back as a fresh shell in its place, with its position, name, ticket (LONGCLAW_TICKET) and tab, under a note (life.reboot.shell, dismissable) once its project is known; in a project whose folder is missing, or one already dead, it is a dead shell (3.9) and closes without the host. Host crash while the app is open: the client now ends a pane's stream with a lost frame when the host's end closes before the shell's exit (a detach or a newer pane never sees one); the app keeps the pane's screen, says Reconnecting until a list made after the loss answers, attaches the pane again when the host still holds the shell (a handover), and otherwise marks it stopped: row stopped, header The shell stopped unexpectedly, and a banner (life.crash) with Restart Shell, which puts a new shell in its place, and Show Log, which opens the host's log (host.log in Application Support) in the default app. A stopped or host-less shell closes without asking the host. Quit and Stop All Terminals now empties the TerminalStore, so stopped terminals do not come back as fresh shells. Narrowed: Resume {agent} moved to 6.3 (no resume records before 6.1). Copy: life.reboot.shell changed (no old output is kept, and a logout or unseen crash cannot be told from a restart) and life.crash.log.nohome added, for review in 4.2a. a11y:audit A17 walks the crash banner by keyboard.
 <!-- /longclaw:event -->

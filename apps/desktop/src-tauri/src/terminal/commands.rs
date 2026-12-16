@@ -1,7 +1,8 @@
 //! The terminal's commands (LC-291a, spec § IPC), behind the `terminals`
 //! feature: create, list, attach (a pane's `Channel`), input, resize, clear,
 //! detach, close, quitting with every terminal stopped, opening a link a
-//! pane was ⌘-clicked on, and reading and writing the `TerminalStore`.
+//! pane was ⌘-clicked on, reading and writing the `TerminalStore`, and
+//! opening the host's log after a crash.
 //!
 //! Each that waits on the host or the disk runs its work through
 //! `run_off_thread`: a plain Tauri command runs on the main thread, and these
@@ -117,7 +118,8 @@ pub async fn terminal_close(id: String, terminals: State<'_, Terminals>) -> AppR
 
 /// _Quit and Stop All Terminals_ (LC-291a 3.6): every terminal is closed and
 /// its processes are gone, the host's launchd job is booted out so nothing
-/// restarts it, and the app quits. ⌘Q is the quit that leaves them running.
+/// restarts it, the `TerminalStore` is emptied (4.2), and the app quits. ⌘Q
+/// is the quit that leaves them running.
 ///
 /// The job is booted out even when stopping failed: what was asked for is
 /// that nothing keeps running, and booting out ends the host, which hangs up
@@ -126,6 +128,7 @@ pub async fn terminal_close(id: String, terminals: State<'_, Terminals>) -> AppR
 pub async fn terminal_quit_and_stop(
     app: tauri::AppHandle,
     terminals: State<'_, Terminals>,
+    store: State<'_, Arc<TerminalStore>>,
 ) -> AppResult<()> {
     let client = terminals.client().ok();
     let stopped = run_off_thread(move || match client {
@@ -142,6 +145,14 @@ pub async fn terminal_quit_and_stop(
         Ok(())
     })
     .await;
+    // The terminals were stopped, not left running, so the next launch has
+    // none to put back: a stored one the host no longer holds would come
+    // back as a fresh shell (4.2), which is what ⌘Q keeps and this does not.
+    let store = Arc::clone(&store);
+    if let Err(error) = run_off_thread(move || store.write(TerminalStoreDocument::default())).await
+    {
+        eprintln!("longclaw: the terminal layout could not be cleared: {error:?}");
+    }
     app.exit(0);
     Ok(())
 }
@@ -217,6 +228,31 @@ pub async fn terminal_store_write(
 ) -> AppResult<()> {
     let store = Arc::clone(&store);
     run_off_thread(move || store.write(document)).await
+}
+
+/// The crash banner's _Show Log_ (LC-291a 4.2): the host's log, opened in
+/// whatever the human opens a `.log` with (Console, unless they chose
+/// otherwise). The log is the host's standard error, kept in Application
+/// Support and never sent anywhere.
+#[tauri::command]
+pub async fn terminal_show_log() -> AppResult<()> {
+    let path = longclaw_terminal_host::agent::support_dir()
+        .map(|support| support.join(longclaw_terminal_host::agent::LOG))
+        .ok_or_else(|| {
+            AppError::new(
+                ErrorCode::Io,
+                "Terminals need a home folder, and macOS did not give one.",
+                false,
+            )
+        })?;
+    run_off_thread(move || {
+        crate::hand_to_macos(
+            crate::platform::macos::open_in_default_app(&path),
+            "open",
+            &path,
+        )
+    })
+    .await
 }
 
 /// Open a link a pane was ⌘-clicked on in the default browser: only a web
