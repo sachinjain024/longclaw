@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-16T09:01:51.829Z
+updated_at: 2026-12-16T09:06:00.601Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -315,7 +315,7 @@ The prototype review ran on PR #113 and settled on 2026-12-03 with all twelve sc
 
 ## Copy deck
 
-The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (for review) and one refusal added in 3.7 (for review), two status rows added in 3.8 (for review) and two rows added in 3.9 (for review), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
+The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (approved 2026-12-16) and one refusal added in 3.7 (approved 2026-12-16), two status rows added in 3.8 (approved 2026-12-16) and two rows added in 3.9 (approved 2026-12-16), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
 
 | id | kind | where | text | status |
 | --- | --- | --- | --- | --- |
@@ -343,10 +343,10 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `status.idle` | status | Read out only: the header mark's hidden text | Idle | new |
 | `status.exited` | status | Row, right edge | exited {code} | new |
 | `status.exited.dead` | status | Terminal header, aria: a shell that ended in a project that can't be found | The shell exited with code {code}. | new |
-| `status.exited.dead.nocode` | status | Terminal header, aria: a dead shell with no code to give (added in 3.9, for review) | The shell exited. | new |
+| `status.exited.dead.nocode` | status | Terminal header, aria: a dead shell with no code to give (added in 3.9, approved 2026-12-16) | The shell exited. | new |
 | `status.exited.long` | status | Terminal header, aria | The shell exited with code {code}. Press Return to start a new one. | new |
-| `status.exited.nocode` | status | Row, right edge, when there is no code to give: a signal ended the shell, or it was handed over (added in 3.8, for review) | exited | new |
-| `status.exited.long.nocode` | status | Terminal header, aria, when there is no code to give (added in 3.8, for review) | The shell exited. Press Return to start a new one. | new |
+| `status.exited.nocode` | status | Row, right edge, when there is no code to give: a signal ended the shell, or it was handed over (added in 3.8, approved 2026-12-16) | exited | new |
+| `status.exited.long.nocode` | status | Terminal header, aria, when there is no code to give (added in 3.8, approved 2026-12-16) | The shell exited. Press Return to start a new one. | new |
 | `status.stopped` | status | Row, right edge, after the terminal host crashed | stopped | new |
 | `status.stopped.long` | status | Terminal header, aria, after a host crash | The shell stopped unexpectedly | new |
 | `term.row.aria` | aria-label | A terminal row | {name}, {status} | new |
@@ -407,7 +407,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `card.type.aria` | aria-label | A card's type icon; its name is also the tooltip | Type: {name} | new |
 | `card.estimate.points` | card value | A card's estimate, on a points system | {n}pt | changed |
 | `ticket.term.footnote` | menu hint | Foot of the ticket's Terminal menu | Opens in {root} | new |
-| `ticket.term.refused` | refusal | Error toast if a terminal is asked for with something that is not a ticket key; no control in the app can send one (added in 3.7, for review) | A terminal can only be started for a ticket key. | new |
+| `ticket.term.refused` | refusal | Error toast if a terminal is asked for with something that is not a ticket key; no control in the app can send one (added in 3.7, approved 2026-12-16) | A terminal can only be started for a ticket key. | new |
 | `card.menu.aria` | aria-label | Right-click on a board card or list row | {key} actions | new |
 | `ticket.panel.close` | aria-label | Ticket panel close | Close ticket | existing |
 | `palette.aria` | aria-label | The palette dialog | Command palette | existing |
@@ -471,7 +471,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `remove.title` | dialog title | Removing a project that has terminals | Remove “{name}” from LongClaw? | existing |
 | `remove.body` | dialog body | Remove project (ConfirmDialog.tsx, RemoveProjectConfirm) | Project files and tickets live in the directory. You can open the project anytime later. | changed |
 | `remove.terminals` | dialog body | Remove project, when it has terminals | The following active terminals will get closed: | new |
-| `remove.terminals.more` | note | Last line of Remove project's list, past the first four (added in 3.9, for review) | and {count} more | new |
+| `remove.terminals.more` | note | Last line of Remove project's list, past the first four (added in 3.9, approved 2026-12-16) | and {count} more | new |
 | `remove.confirm` | button | Remove project | Remove from app | existing |
 | `header.filter` | placeholder | Board header | Filter tickets | existing |
 | `header.order` | field label | Board header | Order | existing |
@@ -2457,4 +2457,20 @@ changes:
 ### Claude Code updated this ticket
 
 Copy review: the user approved the nine term.find.* rows (3.5) and ticket.term.refused (3.7) as written on 2026-12-16. 3.5a ticked; 3.7b narrowed to the browser check.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b77e4ab8
+kind: update
+occurred_at: 2026-12-16T09:06:00.601Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+Copy review: the user approved status.exited.nocode, status.exited.long.nocode (3.8), status.exited.dead.nocode and remove.terminals.more (3.9) as written on 2026-12-16. Every row the deck marked for review is now approved.
 <!-- /longclaw:event -->
