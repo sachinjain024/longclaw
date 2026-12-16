@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-16T11:41:20.352Z
+updated_at: 2026-12-16T11:50:57.839Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -348,7 +348,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `status.exited.nocode` | status | Row, right edge, when there is no code to give: a signal ended the shell, or it was handed over (added in 3.8, approved 2026-12-16) | exited | new |
 | `status.exited.long.nocode` | status | Terminal header, aria, when there is no code to give (added in 3.8, approved 2026-12-16) | The shell exited. Press Return to start a new one. | new |
 | `status.stopped` | status | Row, right edge, after the terminal host crashed | stopped | new |
-| `status.stopped.long` | status | Terminal header, aria, after a host crash | The shell stopped unexpectedly | new |
+| `status.stopped.long` | status | Terminal header, aria, after a host crash; since 4.2 Return restarts a stopped shell, and whether these words should say so is for review in 4.2a | The shell stopped unexpectedly | new |
 | `term.row.aria` | aria-label | A terminal row | {name}, {status} | new |
 | `live.needs` | live region | Polite announcement when an agent stops for input | {name}: {agent} needs your input | new |
 | `live.exited` | live region | Polite announcement when a shell exits | {name}: the shell exited with code {code} | new |
@@ -512,8 +512,9 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 4.1 Restart: reattach on launch, restore project, tab, focused terminal, scrollback (host snapshot); TerminalStore with each terminal's one-pane layout (narrowed: split layout and sizes moved to 5.1, as splits do not exist yet) <!-- longclaw:item=ck_1912329a -->
 - [ ] 4.1a Terminals: copy review of life.store.failed (the toast when the TerminalStore cannot be written, added in 4.1); needs the user's approval before the flag lifts <!-- longclaw:item=ck_29f0c6ce -->
 - [x] 4.2 Restart: logout/reboot restores fresh shells in place; host crash banner with Restart Shell and Show Log (narrowed: the banner's Resume {agent} moved to 6.3, as resume records arrive with 6.1) <!-- longclaw:item=ck_c2b29bee -->
-- [ ] 4.2a Terminals: copy review of life.reboot.shell (changed in 4.2: no old output is kept, and a logout, an unseen crash, or a crash left stopped before ⌘Q looks the same as a restart), life.crash.log.nohome (new in 4.2), and life.crash's second use, a lost shell whose new shell could not be started; needs the user's approval before the flag lifts <!-- longclaw:item=ck_fdb77d02 -->
+- [ ] 4.2a Terminals: copy review of life.reboot.shell (changed in 4.2: no old output is kept, and a logout, an unseen crash, or a crash left stopped before ⌘Q looks the same as a restart), life.crash.log.nohome (new in 4.2), life.crash's second use, a lost shell whose new shell could not be started, and status.stopped.long, which says nothing of Return although Return restarts a stopped shell since 4.2 (the rail rule says a stopped shell's words say what Return does); needs the user's approval before the flag lifts <!-- longclaw:item=ck_fdb77d02 -->
 - [ ] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals, and typing latency now that a pane sends input one command at a time (batch input if it shows; PR #125) <!-- longclaw:item=ck_b5c96ca0 -->
+- [ ] 4.4 Terminals: move the terminal lifecycle out of App.tsx into a useTerminalLifecycle hook (store read and write, reattach, relaunch, lost and stopped shells, restart and close; 3.6–4.2 code, about 376 lines from 4.2 alone), with no change in behaviour, before 5.1 adds splits (deferred from PR #146's review) <!-- longclaw:item=ck_4671a73e -->
 - [ ] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers; split layout, sizes and focused pane kept in the TerminalStore (a split layout kind beside 4.1's pane) and restored on launch (moved from 4.1); note a pre-5.1 build moves a store holding splits aside <!-- longclaw:item=ck_401f4b87 -->
 - [ ] 6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only; the host keeps each terminal's agent status (needs you, working, done) from its events and lists it (moved from 3.8) <!-- longclaw:item=ck_269e6b8f -->
 - [ ] 6.2 Agents: one hook adapter per agent (Claude Code, Codex, Grok, Gemini CLI; Antigravity status only); install automatically; verify and repair on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches; clean removal; the row and header statuses needs you (filled bell, row outlined and washed in the human accent), working (turning dotted circle) and done (check in a ring), live.needs, and the rail's needs-you badge (moved from 3.8) <!-- longclaw:item=ck_05b350be -->
@@ -2693,6 +2694,67 @@ changes:
   - field: checklist.ck_fdb77d02.text
     from: "4.2a Terminals: copy review of life.reboot.shell (changed in 4.2: no old output is kept, and a logout or unseen crash looks the same as a restart) and life.crash.log.nohome (new in 4.2); needs the user's approval before the flag lifts"
     to: "4.2a Terminals: copy review of life.reboot.shell (changed in 4.2: no old output is kept, and a logout, an unseen crash, or a crash left stopped before ⌘Q looks the same as a restart), life.crash.log.nohome (new in 4.2), and life.crash's second use, a lost shell whose new shell could not be started; needs the user's approval before the flag lifts"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ef70d449
+kind: update
+occurred_at: 2026-12-16T11:50:53.105Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_66fc61ca
+kind: update
+occurred_at: 2026-12-16T11:50:53.297Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_fdb77d02.text
+    from: "4.2a Terminals: copy review of life.reboot.shell (changed in 4.2: no old output is kept, and a logout, an unseen crash, or a crash left stopped before ⌘Q looks the same as a restart), life.crash.log.nohome (new in 4.2), and life.crash's second use, a lost shell whose new shell could not be started; needs the user's approval before the flag lifts"
+    to: "4.2a Terminals: copy review of life.reboot.shell (changed in 4.2: no old output is kept, and a logout, an unseen crash, or a crash left stopped before ⌘Q looks the same as a restart), life.crash.log.nohome (new in 4.2), life.crash's second use, a lost shell whose new shell could not be started, and status.stopped.long, which says nothing of Return although Return restarts a stopped shell since 4.2 (the rail rule says a stopped shell's words say what Return does); needs the user's approval before the flag lifts"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d9dcd8e3
+kind: update
+occurred_at: 2026-12-16T11:50:53.329Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_4671a73e.added
+    to: "4.4 Terminals: move the terminal lifecycle out of App.tsx into a useTerminalLifecycle hook (store read and write, reattach, relaunch, lost and stopped shells, restart and close; 3.6–4.2 code, about 376 lines from 4.2 alone), with no change in behaviour, before 5.1 adds splits (deferred from PR #146's review)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d5facbe2
+kind: update
+occurred_at: 2026-12-16T11:50:57.839Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_4671a73e.moved
+    from: "41"
+    to: "31"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
