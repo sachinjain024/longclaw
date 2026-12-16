@@ -109,6 +109,8 @@ export function TerminalList(props: {
       const old = rowRefs.current.get(id);
       if (at && at !== document.body && at !== old) return;
       if (rowRefs.current.has(fresh)) focusRow(fresh);
+      // An id restartTerminal answers always takes the row: finishClose is the
+      // only code that removes one, and a restart checks it first.
       else restarted.current = fresh;
     });
   }

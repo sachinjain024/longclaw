@@ -890,8 +890,9 @@ export function App() {
    * restart is not started for one either (3.8).
    */
   const closingIds = useRef(new Set<string>());
-  /** Every terminal a close has removed, so a restart that answers after its
-   *  terminal was closed knows its new shell has no row to go to (3.8). */
+  /** The terminals a close removed while a restart for them was starting,
+   *  so the restart knows its new shell has no row to go to (3.8). Each
+   *  leaves the set once its restart has settled. */
   const closedIds = useRef(new Set<string>());
   /**
    * Return in an ended shell, or its row's _Restart Shell_ (LC-291a 3.8): a
@@ -964,6 +965,7 @@ export function App() {
         return undefined;
       } finally {
         restartingIds.current.delete(id);
+        closedIds.current.delete(id);
       }
     },
     [project, terminals, setError],
@@ -985,7 +987,7 @@ export function App() {
       void closeTerminal(id)
         .then(
           () => {
-            closedIds.current.add(id);
+            if (restartingIds.current.has(id)) closedIds.current.add(id);
             setTerminals((current) => {
               const owner = projectId && current[projectId];
               if (!projectId || !owner) return current;

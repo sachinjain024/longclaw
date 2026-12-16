@@ -1867,6 +1867,28 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     await act(async () => answer({ id: "t9", pid: 9 }));
     await waitFor(() => expect(api.closeTerminal).toHaveBeenCalledWith("t9"));
     expect(column.querySelector("[data-terminal-id='t9']")).toBeNull();
+
+    // The bookkeeping for that restart is settled with it: the next
+    // terminal's restart takes its row as usual.
+    fireEvent.keyDown(document, { key: "t", metaKey: true });
+    await waitFor(() =>
+      expect(column.querySelectorAll(".terminal-row")).toHaveLength(1),
+    );
+    end("t2", 0);
+    await within(column).findByRole(
+      "button",
+      { name: /^t2 · zsh, The shell exited/ },
+      { timeout: 2500 },
+    );
+    act(() => {
+      void pane.restart.get("t2 · zsh")?.();
+    });
+    await waitFor(() =>
+      expect(
+        column.querySelector(".terminal-row")?.getAttribute("data-terminal-id"),
+      ).toBe("t3"),
+    );
+    expect(api.closeTerminal).toHaveBeenCalledWith("t2");
   });
 
   it("starts no restart for a terminal a close is under way for", async () => {
