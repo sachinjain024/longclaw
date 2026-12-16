@@ -1,0 +1,1034 @@
+/**
+ * The terminal lifecycle (LC-291a 4.4): every terminal the app holds, from the
+ * `TerminalStore` read at launch (4.1) and written after each change, through
+ * reattaching to the shells the host kept, relaunching the ones it lost while
+ * the app was closed, and the lost and stopped shells of a host that crashed
+ * or handed over (4.2), to starting, restarting and closing them (3.6–3.9).
+ * Moved out of `App` whole, with no change in behaviour, so the panes and
+ * splits of 5.1 have one place to grow; `App` keeps the layout, the dock and
+ * where focus goes.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  closeTerminal,
+  createTerminal,
+  listTerminals,
+  readTerminalStore,
+  showTerminalLog,
+  writeTerminalStore,
+  type TerminalSummary,
+} from "./api";
+import { reordered } from "./checklistOrder";
+import { normalizeError } from "./errors";
+import { TERMINALS } from "./features";
+import { useMutationStore } from "./mutations";
+import { MISSING_TERMINAL_FOLDER } from "./ProjectColumn";
+import { useLongClawStore } from "./state";
+import {
+  closeNeedsWarning,
+  removalLines,
+  tabAfterClose,
+} from "./terminalClose";
+import { automaticName } from "./terminalNames";
+import { terminalState, type TerminalState } from "./terminalStatus";
+import {
+  fromStoreDocument,
+  latestWriter,
+  notHeld,
+  replaceTerminal,
+  storedTerminalIds,
+  toStoreDocument,
+  withStored,
+  type ProjectTerminals,
+  type TerminalPlace,
+  type TerminalStoreDocument,
+} from "./terminalStore";
+import { ticketTerminalBase, ticketTerminalName } from "./ticketTerminals";
+import type { AppError, ProjectReference, TicketRow } from "./types";
+
+/**
+ * The name a terminal of `group` would be shown with if nothing were given:
+ * the ticket name it was started with, or the automatic one.
+ */
+export function automaticFor(
+  group: ProjectTerminals | undefined,
+  id: string,
+  summary: TerminalSummary | undefined,
+): string {
+  return group?.ticketNames?.[id] ?? automaticName(summary);
+}
+
+/**
+ * A row's state (3.8, 3.9, 4.2): what the host last said of its shell, or,
+ * for a shell the host no longer holds, stopped, or dead with no code where
+ * its project's folder is missing.
+ */
+function rowState(
+  summary: TerminalSummary | undefined,
+  dead: boolean,
+  gone: boolean,
+): TerminalState {
+  if (!gone) return terminalState(summary, dead);
+  return dead
+    ? { kind: "exited", code: null, dead: true }
+    : { kind: "stopped" };
+}
+
+/** How often the sidebar asks the host what its terminals are running. */
+const TERMINAL_NAMES_EVERY_MS = 1000;
+
+/** How long a reattach waits to ask again while the host is reconnecting. */
+const REATTACH_RETRY_MS = 1000;
+
+/**
+ * How many times a launch asks the host before it gives up and says why. A
+ * host that cannot be started, or holds its lock and never answers, is
+ * "recoverable" to every request, and would otherwise hold the stored panes
+ * on _Reconnecting_ for the whole session.
+ */
+const REATTACH_ATTEMPTS = 5;
+
+/** Whether a list says what `current` already holds, so a poll that changes
+ *  nothing renders nothing. */
+function sameSummaries(
+  current: ReadonlyMap<string, TerminalSummary>,
+  list: readonly TerminalSummary[],
+) {
+  return (
+    current.size === list.length &&
+    list.every((summary) => {
+      const held = current.get(summary.id);
+      return (
+        held !== undefined &&
+        held.exited === summary.exited &&
+        held.title === summary.title &&
+        held.cwd === summary.cwd &&
+        held.command === summary.command &&
+        // The row's status reads these two (3.8).
+        held.running === summary.running &&
+        held.exitCode === summary.exitCode
+      );
+    })
+  );
+}
+
+/**
+ * A set of terminal ids as state, with a ref that says what it holds now,
+ * ahead of any render: the callbacks that read it answer to the host, after
+ * the render that made them.
+ */
+function useIdSet() {
+  const [ids, setIds] = useState<ReadonlySet<string>>(() => new Set());
+  // One handle for the component's life, so callbacks need not depend on it.
+  const [handle] = useState(() => {
+    const now: { current: ReadonlySet<string> } = { current: new Set() };
+    return {
+      now,
+      has: (id: string) => now.current.has(id),
+      change(add: readonly string[], remove: readonly string[] = []) {
+        if (
+          add.every((id) => now.current.has(id)) &&
+          remove.every((id) => !now.current.has(id))
+        )
+          return;
+        const next = new Set(now.current);
+        for (const id of remove) next.delete(id);
+        for (const id of add) next.add(id);
+        now.current = next;
+        setIds(next);
+      },
+    };
+  });
+  return [ids, handle] as const;
+}
+
+export interface TerminalLifecycleInput {
+  /** The open project, if any. */
+  project: ProjectReference | undefined;
+  /** Every project the app knows, for the shells a launch relaunches. */
+  projects: readonly ProjectReference[];
+  activeProjectId: string | undefined;
+  /** The open project's tickets, for the rows of terminals started from one. */
+  tickets: readonly TicketRow[];
+  setError: (error?: AppError) => void;
+}
+
+export function useTerminalLifecycle({
+  project,
+  projects,
+  activeProjectId,
+  tickets,
+  setError,
+}: TerminalLifecycleInput) {
+  const unreachable = project !== undefined && !project.reachable;
+  // Host ids outlive the app with their shells, so they are kept in the
+  // `TerminalStore` (4.1), never in device preferences.
+  const [terminals, setTerminalsState] = useState<
+    Record<string, ProjectTerminals>
+  >({});
+  /**
+   * The terminals as last changed, ahead of any render (3.9): every change
+   * goes through `setTerminals`, which writes this before React has drawn
+   * it, so a removal that answers in between still finds a restart's new
+   * shell and not the one it replaced.
+   */
+  const terminalsNow = useRef(terminals);
+  const setTerminals = useCallback(
+    (
+      update: (
+        current: Record<string, ProjectTerminals>,
+      ) => Record<string, ProjectTerminals>,
+    ) => {
+      const next = update(terminalsNow.current);
+      if (next === terminalsNow.current) return;
+      terminalsNow.current = next;
+      setTerminalsState(next);
+    },
+    [],
+  );
+  /**
+   * Reopening where it was left (LC-291a 4.1; ticket § Surviving restarts):
+   * the store says which terminals each project had, in what order, named
+   * what, and the tab it was on; the host, which kept the shells running,
+   * says which of them it still holds. The rows are drawn from the store at
+   * once, and until the host answers each pane says it is reconnecting
+   * rather than attaching to a shell that may be gone; a terminal started
+   * meanwhile is not one of them and attaches at once. A host that has not
+   * answered after a few tries is given up on: the error is shown and the
+   * panes attach, each saying what it meets, and nothing is forgotten,
+   * because "can't tell" is never "gone". Nothing is written back until the
+   * store has been read, so a launch never overwrites it with nothing.
+   */
+  const [storeLoaded, setStoreLoaded] = useState(false);
+  const [reattaching, setReattaching] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const reattachingNow = useRef(reattaching);
+  reattachingNow.current = reattaching;
+  /** `markGone`, below, for the sidebar's poll, which is set up before it. */
+  const markGoneNow = useRef<
+    (knew: readonly string[], held: ReadonlySet<string>) => void
+  >(() => {});
+  /**
+   * What the host lost while the app was closed (LC-291a 4.2), waiting for
+   * the projects to be known: a shell in a project whose folder is there
+   * comes back fresh in its place, and one whose folder is missing is dead.
+   * Each stays reconnecting until it is settled.
+   */
+  const [relaunch, setRelaunch] = useState<readonly TerminalPlace[]>([]);
+  /** Terminals whose pane's stream the host closed first (4.2), being asked
+   *  about: the host crashed, or handed over. */
+  const [lostIds, lost] = useIdSet();
+  /** Terminals whose shell went with a crashed host (4.2): each keeps its
+   *  screen, under a banner offering a new shell and the host's log. */
+  const [stoppedIds, stopped] = useIdSet();
+  /** Terminals the host does not hold (4.2), set once for each: every
+   *  stopped one, dead ones found at launch, and ones that could not be
+   *  started again. Their panes attach nothing, and they close without the
+   *  host. */
+  const [hostlessIds, hostless] = useIdSet();
+  /** New shells in the place of ones that stopped while the app was closed
+   *  (4.2), until the note saying so is dismissed. */
+  const [renewedIds, renewed] = useIdSet();
+  /** Lost shells whose new shell could not be started (4.2): stopped, but
+   *  not by a crash, so the host's log has nothing to say of them. */
+  const [unstartedIds, unstarted] = useIdSet();
+  /** How often each terminal's pane has attached again after a handover
+   *  (4.2): its key, so the pane mounts afresh and takes the snapshot. */
+  const [reattached, setReattached] = useState<Record<string, number>>({});
+  /** Whether the host still holds `id`'s shell, as far as the app knows. */
+  const hostHolds = useCallback((id: string) => !hostless.has(id), [hostless]);
+  /** Forgets what the app said of `id`'s shell, once it is closed or
+   *  replaced (4.2). */
+  const forgetShell = useCallback(
+    (id: string) => {
+      for (const set of [stopped, hostless, renewed, lost, unstarted])
+        set.change([], [id]);
+    },
+    [stopped, hostless, renewed, lost, unstarted],
+  );
+  useEffect(() => {
+    if (!TERMINALS) return;
+    let live = true;
+    let retry: number | undefined;
+    const reattach = (stored: readonly string[], attempt = 1) => {
+      void listTerminals().then(
+        (list) => {
+          if (!live) return;
+          const held = new Set(list.map((summary) => summary.id));
+          // Only what was stored can have been lost: a terminal started
+          // since may have answered after the host made this list.
+          const gone = notHeld(terminalsNow.current, held).filter(({ id }) =>
+            stored.includes(id),
+          );
+          // What the host lost stays reconnecting until it is settled (4.2).
+          setReattaching(new Set(gone.map(({ id }) => id)));
+          setRelaunch(gone);
+        },
+        (error) => {
+          if (!live) return;
+          const failure = normalizeError(error);
+          // "Can't tell" is never "gone": a host that does not answer yet is
+          // asked again, and nothing is forgotten meanwhile.
+          if (failure.recoverable && attempt < REATTACH_ATTEMPTS) {
+            retry = window.setTimeout(
+              () => reattach(stored, attempt + 1),
+              REATTACH_RETRY_MS,
+            );
+            return;
+          }
+          setReattaching(new Set());
+          setError(failure);
+        },
+      );
+    };
+    void readTerminalStore().then(
+      (document) => {
+        if (!live) return;
+        const stored = fromStoreDocument(document);
+        setTerminals((current) => withStored(stored, current));
+        setStoreLoaded(true);
+        const ids = storedTerminalIds(stored);
+        if (ids.length === 0) return;
+        setReattaching(new Set(ids));
+        reattach(ids);
+      },
+      () => {
+        // Nothing to put back; what this session opens is still kept.
+        if (live) setStoreLoaded(true);
+      },
+    );
+    return () => {
+      live = false;
+      window.clearTimeout(retry);
+    };
+    // Once, at launch.
+  }, []);
+  /**
+   * Said once a session, as a toast rather than the error line, which the
+   * next terminal started clears: the layout still works, it just will not
+   * be there after a restart, and every later change would say it again.
+   */
+  const storeFailureShown = useRef(false);
+  const writeStore = useMemo(
+    () =>
+      latestWriter(
+        (document: TerminalStoreDocument) => writeTerminalStore(document),
+        (error) => {
+          if (storeFailureShown.current) return;
+          storeFailureShown.current = true;
+          useMutationStore
+            .getState()
+            .raise({ message: normalizeError(error).message, tone: "danger" });
+        },
+      ),
+    [],
+  );
+  useEffect(() => {
+    if (!TERMINALS || !storeLoaded) return;
+    writeStore(toStoreDocument(terminals));
+  }, [terminals, storeLoaded, writeStore]);
+  const tabs = project ? terminals[project.id] : undefined;
+  const selectedTerminal = TERMINALS ? tabs?.selected : undefined;
+  const selectTab = useCallback(
+    (id?: string) => {
+      if (!activeProjectId) return;
+      setTerminals((current) => {
+        const group = current[activeProjectId];
+        if (!group || group.selected === id) return current;
+        return { ...current, [activeProjectId]: { ...group, selected: id } };
+      });
+    },
+    [activeProjectId],
+  );
+  /** What the host says each terminal is running, by id: their names. */
+  const [summaries, setSummaries] = useState<
+    ReadonlyMap<string, TerminalSummary>
+  >(() => new Map());
+  const anyTerminals = Object.values(terminals).some(
+    (group) => group.ids.length > 0,
+  );
+  useEffect(() => {
+    if (!TERMINALS || !anyTerminals) return;
+    let live = true;
+    const ask = () => {
+      // What the sidebar held when it asked: a terminal started since may
+      // not be in the answer, and is not taken for gone.
+      const knew = storedTerminalIds(terminalsNow.current);
+      void listTerminals().then(
+        (list) => {
+          if (!live) return;
+          markGoneNow.current(knew, new Set(list.map((summary) => summary.id)));
+          setSummaries((current) =>
+            sameSummaries(current, list)
+              ? current
+              : new Map(list.map((summary) => [summary.id, summary])),
+          );
+        },
+        // A name that does not follow for a second is no news; the host's
+        // own trouble is said by the pane that meets it.
+        () => {},
+      );
+    };
+    ask();
+    const timer = window.setInterval(ask, TERMINAL_NAMES_EVERY_MS);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [anyTerminals]);
+  /**
+   * An ended shell seen while its project's folder cannot be found is dead
+   * for good (3.9): it is written down here, so finding the folder again
+   * does not bring Return back. Rows read the same rule from the project's
+   * state at once, so there is no frame in which a dead shell offers one.
+   */
+  useEffect(() => {
+    if (!TERMINALS) return;
+    setTerminals((current) => {
+      let next = current;
+      for (const [projectId, group] of Object.entries(current)) {
+        const owner = projects.find((one) => one.id === projectId);
+        if (!owner || owner.reachable) continue;
+        const ended = group.ids.filter(
+          (id) => summaries.get(id)?.exited && !group.dead?.includes(id),
+        );
+        if (ended.length === 0) continue;
+        next = {
+          ...next,
+          [projectId]: { ...group, dead: [...(group.dead ?? []), ...ended] },
+        };
+      }
+      return next;
+    });
+  }, [projects, summaries]);
+  const terminalRows = useMemo(
+    () =>
+      (tabs?.ids ?? []).map((id) => {
+        const automatic = automaticFor(tabs, id, summaries.get(id));
+        const ticket = tabs?.tickets?.[id];
+        const row = ticket
+          ? tickets.find((one) => one.key === ticket)
+          : undefined;
+        return {
+          id,
+          automatic,
+          name: tabs?.names?.[id] ?? automatic,
+          state: rowState(
+            summaries.get(id),
+            unreachable || Boolean(tabs?.dead?.includes(id)),
+            stoppedIds.has(id) || hostlessIds.has(id),
+          ),
+          ticket,
+          base:
+            ticket && row?.state === "indexed"
+              ? ticketTerminalBase(ticket, row.title)
+              : undefined,
+        };
+      }),
+    [tabs, summaries, tickets, unreachable, stoppedIds, hostlessIds],
+  );
+  const selectedRow = terminalRows.find((row) => row.id === selectedTerminal);
+  const renameTerminal = useCallback(
+    (id: string, name: string | undefined) => {
+      if (!activeProjectId) return;
+      setTerminals((current) => {
+        const group = current[activeProjectId];
+        if (!group) return current;
+        const names = { ...group.names };
+        if (name === undefined) delete names[id];
+        else names[id] = name;
+        return { ...current, [activeProjectId]: { ...group, names } };
+      });
+    },
+    [activeProjectId],
+  );
+  const moveTerminal = useCallback(
+    (id: string, landing: number) => {
+      if (!activeProjectId) return;
+      setTerminals((current) => {
+        const group = current[activeProjectId];
+        const from = group?.ids.indexOf(id) ?? -1;
+        if (!group || from < 0) return current;
+        return {
+          ...current,
+          [activeProjectId]: {
+            ...group,
+            ids: reordered(group.ids, from, landing),
+          },
+        };
+      });
+    },
+    [activeProjectId],
+  );
+  /** The host's latest word on each terminal, for a name chosen at resolve. */
+  const summariesNow = useRef(summaries);
+  useEffect(() => {
+    summariesNow.current = summaries;
+  }, [summaries]);
+  /**
+   * Starts a shell in the project root and opens it. From a ticket (3.7) it
+   * carries the key, is named for the ticket, and `then` docks the panel.
+   */
+  const startTerminal = useCallback(
+    (from?: { key: string; title: string }, then?: () => void) => {
+      if (!TERMINALS || !project) return;
+      if (!project.reachable) {
+        useMutationStore
+          .getState()
+          .raise({ message: MISSING_TERMINAL_FOLDER, tone: "danger" });
+        return;
+      }
+      const projectId = project.id;
+      // Start at xterm's default size. Its first fit resizes the PTY.
+      const size = { cols: 80, rows: 24 };
+      void (
+        from
+          ? createTerminal(projectId, size, from.key)
+          : createTerminal(projectId, size)
+      ).then(
+        ({ id }) => {
+          // Removed while its shell was starting (3.9): no row would show it,
+          // and removing a project stops its shells.
+          if (
+            !useLongClawStore
+              .getState()
+              .projects.some((one) => one.id === projectId)
+          ) {
+            void closeTerminal(id).catch(() => {});
+            return;
+          }
+          setTerminals((current) => {
+            const group = current[projectId];
+            // Named here, from the names the group holds now, rather than at
+            // the click: two starts in flight for one ticket would otherwise
+            // both read the list before either joined it, and share a name.
+            const name =
+              from &&
+              ticketTerminalName(
+                from.key,
+                from.title,
+                // A renamed ticket terminal still holds its ticket name, which
+                // an emptied rename gives back, so both names count as taken.
+                (group?.ids ?? []).flatMap((one) => [
+                  ...(group?.names?.[one] ? [group.names[one]] : []),
+                  automaticFor(group, one, summariesNow.current.get(one)),
+                ]),
+              );
+            return {
+              ...current,
+              [projectId]: {
+                ...group,
+                ids: [...(group?.ids ?? []), id],
+                selected: id,
+                ...(from &&
+                  name && {
+                    tickets: { ...group?.tickets, [id]: from.key },
+                    ticketNames: { ...group?.ticketNames, [id]: name },
+                  }),
+              },
+            };
+          });
+          if (useLongClawStore.getState().activeProjectId === projectId) {
+            setError(undefined);
+            then?.();
+          }
+        },
+        (error) => {
+          if (useLongClawStore.getState().activeProjectId === projectId)
+            setError(normalizeError(error));
+        },
+      );
+    },
+    [project, setError],
+  );
+  const newTerminal = useCallback(() => startTerminal(), [startTerminal]);
+  /**
+   * The terminals a close is under way for, from the press to the host's
+   * answer or a Cancel: a second ⌘W, or the header's Close, in that window
+   * would close it twice, and the host refuses the second as unknown. A
+   * restart is not started for one either (3.8).
+   */
+  const closingIds = useRef(new Set<string>());
+  /** The terminals a close removed while a restart for them was starting,
+   *  so the restart knows its new shell has no row to go to (3.8). Each
+   *  leaves the set once its restart has settled. */
+  const closedIds = useRef(new Set<string>());
+  /**
+   * Return in an ended shell, or its row's _Restart Shell_ (LC-291a 3.8): a
+   * new shell in the project root takes the ended one's place, with its
+   * position, the name given it and the ticket it was started for, and the
+   * ended one is let go of. The tab stays where it was, on the new shell if
+   * it was on the old one. Held from the press to the host's answer, so a
+   * second Return in that window does not start a second shell.
+   *
+   * Answers the new shell's id once it has taken the row, or nothing when the
+   * restart was refused, failed, or found its row closed meanwhile; then the
+   * new shell, which no row would show, is closed too.
+   */
+  const restartingIds = useRef(new Set<string>());
+  /**
+   * A new shell in `id`'s place in `projectId` (3.8, 4.2): the restart below,
+   * and a shell the host lost while the app was closed coming back. Answers
+   * the new shell's id, or nothing, as the restart does.
+   */
+  const replaceShell = useCallback(
+    async (projectId: string, id: string): Promise<string | undefined> => {
+      if (
+        !TERMINALS ||
+        restartingIds.current.has(id) ||
+        closingIds.current.has(id)
+      )
+        return undefined;
+      // As last changed, not as the render that handed out this callback
+      // saw them: a Return can land after the terminal has closed.
+      const group = terminalsNow.current[projectId];
+      if (!group?.ids.includes(id) || group.dead?.includes(id))
+        return undefined;
+      // Read now rather than from the render that made this callback: a
+      // Return pressed as the folder goes must not start a shell (3.9).
+      const reachable = useLongClawStore
+        .getState()
+        .projects.find((one) => one.id === projectId)?.reachable;
+      if (!reachable) {
+        useMutationStore
+          .getState()
+          .raise({ message: MISSING_TERMINAL_FOLDER, tone: "danger" });
+        return undefined;
+      }
+      restartingIds.current.add(id);
+      const ticket = group.tickets?.[id];
+      const size = { cols: 80, rows: 24 };
+      try {
+        const { id: fresh } = await (ticket
+          ? createTerminal(projectId, size, ticket)
+          : createTerminal(projectId, size));
+        if (closingIds.current.has(id) || closedIds.current.has(id)) {
+          // Closed while the new shell was starting: nothing shows it.
+          void closeTerminal(fresh).catch(() => {});
+          return undefined;
+        }
+        setTerminals((current) => {
+          const owner = current[projectId];
+          if (!owner?.ids.includes(id)) return current;
+          return {
+            ...current,
+            [projectId]: replaceTerminal(owner, id, fresh),
+          };
+        });
+        // `setTerminals` applies at once, so the ref says whether the new
+        // shell took the row. If the row went meanwhile, nothing shows it,
+        // and the ended one was closed with its row.
+        if (!terminalsNow.current[projectId]?.ids.includes(fresh)) {
+          void closeTerminal(fresh).catch(() => {});
+          return undefined;
+        }
+        // The ended shell is only a screen now; the host forgets it. One the
+        // host no longer holds (4.2) has nothing to forget.
+        const held = hostHolds(id);
+        forgetShell(id);
+        if (held) void closeTerminal(id).catch(() => {});
+        return fresh;
+      } catch (error) {
+        if (useLongClawStore.getState().activeProjectId === projectId)
+          setError(normalizeError(error));
+        return undefined;
+      } finally {
+        restartingIds.current.delete(id);
+        closedIds.current.delete(id);
+      }
+    },
+    [setTerminals, setError, hostHolds, forgetShell],
+  );
+  const restartTerminal = useCallback(
+    (id: string): Promise<string | undefined> =>
+      project ? replaceShell(project.id, id) : Promise.resolve(undefined),
+    [project, replaceShell],
+  );
+  /**
+   * Return in a pane (3.8, 4.2): restarts an ended or stopped shell, and
+   * nothing while the host is still being asked whether it holds the shell,
+   * which a handover may yet answer yes to.
+   */
+  const restartLive = useCallback(
+    (id: string) => {
+      if (lost.has(id)) return;
+      void restartTerminal(id);
+    },
+    [lost, restartTerminal],
+  );
+  /**
+   * What the host lost while the app was closed (4.2; ticket § Surviving
+   * restarts), settled once its project is known: a fresh shell in its
+   * place, with its name, ticket and tab, and a note saying so; or, where
+   * the project's folder is missing or the shell was already dead, a dead
+   * shell (3.9; review of scene I), which only closes. A shell that cannot
+   * be started again says why, and its row offers Restart Shell.
+   */
+  const relaunching = useRef(new Set<string>());
+  useEffect(() => {
+    if (!TERMINALS || relaunch.length === 0) return;
+    const waiting: TerminalPlace[] = [];
+    const settled = (id: string) =>
+      setReattaching((current) => {
+        if (!current.has(id)) return current;
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      });
+    for (const entry of relaunch) {
+      const { projectId, id } = entry;
+      if (relaunching.current.has(id)) continue;
+      const owner = projects.find((one) => one.id === projectId);
+      if (!owner) {
+        waiting.push(entry);
+        continue;
+      }
+      const group = terminalsNow.current[projectId];
+      if (!group?.ids.includes(id)) {
+        settled(id);
+        continue;
+      }
+      if (group.dead?.includes(id) || !owner.reachable) {
+        setTerminals((current) => {
+          const held = current[projectId];
+          if (!held || held.dead?.includes(id)) return current;
+          return {
+            ...current,
+            [projectId]: { ...held, dead: [...(held.dead ?? []), id] },
+          };
+        });
+        hostless.change([id]);
+        settled(id);
+        continue;
+      }
+      relaunching.current.add(id);
+      // The host does not hold it, so nothing asks the host to close it.
+      hostless.change([id]);
+      void replaceShell(projectId, id).then((fresh) => {
+        relaunching.current.delete(id);
+        if (fresh) renewed.change([fresh]);
+        else if (terminalsNow.current[projectId]?.ids.includes(id)) {
+          stopped.change([id]);
+          unstarted.change([id]);
+        }
+        settled(id);
+      });
+    }
+    setRelaunch((current) =>
+      current.length === waiting.length ? current : waiting,
+    );
+  }, [relaunch, projects, replaceShell, setTerminals]);
+  /**
+   * The host closed a pane's stream before its shell's exit (4.2): it
+   * crashed, or handed its terminals to a newer host. Only a list made after
+   * can say which, so the pane keeps its screen and says it is reconnecting
+   * until one answers: a terminal the host still holds attaches again, and
+   * one it does not stopped with the host. "Can't tell" is never "gone": a
+   * host that does not answer is asked again each second, and after a few
+   * tries the reason is shown while it is still asked.
+   */
+  const askingLost = useRef(false);
+  const mounted = useRef(true);
+  const askAgain = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      window.clearTimeout(askAgain.current);
+    };
+  }, []);
+  /**
+   * The terminals the sidebar held when a list was asked for (`knew`) that
+   * the host's answer does not hold (4.2): their shells went with a crashed
+   * host. Each is stopped, and dead where its project's folder is missing
+   * (3.9), and host-less, so no pane ever attaches to it. What is already
+   * settled, still reconnecting at launch, starting again or closing is
+   * left alone.
+   */
+  const markGone = useCallback(
+    (knew: readonly string[], held: ReadonlySet<string>) => {
+      const listed = new Set(storedTerminalIds(terminalsNow.current));
+      const gone = knew.filter(
+        (id) =>
+          listed.has(id) &&
+          !held.has(id) &&
+          !stopped.has(id) &&
+          !hostless.has(id) &&
+          !reattachingNow.current.has(id) &&
+          !restartingIds.current.has(id) &&
+          !closingIds.current.has(id),
+      );
+      if (gone.length === 0) return;
+      // Host-less is one fact for every one of them, mounted or not: a pane
+      // that saw the host go keeps its screen while it stays mounted, and
+      // any pane mounted for it later attaches nothing (`TerminalPane`).
+      stopped.change(gone);
+      hostless.change(gone);
+      // A shell that went while its project's folder is missing is dead,
+      // and stays dead once the folder is found (3.9).
+      setTerminals((current) => {
+        let next = current;
+        for (const [projectId, group] of Object.entries(current)) {
+          const owner = useLongClawStore
+            .getState()
+            .projects.find((one) => one.id === projectId);
+          if (owner?.reachable !== false) continue;
+          const dead = gone.filter(
+            (id) => group.ids.includes(id) && !group.dead?.includes(id),
+          );
+          if (dead.length === 0) continue;
+          next = {
+            ...next,
+            [projectId]: { ...group, dead: [...(group.dead ?? []), ...dead] },
+          };
+        }
+        return next;
+      });
+    },
+    [stopped, hostless, setTerminals],
+  );
+  markGoneNow.current = markGone;
+  const askLost = useCallback(() => {
+    if (askingLost.current) return;
+    askingLost.current = true;
+    let attempt = 0;
+    const ask = () => {
+      if (!mounted.current) return;
+      attempt += 1;
+      // Only what was lost before the list was asked for: a pane lost after
+      // may have been listed by the host that went.
+      const asked = [...lost.now.current];
+      const knew = storedTerminalIds(terminalsNow.current);
+      void listTerminals().then(
+        (list) => {
+          askingLost.current = false;
+          if (!mounted.current) return;
+          const held = new Set(list.map((summary) => summary.id));
+          // A terminal closed while the list was asked for has no row to
+          // say anything on.
+          const listed = new Set(storedTerminalIds(terminalsNow.current));
+          const back = asked.filter((id) => held.has(id) && listed.has(id));
+          lost.change([], asked);
+          // Every terminal the host went without, not only the panes that
+          // saw it go: another project's have no pane mounted.
+          markGone(knew, held);
+          if (back.length > 0)
+            setReattached((current) => {
+              const next = { ...current };
+              for (const id of back) next[id] = (next[id] ?? 0) + 1;
+              return next;
+            });
+          if (lost.now.current.size > 0) askLost();
+        },
+        (error) => {
+          if (!mounted.current) return;
+          const failure = normalizeError(error);
+          if (attempt === REATTACH_ATTEMPTS || !failure.recoverable)
+            setError(failure);
+          if (!failure.recoverable) {
+            // Not a host that is coming back: each pane attaches again and
+            // says what it meets, as a launch that gives up does (4.1).
+            askingLost.current = false;
+            const asked = [...lost.now.current];
+            lost.change([], asked);
+            setReattached((current) => {
+              const next = { ...current };
+              for (const id of asked) next[id] = (next[id] ?? 0) + 1;
+              return next;
+            });
+            return;
+          }
+          askAgain.current = window.setTimeout(ask, REATTACH_RETRY_MS);
+        },
+      );
+    };
+    ask();
+  }, [markGone, setError]);
+  const paneLost = useCallback(
+    (id: string) => {
+      // A host-less pane is told its stream is over as it mounts: there is
+      // nothing to ask the host.
+      if (hostless.has(id)) return;
+      lost.change([id]);
+      askLost();
+    },
+    [askLost, hostless],
+  );
+  const showLog = useCallback(() => {
+    void showTerminalLog().catch((error) => setError(normalizeError(error)));
+  }, [setError]);
+  /**
+   * What _Remove from app_ says it will close (3.9): the project's live
+   * terminals, by the names the sidebar shows. Nothing with the flag off,
+   * which keeps the dialog's release body.
+   */
+  const removalTerminals = useCallback(
+    (projectId: string) => {
+      if (!TERMINALS) return undefined;
+      const group = terminals[projectId];
+      return removalLines(
+        group?.ids ?? [],
+        summaries,
+        (id) =>
+          group?.names?.[id] ?? automaticFor(group, id, summaries.get(id)),
+      );
+    },
+    [terminals, summaries],
+  );
+  /**
+   * Removing a project stops its shells and forgets its terminals (3.9; ticket
+   * § Projects that move or go away). Run once the removal has landed, so a
+   * removal that fails stops nothing. A close already under way is left to
+   * finish; a restart still starting closes its new shell when it lands, as
+   * it does after any close. Nothing of a project's terminals outlives it:
+   * the `TerminalStore` (4.1) forgets them with the write this change makes,
+   * and the host's resume records (6.1) will be dropped here too.
+   */
+  const stopProjectTerminals = useCallback(
+    (projectId: string) => {
+      // As last changed, not as this render saw them: the removal is
+      // awaited, and a restart or start that lands meanwhile changes the ids.
+      const group = terminalsNow.current[projectId];
+      if (!group) return;
+      setTerminals((current) => {
+        if (!(projectId in current)) return current;
+        const rest = { ...current };
+        delete rest[projectId];
+        return rest;
+      });
+      for (const id of group.ids) {
+        if (closingIds.current.has(id)) continue;
+        if (restartingIds.current.has(id)) closedIds.current.add(id);
+        if (!hostHolds(id)) continue;
+        void closeTerminal(id).catch((error) =>
+          setError(normalizeError(error)),
+        );
+      }
+    },
+    [setError, hostHolds],
+  );
+  /**
+   * ⌘W's close (LC-291a 3.6). A terminal running anything asks first; the
+   * host is asked at the press, so a job started a moment ago counts. What
+   * is closed leaves its project's list and its name, and the tab moves to
+   * the terminal that took its place, or to Board.
+   */
+  const [closing, setClosing] = useState<{ id: string; name: string }>();
+  /** Bumped by each close, for the effect below to move focus after it. */
+  const [closedCount, setClosedCount] = useState(0);
+  const finishClose = useCallback(
+    (id: string) => {
+      const projectId = Object.keys(terminals).find((key) =>
+        terminals[key].ids.includes(id),
+      );
+      // A shell the host no longer holds (4.2) has nothing to stop there.
+      void (hostHolds(id) ? closeTerminal(id) : Promise.resolve())
+        .then(
+          () => {
+            if (restartingIds.current.has(id)) closedIds.current.add(id);
+            forgetShell(id);
+            setTerminals((current) => {
+              const owner = projectId && current[projectId];
+              if (!projectId || !owner) return current;
+              const names = { ...owner.names };
+              delete names[id];
+              const linked = { ...owner.tickets };
+              delete linked[id];
+              const ticketNames = { ...owner.ticketNames };
+              delete ticketNames[id];
+              return {
+                ...current,
+                [projectId]: {
+                  ids: owner.ids.filter((one) => one !== id),
+                  selected: tabAfterClose(owner.ids, id, owner.selected),
+                  names,
+                  tickets: linked,
+                  ticketNames,
+                  dead: owner.dead?.filter((one) => one !== id),
+                },
+              };
+            });
+            setClosedCount((count) => count + 1);
+          },
+          (error) => setError(normalizeError(error)),
+        )
+        .finally(() => closingIds.current.delete(id));
+    },
+    [terminals, setError, hostHolds, forgetShell],
+  );
+  const requestClose = useCallback(
+    (id: string) => {
+      if (!TERMINALS || closingIds.current.has(id)) return;
+      closingIds.current.add(id);
+      // Nothing runs on a shell the host no longer holds (4.2).
+      if (!hostHolds(id)) {
+        finishClose(id);
+        return;
+      }
+      const row = terminalRows.find((one) => one.id === id);
+      void listTerminals().then(
+        (list) => {
+          const summary = list.find((one) => one.id === id);
+          if (closeNeedsWarning(summary))
+            setClosing({ id, name: row?.name ?? automaticName(summary) });
+          else finishClose(id);
+        },
+        (error) => {
+          closingIds.current.delete(id);
+          setError(normalizeError(error));
+        },
+      );
+    },
+    [finishClose, setError, terminalRows, hostHolds],
+  );
+  /** The warning's Cancel: the terminal stays, and can be closed again. */
+  const cancelClose = useCallback((id: string) => {
+    closingIds.current.delete(id);
+    setClosing(undefined);
+  }, []);
+  /** The renewed note's dismissal (4.2). */
+  const dismissRenewed = useCallback(
+    (id: string) => renewed.change([], [id]),
+    [renewed],
+  );
+  /** The warning's Close: the terminal goes. */
+  const confirmClose = useCallback(
+    (id: string) => {
+      setClosing(undefined);
+      finishClose(id);
+    },
+    [finishClose],
+  );
+  return {
+    terminals,
+    tabs,
+    selectedTerminal,
+    selectTab,
+    summaries,
+    terminalRows,
+    selectedRow,
+    renameTerminal,
+    moveTerminal,
+    startTerminal,
+    newTerminal,
+    reattaching,
+    reattached,
+    lostIds,
+    hostlessIds,
+    renewedIds,
+    unstartedIds,
+    dismissRenewed,
+    restartTerminal,
+    restartLive,
+    paneLost,
+    showLog,
+    removalTerminals,
+    stopProjectTerminals,
+    closing,
+    closedCount,
+    requestClose,
+    cancelClose,
+    confirmClose,
+  };
+}
