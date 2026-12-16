@@ -783,6 +783,52 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     expect(screen.queryByRole("button", { name: "Show Log" })).toBeNull();
   });
 
+  it("stops every terminal the host went without, another project's too, and closes it without the host (4.2)", async () => {
+    vi.mocked(api.readTerminalStore).mockResolvedValue({
+      version: 1,
+      projects: {
+        "project-1": {
+          selected: "t1",
+          terminals: [stored.projects["project-1"].terminals[2]],
+        },
+        "project-2": {
+          selected: "b1",
+          terminals: [
+            {
+              ...stored.projects["project-1"].terminals[2],
+              id: "b1",
+              name: "bravo shell",
+              layout: leaf("b1"),
+            },
+          ],
+        },
+      },
+    });
+    vi.mocked(api.listTerminals).mockResolvedValue([live("t1"), live("b1")]);
+    await openAlpha();
+    await screen.findByRole("group", { name: "dev server" });
+    // The host crashed: only Alpha's pane is mounted to see it go.
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    act(() => pane.lost.get("dev server")?.());
+    expect(await screen.findByText(STOPPED)).toBeTruthy();
+    const rail = screen.getByRole("navigation", { name: "Projects" });
+    fireEvent.click(within(rail).getByRole("button", { name: "Bravo, ⌘2" }));
+    const bravo = await screen.findByRole("navigation", { name: "Bravo" });
+    expect(
+      await within(bravo).findByRole("button", {
+        name: "bravo shell, The shell stopped unexpectedly",
+      }),
+    ).toBeTruthy();
+    // Its banner, and no pane attaching to a shell the host does not hold.
+    expect(await screen.findByText(STOPPED)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show Log" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "bravo shell" })).toBeNull();
+    fireEvent.keyDown(document, { key: "w", metaKey: true });
+    await waitFor(() => expect(rows(bravo)).toEqual([]));
+    expect(api.closeTerminal).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("closes a stopped shell without asking the host (4.2)", async () => {
     const column = await reattachedOne();
     vi.mocked(api.listTerminals).mockResolvedValue([]);
@@ -1868,7 +1914,19 @@ describe("starting a terminal from a ticket (LC-291a 3.7)", () => {
       id: `t${++created}`,
       pid: created,
     }));
-    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    // The host lists every shell it started (4.2: one it does not list
+    // went with a crashed host).
+    vi.mocked(api.listTerminals).mockImplementation(async () =>
+      Array.from({ length: created }, (_, index) => ({
+        id: `t${index + 1}`,
+        exited: false,
+        title: null,
+        cwd: null,
+        command: null,
+        running: false,
+        exitCode: null,
+      })),
+    );
     withTicketLC1();
   });
   afterEach(() => {
@@ -2094,6 +2152,17 @@ describe("starting a terminal from a ticket (LC-291a 3.7)", () => {
         new Promise((resolve) =>
           pending.push((id) => resolve({ id, pid: pending.length })),
         ),
+    );
+    vi.mocked(api.listTerminals).mockImplementation(async () =>
+      ["t1", "t2"].map((id) => ({
+        id,
+        exited: false,
+        title: null,
+        cwd: null,
+        command: null,
+        running: false,
+        exitCode: null,
+      })),
     );
     const panel = await openLC1();
     // Both asked for before the host answers either.

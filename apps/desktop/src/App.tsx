@@ -793,6 +793,12 @@ export function App() {
   const [reattaching, setReattaching] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
+  const reattachingNow = useRef(reattaching);
+  reattachingNow.current = reattaching;
+  /** `markGone`, below, for the sidebar's poll, which is set up before it. */
+  const markGoneNow = useRef<
+    (knew: readonly string[], held: ReadonlySet<string>) => void
+  >(() => {});
   /**
    * What the host lost while the app was closed (LC-291a 4.2), waiting for
    * the projects to be known: a shell in a project whose folder is there
@@ -812,6 +818,9 @@ export function App() {
   /** New shells in the place of ones that stopped while the app was closed
    *  (4.2), until the note saying so is dismissed. */
   const [renewedIds, renewed] = useIdSet();
+  /** Lost shells whose new shell could not be started (4.2): stopped, but
+   *  not by a crash, so the host's log has nothing to say of them. */
+  const [unstartedIds, unstarted] = useIdSet();
   /** How often each terminal's pane has attached again after a handover
    *  (4.2): its key, so the pane mounts afresh and takes the snapshot. */
   const [reattached, setReattached] = useState<Record<string, number>>({});
@@ -824,10 +833,10 @@ export function App() {
    *  replaced (4.2). */
   const forgetShell = useCallback(
     (id: string) => {
-      for (const set of [stopped, hostless, renewed, lost])
+      for (const set of [stopped, hostless, renewed, lost, unstarted])
         set.change([], [id]);
     },
-    [stopped, hostless, renewed, lost],
+    [stopped, hostless, renewed, lost, unstarted],
   );
   useEffect(() => {
     if (!TERMINALS) return;
@@ -948,10 +957,14 @@ export function App() {
   useEffect(() => {
     if (!TERMINALS || !anyTerminals) return;
     let live = true;
-    const ask = () =>
+    const ask = () => {
+      // What the sidebar held when it asked: a terminal started since may
+      // not be in the answer, and is not taken for gone.
+      const knew = storedTerminalIds(terminalsNow.current);
       void listTerminals().then(
         (list) => {
           if (!live) return;
+          markGoneNow.current(knew, new Set(list.map((summary) => summary.id)));
           setSummaries((current) =>
             sameSummaries(current, list)
               ? current
@@ -962,6 +975,7 @@ export function App() {
         // own trouble is said by the pane that meets it.
         () => {},
       );
+    };
     ask();
     const timer = window.setInterval(ask, TERMINAL_NAMES_EVERY_MS);
     return () => {
@@ -1302,8 +1316,10 @@ export function App() {
       void replaceShell(projectId, id).then((fresh) => {
         relaunching.current.delete(id);
         if (fresh) renewed.change([fresh]);
-        else if (terminalsNow.current[projectId]?.ids.includes(id))
+        else if (terminalsNow.current[projectId]?.ids.includes(id)) {
           stopped.change([id]);
+          unstarted.change([id]);
+        }
         settled(id);
       });
     }
@@ -1330,6 +1346,59 @@ export function App() {
       window.clearTimeout(askAgain.current);
     };
   }, []);
+  /**
+   * The terminals the sidebar held when a list was asked for (`knew`) that
+   * the host's answer does not hold (4.2): their shells went with a crashed
+   * host. Each is stopped, and dead where its project's folder is missing
+   * (3.9). One whose pane is mounted keeps its screen; any other, in a
+   * project not open, has none to keep and attaches nothing. What is
+   * already settled, still reconnecting at launch, starting again or
+   * closing is left alone.
+   */
+  const markGone = useCallback(
+    (knew: readonly string[], held: ReadonlySet<string>) => {
+      const listed = new Set(storedTerminalIds(terminalsNow.current));
+      const gone = knew.filter(
+        (id) =>
+          listed.has(id) &&
+          !held.has(id) &&
+          !stopped.has(id) &&
+          !hostless.has(id) &&
+          !reattachingNow.current.has(id) &&
+          !restartingIds.current.has(id) &&
+          !closingIds.current.has(id),
+      );
+      if (gone.length === 0) return;
+      const activeId = useLongClawStore.getState().activeProjectId;
+      const open = new Set(
+        activeId ? (terminalsNow.current[activeId]?.ids ?? []) : [],
+      );
+      stopped.change(gone);
+      hostless.change(gone.filter((id) => !open.has(id)));
+      // A shell that went while its project's folder is missing is dead,
+      // and stays dead once the folder is found (3.9).
+      setTerminals((current) => {
+        let next = current;
+        for (const [projectId, group] of Object.entries(current)) {
+          const owner = useLongClawStore
+            .getState()
+            .projects.find((one) => one.id === projectId);
+          if (owner?.reachable !== false) continue;
+          const dead = gone.filter(
+            (id) => group.ids.includes(id) && !group.dead?.includes(id),
+          );
+          if (dead.length === 0) continue;
+          next = {
+            ...next,
+            [projectId]: { ...group, dead: [...(group.dead ?? []), ...dead] },
+          };
+        }
+        return next;
+      });
+    },
+    [stopped, hostless, setTerminals],
+  );
+  markGoneNow.current = markGone;
   const askLost = useCallback(() => {
     if (askingLost.current) return;
     askingLost.current = true;
@@ -1340,6 +1409,7 @@ export function App() {
       // Only what was lost before the list was asked for: a pane lost after
       // may have been listed by the host that went.
       const asked = [...lost.now.current];
+      const knew = storedTerminalIds(terminalsNow.current);
       void listTerminals().then(
         (list) => {
           askingLost.current = false;
@@ -1348,33 +1418,11 @@ export function App() {
           // A terminal closed while the list was asked for has no row to
           // say anything on.
           const listed = new Set(storedTerminalIds(terminalsNow.current));
-          const gone = asked.filter((id) => !held.has(id) && listed.has(id));
           const back = asked.filter((id) => held.has(id) && listed.has(id));
           lost.change([], asked);
-          stopped.change(gone);
-          // A shell that went while its project's folder is missing is dead,
-          // and stays dead once the folder is found (3.9).
-          setTerminals((current) => {
-            let next = current;
-            for (const [projectId, group] of Object.entries(current)) {
-              const owner = useLongClawStore
-                .getState()
-                .projects.find((one) => one.id === projectId);
-              if (owner?.reachable !== false) continue;
-              const dead = gone.filter(
-                (id) => group.ids.includes(id) && !group.dead?.includes(id),
-              );
-              if (dead.length === 0) continue;
-              next = {
-                ...next,
-                [projectId]: {
-                  ...group,
-                  dead: [...(group.dead ?? []), ...dead],
-                },
-              };
-            }
-            return next;
-          });
+          // Every terminal the host went without, not only the panes that
+          // saw it go: another project's have no pane mounted.
+          markGone(knew, held);
           if (back.length > 0)
             setReattached((current) => {
               const next = { ...current };
@@ -1406,7 +1454,7 @@ export function App() {
       );
     };
     ask();
-  }, [setTerminals, setError]);
+  }, [markGone, setError]);
   const paneLost = useCallback(
     (id: string) => {
       lost.change([id]);
@@ -4128,7 +4176,7 @@ export function App() {
                           // The host's log explains a crash, not a shell
                           // that could not be started again (4.2).
                           onShowLog={
-                            hostlessIds.has(row.id) ? undefined : showLog
+                            unstartedIds.has(row.id) ? undefined : showLog
                           }
                           onDismiss={() => {
                             renewed.change([], [row.id]);
