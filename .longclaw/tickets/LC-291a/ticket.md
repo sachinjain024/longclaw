@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-16T13:40:08.174Z
+updated_at: 2026-12-16T13:51:47.480Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -514,7 +514,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 4.2 Restart: logout/reboot restores fresh shells in place; host crash banner with Restart Shell and Show Log (narrowed: the banner's Resume {agent} moved to 6.3, as resume records arrive with 6.1) <!-- longclaw:item=ck_c2b29bee -->
 - [ ] 4.2a Terminals: copy review of life.reboot.shell (changed in 4.2: no old output is kept, and a logout, an unseen crash, or a crash left stopped before ⌘Q looks the same as a restart), life.crash.log.nohome (new in 4.2), life.crash's second use, a lost shell whose new shell could not be started, and status.stopped.long, which says nothing of Return although Return restarts a stopped shell since 4.2 (the rail rule says a stopped shell's words say what Return does); needs the user's approval before the flag lifts <!-- longclaw:item=ck_fdb77d02 -->
 - [x] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals, and typing latency now that a pane sends input one command at a time (batch input if it shows; PR #125) <!-- longclaw:item=ck_b5c96ca0 -->
-- [ ] 4.3a Restart: re-run perf:terminal at 60 Hz (4.3's run was at 30 Hz in Low Power Mode) and, if the shown pane still paints after 750 ms with 20 terminals, attach the shown pane first and the hidden ones after its snapshot is drawn (alone it painted in 153 ms; with 19 hidden panes parsing beside it, about 1.3 s) <!-- longclaw:item=ck_d0b99a40 -->
+- [ ] 4.3a Restart: attach the shown pane first and the hidden ones after its snapshot is drawn, so a relaunch with 20 terminals paints the shown one within 750 ms (alone it painted in 153 ms; beside 19 hidden panes, each parsing a 2.7 MB Channel message and its snapshot on the main thread, about 1.3 s: it tracks the pane count, not the frame rate); confirm with perf:terminal at 60 Hz, as 4.3's run was at 30 Hz in Low Power Mode <!-- longclaw:item=ck_d0b99a40 -->
 - [ ] 4.4 Terminals: move the terminal lifecycle out of App.tsx into a useTerminalLifecycle hook (store read and write, reattach, relaunch, lost and stopped shells, restart and close; 3.6–4.2 code, about 376 lines from 4.2 alone), with no change in behaviour, before 5.1 adds splits (deferred from PR #146's review) <!-- longclaw:item=ck_4671a73e -->
 - [ ] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers; split layout, sizes and focused pane kept in the TerminalStore (a split layout kind beside 4.1's pane) and restored on launch (moved from 4.1); note a pre-5.1 build moves a store holding splits aside <!-- longclaw:item=ck_401f4b87 -->
 - [ ] 6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only; the host keeps each terminal's agent status (needs you, working, done) from its events and lists it (moved from 3.8) <!-- longclaw:item=ck_269e6b8f -->
@@ -2805,6 +2805,22 @@ changes:
   - field: checklist.ck_d0b99a40.moved
     from: "42"
     to: "31"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ebbfc4d1
+kind: update
+occurred_at: 2026-12-16T13:51:47.480Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d0b99a40.text
+    from: "4.3a Restart: re-run perf:terminal at 60 Hz (4.3's run was at 30 Hz in Low Power Mode) and, if the shown pane still paints after 750 ms with 20 terminals, attach the shown pane first and the hidden ones after its snapshot is drawn (alone it painted in 153 ms; with 19 hidden panes parsing beside it, about 1.3 s)"
+    to: "4.3a Restart: attach the shown pane first and the hidden ones after its snapshot is drawn, so a relaunch with 20 terminals paints the shown one within 750 ms (alone it painted in 153 ms; beside 19 hidden panes, each parsing a 2.7 MB Channel message and its snapshot on the main thread, about 1.3 s: it tracks the pane count, not the frame rate); confirm with perf:terminal at 60 Hz, as 4.3's run was at 30 Hz in Low Power Mode"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

@@ -9,9 +9,11 @@
  *   --new <path>   the host build receiving (default: this checkout's)
  *   --self-test    the old host closes each PTY before sending it, the
  *                  close case's host closes a shell alone and misses its
- *                  background job, and the restart case's host closes a
- *                  terminal's PTY when the app's connection goes; passes only
- *                  if the probe sees each shell lost and the job left behind.
+ *                  background job, and the restart case runs against a host
+ *                  that closes a terminal's PTY when the app's connection
+ *                  goes and then one whose snapshot drops the scrollback;
+ *                  passes only if the probe sees each shell lost, the job
+ *                  left behind and the scrollback missing from the screen.
  *                  Needs debug builds, since release builds ignore the
  *                  sabotage.
  */

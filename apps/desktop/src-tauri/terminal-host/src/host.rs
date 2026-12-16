@@ -797,7 +797,14 @@ impl Terminal {
     fn attach(&self, connection: u64, sender: Sender<Outgoing>) {
         let mut state = self.state.lock().unwrap();
         let limit = MAX_FRAME as usize - TITLE_ROOM;
-        let mut repaint = snapshot_within(&mut state.term, SCROLLBACK, limit);
+        // `probe:terminal --self-test`: a reattach that loses the scrollback,
+        // which the restart case's screen-match row must see.
+        let scrollback = if handoff::sabotage("snapshot-without-scrollback") {
+            0
+        } else {
+            SCROLLBACK
+        };
+        let mut repaint = snapshot_within(&mut state.term, scrollback, limit);
         if let Some(title) = self.title.lock().unwrap().as_deref() {
             let title: String = title.chars().take(TITLE_CHARS).collect();
             repaint.extend_from_slice(format!("\x1b]2;{title}\x07").as_bytes());

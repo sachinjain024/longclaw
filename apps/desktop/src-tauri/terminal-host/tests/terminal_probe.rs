@@ -34,9 +34,11 @@
 //!   snapshot holds every line the app's pane held when it quit, scrollback
 //!   included, in order,
 //!   followed by the ticks it missed and nothing else, and the stream carries
-//!   on from the last of them. Under `--self-test` the host closes a
-//!   terminal's PTY when the connection attached to it goes, and the case
-//!   must see the shell lost.
+//!   on from the last of them. `--self-test` runs it twice: once with a host
+//!   that closes a terminal's PTY when the connection attached to it goes,
+//!   where the case must see the shell lost, and once with a host whose
+//!   snapshot leaves the scrollback out, where the shell survives and the
+//!   screen-match row must go red.
 //!
 //! The builds come from `LONGCLAW_PROBE_OLD_HOST` and `LONGCLAW_PROBE_NEW_HOST`,
 //! both this build by default. With `LONGCLAW_PROBE_SELF_TEST=1` the old host
@@ -468,15 +470,28 @@ impl Screen {
     }
 }
 
-/// The restart case: each check that failed, as a sentence.
-fn restart() -> Vec<String> {
+/// The restart case against a host broken at `sabotage`, if any: each check
+/// that failed, as a sentence.
+fn restart(sabotage: Option<&str>) -> Vec<String> {
     let build = build("LONGCLAW_PROBE_NEW_HOST");
-    println!("restart: {}", build.display());
-    let dir = std::env::temp_dir().join(format!("lctpr-{}", std::process::id()));
+    println!(
+        "restart: {}{}",
+        build.display(),
+        sabotage
+            .map(|s| format!(" (sabotage: {s})"))
+            .unwrap_or_default()
+    );
+    // A folder per run: the self-test runs this case twice in one process.
+    static RUNS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "lctpr-{}-{}",
+        std::process::id(),
+        RUNS.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+    ));
     let socket = dir.join(SOCKET);
     let mut command = host(&build, &dir);
-    if self_test() {
-        command.env("LONGCLAW_TERMINAL_HOST_SABOTAGE", "close-on-disconnect");
+    if let Some(sabotage) = sabotage {
+        command.env("LONGCLAW_TERMINAL_HOST_SABOTAGE", sabotage);
     }
     let _run = Run {
         dir: dir.clone(),
@@ -577,16 +592,25 @@ fn restart() -> Vec<String> {
 #[test]
 #[ignore = "run by `npm run probe:terminal`"]
 fn probe_restart() {
-    let findings = restart();
-    if self_test() {
-        assert!(
-            !findings.is_empty(),
-            "self-test: the PTY closed with the app and the probe saw nothing wrong"
-        );
-        println!("self-test: the probe saw the shell lost with the app, as it must");
-    } else {
+    if !self_test() {
+        let findings = restart(None);
         assert!(findings.is_empty(), "restart failed: {findings:#?}");
+        return;
     }
+    let findings = restart(Some("close-on-disconnect"));
+    assert!(
+        !findings.is_empty(),
+        "self-test: the PTY closed with the app and the probe saw nothing wrong"
+    );
+    println!("self-test: the probe saw the shell lost with the app, as it must");
+    let findings = restart(Some("snapshot-without-scrollback"));
+    let row = |start: &str| findings.iter().any(|f| f.starts_with(start));
+    assert!(
+        row("the screen matches") && !row("the shell survived"),
+        "self-test: the snapshot lost its scrollback and the screen-match row did not \
+         catch it alone: {findings:#?}"
+    );
+    println!("self-test: the screen-match row saw the scrollback lost, as it must");
 }
 
 #[test]

@@ -226,9 +226,11 @@ one reattaches 1.5 s later. It passes only if the shell kept its pid, the
 counter kept going while nothing was attached, the stream carries on from the
 snapshot's last tick, and the screen matches — replayed into a screen model,
 the snapshot holds exactly the lines the app's pane held when it quit,
-scrollback included, then the ticks it missed. Under `--self-test` the host
-closes a terminal's PTY when the connection attached to it goes, and the case
-must see the shell lost.
+scrollback included, then the ticks it missed. `--self-test` runs it twice:
+with a host that closes a terminal's PTY when the connection attached to it
+goes, where the case must see the shell lost, and with a host whose reattach
+snapshot leaves the scrollback out, where the shell survives and the
+screen-match row alone must go red.
 
 `npm run perf:terminal` (LC-291a 4.3) is the spec's throughput-and-reattach
 gate, plus the typing latency of a pane whose session sends input one command
@@ -261,6 +263,11 @@ each from an existing one:
 | Webview: all 20 panes drawn           | ≤ 2,500 ms    | the large-project load budget                    |
 | Webview: keydown → echo painted       | ≤ 50 ms p95   | the input → paint budget                         |
 | Webview: keydown → its command sent   | ≤ 16.7 ms p95 | one frame; over it, batch input                  |
+
+The host half also reports how long a burst key waited behind the one before
+it, and holds it to no budget: the queue that makes keys wait is the
+webview's (`terminalSession.ts`), so the batch-input decision is the last row
+above, the one measured where the queue lives.
 
 The one hop neither half holds is the WKWebView IPC transport, which only the
 built app can time. `--round-trip=<ms>` adds a figure for it to the stub's

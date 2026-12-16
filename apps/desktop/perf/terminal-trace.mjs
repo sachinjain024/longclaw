@@ -195,6 +195,10 @@ const reset = (page) =>
   });
 
 async function webviewHalf(report) {
+  // Two percentiles, on purpose. The round trip is what makes keys wait on
+  // each other, so the stub takes the host's p95, the pessimistic side of the
+  // question the run answers. The echo only adds to each key's own delay, so
+  // it takes the median: the echo less the command it waited on.
   const roundTrip = report.inputCommand.p95 + EXTRA_ROUND_TRIP_MS;
   const echo = Math.max(0, report.echo.p50 - report.inputCommand.p50);
   const panes = Number(PANES ?? report.terminals);
