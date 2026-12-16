@@ -14,7 +14,8 @@
  * app chords leaves the pane, every other key is stopped at it, and xterm
  * leaves the kept chords alone so the shell does not see them too. ⌘F opens
  * the scrollback search over the pane. Once the shell has ended, Return
- * starts a new one in its place (3.8), as the header says.
+ * starts a new one in its place (3.8), as the header says. A host that goes
+ * first (4.2) leaves the screen as it was, for the app to say why.
  *
  * There is deliberately no seam between this and xterm.js (spec § Testing
  * Decisions): the renderer is a library, checked in a real WebKit by `npm run
@@ -88,6 +89,12 @@ export function TerminalView(props: {
   /** Return in an ended shell: a new shell in its place (3.8). Absent for a
    *  dead shell, which never starts again (3.9). */
   onRestart?: () => void;
+  /**
+   * The host went before the shell did (4.2): it crashed, or handed over.
+   * The pane keeps its screen and takes no more input; the app asks the
+   * host whether it still holds the shell, and says what happened.
+   */
+  onLost?: () => void;
   ref?: Ref<TerminalViewHandle>;
 }) {
   const { session, onOpenLink, ref, active } = props;
@@ -102,6 +109,8 @@ export function TerminalView(props: {
   openLink.current = onOpenLink;
   const restart = useRef(props.onRestart);
   restart.current = props.onRestart;
+  const lostHandler = useRef(props.onLost);
+  lostHandler.current = props.onLost;
 
   const find: TerminalViewHandle["find"] = (query, direction, options) =>
     (direction === "next"
@@ -164,6 +173,10 @@ export function TerminalView(props: {
       );
       // Whether the stream is over: Return then restarts the shell (3.8).
       let ended = false;
+      // Whether the host went first (4.2): the pane is a screen, Tab leaves
+      // it for the banner over it, and Return restarts the shell once the
+      // app has found it stopped.
+      let lost = false;
       // A kept chord is the app's alone: ⌥⌘← must not also be an arrow.
       term.attachCustomKeyEventHandler((event) => {
         if (ended && isRestartKey(event)) {
@@ -175,6 +188,13 @@ export function TerminalView(props: {
         // for the shell: ⇧Tab reaches its banner's Close Terminal, the one
         // control it has.
         if (ended && !restart.current && event.key === "Tab") return false;
+        // A stopped shell restarts on Return as an ended one does (4.2); the
+        // app ignores it while it is still asking whether the host holds it.
+        if (lost && isRestartKey(event)) {
+          if (event.type === "keydown") restart.current?.();
+          return false;
+        }
+        if (lost) return event.key === "Tab" ? false : !xtermSkipsKey(event);
         return !xtermSkipsKey(event);
       });
       term.open(element);
@@ -196,9 +216,14 @@ export function TerminalView(props: {
       // is drawing at the host's size and fits once it is drawn.
       const player = framePlayer(term, () => fitAddon.fit());
       const detach = session.attach((frame) => {
-        if (player.play(frame) === "exited") {
+        const played = player.play(frame);
+        if (played === "exited") {
           term.options.disableStdin = true;
           ended = true;
+        } else if (played === "lost") {
+          term.options.disableStdin = true;
+          lost = true;
+          lostHandler.current?.();
         }
       });
       // A tab that is not showing is `display: none`. Fitting it would tell

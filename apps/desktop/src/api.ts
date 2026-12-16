@@ -588,6 +588,14 @@ export async function openTerminalLink(url: string): Promise<void> {
   return invoke("terminal_open_link", { url });
 }
 
+/**
+ * The crash banner's _Show Log_ (LC-291a 4.2): the terminal host's log, kept
+ * in Application Support, opened in the app macOS opens a `.log` with.
+ */
+export async function showTerminalLog(): Promise<void> {
+  return invoke("terminal_show_log");
+}
+
 export async function reportVisibleUi(probe: VisibleUiProbe): Promise<void> {
   await invoke("report_visible_ui", { probe });
 }

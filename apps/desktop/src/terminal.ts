@@ -11,7 +11,9 @@ import type { ITheme } from "@xterm/xterm";
 /**
  * One frame of a pane's output `Channel`, as `terminal.rs` serializes it: a
  * `snapshot` first, then `output`, then `exit` last. The bytes are raw
- * terminal output; a frame may end inside a UTF-8 character.
+ * terminal output; a frame may end inside a UTF-8 character. `lost` ends the
+ * stream instead of `exit` when the host went first (LC-291a 4.2): it crashed
+ * or handed over, and only a list can say which.
  */
 export type TerminalFrame =
   | {
@@ -21,7 +23,8 @@ export type TerminalFrame =
   | { event: "output"; data: { bytes: number[] } }
   /** _Clear Terminal_ ran in the host (LC-291a 3.3). */
   | { event: "cleared" }
-  | { event: "exit"; data: { code: number | null; signal: number | null } };
+  | { event: "exit"; data: { code: number | null; signal: number | null } }
+  | { event: "lost" };
 
 /** A size in cells, the host's own `Size`. */
 export interface TerminalSize {
@@ -56,8 +59,9 @@ export interface FrameTarget {
 
 /** Plays a pane's frames into xterm, and decides when the pane may fit. */
 export interface FramePlayer {
-  /** Applies one frame; `exited` says the stream is over. */
-  play(frame: TerminalFrame): "open" | "exited";
+  /** Applies one frame; `exited` says the shell is over, and `lost` that
+   *  the stream is with the shell's fate unknown (4.2). */
+  play(frame: TerminalFrame): "open" | "exited" | "lost";
   /** Fits the pane to its box, unless a snapshot is still being drawn. */
   fit(): void;
 }
@@ -100,6 +104,8 @@ export function framePlayer(target: FrameTarget, fit: () => void): FramePlayer {
           return "open";
         case "exit":
           return "exited";
+        case "lost":
+          return "lost";
       }
     },
     fit() {

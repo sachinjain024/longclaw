@@ -24,7 +24,7 @@
  *   npm run a11y:audit                 # rows A1–A9, over the release build's sidebar
  *   npm run a11y:audit -- --only=A3    # one row while it is being written
  *   npm run a11y:audit -- --self-test  # break the build, expect the rows to fail
- *   npm run a11y:audit:terminals       # A10–A16, over a build with the terminals flag on
+ *   npm run a11y:audit:terminals       # A10–A17, over a build with the terminals flag on
  */
 
 import { mkdirSync } from "node:fs";
@@ -56,13 +56,13 @@ const TICKETS = Number(argument("tickets", "600"));
  * The npm script builds and runs in one environment, so the variable that
  * turned the flag on for `vite build` is the one read here. A flag-on build
  * has the rail where A2 and A8 walk the Starred and Local rows, so it runs its
- * own rows, A10 to A16, and a flag-off build runs the rest.
+ * own rows, A10 to A17, and a flag-off build runs the rest.
  */
 const TERMINALS_BUILD = process.env.LONGCLAW_TERMINALS === "1";
 const ONLY = argument(
   "only",
   TERMINALS_BUILD
-    ? "A10,A11,A12,A13,A14,A15,A16"
+    ? "A10,A11,A12,A13,A14,A15,A16,A17"
     : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
 ).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
@@ -3498,6 +3498,165 @@ async function auditUnreachableTerminals(browser) {
   }
 }
 
+/* ---------- A17: a shell that went with a crashed host (LC-291a 4.2) ---------- */
+
+const STOPPED_SHELL =
+  "keyboard-focus-map.md:380-383 — a stopped shell's banner has Restart Shell and Show Log, which ⇧Tab from the pane reaches";
+
+/**
+ * The terminal host crashes while the app is open, from the keyboard alone.
+ * Every pane's stream closes with no exit and the host that comes back
+ * holds none of them (`crashHost`, `stubs/core.ts`): the pane says its
+ * shell stopped and keeps its screen, and `⇧Tab` from it reaches the
+ * banner's _Show Log_, then _Restart Shell_, which puts a new shell in the
+ * row's place with focus in its pane.
+ */
+async function auditStoppedShell(browser) {
+  row(
+    "A17",
+    "A host crash: the stopped shell's banner is reached from its pane",
+  );
+  const { context, page } = await board(browser, {
+    query: { projects: "3", terminals: "1" },
+    // The banner's buttons never act on a key: nothing is restarted.
+    selfTest: (target) =>
+      target.evaluate(() => {
+        window.addEventListener(
+          "keydown",
+          (event) => {
+            if (event.target?.closest?.(".term-banner")) {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+            }
+          },
+          true,
+        );
+      }),
+  });
+  const ids = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(".terminal-row")].map(
+        (one) => one.dataset.terminalId,
+      ),
+    );
+  const waitFor = (predicate, arg) =>
+    page.waitForFunction(predicate, arg, { timeout: 5000 }).then(
+      () => true,
+      () => false,
+    );
+  const STOPPED = "This terminal's shell stopped unexpectedly.";
+  try {
+    if (!(await builtWithTerminals(page))) return;
+    await page.keyboard.press("Meta+t");
+    const opened = await waitFor(
+      () =>
+        document.querySelectorAll(".terminal-row").length === 1 &&
+        !!document.activeElement?.closest(".terminal-view"),
+    );
+    if (!opened) {
+      check(
+        "⌘T opens a terminal with focus in its pane",
+        false,
+        "",
+        STOPPED_SHELL,
+      );
+      return;
+    }
+    await settle(page);
+
+    await page.evaluate(() => window.crashHost?.());
+    const said = await waitFor(
+      (text) =>
+        document.querySelector(".term-banner .term-banner-text")
+          ?.textContent === text,
+      STOPPED,
+    );
+    const header = await textOf(page, ".terminal-header .term-state");
+    const rowSays = await textOf(page, ".terminal-row .tab-exit");
+    const kept = await page.evaluate(
+      () =>
+        !!document.querySelector(
+          ".terminal-stage:not([hidden]) .terminal-view",
+        ),
+    );
+    check(
+      "the pane says its shell stopped, keeps its screen, and the row and header say so",
+      said &&
+        header === "The shell stopped unexpectedly" &&
+        rowSays === "stopped" &&
+        kept,
+      `banner=${said} header=${JSON.stringify(header)} row=${JSON.stringify(rowSays)} paneKept=${kept}`,
+      STOPPED_SHELL,
+    );
+
+    // Away to another project and back: the pane mounts again for a shell
+    // the host does not hold, attaches nothing, and refuses nothing.
+    await page.keyboard.press("Meta+2");
+    await settle(page);
+    await page.keyboard.press("Meta+1");
+    const back = await waitFor(
+      (text) =>
+        document.querySelector(".term-banner .term-banner-text")
+          ?.textContent === text &&
+        !!document.activeElement?.closest(".terminal-view"),
+      STOPPED,
+    );
+    await settle(page);
+    const refusal = await page.evaluate(
+      () => document.querySelector('[role="alert"]')?.textContent ?? null,
+    );
+    check(
+      "leaving the project and coming back keeps the banner, with the pane focused and no refusal",
+      back && refusal === null,
+      `banner=${back} alert=${JSON.stringify(refusal)} focus=${where(await focused(page))}`,
+      STOPPED_SHELL,
+    );
+
+    // Focus is in the pane, as the project's open tab mounts it.
+    const inPane = await page.evaluate(
+      () => !!document.activeElement?.closest(".terminal-view"),
+    );
+    await page.keyboard.press("Shift+Tab");
+    const onLog = await page.evaluate(
+      () =>
+        document.activeElement?.closest(".term-banner") !== null &&
+        document.activeElement?.textContent === "Show Log",
+    );
+    const atLog = where(await focused(page));
+    await page.keyboard.press("Enter");
+    const shown = await waitFor(() => (window.logShown ?? 0) === 1);
+    check(
+      "⇧Tab from the pane reaches Show Log, which opens the log",
+      inPane && onLog && shown,
+      `inPane=${inPane} focus=${atLog} logShown=${await page.evaluate(() => window.logShown ?? 0)}`,
+      STOPPED_SHELL,
+    );
+
+    await page.keyboard.press("Shift+Tab");
+    const onRestart = await page.evaluate(
+      () =>
+        document.activeElement?.closest(".term-banner") !== null &&
+        document.activeElement?.textContent === "Restart Shell",
+    );
+    const atRestart = where(await focused(page));
+    await page.keyboard.press("Enter");
+    const restarted = await waitFor(
+      () =>
+        document.querySelector(".terminal-row")?.dataset.terminalId === "t2" &&
+        !document.querySelector(".term-banner") &&
+        !!document.activeElement?.closest(".terminal-view"),
+    );
+    check(
+      "Restart Shell puts a new shell in the row's place, with focus in its pane",
+      onRestart && restarted,
+      `focus=${atRestart} rows=${JSON.stringify(await ids())} now=${where(await focused(page))}`,
+      STOPPED_SHELL,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 const AUDITS = [
   ["A1", auditLifecycle],
   ["A2", auditFocusOrder],
@@ -3515,6 +3674,7 @@ const AUDITS = [
   ["A14", auditTicketTerminals],
   ["A15", auditEndedShell],
   ["A16", auditUnreachableTerminals],
+  ["A17", auditStoppedShell],
 ];
 
 async function main() {

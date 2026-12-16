@@ -194,8 +194,10 @@ impl HostClient {
 
     /// Attach a pane to terminal `id`: its snapshot reaches `sink` before this
     /// returns, then the live stream follows on a thread of its own until the
-    /// shell exits, the pane detaches or `sink` stops listening. A pane that
-    /// attaches to a terminal another pane holds takes it over.
+    /// shell exits, the pane detaches or `sink` stops listening. A host that
+    /// goes first, by crashing or handing over, ends it with
+    /// [`TerminalFrame::Lost`] (4.2). A pane that attaches to a terminal
+    /// another pane holds takes it over.
     ///
     /// Answers the attachment, which [`HostClient::detach`] names: a detach
     /// that arrives after a newer pane took the terminal over leaves it be.
@@ -249,14 +251,23 @@ impl HostClient {
         }
         let panes = Arc::clone(&self.panes);
         thread::spawn(move || {
-            stream_frames(&mut stream, &mut sink);
+            let ended = stream_frames(&mut stream, &mut sink);
             let _ = stream.shutdown(Shutdown::Both);
-            let mut panes = panes.lock().unwrap();
-            if panes
-                .get(&id)
-                .is_some_and(|pane| pane.attachment == attachment)
-            {
-                panes.remove(&id);
+            let current = {
+                let mut panes = panes.lock().unwrap();
+                let current = panes
+                    .get(&id)
+                    .is_some_and(|pane| pane.attachment == attachment);
+                if current {
+                    panes.remove(&id);
+                }
+                current
+            };
+            // A detach and a newer pane both take the pane out of the map
+            // before they close its connection, so a stream that ends while
+            // the pane is still the terminal's was closed by the host (4.2).
+            if ended == StreamEnd::Closed && current {
+                sink(TerminalFrame::Lost);
             }
         });
         Ok(attachment)
@@ -382,9 +393,20 @@ impl HostClient {
     }
 }
 
+/// Why a pane's stream ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StreamEnd {
+    /// The shell exited, and the pane was told.
+    Exited,
+    /// Nobody is listening any more.
+    Unheard,
+    /// The connection closed with no exit: the host went, or the pane let go.
+    Closed,
+}
+
 /// Forward a pane's stream to `sink` until the shell exits, the connection
-/// ends or nobody is listening.
-fn stream_frames(stream: &mut UnixStream, sink: &mut FrameSink) {
+/// ends or nobody is listening, and say which.
+fn stream_frames(stream: &mut UnixStream, sink: &mut FrameSink) -> StreamEnd {
     while let Ok(Some(frame)) = read_frame(stream) {
         let frame = match frame.decode::<Message>() {
             Ok(Message::Output { .. }) => TerminalFrame::Output {
@@ -393,7 +415,7 @@ fn stream_frames(stream: &mut UnixStream, sink: &mut FrameSink) {
             Ok(Message::Cleared { .. }) => TerminalFrame::Cleared,
             Ok(Message::Exit { code, signal, .. }) => {
                 sink(TerminalFrame::Exit { code, signal });
-                return;
+                return StreamEnd::Exited;
             }
             Ok(Message::Error(error)) => {
                 eprintln!("longclaw: the terminal host refused a pane's request: {error:?}");
@@ -402,9 +424,10 @@ fn stream_frames(stream: &mut UnixStream, sink: &mut FrameSink) {
             Ok(_) | Err(_) => continue,
         };
         if !sink(frame) {
-            return;
+            return StreamEnd::Unheard;
         }
     }
+    StreamEnd::Closed
 }
 
 fn answers_within(dir: &Path, patience: Duration) -> bool {
@@ -971,6 +994,84 @@ mod tests {
             "a second host was started"
         );
         drop(held);
+    }
+
+    /// A host that answers one pane's attach with a snapshot and goes when
+    /// `crash` is sent, as a crashed one does: its connection closes with no
+    /// exit.
+    fn host_that_goes_after_the_snapshot(dir: &Path) -> mpsc::Sender<()> {
+        let held = claim(dir).expect("the folder is ours");
+        let (crash, crashed) = mpsc::channel::<()>();
+        thread::spawn(move || {
+            let claim = held;
+            for connection in claim.listener.incoming() {
+                let Ok(mut stream) = connection else { return };
+                let Ok(Some(_hello)) = read_frame(&mut stream) else {
+                    continue;
+                };
+                let hello = Message::Hello {
+                    protocol_version: PROTOCOL_VERSION,
+                    handoff: false,
+                };
+                write_frame(&mut stream, &hello, b"").unwrap();
+                let Ok(Some(frame)) = read_frame(&mut stream) else {
+                    continue;
+                };
+                if let Ok(Request::Attach { id }) = frame.decode::<Request>() {
+                    let snapshot = Message::Snapshot { id, size: SIZE };
+                    write_frame(&mut stream, &snapshot, b"screen").unwrap();
+                    // The crash: the stream closes, and no exit is sent.
+                    let _ = crashed.recv();
+                    drop(stream);
+                    return;
+                }
+            }
+        });
+        crash
+    }
+
+    #[test]
+    fn a_host_that_goes_before_the_shell_ends_the_pane_with_lost() {
+        let dir = folder();
+        let crash = host_that_goes_after_the_snapshot(&dir);
+        let client = HostClient::new(dir, Box::new(|| Ok(())));
+        let (sink, frames) = frame_sink();
+        client.attach("t1", sink).unwrap();
+        crash.send(()).unwrap();
+        assert!(matches!(
+            frames.recv_timeout(WAIT),
+            Ok(TerminalFrame::Snapshot { .. })
+        ));
+        assert_eq!(frames.recv_timeout(WAIT).unwrap(), TerminalFrame::Lost);
+        // The last frame: the pane is let go of, and its input refused.
+        assert!(frames.recv_timeout(WAIT).is_err());
+        let refused = client.input("t1", b"x").unwrap_err();
+        assert_eq!(refused.code, ErrorCode::NotFound);
+    }
+
+    #[test]
+    fn a_pane_that_lets_go_or_is_taken_over_is_never_told_lost() {
+        let (client, _) = client();
+        let terminal = client.create(SIZE, None, None).unwrap();
+        let (sink, detached) = frame_sink();
+        let first = client.attach(&terminal.id, sink).unwrap();
+        client.detach(&terminal.id, first);
+        let (sink, taken) = frame_sink();
+        client.attach(&terminal.id, sink).unwrap();
+        let (sink, frames) = frame_sink();
+        client.attach(&terminal.id, sink).unwrap();
+        assert!(matches!(
+            frames.recv_timeout(WAIT),
+            Ok(TerminalFrame::Snapshot { .. })
+        ));
+        for (pane, older) in [("detached", detached), ("taken over", taken)] {
+            // Each older pane's frames run out without a `lost`.
+            let seen: Vec<_> = older.iter().collect();
+            assert!(
+                !seen.contains(&TerminalFrame::Lost),
+                "the {pane} pane was told lost: {seen:?}"
+            );
+        }
     }
 
     #[test]

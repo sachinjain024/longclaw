@@ -124,7 +124,8 @@ export function TerminalHeader(props: {
 /**
  * The header's status (ticket § Tabs; review of scene B): no words on screen,
  * only for a screen reader, except an ended shell's, which say that Return
- * starts a new one, or for a dead shell (3.9) only that it exited. The agent
+ * starts a new one, or for a dead shell (3.9) only that it exited, and a
+ * stopped one's (4.2), which the banner over the pane goes on from. The agent
  * statuses' marks arrive with their hooks (6.1, 6.2); a running command and an
  * idle shell have none.
  */
@@ -132,7 +133,7 @@ function HeaderStatus(props: { state: TerminalState }) {
   const words = statusWords(props.state);
   return (
     <span className="term-state">
-      {props.state.kind === "exited" ? (
+      {props.state.kind === "exited" || props.state.kind === "stopped" ? (
         <span>{words}</span>
       ) : (
         <span className="visually-hidden">{words}</span>
@@ -198,7 +199,7 @@ function SplitIcon(props: { axis: "vertical" | "horizontal" }) {
   );
 }
 
-function CloseIcon() {
+export function CloseIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
       <path

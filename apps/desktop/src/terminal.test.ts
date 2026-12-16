@@ -17,7 +17,7 @@ import {
 const frames = (
   ipcContractJson as unknown as {
     terminalFrames: Record<
-      "snapshot" | "output" | "cleared" | "exit",
+      "snapshot" | "output" | "cleared" | "exit" | "lost",
       TerminalFrame
     >;
   }
@@ -167,6 +167,13 @@ describe("a pane's output frames (LC-291a)", () => {
   it("ends the stream on exit and writes nothing", () => {
     const { target, calls } = recorder();
     expect(framePlayer(target, () => {}).play(frames.exit)).toBe("exited");
+    expect(calls).toEqual([]);
+  });
+
+  it("ends the stream when the host goes first, keeping the screen (4.2)", () => {
+    const { target, calls } = recorder();
+    expect(framePlayer(target, () => {}).play(frames.lost)).toBe("lost");
+    // Nothing is reset or written: the screen stays as it was.
     expect(calls).toEqual([]);
   });
 });

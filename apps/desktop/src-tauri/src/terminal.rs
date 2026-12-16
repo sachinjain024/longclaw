@@ -17,7 +17,8 @@ use serde::Serialize;
 use crate::core::{AppError, AppResult, ErrorCode};
 
 /// One frame of a pane's output `Channel` (spec § IPC): a `snapshot` first,
-/// then `output` frames, then an `exit` last. A channel belongs to one pane,
+/// then `output` frames, then an `exit` last, or `lost` when the host went
+/// first. A channel belongs to one pane,
 /// so a frame carries no terminal id.
 ///
 /// The bytes cross as the architecture probe's `chunk` carries them (ADR
@@ -49,6 +50,11 @@ pub enum TerminalFrame {
         code: Option<i32>,
         signal: Option<i32>,
     },
+    /// The host's end of the stream closed before the shell's exit came
+    /// (LC-291a 4.2): the host crashed, or handed its terminals to a newer
+    /// one. The last frame. Which it was is for a list to say: the pane asks
+    /// whether the host still holds the terminal before saying it stopped.
+    Lost,
 }
 
 /// The longest link a pane hands over: past any real address, short of a
@@ -255,5 +261,10 @@ mod json_contract_tests {
                 signal: None,
             },
         );
+    }
+
+    #[test]
+    fn json_contract_terminal_lost() {
+        assert_contract("lost", TerminalFrame::Lost);
     }
 }

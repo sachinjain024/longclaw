@@ -150,43 +150,48 @@ export function storedTerminalIds(
   return Object.values(terminals).flatMap((group) => group.ids);
 }
 
+/** A terminal and the project it belongs to (4.2). */
+export type TerminalPlace = { projectId: string; id: string };
+
 /**
- * The sidebar's terminals less any the host no longer holds: what a
- * reattach finds. A project whose last tab went is back on Board. Returns
- * `terminals` itself when nothing went.
- *
- * A terminal the host has forgotten is forgotten here too, for now: bringing
- * one back as a fresh shell in its place after a logout or restart of the
- * Mac is 4.2's.
+ * The terminals the sidebar holds that the host does not (LC-291a 4.2), in
+ * sidebar order with the project each belongs to: what a reattach finds gone.
+ * The shells stopped while the app was closed — a logout, a restart of the
+ * Mac, or the host crashing with nobody watching — and each comes back as a
+ * fresh shell in its place, or dead where its project's folder is missing.
  */
-export function keepLive(
+export function notHeld(
   terminals: Record<string, ProjectTerminals>,
-  live: ReadonlySet<string>,
-): Record<string, ProjectTerminals> {
-  if (storedTerminalIds(terminals).every((id) => live.has(id)))
-    return terminals;
-  const kept = (record?: Record<string, string>) =>
-    record &&
-    Object.fromEntries(Object.entries(record).filter(([id]) => live.has(id)));
-  const next: Record<string, ProjectTerminals> = {};
-  for (const [projectId, group] of Object.entries(terminals)) {
-    if (group.ids.every((id) => live.has(id))) {
-      next[projectId] = group;
-      continue;
-    }
-    next[projectId] = {
-      ids: group.ids.filter((id) => live.has(id)),
-      selected:
-        group.selected !== undefined && live.has(group.selected)
-          ? group.selected
-          : undefined,
-      names: kept(group.names),
-      tickets: kept(group.tickets),
-      ticketNames: kept(group.ticketNames),
-      dead: group.dead?.filter((id) => live.has(id)),
-    };
-  }
-  return next;
+  held: ReadonlySet<string>,
+): TerminalPlace[] {
+  return Object.entries(terminals).flatMap(([projectId, group]) =>
+    group.ids.filter((id) => !held.has(id)).map((id) => ({ projectId, id })),
+  );
+}
+
+/**
+ * `group` with `fresh` in `id`'s place (3.8, 4.2): its position, the tab if
+ * it was on it, the name given it, and the ticket it was started for. What
+ * `id` was is left to whoever closes it.
+ */
+export function replaceTerminal(
+  group: ProjectTerminals,
+  id: string,
+  fresh: string,
+): ProjectTerminals {
+  const moved = <T>(record?: Record<string, T>) => {
+    if (!record || !(id in record)) return record;
+    const { [id]: value, ...rest } = record;
+    return { ...rest, [fresh]: value };
+  };
+  return {
+    ids: group.ids.map((one) => (one === id ? fresh : one)),
+    selected: group.selected === id ? fresh : group.selected,
+    names: moved(group.names),
+    tickets: moved(group.tickets),
+    ticketNames: moved(group.ticketNames),
+    dead: group.dead,
+  };
 }
 
 /**

@@ -67,6 +67,13 @@ export function terminalSession(
   id: string,
   onError: (error: AppError) => void,
   ipc: TerminalIpc = tauriIpc,
+  /**
+   * Whether the host may still hold the shell, read when the pane attaches
+   * (4.2). When not — it went with a crashed host, or was never started
+   * again — the pane attaches nothing and is told at once that its stream is
+   * over, as a pane whose host went is, so it is inert rather than refused.
+   */
+  attachable: () => boolean = () => true,
 ): TerminalSession {
   const run = (command: string, args: Record<string, unknown>) =>
     ipc.invoke(command, { id, ...args }).catch((error: unknown) => {
@@ -96,6 +103,10 @@ export function terminalSession(
 
   return {
     attach(onFrame) {
+      if (!attachable()) {
+        onFrame({ event: "lost" });
+        return () => {};
+      }
       // The channel is made only for an attach that is sent: Tauri keeps its
       // callback until the app ends the channel, and the app never sees one
       // a pane let go of while it waited.
