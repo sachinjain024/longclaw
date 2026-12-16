@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-16T10:21:02.919Z
+updated_at: 2026-12-16T10:32:56.533Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -315,7 +315,7 @@ The prototype review ran on PR #113 and settled on 2026-12-03 with all twelve sc
 
 ## Copy deck
 
-The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (approved 2026-12-16) and one refusal added in 3.7 (approved 2026-12-16), two status rows added in 3.8 (approved 2026-12-16) and two rows added in 3.9 (approved 2026-12-16), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
+The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (approved 2026-12-16) and one refusal added in 3.7 (approved 2026-12-16), two status rows added in 3.8 (approved 2026-12-16) and two rows added in 3.9 (approved 2026-12-16) and one toast added in 4.1 (`life.store.failed`, **not yet approved**: its copy needs the user's approval before the flag lifts, checklist 4.1a), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
 
 | id | kind | where | text | status |
 | --- | --- | --- | --- | --- |
@@ -459,6 +459,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `life.crash.resume` | button | Crash banner, agent terminals | Resume {agent} | new |
 | `life.crash.restart` | button | Crash banner | Restart Shell | new |
 | `life.crash.log` | button | Crash banner | Show Log | new |
+| `life.store.failed` | toast | Once a session, when the terminals' layout cannot be saved to the TerminalStore (4.1); the shared write-error shape, `{action} failed for {file}. {why}` | Saving your terminals' layout failed for terminals.json. {why} | new |
 | `life.reboot.agent` | banner | A terminal after a logout or restart of the Mac, agent resumed | Your Mac restarted. {agent} was resumed where it left off. | new |
 | `life.reboot.shell` | banner | A terminal after a logout or restart of the Mac | Your Mac restarted, so this is a new shell. The output above is from before. | new |
 | `life.banner.dismiss` | aria-label | Banner close | Dismiss | new |
@@ -508,6 +509,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 3.8 Terminals: row statuses for an ended shell (dims, exited N or plain exited when there is no code; Return in its pane or Restart Shell starts a new one) and a running command, and the exit code in the ticket's terminal menu (narrowed: the agent statuses and the rail's badge moved to 6.1 and 6.2) <!-- longclaw:item=ck_6497018b -->
 - [x] 3.9 Terminals: removing a project stops its terminals; unreachable project keeps live shells, blocks new ones <!-- longclaw:item=ck_6d4b7394 -->
 - [x] 4.1 Restart: reattach on launch, restore project, tab, focused terminal, scrollback (host snapshot); TerminalStore with each terminal's one-pane layout (narrowed: split layout and sizes moved to 5.1, as splits do not exist yet) <!-- longclaw:item=ck_1912329a -->
+- [ ] 4.1a Terminals: copy review of life.store.failed (the toast when the TerminalStore cannot be written, added in 4.1); needs the user's approval before the flag lifts <!-- longclaw:item=ck_29f0c6ce -->
 - [ ] 4.2 Restart: logout/reboot restores fresh shells in place; host crash banner with Resume or Restart shell and Show log <!-- longclaw:item=ck_c2b29bee -->
 - [ ] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals, and typing latency now that a pane sends input one command at a time (batch input if it shows; PR #125) <!-- longclaw:item=ck_b5c96ca0 -->
 - [ ] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers; split layout, sizes and focused pane kept in the TerminalStore (a split layout kind beside 4.1's pane) and restored on launch (moved from 4.1); note a pre-5.1 build moves a store holding splits aside <!-- longclaw:item=ck_401f4b87 -->
@@ -2519,6 +2521,51 @@ changes:
   - field: checklist.ck_401f4b87.text
     from: "5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers"
     to: "5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers; split layout, sizes and focused pane kept in the TerminalStore (a split layout kind beside 4.1's pane) and restored on launch (moved from 4.1); note a pre-5.1 build moves a store holding splits aside"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_0c97957e
+kind: update
+occurred_at: 2026-12-16T10:32:50.898Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7cc35b43
+kind: update
+occurred_at: 2026-12-16T10:32:56.478Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_29f0c6ce.added
+    to: "4.1a Terminals: copy review of life.store.failed (the toast when the TerminalStore cannot be written, added in 4.1); needs the user's approval before the flag lifts"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a3a105d1
+kind: update
+occurred_at: 2026-12-16T10:32:56.533Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_29f0c6ce.moved
+    from: "39"
+    to: "27"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
