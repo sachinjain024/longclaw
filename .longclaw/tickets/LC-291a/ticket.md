@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-16T06:51:26.584Z
+updated_at: 2026-12-16T09:01:51.829Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -498,13 +498,13 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 3.3 Terminals: sidebar list, automatic names, rename, reorder, row menu, pane menu, Clear terminal <!-- longclaw:item=ck_626541b6 -->
 - [x] 3.4 Terminals: tabs (⌃Tab, ⌘⇧[ ], ⌘K Tabs group), one-row terminal header, ticket panel beside a terminal; probe:header <!-- longclaw:item=ck_e48bef39 -->
 - [x] 3.5 Terminals: keyboard ownership (fixed app list, Ctrl and Esc to the shell, Option types characters); ⌘F finds in the scrollback (the search add-on is loaded in 3.1) <!-- longclaw:item=ck_e1482749 -->
-- [ ] 3.5a Terminals: copy review of the nine new term.find.* rows in the copy deck (⌘F search bar, added in 3.5) <!-- longclaw:item=ck_a47e46fc -->
+- [x] 3.5a Terminals: copy review of the nine new term.find.* rows in the copy deck (⌘F search bar, added in 3.5) <!-- longclaw:item=ck_a47e46fc -->
 - [ ] 3.5b Terminals: manual check of the ⌘F field with a real Japanese IME in the built app — Return commits a candidate without stepping, Esc cancels it without closing the bar <!-- longclaw:item=ck_e4f75a5e -->
 - [x] 3.6 Terminals: ⌘W pane/terminal close with running warning; Board not closable; Close Window loses ⌘W; ⌘⌥Q Quit and Stop All Terminals <!-- longclaw:item=ck_00d0318c -->
 - [ ] 3.6a Terminals: manual check of the native menu in a running app with the terminals flag on — ⌘W beeps on Board, Close Window has no shortcut (and with no key window), ⌥⌘Q Quit and Stop All Terminals <!-- longclaw:item=ck_d77a6222 -->
 - [x] 3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (type icon, points, checklist pie) and labels row <!-- longclaw:item=ck_03c4e070 -->
 - [ ] 3.7a Terminals: re-run perf:board and perf:list with the terminals flag on at 60 Hz and quote the numbers (3.7's runs were at 30 Hz, so not comparable) <!-- longclaw:item=ck_ac936b7e -->
-- [ ] 3.7b Terminals: copy review of ticket.term.refused and a browser check of the card's type icon and points (3.7's test data had neither) <!-- longclaw:item=ck_7f42bd68 -->
+- [ ] 3.7b Terminals: browser check of the card's type icon and points (3.7's test data had neither); ticket.term.refused copy approved 2026-12-16 <!-- longclaw:item=ck_7f42bd68 -->
 - [x] 3.8 Terminals: row statuses for an ended shell (dims, exited N or plain exited when there is no code; Return in its pane or Restart Shell starts a new one) and a running command, and the exit code in the ticket's terminal menu (narrowed: the agent statuses and the rail's badge moved to 6.1 and 6.2) <!-- longclaw:item=ck_6497018b -->
 - [x] 3.9 Terminals: removing a project stops its terminals; unreachable project keeps live shells, blocks new ones <!-- longclaw:item=ck_6d4b7394 -->
 - [ ] 4.1 Restart: reattach on launch, restore project, tab, focus, splits and sizes, scrollback; TerminalStore <!-- longclaw:item=ck_1912329a -->
@@ -2436,4 +2436,25 @@ changes:
 ### Claude Code updated this ticket
 
 3.9 built behind the terminals flag. Removing a project (Settings' danger zone, or the unreachable screen) now names its live terminals in the dialog (remove.body changed, remove.terminals, with the first four named and the rest counted) and, once the removal has landed, closes every one of its terminals in the host and forgets them; a removal that fails stops nothing, and a shell still starting when its project goes is closed when it lands. An unreachable project keeps its live shells listed and open, and refuses new ones (already so since 3.2; restart now reads reachability at the press). A shell seen ended while its project is unreachable is dead, for good, even once the folder is found: its header reads status.exited.dead, Return starts nothing, its row menu drops Restart Shell, and a banner over its pane (gone.dead) offers Close Terminal, which ⇧Tab from the pane reaches. Two new deck rows for review: status.exited.dead.nocode and remove.terminals.more. Left for 4.1 and 6.1: dropping the TerminalStore entries and the host's resume records on removal, which do not exist yet. a11y:audit A16 walks it by keyboard.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4c8a40c2
+kind: update
+occurred_at: 2026-12-16T09:01:51.829Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_a47e46fc.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_7f42bd68.text
+    from: "3.7b Terminals: copy review of ticket.term.refused and a browser check of the card's type icon and points (3.7's test data had neither)"
+    to: "3.7b Terminals: browser check of the card's type icon and points (3.7's test data had neither); ticket.term.refused copy approved 2026-12-16"
+-->
+### Claude Code updated this ticket
+
+Copy review: the user approved the nine term.find.* rows (3.5) and ticket.term.refused (3.7) as written on 2026-12-16. 3.5a ticked; 3.7b narrowed to the browser check.
 <!-- /longclaw:event -->
