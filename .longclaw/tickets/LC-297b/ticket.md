@@ -1,0 +1,119 @@
+---
+format: longclaw.ticket/v1
+id: 1cccd88c-5d3a-4076-bd3d-01346b35eac5
+key: LC-297b
+title: Self-contained agent skills and a written dev workflow
+status: in_progress
+priority: none
+type: chore
+created_at: 2026-12-16T03:31:36.262Z
+updated_at: 2026-12-16T03:31:48.277Z
+---
+
+Shipping a ticket with agents leaned on skills that lived only in one contributor's ~/.claude (sj-ship-step, sj-review-pr, sj-address-pr-review, security-audit), so the loop could not be run from a fresh checkout, and the route from a rough idea to a merged PR (triage, grilling, spec, UX prototype, checklist plan, implementation, review) was written down nowhere. This ticket makes the repo self-contained: first-party proj- skills for the step-by-step ship loop and the PR review loop, security-audit vendored and tracked in skills-lock.json, the prototype skill renamed to the proj- prefix, a proj-qa that files LongClaw tickets instead of GitHub issues, and one workflow guide naming the command and skill for each stage. The commits ride on the LC-291a 3.8 branch for now and move to their own PR later.
+
+## Checklist
+
+- [x] Add proj-ship-step: one PR per step, builder and reviewer subagents, heartbeat check-ins; document it in CONTRIBUTING <!-- longclaw:item=ck_0f5996fd -->
+- [x] Add proj-review-pr and proj-address-pr-review, with proj- comment markers <!-- longclaw:item=ck_5f1a581b -->
+- [x] Vendor security-audit from cloudflare/security-audit-skill into .agents/skills, tracked in skills-lock.json <!-- longclaw:item=ck_c59579f3 -->
+- [x] proj-review-pr reviews with the repo's code-review skill and security-audit's diff review mode <!-- longclaw:item=ck_2f079d7f -->
+- [x] proj-address-pr-review checks its fixes with the code-review skill before pushing <!-- longclaw:item=ck_19d11201 -->
+- [ ] Rename lc-build-prototype to proj-build-prototype and re-point every reference <!-- longclaw:item=ck_7d7a169f -->
+- [ ] Add proj-qa, which files LongClaw tickets through the CLI instead of GitHub issues <!-- longclaw:item=ck_7caa5cfa -->
+- [ ] Write the dev workflow guide (idea to merged PR) and link it from AGENTS.md and CONTRIBUTING.md <!-- longclaw:item=ck_0f2a4201 -->
+- [ ] Move these commits off the LC-291a 3.8 branch into their own PR <!-- longclaw:item=ck_ee066b1b -->
+
+## Activity
+
+<!-- longclaw:event
+id: evt_6158ab54
+kind: create
+occurred_at: 2026-12-16T03:31:36.262Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code created this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_74a0e3c5
+kind: update
+occurred_at: 2026-12-16T03:31:48.193Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_0f5996fd.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_91c06947
+kind: update
+occurred_at: 2026-12-16T03:31:48.217Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_5f1a581b.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f4b0a528
+kind: update
+occurred_at: 2026-12-16T03:31:48.239Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c59579f3.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f70afdea
+kind: update
+occurred_at: 2026-12-16T03:31:48.257Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_2f079d7f.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_dc65e8f0
+kind: update
+occurred_at: 2026-12-16T03:31:48.277Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_19d11201.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->

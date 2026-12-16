@@ -1,6 +1,6 @@
 ---
 name: proj-address-pr-review
-description: Read the latest review comment on the current branch's pull request, address the feedback in code, push, and post what was done as a comment on the PR. Use when the user asks to address, fix or respond to PR review feedback, or types /proj-address-pr-review. Works in Claude Code and Grok; needs git and an authenticated gh.
+description: Read the latest review comment on the current branch's pull request, address the feedback in code, check the fixes with this repo's code-review skill, push, and post what was done as a comment on the PR. Use when the user asks to address, fix or respond to PR review feedback, or types /proj-address-pr-review. Works in Claude Code and Grok; needs git and an authenticated gh.
 argument-hint: "[PR number or URL, optional]"
 disable-model-invocation: true
 compatibility: Requires git and gh (GitHub CLI), logged in
@@ -62,6 +62,15 @@ branch, and nothing beyond it.
    force-push, never rewrite pushed history, never push to another branch,
    never skip hooks or failing tests to get green.
 
+   Before pushing, **review your own fixes with this repo's `code-review`
+   skill** (`.agents/skills/code-review/`). The fixed point is the head the
+   review looked at (the sha it names). The spec is the review's points
+   together with the PR's ticket or spec. If you cannot start subagents, run
+   its two axes yourself, one after the other. Fix what it finds that is in
+   this PR's scope, re-run the checks, and list anything else under "Left for
+   the reviewer". This catches a fix that breaks a repo rule before the next
+   review round has to.
+
 6. **Push** to the PR branch (`git push`). If the push is rejected, pull,
    re-run the checks, and push again once; if it still fails, report it and
    stop.
@@ -83,7 +92,8 @@ branch, and nothing beyond it.
    4. **Deferred:** where it will be tracked.
 
    ### Checks
-   The commands run and their results; anything not run, and why.
+   The commands run and their results, the `code-review` pass over the fixes
+   and what it found; anything not run, and why.
 
    ### Left for the reviewer
    Open questions and anything that needs their call.

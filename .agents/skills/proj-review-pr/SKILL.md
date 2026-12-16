@@ -1,6 +1,6 @@
 ---
 name: proj-review-pr
-description: Review the pull request for the current branch with the code-review-and-quality skill or this repo's code-review skill, run a scoped security scan with the security-audit skill, then post the review as a comment on the PR. Use when the user asks to review the PR or the current branch, or types /proj-review-pr. Works in Claude Code and Grok; needs git and an authenticated gh.
+description: Review the pull request for the current branch with this repo's code-review skill, run a diff-review security scan with this repo's security-audit skill, then post the review as a comment on the PR. Use when the user asks to review the PR or the current branch, or types /proj-review-pr. Works in Claude Code and Grok; needs git and an authenticated gh.
 argument-hint: "[PR number or URL, optional]"
 disable-model-invocation: true
 compatibility: Requires git and gh (GitHub CLI), logged in
@@ -32,27 +32,30 @@ first. Do not edit, commit or push code: this skill only reads and comments.
    project's own rules (`CLAUDE.md`, `AGENTS.md`, linked specs or plans in the
    PR description). A PR that cites a spec or plan is reviewed against it.
 
-4. **Review.** If the `agent-skills:code-review-and-quality` skill is
-   installed, invoke it by name and apply its five axes (correctness,
-   readability, architecture, security, performance) and its test-first
-   order. Otherwise, follow this repo's `code-review` skill: its Standards
-   axis (the repo's documented rules, including AGENTS.md's guards, probes
-   and tab-order rule) and its Spec axis (the ticket and its spec). If you
-   cannot start subagents, run both axes yourself in turn. Either way, label
-   each finding with these severities: Critical, Required, Optional or
-   Consider, Nit, FYI. Run the project's tests and build when they are cheap,
-   and say which you ran. Report only what you verified or can point to in
-   the diff; mark anything uncertain as such.
+4. **Review with this repo's `code-review` skill** (`.agents/skills/code-review/`).
+   Give it the PR's base branch as the fixed point (`origin/<baseRefName>`,
+   after a `git fetch`) and the ticket or spec the PR names as the spec
+   source. It runs two axes: Standards (the repo's documented rules,
+   including AGENTS.md's guards, probes and tab-order rule, plus its smell
+   baseline) and Spec (the ticket and its spec). If you cannot start
+   subagents (for example, because you are already one), run the two axes
+   yourself, one after the other, with the same instructions. Label each
+   finding with one of these severities: Critical (blocks the merge),
+   Required, Optional or Consider, Nit, FYI. A smell from the baseline is
+   at most Optional unless it breaks a documented rule. Run the project's
+   tests and build when they are cheap, and say which you ran. Report only
+   what you verified or can point to in the diff; mark anything uncertain as
+   such.
 
-5. **Run the security scan before writing the comment.** Load the
-   `security-audit` skill (user-level, from `~/.claude/skills/`). Use guidance mode,
-   scoped to the PR diff, profile `quick`. Do not start the six-phase full
-   audit, do not write audit files inside the repo, and do not probe live
-   services. A finding counts only when the skill's rules are met: a real
-   trust-boundary failure with a source trace. Put each confirmed finding in
-   Findings, most severe first, with `file:line`. Anything the scan cannot
-   settle goes under What I checked, not as a vulnerability. If the skill is
-   missing, say so in the comment and continue.
+5. **Run the security scan before writing the comment.** Use this repo's
+   `security-audit` skill (`.agents/skills/security-audit/`) in **diff review
+   mode**: follow its `DIFF-REVIEW.md` for the PR's diff against its base.
+   Do not start the full audit, do not write audit files inside the repo, do
+   not execute the code under review, and do not probe live services. A
+   finding counts only when the skill's rules are met: a real trust-boundary
+   failure with a source trace. Put each confirmed finding in Findings, most
+   severe first, with `file:line`. Anything the scan cannot settle goes under
+   What I checked, not as a vulnerability.
 
 6. **Write the comment** to a temp file (`mktemp`), in this shape. Start with
    the marker line exactly, so a later `/proj-address-pr-review` can recognise it:
@@ -72,7 +75,7 @@ first. Do not edit, commit or push code: this skill only reads and comments.
    2. **Optional:** ...
 
    ### Security scan
-   Scoped quick pass of the diff with `security-audit`. Confirmed findings are
+   Diff review of the PR with `security-audit`. Confirmed findings are
    numbered above. If there were none, say so.
 
    ### What I checked
@@ -103,4 +106,4 @@ first. Do not edit, commit or push code: this skill only reads and comments.
 - Be specific and honest: no padding, no praise that is not earned, no
   findings you could not trace to the diff.
 - The security scan finishes before the comment is posted. Do not post a
-  review that skipped it, unless the skill is missing and the comment says so.
+  review that skipped it.
