@@ -3,9 +3,11 @@
 //! detach, close, quitting with every terminal stopped, opening a link a
 //! pane was ⌘-clicked on, and reading and writing the `TerminalStore`.
 //!
-//! Each runs its work through `run_off_thread`: a plain Tauri command runs on
-//! the main thread, and these wait on the host's socket — or, for the first,
-//! on launchd starting the host.
+//! Each that waits on the host or the disk runs its work through
+//! `run_off_thread`: a plain Tauri command runs on the main thread, and these
+//! wait on the host's socket — or, for the first, on launchd starting the
+//! host — or on a file write. `terminal_store_read` only copies memory, so it
+//! answers where it is called.
 
 use std::sync::Arc;
 

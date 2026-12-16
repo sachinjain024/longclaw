@@ -56,6 +56,8 @@ vi.mock("./TerminalPane", () => ({
   default: (props: {
     id: string;
     name: string;
+    /** The open tab: the real pane focuses itself on open when it is. */
+    active?: boolean;
     onRestart?: (id: string) => void;
     ref?: Ref<unknown>;
   }) => {
@@ -67,7 +69,13 @@ vi.mock("./TerminalPane", () => ({
       find: () => false,
       clearFind: () => {},
     }));
-    return <div role="group" aria-label={props.name} />;
+    return (
+      <div
+        role="group"
+        aria-label={props.name}
+        data-active={String(Boolean(props.active))}
+      />
+    );
   },
 }));
 
@@ -535,10 +543,16 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     expect(
       within(column).getByRole("button", { name: "LC-1 · Keep me" }),
     ).toBeTruthy();
-    // The tab it was left on, its pane drawn and focused on open.
+    // The tab it was left on, its pane mounted active, which is what makes
+    // the real pane focus itself on open (`focusOnOpen={active}`); the
+    // other restored pane is mounted, not active.
     expect(
-      await screen.findByRole("group", { name: "dev server" }),
-    ).toBeTruthy();
+      (await screen.findByRole("group", { name: "dev server" })).dataset.active,
+    ).toBe("true");
+    expect(
+      screen.getByRole("group", { name: "LC-1 · Keep me", hidden: true })
+        .dataset.active,
+    ).toBe("false");
     expect(
       within(column)
         .getByRole("button", { name: "Board" })
