@@ -1,6 +1,6 @@
 ---
 name: proj-regression
-description: Run LongClaw's regression pass. The agent runs the gate, the WebKit probes, the keyboard audit and the visual matrix (and, at the full level, the self-tests, perf budgets and bundle probes), reruns a failure once to tell a regression from a flake, files each reproducible failure as a LongClaw ticket, and reports pass, fail and skip per check. Use when the user asks for a regression run, a QA pass by the agent, to check nothing broke before a release or after a big merge, or types /proj-regression.
+description: Run LongClaw's regression pass. The agent runs the gate, the WebKit probes, the keyboard audit and the visual matrix (and, at the full level, the self-tests, perf budgets and bundle probes), reruns a failure once to tell a regression from a flake, files each reproducible failure as a LongClaw ticket, and reports pass, fail and skip per check. Use when the user asks for a regression run, a QA pass by the agent, to check nothing broke before a release or after a big merge, or types /proj-regression. Run it only when the user explicitly asks for it by name; never start it on your own.
 argument-hint: "[quick|full] [changed[=<ref>]] [no-tickets]"
 disable-model-invocation: true
 compatibility: macOS on Apple Silicon with this repo's toolchain (AGENTS.md, Toolchain); Playwright WebKit for the probes
@@ -123,7 +123,7 @@ following `proj-file-bugs`'s rules for the CLI, labels and duplicates:
   If one is open, add a comment to it with the new run's sha and output
   instead of filing again.
 - `--type bug`, an area label when the area is clear, and
-  `--agent-id claude-code --agent-name "Claude Code"`.
+  `--agent-id <your-id> --agent-name "<Your Name>"` with your own identity (`claude-code`, `codex`, `grok`, `antigravity`, …).
 - Title: what broke, in domain terms, then the check (for example, "A dropped
   ticket lands one row low in Manual order (probe:drag)").
 - Description, written to a temp file and passed with `--description-file`:
@@ -149,6 +149,11 @@ The first lines of the failure output, failed both times in this run
 What AGENTS.md says the check guards against, and the most recent change in
 the area (`git log -3 --format='%h %s' -- <paths>`), if one stands out.
 ```
+
+Attach the evidence with `longclaw ticket attach <KEY> <file>`, as
+`proj-file-bugs` describes: the failure's log trimmed to the lines around it
+(text), and any screenshot the check wrote for the failing case. Link each in
+`## Evidence`. Never attach a whole multi-megabyte log.
 
 Here, unlike in `proj-file-bugs`, naming the check and its command is right:
 they are how someone reproduces the failure. Still do not cite source lines.

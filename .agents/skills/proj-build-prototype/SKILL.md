@@ -168,7 +168,7 @@ to `open <file>`. Walk every scene in light and dark appearance at 1180 and 760.
   shape as the others.
 - Link the prototype from the spec's *Further Notes* and from the ticket. Use
   `longclaw ticket edit <KEY> --description-file … --comment "…"` with
-  `--agent-id claude-code --agent-name "Claude Code"`, and never hand-edit
+  `--agent-id <your-id> --agent-name "<Your Name>"` (your own identity: `claude-code`, `codex`, `grok`, `antigravity`, …), and never hand-edit
   `ticket.md`.
 - Tell the user:
   - the path, and `open <path>` to view it;

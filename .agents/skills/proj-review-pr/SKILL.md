@@ -1,6 +1,6 @@
 ---
 name: proj-review-pr
-description: Review the pull request for the current branch with this repo's code-review skill, run a diff-review security scan with this repo's security-audit skill, then post the review as a comment on the PR. Use when the user asks to review the PR or the current branch, or types /proj-review-pr. Works in Claude Code and Grok; needs git and an authenticated gh.
+description: Review the pull request for the current branch with this repo's code-review skill, run a diff-review security scan with this repo's security-audit skill, then post the review as a comment on the PR. Use when the user asks to review the PR or the current branch, or types /proj-review-pr. Works in Claude Code, Codex, Grok and Antigravity; needs git and an authenticated gh. Run it only when the user asks for it; never start it on your own.
 argument-hint: "[PR number or URL, optional]"
 disable-model-invocation: true
 compatibility: Requires git and gh (GitHub CLI), logged in

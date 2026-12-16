@@ -7,7 +7,7 @@ status: in_progress
 priority: none
 type: chore
 created_at: 2026-12-16T03:31:36.262Z
-updated_at: 2026-12-16T04:43:30.849Z
+updated_at: 2026-12-16T05:04:22.962Z
 ---
 
 Shipping a ticket with agents leaned on skills that lived only in one contributor's ~/.claude (sj-ship-step, sj-review-pr, sj-address-pr-review, security-audit), so the loop could not be run from a fresh checkout, and the route from a rough idea to a merged PR (triage, grilling, spec, UX prototype, checklist plan, implementation, review) was written down nowhere. This ticket makes the repo self-contained: first-party proj- skills for the step-by-step ship loop and the PR review loop, security-audit vendored and tracked in skills-lock.json, the prototype skill renamed to the proj- prefix, a proj-qa that files LongClaw tickets instead of GitHub issues, and one workflow guide naming the command and skill for each stage. The commits ride on the LC-291a 3.8 branch for now and move to their own PR later.
@@ -23,6 +23,8 @@ Shipping a ticket with agents leaned on skills that lived only in one contributo
 - [x] Add proj-file-bugs (first written as proj-qa), which files LongClaw tickets through the CLI instead of GitHub issues <!-- longclaw:item=ck_7caa5cfa -->
 - [x] Write the dev workflow guide (idea to merged PR) and link it from AGENTS.md and CONTRIBUTING.md <!-- longclaw:item=ck_0f2a4201 -->
 - [x] Add proj-regression: run the gate, probes, a11y:audit and matrix (full: self-tests, perf, bundle probes), rerun failures once, file regressions as tickets <!-- longclaw:item=ck_a9a4c47f -->
+- [x] Remove the vendored qa skill (it filed GitHub issues); proj-file-bugs collects steps from a known state, the environment, and screenshots, recordings and logs as ticket attachments <!-- longclaw:item=ck_1a1656d7 -->
+- [x] Make every skill visible to Grok (.grok/skills links) as well as Codex, Antigravity and Gemini CLI (.agents/skills); tool-neutral agent ids and invocation rules; proj-ship-step says what to do without subagents <!-- longclaw:item=ck_2a694971 -->
 - [x] Move these commits off the LC-291a 3.8 branch into their own PR <!-- longclaw:item=ck_ee066b1b -->
 
 ## Activity
@@ -240,6 +242,100 @@ actor:
   name: Claude Code
 changes:
   - field: checklist.ck_ee066b1b.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_214746df
+kind: update
+occurred_at: 2026-12-16T05:04:22.830Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1a1656d7.added
+    to: Remove the vendored qa skill (it filed GitHub issues); proj-file-bugs collects steps from a known state, the environment, and screenshots, recordings and logs as ticket attachments
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_230987ee
+kind: update
+occurred_at: 2026-12-16T05:04:22.853Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_2a694971.added
+    to: Make every skill visible to Grok (.grok/skills links) as well as Codex, Antigravity and Gemini CLI (.agents/skills); tool-neutral agent ids and invocation rules; proj-ship-step says what to do without subagents
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_37142869
+kind: update
+occurred_at: 2026-12-16T05:04:22.898Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1a1656d7.moved
+    from: "11"
+    to: "10"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6afac8f4
+kind: update
+occurred_at: 2026-12-16T05:04:22.920Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_2a694971.moved
+    from: "12"
+    to: "11"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_0489f789
+kind: update
+occurred_at: 2026-12-16T05:04:22.941Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1a1656d7.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4e306365
+kind: update
+occurred_at: 2026-12-16T05:04:22.962Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_2a694971.checked
     from: "false"
     to: "true"
 -->

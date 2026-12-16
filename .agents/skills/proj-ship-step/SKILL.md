@@ -1,9 +1,9 @@
 ---
 name: proj-ship-step
-description: Ship one or more steps of a ticket, spec or plan, one at a time, each in a fresh context. The main session coordinates. For each step a builder subagent implements the step and opens a PR, a fresh reviewer subagent follows proj-review-pr each round, the builder addresses every finding following proj-address-pr-review, and the PR is squash-merged once the review approves it and CI is green. Use when the user types /proj-ship-step or asks to implement, review and merge steps one after another.
+description: Ship one or more steps of a ticket, spec or plan, one at a time, each in a fresh context. The main session coordinates. For each step a builder subagent implements the step and opens a PR, a fresh reviewer subagent follows proj-review-pr each round, the builder addresses every finding following proj-address-pr-review, and the PR is squash-merged once the review approves it and CI is green. Use when the user types /proj-ship-step or asks to implement, review and merge steps one after another. Run it only when the user explicitly asks for it by name; never start it on your own.
 argument-hint: "<steps> of <ticket, spec or plan> [max-rounds=10] [check-in=10m]"
 disable-model-invocation: true
-compatibility: Claude Code with subagents (Agent tool, SendMessage), git, and gh logged in
+compatibility: Written for Claude Code (subagents, SendMessage, CronCreate, TaskStop); see "In other agents" for Codex, Grok and Antigravity. Needs git and gh logged in.
 ---
 
 # Ship steps: each step in a fresh context, reviewed until approved, merged
@@ -18,6 +18,26 @@ Invoking this skill is the user's go-ahead to create branches, commit, push,
 open PRs, post review comments, and squash-merge each PR once its exit gate
 passes. It is permission for nothing beyond that: no force-pushes, no deploys,
 no changes to CI or secrets, no merging anything that has not passed the gate.
+
+## In other agents
+
+The tool names in this skill are Claude Code's. In another agent (Codex, Grok,
+Antigravity), use whatever it offers for the same job:
+
+| Job here                  | Claude Code                 | Elsewhere                                                                     |
+| ------------------------- | --------------------------- | ----------------------------------------------------------------------------- |
+| Start a builder/reviewer  | `Agent` (`general-purpose`) | The agent's subagent or background-task tool, with a fresh context            |
+| Send the builder findings | `SendMessage`               | Resume that subagent; if it cannot be resumed, start a new one with the state |
+| Check in on a schedule    | `CronCreate` / `CronDelete` | The agent's scheduler; without one, read the heartbeat between every wait     |
+| Stop a stalled subagent   | `TaskStop`                  | The agent's cancel or kill for that task                                      |
+
+If the agent cannot start a subagent with a fresh context, **stop before the
+first step** and say so. Do not fall back to building and reviewing in your
+own context: a review by the session that wrote the code is not an
+independent review, and five steps in one context is what this skill exists
+to avoid. Offer the by-hand route from `docs/agents/workflow.md` instead,
+one step per session: `implement`, then `proj-review-pr` in a new session,
+then `proj-address-pr-review`.
 
 ## Arguments
 

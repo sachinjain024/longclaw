@@ -18,6 +18,13 @@ page only says which tool to reach for and what it leaves behind.
 | –   | By hand        | `/implement` + `tdd`, `/proj-review-pr`, `/proj-address-pr-review` | The same, one stage at a time                                                |
 | 8   | Regression     | `/proj-regression`                                                 | A pass/fail/skip report; a ticket per reproducible failure                   |
 
+The commands are written as Claude Code's `/name`. Every skill is also
+visible to Codex, Grok, Antigravity and Gemini CLI (AGENTS.md says where each
+one looks); there, call it the way that agent calls a skill, or name it in the
+prompt: "use proj-ship-step for 3.5–3.9 of LC-291a". `proj-ship-step` needs an
+agent that can start subagents with a fresh context, and says what to do in
+one that cannot.
+
 Not every ticket needs every stage. A small bug goes 1 → 7 with one checklist
 step. A ticket with no screens skips 5. A large ticket with open questions
 that one session cannot hold goes through `/wayfinder` between 2 and 4.
@@ -27,8 +34,10 @@ that one session cannot hold goes through `/wayfinder` between 2 and 4.
 This stage files tickets; it does not test anything. You did the testing, or
 `proj-regression` (stage 8) did and filed its own.
 
-Talk through what you saw or what you want. `proj-file-bugs` asks two or three
-questions at most, looks for an existing ticket first, and files each report
+Talk through what you saw or what you want. `proj-file-bugs` asks only for
+what a fixer still needs (steps from a known start, how often, the
+environment), collects the screenshots, recordings and logs you point it at,
+checks them for anything private, and attaches them to the ticket. It looks for an existing ticket first, and files each report
 as its own ticket with the `longclaw` CLI, in domain language and without file
 paths. A bug gets steps to reproduce; an idea gets _The idea_, _Why_ and _Open
 questions_.

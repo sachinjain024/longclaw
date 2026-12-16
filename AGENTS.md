@@ -67,8 +67,9 @@ for why it exists.
 idea to a merged PR, and the skill for each stage: `/proj-file-bugs` to capture,
 `/triage`, `/grill-with-docs` to sharpen, `/to-spec`, `/proj-build-prototype`
 for UX, numbered checklist steps in the ticket as the plan, and
-`/proj-ship-step` to build and review each step as its own PR. Use `proj-file-bugs`,
-not `qa`: `qa` files GitHub issues, and this repository's tracker is LongClaw.
+`/proj-ship-step` to build and review each step as its own PR. `proj-file-bugs`
+replaces the vendored `qa`, which was removed because it filed GitHub issues;
+this repository's tracker is LongClaw.
 `/proj-regression` is the agent's own QA: it runs the gate, the probes, the
 keyboard audit and the matrix, and files what fails.
 
@@ -116,6 +117,15 @@ is vendored, and every vendored skill is tracked in `skills-lock.json` with the
 lockfile rather than one upstream. **The lockfile is the rule**: a skill under
 `.agents/skills/` that is neither one of the ten first-party skills nor an entry there is
 untracked, and that is the thing to fix.
+
+**Every skill lives once, in `.agents/skills/`, and is linked for each agent that
+looks elsewhere.** Codex, Antigravity (and `agy`) and Gemini CLI read
+`.agents/skills/` directly; Claude Code reads `.claude/skills/` and Grok reads
+`.grok/skills/`, and both of those hold one relative link per skill
+(`../../.agents/skills/<name>`) and nothing else. A skill added without both
+links is invisible to two of the agents that work here. The `skills` CLI copies
+into `.claude/skills/` when asked for Claude Code — move the folder into
+`.agents/skills/` and link it, as `security-audit` was.
 
 | Skill             | For                                               |
 | ----------------- | ------------------------------------------------- |

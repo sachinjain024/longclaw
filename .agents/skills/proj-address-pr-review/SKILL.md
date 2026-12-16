@@ -1,6 +1,6 @@
 ---
 name: proj-address-pr-review
-description: Read the latest review comment on the current branch's pull request, address the feedback in code, check the fixes with this repo's code-review skill, push, and post what was done as a comment on the PR. Use when the user asks to address, fix or respond to PR review feedback, or types /proj-address-pr-review. Works in Claude Code and Grok; needs git and an authenticated gh.
+description: Read the latest review comment on the current branch's pull request, address the feedback in code, check the fixes with this repo's code-review skill, push, and post what was done as a comment on the PR. Use when the user asks to address, fix or respond to PR review feedback, or types /proj-address-pr-review. Works in Claude Code, Codex, Grok and Antigravity; needs git and an authenticated gh. Run it only when the user asks for it; never start it on your own.
 argument-hint: "[PR number or URL, optional]"
 disable-model-invocation: true
 compatibility: Requires git and gh (GitHub CLI), logged in
