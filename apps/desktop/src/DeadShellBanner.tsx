@@ -1,3 +1,5 @@
+const RECONNECTING = "Reconnecting to your terminals…";
+
 const DEAD_SHELL =
   "This shell has ended, and its project's folder can't be found.";
 
@@ -13,9 +15,23 @@ const DEAD_SHELL =
  * and unreliably when it arrives with its content (VoiceOver often says
  * nothing). Empty, it takes no room.
  */
-export function DeadShellBanner(props: { dead: boolean; onClose: () => void }) {
+export function DeadShellBanner(props: {
+  dead: boolean;
+  /**
+   * The app is reattaching after launch (LC-291a 4.1; copy deck
+   * `life.reconnecting`): a note over the pane until the host has said it
+   * still holds the shell.
+   */
+  reconnecting?: boolean;
+  onClose: () => void;
+}) {
   return (
     <div className="term-banner-region" role="status">
+      {props.reconnecting && !props.dead && (
+        <div className="term-banner info">
+          <span className="term-banner-text">{RECONNECTING}</span>
+        </div>
+      )}
       {props.dead && (
         <div className="term-banner">
           <span className="term-banner-text">{DEAD_SHELL}</span>

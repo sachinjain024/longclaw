@@ -23,6 +23,8 @@ import {
   listenForQuitAndStop,
   listTerminals,
   quitAndStopTerminals,
+  readTerminalStore,
+  writeTerminalStore,
   createTicket,
   attachSource,
   editTicket,
@@ -118,6 +120,16 @@ import {
   type ViewMode,
 } from "./devicePreferences";
 import { normalizeError } from "./errors";
+import {
+  fromStoreDocument,
+  keepLive,
+  latestWriter,
+  storedTerminalIds,
+  toStoreDocument,
+  withStored,
+  type ProjectTerminals,
+  type TerminalStoreDocument,
+} from "./terminalStore";
 import {
   failureMessage,
   failurePath,
@@ -285,31 +297,6 @@ const crossfade = (() => {
 const TerminalPane = loadTerminalPane ? lazy(loadTerminalPane) : null;
 
 /**
- * A project's terminals, in sidebar order, and the names people gave them
- * (LC-291a 3.3). Per app session until the `TerminalStore` keeps them (4.1).
- */
-type ProjectTerminals = {
-  ids: string[];
-  selected?: string;
-  names?: Record<string, string>;
-  /** The ticket each was started from, by id (3.7): `LONGCLAW_TICKET`. */
-  tickets?: Record<string, string>;
-  /**
-   * The name a ticket's terminal was started with, `KEY · title` or with its
-   * number (3.7). It stands in for the automatic name, so a rename emptied
-   * or typed back gives this name back rather than `{dir} · {command}`, and
-   * the number stays held until the terminal closes.
-   */
-  ticketNames?: Record<string, string>;
-  /**
-   * The terminals whose shells are dead (3.9; review of scene I): each ended
-   * while its project's folder could not be found. They stay dead once the
-   * folder is found again, because a dead shell never starts somewhere else.
-   */
-  dead?: readonly string[];
-};
-
-/**
  * The name a terminal of `group` would be shown with if nothing were given:
  * the ticket name it was started with, or the automatic one.
  */
@@ -323,6 +310,9 @@ function automaticFor(
 
 /** How often the sidebar asks the host what its terminals are running. */
 const TERMINAL_NAMES_EVERY_MS = 1000;
+
+/** How long a reattach waits to ask again while the host is reconnecting. */
+const REATTACH_RETRY_MS = 1000;
 
 /** Whether a list says what `current` already holds, so a poll that changes
  *  nothing renders nothing. */
@@ -700,7 +690,8 @@ export function App() {
    * cannot come to disagree about which state they are in.
    */
   const guide = emptyProject ? createFirstTicket : undefined;
-  // Host ids live only for this app session. Keep them out of device preferences.
+  // Host ids outlive the app with their shells, so they are kept in the
+  // `TerminalStore` (4.1), never in device preferences.
   const [terminals, setTerminalsState] = useState<
     Record<string, ProjectTerminals>
   >({});
@@ -724,6 +715,84 @@ export function App() {
     },
     [],
   );
+  /**
+   * Reopening where it was left (LC-291a 4.1; ticket § Surviving restarts):
+   * the store says which terminals each project had, in what order, named
+   * what, and the tab it was on; the host, which kept the shells running,
+   * says which of them it still holds. The rows are drawn from the store at
+   * once, and until the host answers each pane says it is reconnecting
+   * rather than attaching to a shell that may be gone. Nothing is written
+   * back until the store has been read, so a launch never overwrites it with
+   * nothing.
+   */
+  const [storeLoaded, setStoreLoaded] = useState(false);
+  const [reattaching, setReattaching] = useState(false);
+  useEffect(() => {
+    if (!TERMINALS) return;
+    let live = true;
+    let retry: number | undefined;
+    const reattach = (stored: readonly string[]) => {
+      void listTerminals().then(
+        (list) => {
+          if (!live) return;
+          const held = new Set(list.map((summary) => summary.id));
+          // Only what was stored can have been lost: a terminal started
+          // since may have answered after the host made this list.
+          for (const id of storedTerminalIds(terminalsNow.current))
+            if (!stored.includes(id)) held.add(id);
+          setTerminals((current) => keepLive(current, held));
+          setReattaching(false);
+        },
+        (error) => {
+          if (!live) return;
+          const failure = normalizeError(error);
+          // "Can't tell" is never "gone": a host that does not answer yet is
+          // asked again, and nothing is forgotten meanwhile.
+          if (failure.recoverable) {
+            retry = window.setTimeout(
+              () => reattach(stored),
+              REATTACH_RETRY_MS,
+            );
+            return;
+          }
+          setReattaching(false);
+          setError(failure);
+        },
+      );
+    };
+    void readTerminalStore().then(
+      (document) => {
+        if (!live) return;
+        const stored = fromStoreDocument(document);
+        setTerminals((current) => withStored(stored, current));
+        setStoreLoaded(true);
+        const ids = storedTerminalIds(stored);
+        if (ids.length === 0) return;
+        setReattaching(true);
+        reattach(ids);
+      },
+      () => {
+        // Nothing to put back; what this session opens is still kept.
+        if (live) setStoreLoaded(true);
+      },
+    );
+    return () => {
+      live = false;
+      window.clearTimeout(retry);
+    };
+    // Once, at launch.
+  }, []);
+  const writeStore = useMemo(
+    () =>
+      latestWriter((document: TerminalStoreDocument) =>
+        writeTerminalStore(document),
+      ),
+    [],
+  );
+  useEffect(() => {
+    if (!TERMINALS || !storeLoaded) return;
+    writeStore(toStoreDocument(terminals));
+  }, [terminals, storeLoaded, writeStore]);
   const tabs = project ? terminals[project.id] : undefined;
   const selectedTerminal = TERMINALS ? tabs?.selected : undefined;
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
@@ -1077,8 +1146,8 @@ export function App() {
    * removal that fails stops nothing. A close already under way is left to
    * finish; a restart still starting closes its new shell when it lands, as
    * it does after any close. Nothing of a project's terminals outlives it:
-   * the `TerminalStore` (4.1) and the host's resume records (6.1) will be
-   * dropped here too.
+   * the `TerminalStore` (4.1) forgets them with the write this change makes,
+   * and the host's resume records (6.1) will be dropped here too.
    */
   const stopProjectTerminals = useCallback(
     (projectId: string) => {
@@ -3743,29 +3812,36 @@ export function App() {
                             row.state.kind === "exited" &&
                             Boolean(row.state.dead)
                           }
+                          reconnecting={reattaching}
                           onClose={() => requestClose(row.id)}
                         />
-                        <Suspense fallback={null}>
-                          <TerminalPane
-                            id={row.id}
-                            ref={
-                              row.id === selectedTerminal
-                                ? terminalPane
-                                : undefined
-                            }
-                            name={row.name}
-                            active={row.id === selectedTerminal}
-                            onError={setError}
-                            onClose={requestClose}
-                            // A dead shell has no folder to start a new one
-                            // in, so Return in it does nothing (3.9).
-                            onRestart={
-                              row.state.kind === "exited" && row.state.dead
-                                ? undefined
-                                : restartTerminal
-                            }
-                          />
-                        </Suspense>
+                        {reattaching ? (
+                          // Attached once the host has said it still holds
+                          // this shell (4.1).
+                          <div className="terminal-pane" />
+                        ) : (
+                          <Suspense fallback={null}>
+                            <TerminalPane
+                              id={row.id}
+                              ref={
+                                row.id === selectedTerminal
+                                  ? terminalPane
+                                  : undefined
+                              }
+                              name={row.name}
+                              active={row.id === selectedTerminal}
+                              onError={setError}
+                              onClose={requestClose}
+                              // A dead shell has no folder to start a new one
+                              // in, so Return in it does nothing (3.9).
+                              onRestart={
+                                row.state.kind === "exited" && row.state.dead
+                                  ? undefined
+                                  : restartTerminal
+                              }
+                            />
+                          </Suspense>
+                        )}
                       </div>
                     ))}
                   </div>

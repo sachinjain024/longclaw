@@ -28,6 +28,7 @@ import { resetDevicePreferences } from "./devicePreferences";
 import { NO_PROPERTIES } from "./properties";
 import { resetMutations } from "./mutations";
 import { useLongClawStore } from "./state";
+import type { TerminalStoreDocument } from "./terminalStore";
 import type { ProjectReference, StreamEnvelope, TicketRow } from "./types";
 import type * as TerminalHeaderModule from "./TerminalHeader";
 import type * as TicketPanelModule from "./TicketPanel";
@@ -135,6 +136,8 @@ vi.mock("./api", () => ({
   createTerminal: vi.fn(),
   editTicket: vi.fn(),
   listTerminals: vi.fn(),
+  readTerminalStore: vi.fn(async () => ({ version: 1, projects: {} })),
+  writeTerminalStore: vi.fn(async () => {}),
   checkForUpdate: vi.fn(),
   chooseOpenFolder: vi.fn(),
   chooseProjectFolder: vi.fn(),
@@ -449,6 +452,210 @@ describe("opening a terminal (LC-291a 3.2)", () => {
       expect(within(column).getByText("No terminals yet.")).toBeTruthy();
     },
   );
+});
+
+describe("reopening where it was left (LC-291a 4.1)", () => {
+  const live = (id: string): api.TerminalSummary => ({
+    id,
+    exited: false,
+    title: null,
+    cwd: "/tmp/Alpha",
+    command: "zsh",
+    running: false,
+    exitCode: null,
+  });
+  const pane = (id: string) => ({ kind: "pane" as const, id });
+  /** Alpha left on its "dev server" tab, with a ticket's terminal and one
+   *  the host has since lost. */
+  const stored: TerminalStoreDocument = {
+    version: 1,
+    projects: {
+      "project-1": {
+        selected: "t1",
+        terminals: [
+          {
+            id: "t2",
+            name: null,
+            ticket: "LC-1",
+            ticketName: "LC-1 · Keep me",
+            dead: false,
+            layout: pane("t2"),
+          },
+          {
+            id: "t9",
+            name: "lost",
+            ticket: null,
+            ticketName: null,
+            dead: false,
+            layout: pane("t9"),
+          },
+          {
+            id: "t1",
+            name: "dev server",
+            ticket: null,
+            ticketName: null,
+            dead: false,
+            layout: pane("t1"),
+          },
+        ],
+      },
+    },
+  };
+
+  beforeEach(() => {
+    vi.mocked(api.readTerminalStore).mockResolvedValue({
+      version: 1,
+      projects: {},
+    });
+  });
+
+  /** Not `openApp`: Alpha may reopen on a terminal, not on Board. */
+  async function openAlpha() {
+    render(<App />);
+    const rail = await screen.findByRole("navigation", { name: "Projects" });
+    fireEvent.click(
+      await within(rail).findByRole("button", { name: "Alpha, ⌘1" }),
+    );
+    return screen.findByRole("navigation", { name: "Alpha" });
+  }
+
+  const rows = (column: HTMLElement) =>
+    [...column.querySelectorAll<HTMLElement>(".terminal-row")].map(
+      (row) => row.dataset.terminalId,
+    );
+
+  it("reattaches what the host still holds, in its order, names and tab", async () => {
+    vi.mocked(api.readTerminalStore).mockResolvedValue(stored);
+    vi.mocked(api.listTerminals).mockResolvedValue([live("t1"), live("t2")]);
+    const column = await openAlpha();
+    await waitFor(() => expect(rows(column)).toEqual(["t2", "t1"]));
+    expect(
+      within(column).getByRole("button", { name: "dev server" }),
+    ).toBeTruthy();
+    expect(
+      within(column).getByRole("button", { name: "LC-1 · Keep me" }),
+    ).toBeTruthy();
+    // The tab it was left on, its pane drawn and focused on open.
+    expect(
+      await screen.findByRole("group", { name: "dev server" }),
+    ).toBeTruthy();
+    expect(
+      within(column)
+        .getByRole("button", { name: "Board" })
+        .getAttribute("aria-current"),
+    ).toBeNull();
+    // What the host lost is forgotten, on disk too.
+    await waitFor(() =>
+      expect(api.writeTerminalStore).toHaveBeenLastCalledWith({
+        version: 1,
+        projects: {
+          "project-1": {
+            selected: "t1",
+            terminals: [
+              stored.projects["project-1"].terminals[0],
+              stored.projects["project-1"].terminals[2],
+            ],
+          },
+        },
+      }),
+    );
+  });
+
+  it("says it is reconnecting until the host answers, and draws no pane", async () => {
+    vi.mocked(api.readTerminalStore).mockResolvedValue(stored);
+    // The sidebar's names ask too, so every question waits for the answer.
+    const waiting: ((list: api.TerminalSummary[]) => void)[] = [];
+    const answer = (list: api.TerminalSummary[]) =>
+      waiting.splice(0).forEach((resolve) => resolve(list));
+    vi.mocked(api.listTerminals).mockImplementation(
+      () => new Promise((resolve) => waiting.push(resolve)),
+    );
+    await openAlpha();
+    // Over every stored terminal's pane, the open one's included.
+    expect(
+      await screen.findAllByText("Reconnecting to your terminals…"),
+    ).toHaveLength(3);
+    expect(screen.queryByRole("group", { name: "dev server" })).toBeNull();
+    // Nothing is forgotten before the host has said what it holds.
+    expect(api.writeTerminalStore).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        projects: expect.objectContaining({
+          "project-1": expect.objectContaining({
+            terminals: expect.not.arrayContaining([
+              expect.objectContaining({ id: "t9" }),
+            ]),
+          }),
+        }),
+      }),
+    );
+    act(() => answer([live("t1"), live("t2")]));
+    expect(
+      await screen.findByRole("group", { name: "dev server" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Reconnecting to your terminals…")).toBeNull();
+  });
+
+  it("keeps asking while the host is reconnecting", async () => {
+    vi.mocked(api.readTerminalStore).mockResolvedValue(stored);
+    vi.mocked(api.listTerminals)
+      .mockRejectedValueOnce({
+        code: "io",
+        message: "Reconnecting to the terminal host. Try again in a moment.",
+        recoverable: true,
+        context: { host: "unreachable" },
+      })
+      .mockResolvedValue([live("t1")]);
+    await openAlpha();
+    expect(
+      await screen.findByRole(
+        "group",
+        { name: "dev server" },
+        { timeout: 2500 },
+      ),
+    ).toBeTruthy();
+  });
+
+  it("does not wake the host when nothing was left open", async () => {
+    await openAlpha();
+    await waitFor(() => expect(api.readTerminalStore).toHaveBeenCalled());
+    expect(api.listTerminals).not.toHaveBeenCalled();
+  });
+
+  it("keeps a rename, a new terminal and the tab it moves to", async () => {
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    vi.mocked(api.createTerminal).mockResolvedValue({ id: "t5", pid: 5 });
+    const column = await openAlpha();
+    fireEvent.keyDown(document, { key: "t", metaKey: true });
+    await waitFor(() => expect(rows(column)).toEqual(["t5"]));
+    await waitFor(() =>
+      expect(api.writeTerminalStore).toHaveBeenLastCalledWith({
+        version: 1,
+        projects: {
+          "project-1": {
+            selected: "t5",
+            terminals: [
+              {
+                id: "t5",
+                name: null,
+                ticket: null,
+                ticketName: null,
+                dead: false,
+                layout: pane("t5"),
+              },
+            ],
+          },
+        },
+      }),
+    );
+    fireEvent.click(within(column).getByRole("button", { name: "Board" }));
+    await waitFor(() =>
+      expect(
+        vi.mocked(api.writeTerminalStore).mock.lastCall?.[0].projects[
+          "project-1"
+        ].selected,
+      ).toBeNull(),
+    );
+  });
 });
 
 describe("naming and arranging terminals (LC-291a 3.3)", () => {

@@ -540,6 +540,11 @@ export async function invoke<T>(
   // app writes goes nowhere.
   if (command === "read_preferences") return {} as T;
   if (command === "write_preferences") return undefined as T;
+  // The terminals a launch reopens (LC-291a 4.1), forgotten for the same
+  // reason: every run starts with no terminals, and none is kept.
+  if (command === "terminal_store_read")
+    return { version: 1, projects: {} } as T;
+  if (command === "terminal_store_write") return undefined as T;
   // The `longclaw` command is not this harness's subject, and the first-launch
   // offer is a modal that would stand over every measured surface. Served
   // rather than left to throw: a run whose correctness rests on a rejection

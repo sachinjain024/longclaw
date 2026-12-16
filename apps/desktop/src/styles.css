@@ -8337,6 +8337,13 @@ html.theme-transition *::after {
   font-size: var(--lc-type-small-size);
 }
 
+/* A note rather than a warning: the reattach after launch (LC-291a 4.1). */
+.term-banner.info {
+  border-color: var(--lc-line);
+  background: var(--lc-surface);
+  color: var(--lc-ink-2);
+}
+
 .term-banner-text {
   flex: 1 1 200px;
   min-width: 0;
