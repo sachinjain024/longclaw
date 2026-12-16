@@ -24,7 +24,7 @@
  *   npm run a11y:audit                 # rows A1–A9, over the release build's sidebar
  *   npm run a11y:audit -- --only=A3    # one row while it is being written
  *   npm run a11y:audit -- --self-test  # break the build, expect the rows to fail
- *   npm run a11y:audit:terminals       # A10–A15, over a build with the terminals flag on
+ *   npm run a11y:audit:terminals       # A10–A16, over a build with the terminals flag on
  */
 
 import { mkdirSync } from "node:fs";
@@ -56,12 +56,14 @@ const TICKETS = Number(argument("tickets", "600"));
  * The npm script builds and runs in one environment, so the variable that
  * turned the flag on for `vite build` is the one read here. A flag-on build
  * has the rail where A2 and A8 walk the Starred and Local rows, so it runs its
- * own rows, A10 to A15, and a flag-off build runs the rest.
+ * own rows, A10 to A16, and a flag-off build runs the rest.
  */
 const TERMINALS_BUILD = process.env.LONGCLAW_TERMINALS === "1";
 const ONLY = argument(
   "only",
-  TERMINALS_BUILD ? "A10,A11,A12,A13,A14,A15" : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
+  TERMINALS_BUILD
+    ? "A10,A11,A12,A13,A14,A15,A16"
+    : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
 ).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
 /** 1440×900 is the matrix's window; halving the CSS viewport is A5's 200%. */
@@ -3298,6 +3300,204 @@ async function auditEndedShell(browser) {
   }
 }
 
+/* ---------- A16: an unreachable project's terminals (LC-291a 3.9) ---------- */
+
+const GONE =
+  "keyboard-focus-map.md:370-371 — a dead shell in an unreachable project has one control, Close Terminal, in its banner";
+
+/**
+ * A project whose folder goes, from the keyboard alone. Its live shells stay
+ * listed and open, and ⌘T opens none; a shell that ends meanwhile is dead,
+ * so its header drops what Return does, Return starts nothing, and `⇧Tab`
+ * from its pane reaches the banner's _Close Terminal_, which closes it. Then
+ * the unreachable screen's _Remove from app_ names the live shell it will
+ * close, and confirming closes it. The folder goes the way the engine says
+ * so, with a `projectUnavailable` event (`bridge.emit`).
+ */
+async function auditUnreachableTerminals(browser) {
+  row(
+    "A16",
+    "An unreachable project: live shells stay, none open, a dead one closes from its banner",
+  );
+  const { context, page } = await board(browser, {
+    query: { projects: "3", terminals: "1" },
+    // The banner's button never acts on a key: the dead shell stays.
+    selfTest: (target) =>
+      target.evaluate(() => {
+        window.addEventListener(
+          "keydown",
+          (event) => {
+            if (event.target?.closest?.(".term-banner")) {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+            }
+          },
+          true,
+        );
+      }),
+  });
+  const ids = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(".terminal-row")].map(
+        (one) => one.dataset.terminalId,
+      ),
+    );
+  const closed = () => page.evaluate(() => window.terminalClosed ?? []);
+  const inShell = () =>
+    page.evaluate(() => !!document.activeElement?.closest(".terminal-view"));
+  const waitFor = (predicate, arg) =>
+    page.waitForFunction(predicate, arg, { timeout: 5000 }).then(
+      () => true,
+      () => false,
+    );
+  const DEAD_3 = "The shell exited with code 3.";
+  try {
+    if (!(await builtWithTerminals(page))) return;
+    for (const made of [1, 2]) {
+      await page.keyboard.press("Meta+t");
+      if (
+        !(await waitFor(
+          (count) =>
+            document.querySelectorAll(".terminal-row").length === count,
+          made,
+        ))
+      ) {
+        check("⌘T opens two terminals", false, "", GONE);
+        return;
+      }
+    }
+    await waitFor(() => !!document.activeElement?.closest(".terminal-view"));
+    await settle(page);
+
+    await page.evaluate(() => {
+      const projectId =
+        document.querySelector(".rail-item.active")?.dataset.projectId;
+      (window.goneProjects ??= []).push(projectId);
+      window.__longclawPerf.emit({
+        contractVersion: 1,
+        sequence: 1,
+        projectId,
+        emittedAt: new Date().toISOString(),
+        event: { type: "projectUnavailable", data: { rootPath: "/gone" } },
+      });
+    });
+    const refused = await waitFor(
+      () =>
+        document
+          .querySelector(".terminals-heading .column-add")
+          ?.getAttribute("aria-label") ===
+        "Locate the project's folder to open a terminal",
+    );
+    await page.keyboard.press("Meta+t");
+    await page.waitForTimeout(600);
+    const kept = await ids();
+    const shown = await page.evaluate(
+      () =>
+        !!document.querySelector(
+          ".terminal-stage:not([hidden]) .terminal-view",
+        ),
+    );
+    check(
+      "its live shells stay listed and open, and ⌘T opens none",
+      refused &&
+        JSON.stringify(kept) === JSON.stringify(["t1", "t2"]) &&
+        shown &&
+        (await closed()).length === 0,
+      `refused=${refused} rows=${JSON.stringify(kept)} paneShown=${shown} closed=${JSON.stringify(await closed())}`,
+      GONE,
+    );
+
+    await page.evaluate(() => window.endTerminal?.("t2", 3));
+    const said = await waitFor(
+      (dead) =>
+        document.querySelector(".terminal-header .term-state")?.textContent ===
+        dead,
+      DEAD_3,
+    );
+    const banner = await textOf(page, ".term-banner .term-banner-text");
+    const before = await inShell();
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(600);
+    check(
+      "a shell that ends meanwhile is dead: its header drops Return, and Return starts nothing",
+      said &&
+        banner ===
+          "This shell has ended, and its project's folder can't be found." &&
+        before &&
+        JSON.stringify(await ids()) === JSON.stringify(["t1", "t2"]) &&
+        (await closed()).length === 0,
+      `header=${JSON.stringify(await textOf(page, ".terminal-header .term-state"))} banner=${JSON.stringify(banner)} inShell=${before} rows=${JSON.stringify(await ids())}`,
+      GONE,
+    );
+
+    await page.keyboard.press("Shift+Tab");
+    const at = await focused(page);
+    const onClose = await page.evaluate(
+      () =>
+        document.activeElement?.closest(".term-banner") !== null &&
+        document.activeElement?.textContent === "Close Terminal",
+    );
+    await page.keyboard.press("Enter");
+    const gone = await waitFor(
+      () =>
+        (window.terminalClosed ?? []).includes("t2") &&
+        document.querySelectorAll(".terminal-row").length === 1,
+    );
+    check(
+      "⇧Tab from the dead pane reaches the banner's Close Terminal, which closes it",
+      onClose && gone,
+      `focus=${where(at)} rows=${JSON.stringify(await ids())} closed=${JSON.stringify(await closed())}`,
+      GONE,
+    );
+
+    // To Board, whose unreachable screen offers Remove from app: t1 is the
+    // last tab, so ⌃Tab wraps round to it.
+    await page.keyboard.press("Control+Tab");
+    await settle(page);
+    const onBoard = await page.evaluate(
+      () => !document.querySelector(".board-tab")?.hidden,
+    );
+    const afterSwitch = where(await focused(page));
+    const toRemove = await tabTo(
+      page,
+      (here) => here.text === "Remove from app",
+    );
+    await page.keyboard.press("Enter");
+    const listed = await waitFor(() =>
+      [...document.querySelectorAll('[role="dialog"] .running-list li')].some(
+        (one) => one.textContent === "shell-1 · zsh",
+      ),
+    );
+    const lead = await page.evaluate(
+      () =>
+        document
+          .querySelector('[role="dialog"]')
+          ?.textContent?.includes(
+            "The following active terminals will get closed:",
+          ) ?? false,
+    );
+    // Focus opens on Cancel; the confirm is the next stop.
+    await page.keyboard.press("Tab");
+    const toConfirm = await page.evaluate(
+      () =>
+        document.activeElement?.closest('[role="dialog"]') !== null &&
+        document.activeElement?.textContent === "Remove from app",
+    );
+    await page.keyboard.press("Enter");
+    const stopped = await waitFor(() =>
+      (window.terminalClosed ?? []).includes("t1"),
+    );
+    check(
+      "Remove from app names the live shell it will close, and confirming closes it",
+      toRemove.found && listed && lead && toConfirm && stopped,
+      `board=${onBoard} focus=${afterSwitch} remove=${toRemove.found} (at ${where(toRemove.at)}) listed=${listed} lead=${lead} confirm=${toConfirm} closed=${JSON.stringify(await closed())}`,
+      GONE,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 const AUDITS = [
   ["A1", auditLifecycle],
   ["A2", auditFocusOrder],
@@ -3314,6 +3514,7 @@ const AUDITS = [
   ["A13", auditTerminalClose],
   ["A14", auditTicketTerminals],
   ["A15", auditEndedShell],
+  ["A16", auditUnreachableTerminals],
 ];
 
 async function main() {

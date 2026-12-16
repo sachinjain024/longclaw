@@ -21,7 +21,8 @@ export default function TerminalPane({
   onError: (error: AppError) => void;
   /** The pane menu's _Close Pane_: this terminal's close (3.6). */
   onClose?: (id: string) => void;
-  /** Return in an ended shell: a new shell in its place (3.8). */
+  /** Return in an ended shell: a new shell in its place (3.8). Absent for a
+   *  dead shell, which never starts again (3.9). */
   onRestart?: (id: string) => void;
   ref?: Ref<TerminalViewHandle>;
 }) {

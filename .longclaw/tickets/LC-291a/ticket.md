@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-16T03:28:16.578Z
+updated_at: 2026-12-16T06:51:26.584Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -315,7 +315,7 @@ The prototype review ran on PR #113 and settled on 2026-12-03 with all twelve sc
 
 ## Copy deck
 
-The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (for review) and one refusal added in 3.7 (for review) and two status rows added in 3.8 (for review), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
+The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (for review) and one refusal added in 3.7 (for review), two status rows added in 3.8 (for review) and two rows added in 3.9 (for review), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
 
 | id | kind | where | text | status |
 | --- | --- | --- | --- | --- |
@@ -343,6 +343,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `status.idle` | status | Read out only: the header mark's hidden text | Idle | new |
 | `status.exited` | status | Row, right edge | exited {code} | new |
 | `status.exited.dead` | status | Terminal header, aria: a shell that ended in a project that can't be found | The shell exited with code {code}. | new |
+| `status.exited.dead.nocode` | status | Terminal header, aria: a dead shell with no code to give (added in 3.9, for review) | The shell exited. | new |
 | `status.exited.long` | status | Terminal header, aria | The shell exited with code {code}. Press Return to start a new one. | new |
 | `status.exited.nocode` | status | Row, right edge, when there is no code to give: a signal ended the shell, or it was handed over (added in 3.8, for review) | exited | new |
 | `status.exited.long.nocode` | status | Terminal header, aria, when there is no code to give (added in 3.8, for review) | The shell exited. Press Return to start a new one. | new |
@@ -470,6 +471,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `remove.title` | dialog title | Removing a project that has terminals | Remove “{name}” from LongClaw? | existing |
 | `remove.body` | dialog body | Remove project (ConfirmDialog.tsx, RemoveProjectConfirm) | Project files and tickets live in the directory. You can open the project anytime later. | changed |
 | `remove.terminals` | dialog body | Remove project, when it has terminals | The following active terminals will get closed: | new |
+| `remove.terminals.more` | note | Last line of Remove project's list, past the first four (added in 3.9, for review) | and {count} more | new |
 | `remove.confirm` | button | Remove project | Remove from app | existing |
 | `header.filter` | placeholder | Board header | Filter tickets | existing |
 | `header.order` | field label | Board header | Order | existing |
@@ -504,7 +506,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 3.7a Terminals: re-run perf:board and perf:list with the terminals flag on at 60 Hz and quote the numbers (3.7's runs were at 30 Hz, so not comparable) <!-- longclaw:item=ck_ac936b7e -->
 - [ ] 3.7b Terminals: copy review of ticket.term.refused and a browser check of the card's type icon and points (3.7's test data had neither) <!-- longclaw:item=ck_7f42bd68 -->
 - [x] 3.8 Terminals: row statuses for an ended shell (dims, exited N or plain exited when there is no code; Return in its pane or Restart Shell starts a new one) and a running command, and the exit code in the ticket's terminal menu (narrowed: the agent statuses and the rail's badge moved to 6.1 and 6.2) <!-- longclaw:item=ck_6497018b -->
-- [ ] 3.9 Terminals: removing a project stops its terminals; unreachable project keeps live shells, blocks new ones <!-- longclaw:item=ck_6d4b7394 -->
+- [x] 3.9 Terminals: removing a project stops its terminals; unreachable project keeps live shells, blocks new ones <!-- longclaw:item=ck_6d4b7394 -->
 - [ ] 4.1 Restart: reattach on launch, restore project, tab, focus, splits and sizes, scrollback; TerminalStore <!-- longclaw:item=ck_1912329a -->
 - [ ] 4.2 Restart: logout/reboot restores fresh shells in place; host crash banner with Resume or Restart shell and Show log <!-- longclaw:item=ck_c2b29bee -->
 - [ ] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals, and typing latency now that a pane sends input one command at a time (batch input if it shows; PR #125) <!-- longclaw:item=ck_b5c96ca0 -->
@@ -2402,4 +2404,36 @@ changes:
 ### Claude Code updated this ticket
 
 3.8 narrowed by the user's decision (option B), because needs you, working and done come only from the agents' hooks, which 6.1 and 6.2 build: 3.8 ships what can be shown truthfully today. Built behind the terminals flag: the host lists each ended terminal's exit code (protocol 6; none when a signal ended it or it was adopted in a handover). An ended shell's row dims and shows exited N, or plain exited with no code (new deck rows status.exited.nocode and status.exited.long.nocode, for review); the header shows status.exited.long; Return in the ended pane, or Restart Shell in its row menu (exited only), puts a new shell in its place with its position, given name and ticket. A running command is named in the row's tooltip and label, with no mark; an idle shell shows nothing. The ticket's terminal menu says exited N. Moved to 6.1/6.2: needs you, working, done, their marks, live.needs and the rail's needs-you badge. Left out: the agent's mark from the foreground process (the prototype's marks are stand-ins and the shipped marks an open asset question); status marks in the Quit and Stop list; live.exited; a ticket terminal following a retitle. a11y:audit A15 walks it by keyboard.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_272cb542
+kind: update
+occurred_at: 2026-12-16T06:51:26.552Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8396c981
+kind: update
+occurred_at: 2026-12-16T06:51:26.584Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6d4b7394.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+3.9 built behind the terminals flag. Removing a project (Settings' danger zone, or the unreachable screen) now names its live terminals in the dialog (remove.body changed, remove.terminals, with the first four named and the rest counted) and, once the removal has landed, closes every one of its terminals in the host and forgets them; a removal that fails stops nothing, and a shell still starting when its project goes is closed when it lands. An unreachable project keeps its live shells listed and open, and refuses new ones (already so since 3.2; restart now reads reachability at the press). A shell seen ended while its project is unreachable is dead, for good, even once the folder is found: its header reads status.exited.dead, Return starts nothing, its row menu drops Restart Shell, and a banner over its pane (gone.dead) offers Close Terminal, which ⇧Tab from the pane reaches. Two new deck rows for review: status.exited.dead.nocode and remove.terminals.more. Left for 4.1 and 6.1: dropping the TerminalStore entries and the host's resume records on removal, which do not exist yet. a11y:audit A16 walks it by keyboard.
 <!-- /longclaw:event -->

@@ -367,8 +367,8 @@ This section is appended so that no cited line above it moves.
   ticket's open terminals) with the app's menu keys; the card's menu and ⌘K
   follow the same shape. Choosing a terminal focuses its pane, with the ticket
   panel docked beside it where the window allows.
-- **A dead shell in an unreachable project** has one control, _Close
-  Terminal_, in its banner.
+- **A dead shell in an unreachable project** (3.9) has one control, _Close
+  Terminal_, in its banner; `Return` starts nothing and `⇧Tab` reaches it.
 - **A docked ticket panel** (3.4) never closes on `Esc`: beside a terminal,
   `Esc` is the shell's and the panel's own fields'. **⌘L** closes it, from the
   panel or from the pane beside it, so ⌘L joins the keys a pane keeps. The

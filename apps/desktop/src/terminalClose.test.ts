@@ -4,6 +4,7 @@ import {
   closeNeedsWarning,
   QUIT_STOP_LISTED,
   quitStopLines,
+  removalLines,
   tabAfterClose,
 } from "./terminalClose";
 
@@ -98,5 +99,44 @@ describe("the Quit and Stop list", () => {
       shown: [],
       more: 0,
     });
+  });
+});
+
+describe("the Remove from app list (LC-291a 3.9)", () => {
+  const names = new Map([
+    ["t1", "server"],
+    ["t2", "longclaw · zsh"],
+    ["t3", "old"],
+  ]);
+  const name = (id: string) => names.get(id) ?? id;
+
+  it("names every live shell in sidebar order, idle ones too, and not an ended one", () => {
+    const summaries = new Map([
+      ["t1", summary("t1", { running: true, command: "npm run dev" })],
+      ["t2", summary("t2")],
+      ["t3", summary("t3", { exited: true, exitCode: 0 })],
+    ]);
+    expect(removalLines(["t2", "t3", "t1"], summaries, name)).toEqual({
+      shown: [
+        { id: "t2", name: "longclaw · zsh", command: null },
+        { id: "t1", name: "server", command: "npm run dev" },
+      ],
+      more: 0,
+    });
+  });
+
+  it("counts a shell the host has not described yet as live", () => {
+    expect(removalLines(["t9"], new Map(), name).shown).toEqual([
+      { id: "t9", name: "t9", command: null },
+    ]);
+  });
+
+  it("names the first few and counts the rest", () => {
+    const ids = Array.from({ length: QUIT_STOP_LISTED + 2 }, (_, i) => `x${i}`);
+    const { shown, more } = removalLines(ids, new Map(), name);
+    expect(shown.map((line) => line.id)).toEqual(
+      ids.slice(0, QUIT_STOP_LISTED),
+    );
+    expect(more).toBe(2);
   });
 });

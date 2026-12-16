@@ -16,6 +16,8 @@
  */
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { holdFocus, useModalEntry } from "./modalFocus";
+import { RunningList } from "./RunningList";
+import { REMOVE_COPY, type RunningLine } from "./terminalClose";
 import type { ProjectReference } from "./types";
 
 export function ConfirmDialog(props: {
@@ -190,18 +192,43 @@ export function ConfirmDialog(props: {
  */
 export function RemoveProjectConfirm(props: {
   project: ProjectReference;
+  /**
+   * With the terminals flag on (LC-291a 3.9), what removing will close: the
+   * project's live terminals, as `removalLines` gives them. Its presence is
+   * what switches the body to the copy settled in review of scene I
+   * (`remove.body`, `remove.terminals`); release builds pass nothing and keep
+   * today's.
+   */
+  terminals?: { shown: readonly RunningLine[]; more: number };
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const terminals = props.terminals;
   return (
     <ConfirmDialog
       title={`Remove “${props.project.name}” from LongClaw?`}
       body={
-        <p>
-          The folder <code>{props.project.rootPath}</code> and every ticket file
-          in it <strong>stay on disk, untouched</strong>. You can open it again
-          anytime.
-        </p>
+        terminals ? (
+          <>
+            <p>{REMOVE_COPY.body}</p>
+            {terminals.shown.length > 0 && (
+              <>
+                <p>{REMOVE_COPY.terminals}</p>
+                <RunningList
+                  lines={terminals.shown}
+                  more={terminals.more}
+                  moreText={REMOVE_COPY.more}
+                />
+              </>
+            )}
+          </>
+        ) : (
+          <p>
+            The folder <code>{props.project.rootPath}</code> and every ticket
+            file in it <strong>stay on disk, untouched</strong>. You can open it
+            again anytime.
+          </p>
+        )
       }
       confirmLabel="Remove from app"
       onConfirm={props.onConfirm}

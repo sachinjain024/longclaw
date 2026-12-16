@@ -1,4 +1,5 @@
 import { ConfirmDialog } from "./ConfirmDialog";
+import { RunningList } from "./RunningList";
 import { CLOSE_COPY, QUIT_STOP_COPY, type RunningLine } from "./terminalClose";
 
 /**
@@ -42,24 +43,11 @@ export function QuitAndStopConfirm(props: {
       body={
         <>
           <p>{QUIT_STOP_COPY.body}</p>
-          <ul className="running-list">
-            {props.lines.map((line) => (
-              <li key={line.id}>
-                <span className="running-name">{line.name}</span>
-                {line.command && (
-                  <>
-                    {" · "}
-                    <code>{line.command}</code>
-                  </>
-                )}
-              </li>
-            ))}
-            {props.more > 0 && (
-              <li className="running-more">
-                {QUIT_STOP_COPY.more(props.more)}
-              </li>
-            )}
-          </ul>
+          <RunningList
+            lines={props.lines}
+            more={props.more}
+            moreText={QUIT_STOP_COPY.more}
+          />
           <p className="running-note">{QUIT_STOP_COPY.note}</p>
         </>
       }

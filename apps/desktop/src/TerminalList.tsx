@@ -48,8 +48,8 @@ export interface TerminalRow {
  * - A drag or `⌥↑` / `⌥↓` reorders; new terminals arrive at the bottom.
  * - Right-click, `⇧F10` or the context-menu key opens the row's menu:
  *   _Rename_, _Open Ticket KEY_ on a ticket's terminal (3.7), _Restart Shell_
- *   on an ended one (3.8), a rule, then _Close Terminal_ (3.6). The splits
- *   arrive with 5.1.
+ *   on an ended one that is not dead (3.8, 3.9), a rule, then _Close
+ *   Terminal_ (3.6). The splits arrive with 5.1.
  * - A ticket terminal's number stays clear of the ellipsis (3.7).
  * - The status follows the name, in words in the tooltip and the label
  *   (3.8): an ended shell dims and shows `exited N`; a running command and an
@@ -372,7 +372,9 @@ function RowMenu(props: {
   onClose: () => void;
 }) {
   const ticket = props.row.ticket;
-  const ended = props.row.state?.kind === "exited";
+  // A dead shell never starts again (3.9), so it offers no restart.
+  const state = props.row.state;
+  const restartable = state?.kind === "exited" && !state.dead;
   useFocusReturn(props.anchor);
   const popover = useRef<HTMLDivElement>(null);
   const [origin] = useState(
@@ -396,7 +398,7 @@ function RowMenu(props: {
           },
         ]
       : []),
-    ...(ended
+    ...(restartable
       ? [
           {
             kind: "action" as const,

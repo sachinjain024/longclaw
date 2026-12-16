@@ -500,6 +500,13 @@ export async function invoke<T>(
       (harness.terminalClosed ??= []).push(args?.id as string);
       return undefined as T;
     }
+    // _Remove from app_ (LC-291a 3.9): the reference goes, and the app stops
+    // the project's terminals, which `terminalClosed` records.
+    if (command === "remove_project") {
+      const at = projects.findIndex((one) => one.id === args?.projectId);
+      if (at >= 0) projects.splice(at, 1);
+      return undefined as T;
+    }
     if (command === "terminal_quit_and_stop") {
       harness.quitAndStop = (harness.quitAndStop ?? 0) + 1;
       return undefined as T;
@@ -567,6 +574,16 @@ export async function invoke<T>(
   // harness that opened a page would be a run with a second window in it.
   if (command === "open_download_page") return undefined as T;
   if (command === "open_project" || command === "rebuild_index") {
+    // A folder a driver has taken away (LC-291a 3.9, `a11y:audit` A16) stays
+    // gone: a read of it fails the way the engine's does, rather than
+    // answering rows that would say the folder is back.
+    const gone = (window as unknown as { goneProjects?: string[] })
+      .goneProjects;
+    if (gone?.includes(args?.projectId as string))
+      throw Object.assign(new Error("The project folder is missing"), {
+        code: "project_unavailable",
+        recoverable: true,
+      });
     return { ...board, tickets: [...rows.values()], generation } as T;
   }
   // The pickers are macOS panels; a harness has none to raise. Each answers
