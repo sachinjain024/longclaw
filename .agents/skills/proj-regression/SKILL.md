@@ -70,16 +70,16 @@ same `vite build` into the same folder, so two at once corrupt each other.
 
 ### full adds
 
-| #   | Check              | Command                                                                                                                                                   | Notes                                                                                   |
-| --- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| 10  | Self-tests         | `npm run probe:header -- --self-test`, `npm run probe:drag -- --self-test`, `npm run probe:checklist -- --self-test`, `npm run a11y:audit -- --self-test` | Each **must fail on purpose**. A self-test that passes means its probe has gone blind   |
-| 11  | Board budgets      | `npm run perf:board`                                                                                                                                      | Quote the p95 numbers; compare with the last ones quoted in a merged PR when you can    |
-| 12  | List budgets       | `npm run perf:list`                                                                                                                                       | Same                                                                                    |
-| 13  | Rust budgets       | `npm run perf:rust`                                                                                                                                       |                                                                                         |
-| 14  | Terminal host      | `npm run probe:terminal`                                                                                                                                  | Loads a launchd job in the user's own `gui` domain under its own label and boots it out |
-| 15  | Startup budgets    | `npm run perf:startup`                                                                                                                                    | Needs a built bundle                                                                    |
-| 16  | Bundle replacement | `npm run probe:update`                                                                                                                                    | Needs a built bundle and `hdiutil`. Never pass `--allow-skip`; a skip is reported       |
-| 17  | Binary audit       | `npm run release:binary-audit`                                                                                                                            | Needs a built bundle                                                                    |
+| #   | Check              | Command                                                                                                                                                   | Notes                                                                                                                                                              |
+| --- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 10  | Self-tests         | `npm run probe:header -- --self-test`, `npm run probe:drag -- --self-test`, `npm run probe:checklist -- --self-test`, `npm run a11y:audit -- --self-test` | Each injects a known break and inverts the result: **exit 0 and `SELF-TEST ok`** means the probe caught it; exit 1 and `SELF-TEST FAILED` means the probe is blind |
+| 11  | Board budgets      | `npm run perf:board`                                                                                                                                      | Quote the p95 numbers; compare with the last ones quoted in a merged PR when you can                                                                               |
+| 12  | List budgets       | `npm run perf:list`                                                                                                                                       | Same                                                                                                                                                               |
+| 13  | Rust budgets       | `npm run perf:rust`                                                                                                                                       |                                                                                                                                                                    |
+| 14  | Terminal host      | `npm run probe:terminal`                                                                                                                                  | Loads a launchd job in the user's own `gui` domain under its own label and boots it out                                                                            |
+| 15  | Startup budgets    | `npm run perf:startup`                                                                                                                                    | Needs a built bundle                                                                                                                                               |
+| 16  | Bundle replacement | `npm run probe:update`                                                                                                                                    | Needs a built bundle and `hdiutil`. Never pass `--allow-skip`; a skip is reported                                                                                  |
+| 17  | Binary audit       | `npm run release:binary-audit`                                                                                                                            | Needs a built bundle                                                                                                                                               |
 
 **Never run** `npm run audit:network` here. It needs a person driving the app
 on a quiet machine (AGENTS.md), and a run without one proves nothing. List it
@@ -107,8 +107,11 @@ When a check fails, run it **once more**, alone.
 - **Passes the second time:** a flake. Report it as flaky with both
   outcomes. Do not file a ticket unless it is already known to be flaky in a
   ticket you can add to, or the user asks.
-- **A self-test that passes** (full level): its probe is blind. Treat that as
-  a regression of the probe itself.
+- **A self-test that fails** (full level): exit 1 and `SELF-TEST FAILED`
+  mean the probe passed against a build broken on purpose, so it is blind.
+  Treat that as a regression of the probe itself. Its ordinary run in `quick`
+  proves nothing until it is fixed. A self-test that exits 0 is a pass, and
+  the red checks it prints along the way are the point, not failures.
 - **Before blaming the code, rule out the environment** where AGENTS.md says
   to: `test:watcher` red under npm while green under Cargo is a known
   environment issue (plan 10), and perf numbers on a busy machine mean little.

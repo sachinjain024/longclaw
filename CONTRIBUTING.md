@@ -89,8 +89,9 @@ it merges nothing else.
 The review loop uses two more skills from this repo, which also work on their
 own on any PR: `/proj-review-pr` reviews the current branch's PR and posts the
 verdict as a comment, and `/proj-address-pr-review` fixes the latest review
-and reports back on the PR. The review's security scan needs the user-level
-`security-audit` skill; without it, the review says the scan was skipped. Run
+and reports back on the PR. The review's security scan is the repo's own
+`security-audit` in its diff review mode, run from the base branch's copy so a
+PR cannot rewrite its own review. Run
 steps one after
 another, never in parallel, since each branches from the previous merge. Start
 it in a fresh session, because Claude Code may not see a new skill until it
@@ -137,12 +138,16 @@ order and stopping at the first failure:
    Claude Design re-emit.
 2. **Structural guards** — tab order, fields, state panels, trust line, row
    editor, create surface, glyph drift, design-doc citations, ticket keys, card
-   height, and the CLI demo. Each is a `scripts/*-guard.mjs` that reads the
-   shipping tree and fails on drift from a written spec. Two read outside it:
+   height, the CLI demo, and the agent skills. Each is a `scripts/*-guard.mjs`
+   that reads the shipping tree and fails on drift from a written spec. Three
+   read outside it:
    `ticket-key-guard.mjs`, whose subject is this repository's own
-   `.longclaw/tickets/`, where two branches can mint one key (LC-232); and
+   `.longclaw/tickets/`, where two branches can mint one key (LC-232);
    `cli-demo-guard.mjs`, which reads the Rust `cli.rs` to hold the command the
-   install offer demonstrates to a verb the CLI really dispatches (LC-249a).
+   install offer demonstrates to a verb the CLI really dispatches (LC-249a); and
+   `skill-links-guard.mjs`, which holds every skill in `.agents/skills/` to a
+   link in `.claude/skills/` and `.grok/skills/` and to first-party or
+   `skills-lock.json` status (LC-297b).
 3. **Release audit** — the privacy and filesystem boundary.
 4. **Formatting** — Prettier over the frontend, `cargo fmt` over the Rust.
 5. **Lint and types** — ESLint, then `tsc`.

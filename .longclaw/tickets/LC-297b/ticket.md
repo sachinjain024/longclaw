@@ -7,10 +7,10 @@ status: in_progress
 priority: none
 type: chore
 created_at: 2026-12-16T03:31:36.262Z
-updated_at: 2026-12-16T05:04:22.962Z
+updated_at: 2026-12-16T05:15:55.774Z
 ---
 
-Shipping a ticket with agents leaned on skills that lived only in one contributor's ~/.claude (sj-ship-step, sj-review-pr, sj-address-pr-review, security-audit), so the loop could not be run from a fresh checkout, and the route from a rough idea to a merged PR (triage, grilling, spec, UX prototype, checklist plan, implementation, review) was written down nowhere. This ticket makes the repo self-contained: first-party proj- skills for the step-by-step ship loop and the PR review loop, security-audit vendored and tracked in skills-lock.json, the prototype skill renamed to the proj- prefix, a proj-qa that files LongClaw tickets instead of GitHub issues, and one workflow guide naming the command and skill for each stage. The commits ride on the LC-291a 3.8 branch for now and move to their own PR later.
+Shipping a ticket with agents leaned on skills that lived only in one contributor's ~/.claude (sj-ship-step, sj-review-pr, sj-address-pr-review, security-audit), so the loop could not be run from a fresh checkout, and the route from a rough idea to a merged PR (triage, grilling, spec, UX prototype, checklist plan, implementation, review) was written down nowhere. This ticket makes the repo self-contained: first-party proj- skills for the step-by-step ship loop and the PR review loop, security-audit vendored and tracked in skills-lock.json, the prototype skill renamed to the proj- prefix, proj-file-bugs (which files LongClaw tickets with their evidence attached, replacing the vendored qa and its GitHub issues), proj-regression for the agent's own QA pass, every skill visible to Claude Code, Codex, Grok and Antigravity, and one workflow guide naming the command and skill for each stage. The work is in PR #141.
 
 ## Checklist
 
@@ -26,6 +26,8 @@ Shipping a ticket with agents leaned on skills that lived only in one contributo
 - [x] Remove the vendored qa skill (it filed GitHub issues); proj-file-bugs collects steps from a known state, the environment, and screenshots, recordings and logs as ticket attachments <!-- longclaw:item=ck_1a1656d7 -->
 - [x] Make every skill visible to Grok (.grok/skills links) as well as Codex, Antigravity and Gemini CLI (.agents/skills); tool-neutral agent ids and invocation rules; proj-ship-step says what to do without subagents <!-- longclaw:item=ck_2a694971 -->
 - [x] Move these commits off the LC-291a 3.8 branch into their own PR <!-- longclaw:item=ck_ee066b1b -->
+- [x] Address the first review of #141: merge only on the reviewer's own comment from the maintainer's account, review skills from the base branch, explicit threat model path, proj-regression's self-test semantics, CONTRIBUTING, and a skill-links guard in npm run check <!-- longclaw:item=ck_ca901b40 -->
+- [ ] Owners write docs/THREAT-MODEL.md (security-audit's threat model draft mode can start it); until then security reviews run with no threat model and state the attacker they assume <!-- longclaw:item=ck_2de74e06 -->
 
 ## Activity
 
@@ -336,6 +338,66 @@ actor:
   name: Claude Code
 changes:
   - field: checklist.ck_2a694971.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a9aa9a43
+kind: update
+occurred_at: 2026-12-16T05:15:55.680Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1e522aa7
+kind: update
+occurred_at: 2026-12-16T05:15:55.709Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_ca901b40.added
+    to: "Address the first review of #141: merge only on the reviewer's own comment from the maintainer's account, review skills from the base branch, explicit threat model path, proj-regression's self-test semantics, CONTRIBUTING, and a skill-links guard in npm run check"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b12037ed
+kind: update
+occurred_at: 2026-12-16T05:15:55.735Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_2de74e06.added
+    to: Owners write docs/THREAT-MODEL.md (security-audit's threat model draft mode can start it); until then security reviews run with no threat model and state the attacker they assume
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6b6ddc09
+kind: update
+occurred_at: 2026-12-16T05:15:55.774Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_ca901b40.checked
     from: "false"
     to: "true"
 -->
