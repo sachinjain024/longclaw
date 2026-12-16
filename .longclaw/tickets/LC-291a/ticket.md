@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-16T09:06:00.601Z
+updated_at: 2026-12-16T10:11:19.344Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -507,7 +507,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 3.7b Terminals: browser check of the card's type icon and points (3.7's test data had neither); ticket.term.refused copy approved 2026-12-16 <!-- longclaw:item=ck_7f42bd68 -->
 - [x] 3.8 Terminals: row statuses for an ended shell (dims, exited N or plain exited when there is no code; Return in its pane or Restart Shell starts a new one) and a running command, and the exit code in the ticket's terminal menu (narrowed: the agent statuses and the rail's badge moved to 6.1 and 6.2) <!-- longclaw:item=ck_6497018b -->
 - [x] 3.9 Terminals: removing a project stops its terminals; unreachable project keeps live shells, blocks new ones <!-- longclaw:item=ck_6d4b7394 -->
-- [ ] 4.1 Restart: reattach on launch, restore project, tab, focus, splits and sizes, scrollback; TerminalStore <!-- longclaw:item=ck_1912329a -->
+- [x] 4.1 Restart: reattach on launch, restore project, tab, focus, splits and sizes, scrollback; TerminalStore <!-- longclaw:item=ck_1912329a -->
 - [ ] 4.2 Restart: logout/reboot restores fresh shells in place; host crash banner with Resume or Restart shell and Show log <!-- longclaw:item=ck_c2b29bee -->
 - [ ] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals, and typing latency now that a pane sends input one command at a time (batch input if it shows; PR #125) <!-- longclaw:item=ck_b5c96ca0 -->
 - [ ] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers <!-- longclaw:item=ck_401f4b87 -->
@@ -2473,4 +2473,20 @@ changes:
 ### Claude Code updated this ticket
 
 Copy review: the user approved status.exited.nocode, status.exited.long.nocode (3.8), status.exited.dead.nocode and remove.terminals.more (3.9) as written on 2026-12-16. Every row the deck marked for review is now approved.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c528d329
+kind: update
+occurred_at: 2026-12-16T10:11:19.344Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1912329a.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
