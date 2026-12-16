@@ -198,6 +198,9 @@ repository comes from skills other people wrote and shared.
   of its quality is owed to them.
 - **[Julius Brussee](https://github.com/JuliusBrussee)**, for
   [caveman](https://github.com/JuliusBrussee/caveman).
+- **[Cloudflare](https://github.com/cloudflare)**, for
+  [security-audit-skill](https://github.com/cloudflare/security-audit-skill),
+  which runs the security pass of every PR review.
 
 Every vendored skill and its source is listed in
 [`skills-lock.json`](skills-lock.json).

@@ -2,7 +2,7 @@
 
 One HTML file per ticket that proposes a visible change, named for its key.
 Each is standalone: open it in a browser, no server and no build. Build a new
-one with the `lc-build-prototype` skill (`.agents/skills/lc-build-prototype/`),
+one with the `proj-build-prototype` skill (`.agents/skills/proj-build-prototype/`),
 which starts from a template carrying the driver, the copy deck and a feedback
 panel.
 

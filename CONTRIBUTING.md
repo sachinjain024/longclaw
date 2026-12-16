@@ -53,6 +53,50 @@ Branch before you change anything. Update `main` from `origin/main`, cut a topic
 branch from it, and commit only there — not on `main`, and never merge to `main`
 without being asked.
 
+### Shipping ticket steps with agents
+
+The whole route, from a rough idea through triage, spec, UX and the
+checklist plan to a merged PR, is in
+[the dev workflow](docs/agents/workflow.md). This section covers its last
+stage.
+
+When a ticket's checklist is split into numbered steps, Claude Code can ship
+them one PR at a time with the `proj-ship-step` skill
+(`.agents/skills/proj-ship-step/`):
+
+```text
+/proj-ship-step 3.5-3.9 of LC-291a max-rounds=10 check-in=10m
+```
+
+Your session acts as the coordinator and does not write code. For each step it:
+
+1. starts a new builder subagent, which branches from an up-to-date `main`,
+   implements only that step, runs the gate and opens a PR;
+2. starts a new reviewer subagent each round, which reviews the PR without
+   knowing how the code was written and posts its verdict as a PR comment;
+3. sends the findings back to the builder, which fixes every one (optional
+   ones and nits included) or disagrees with evidence, until a review approves
+   the current head with nothing open, up to `max-rounds` rounds;
+4. waits for green CI, squash-merges, and moves on with a new builder.
+
+Every `check-in` minutes it reads a heartbeat file each subagent writes, and
+nudges or replaces one that has gone quiet. It stops and asks, leaving the PR
+open, when the rounds run out, a fixed finding comes back, a finding conflicts
+with the spec or needs a decision, or CI fails for a reason outside the
+change. Typing the command is your permission for it to merge PRs that pass;
+it merges nothing else.
+
+The review loop uses two more skills from this repo, which also work on their
+own on any PR: `/proj-review-pr` reviews the current branch's PR and posts the
+verdict as a comment, and `/proj-address-pr-review` fixes the latest review
+and reports back on the PR. The review's security scan is the repo's own
+`security-audit` in its diff review mode, run from the base branch's copy so a
+PR cannot rewrite its own review. Run
+steps one after
+another, never in parallel, since each branches from the previous merge. Start
+it in a fresh session, because Claude Code may not see a new skill until it
+restarts.
+
 ## Development
 
 ```sh
@@ -94,12 +138,16 @@ order and stopping at the first failure:
    Claude Design re-emit.
 2. **Structural guards** — tab order, fields, state panels, trust line, row
    editor, create surface, glyph drift, design-doc citations, ticket keys, card
-   height, and the CLI demo. Each is a `scripts/*-guard.mjs` that reads the
-   shipping tree and fails on drift from a written spec. Two read outside it:
+   height, the CLI demo, and the agent skills. Each is a `scripts/*-guard.mjs`
+   that reads the shipping tree and fails on drift from a written spec. Three
+   read outside it:
    `ticket-key-guard.mjs`, whose subject is this repository's own
-   `.longclaw/tickets/`, where two branches can mint one key (LC-232); and
+   `.longclaw/tickets/`, where two branches can mint one key (LC-232);
    `cli-demo-guard.mjs`, which reads the Rust `cli.rs` to hold the command the
-   install offer demonstrates to a verb the CLI really dispatches (LC-249a).
+   install offer demonstrates to a verb the CLI really dispatches (LC-249a); and
+   `skill-links-guard.mjs`, which holds every skill in `.agents/skills/` to a
+   link in `.claude/skills/` and `.grok/skills/` and to first-party or
+   `skills-lock.json` status (LC-297b).
 3. **Release audit** — the privacy and filesystem boundary.
 4. **Formatting** — Prettier over the frontend, `cargo fmt` over the Rust.
 5. **Lint and types** — ESLint, then `tsc`.
