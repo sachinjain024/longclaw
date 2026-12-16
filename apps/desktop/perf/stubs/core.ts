@@ -449,6 +449,18 @@ export async function invoke<T>(
       return { id: `t${++terminalCount}`, pid: terminalCount } as T;
     }
     if (command === "terminal_attach") {
+      // A shell that went with a crashed host is unknown to the one after
+      // it, which refuses the attach as the real host does (4.2).
+      if (
+        (
+          (window as unknown as { terminalLost?: string[] }).terminalLost ?? []
+        ).includes(args?.id as string)
+      )
+        throw Object.assign(new Error("unknown terminal"), {
+          code: "notFound",
+          message: "The terminal host has no terminal by that id.",
+          recoverable: false,
+        });
       const channel = args?.onFrame as Channel<TerminalFrame>;
       // How `a11y:audit` ends a shell (3.8): the exit frame down its pane's
       // stream, and the code in `terminal_list` from then on.

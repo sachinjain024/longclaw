@@ -3589,7 +3589,30 @@ async function auditStoppedShell(browser) {
       STOPPED_SHELL,
     );
 
-    // Focus is where ⌘T left it, in the pane: the crash moves nothing.
+    // Away to another project and back: the pane mounts again for a shell
+    // the host does not hold, attaches nothing, and refuses nothing.
+    await page.keyboard.press("Meta+2");
+    await settle(page);
+    await page.keyboard.press("Meta+1");
+    const back = await waitFor(
+      (text) =>
+        document.querySelector(".term-banner .term-banner-text")
+          ?.textContent === text &&
+        !!document.activeElement?.closest(".terminal-view"),
+      STOPPED,
+    );
+    await settle(page);
+    const refusal = await page.evaluate(
+      () => document.querySelector('[role="alert"]')?.textContent ?? null,
+    );
+    check(
+      "leaving the project and coming back keeps the banner, with the pane focused and no refusal",
+      back && refusal === null,
+      `banner=${back} alert=${JSON.stringify(refusal)} focus=${where(await focused(page))}`,
+      STOPPED_SHELL,
+    );
+
+    // Focus is in the pane, as the project's open tab mounts it.
     const inPane = await page.evaluate(
       () => !!document.activeElement?.closest(".terminal-view"),
     );

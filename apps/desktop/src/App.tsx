@@ -812,8 +812,10 @@ export function App() {
   /** Terminals whose shell went with a crashed host (4.2): each keeps its
    *  screen, under a banner offering a new shell and the host's log. */
   const [stoppedIds, stopped] = useIdSet();
-  /** Terminals the host does not hold and that have no pane to show (4.2):
-   *  dead ones found at launch, and ones that could not be started again. */
+  /** Terminals the host does not hold (4.2), set once for each: every
+   *  stopped one, dead ones found at launch, and ones that could not be
+   *  started again. Their panes attach nothing, and they close without the
+   *  host. */
   const [hostlessIds, hostless] = useIdSet();
   /** New shells in the place of ones that stopped while the app was closed
    *  (4.2), until the note saying so is dismissed. */
@@ -825,10 +827,7 @@ export function App() {
    *  (4.2): its key, so the pane mounts afresh and takes the snapshot. */
   const [reattached, setReattached] = useState<Record<string, number>>({});
   /** Whether the host still holds `id`'s shell, as far as the app knows. */
-  const hostHolds = useCallback(
-    (id: string) => !stopped.has(id) && !hostless.has(id),
-    [stopped, hostless],
-  );
+  const hostHolds = useCallback((id: string) => !hostless.has(id), [hostless]);
   /** Forgets what the app said of `id`'s shell, once it is closed or
    *  replaced (4.2). */
   const forgetShell = useCallback(
@@ -1350,10 +1349,9 @@ export function App() {
    * The terminals the sidebar held when a list was asked for (`knew`) that
    * the host's answer does not hold (4.2): their shells went with a crashed
    * host. Each is stopped, and dead where its project's folder is missing
-   * (3.9). One whose pane is mounted keeps its screen; any other, in a
-   * project not open, has none to keep and attaches nothing. What is
-   * already settled, still reconnecting at launch, starting again or
-   * closing is left alone.
+   * (3.9), and host-less, so no pane ever attaches to it. What is already
+   * settled, still reconnecting at launch, starting again or closing is
+   * left alone.
    */
   const markGone = useCallback(
     (knew: readonly string[], held: ReadonlySet<string>) => {
@@ -1369,12 +1367,11 @@ export function App() {
           !closingIds.current.has(id),
       );
       if (gone.length === 0) return;
-      const activeId = useLongClawStore.getState().activeProjectId;
-      const open = new Set(
-        activeId ? (terminalsNow.current[activeId]?.ids ?? []) : [],
-      );
+      // Host-less is one fact for every one of them, mounted or not: a pane
+      // that saw the host go keeps its screen while it stays mounted, and
+      // any pane mounted for it later attaches nothing (`TerminalPane`).
       stopped.change(gone);
-      hostless.change(gone.filter((id) => !open.has(id)));
+      hostless.change(gone);
       // A shell that went while its project's folder is missing is dead,
       // and stays dead once the folder is found (3.9).
       setTerminals((current) => {
@@ -1457,10 +1454,13 @@ export function App() {
   }, [markGone, setError]);
   const paneLost = useCallback(
     (id: string) => {
+      // A host-less pane is told its stream is over as it mounts: there is
+      // nothing to ask the host.
+      if (hostless.has(id)) return;
       lost.change([id]);
       askLost();
     },
-    [askLost],
+    [askLost, hostless],
   );
   const showLog = useCallback(() => {
     void showTerminalLog().catch((error) => setError(normalizeError(error)));
@@ -4183,10 +4183,9 @@ export function App() {
                             terminalPane.current?.focus();
                           }}
                         />
-                        {reattaching.has(row.id) || hostlessIds.has(row.id) ? (
+                        {reattaching.has(row.id) ? (
                           // Attached once the host has said it still holds
-                          // this shell (4.1), and never to one it does not
-                          // (4.2).
+                          // this shell (4.1).
                           <div className="terminal-pane" />
                         ) : (
                           <Suspense fallback={null}>
@@ -4211,6 +4210,9 @@ export function App() {
                                   : restartLive
                               }
                               onLost={paneLost}
+                              // Never attached to a shell the host does not
+                              // hold (4.2), whichever way the pane mounts.
+                              hostless={hostlessIds.has(row.id)}
                             />
                           </Suspense>
                         )}

@@ -55,6 +55,9 @@ const pane = vi.hoisted(() => ({
   lost: new Map<string, (() => void) | undefined>(),
   /** How often a pane of each name has mounted: a reattach mounts anew. */
   mounts: new Map<string, number>(),
+  /** How often a pane of each name mounted able to attach (4.2: a pane
+   *  mounted host-less attaches nothing). */
+  attaching: new Map<string, number>(),
 }));
 vi.mock("./TerminalPane", () => ({
   default: (props: {
@@ -64,6 +67,7 @@ vi.mock("./TerminalPane", () => ({
     active?: boolean;
     onRestart?: (id: string) => void;
     onLost?: (id: string) => void;
+    hostless?: boolean;
     ref?: Ref<unknown>;
   }) => {
     const { id, onRestart, onLost } = props;
@@ -71,6 +75,11 @@ vi.mock("./TerminalPane", () => ({
     pane.lost.set(props.name, onLost && (() => onLost(id)));
     useEffect(() => {
       pane.mounts.set(props.name, (pane.mounts.get(props.name) ?? 0) + 1);
+      if (!props.hostless)
+        pane.attaching.set(
+          props.name,
+          (pane.attaching.get(props.name) ?? 0) + 1,
+        );
       // Counted once per mount, under the name it mounted with.
     }, []);
     useImperativeHandle(props.ref, () => ({
@@ -84,6 +93,7 @@ vi.mock("./TerminalPane", () => ({
         role="group"
         aria-label={props.name}
         data-active={String(Boolean(props.active))}
+        data-hostless={String(Boolean(props.hostless))}
       />
     );
   },
@@ -690,7 +700,10 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     );
     expect(api.createTerminal).not.toHaveBeenCalled();
     // No pane attaches to a shell the host does not hold.
-    expect(screen.queryByRole("group", { name: "lost" })).toBeNull();
+    expect(
+      screen.getByRole("group", { name: "lost", hidden: true }).dataset
+        .hostless,
+    ).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Close Terminal" }));
     await waitFor(() => expect(rows(column)).toEqual([]));
     expect(api.closeTerminal).not.toHaveBeenCalled();
@@ -709,6 +722,7 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     });
     vi.mocked(api.listTerminals).mockResolvedValue([live("t1")]);
     pane.mounts.clear();
+    pane.attaching.clear();
     const column = await openAlpha();
     await screen.findByRole("group", { name: "dev server" });
     return column;
@@ -822,11 +836,37 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     // Its banner, and no pane attaching to a shell the host does not hold.
     expect(await screen.findByText(STOPPED)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Show Log" })).toBeTruthy();
-    expect(screen.queryByRole("group", { name: "bravo shell" })).toBeNull();
+    expect(
+      screen.getByRole("group", { name: "bravo shell" }).dataset.hostless,
+    ).toBe("true");
+    expect(pane.attaching.get("bravo shell") ?? 0).toBe(0);
     fireEvent.keyDown(document, { key: "w", metaKey: true });
     await waitFor(() => expect(rows(bravo)).toEqual([]));
     expect(api.closeTerminal).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("never attaches a stopped shell's pane again after its project is left and reopened (4.2)", async () => {
+    await reattachedOne();
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    act(() => pane.lost.get("dev server")?.());
+    await screen.findByText(STOPPED);
+    // Kept mounted, the pane keeps its screen.
+    expect(pane.mounts.get("dev server")).toBe(1);
+    const rail = screen.getByRole("navigation", { name: "Projects" });
+    fireEvent.click(within(rail).getByRole("button", { name: "Bravo, ⌘2" }));
+    await screen.findByRole("navigation", { name: "Bravo" });
+    fireEvent.click(within(rail).getByRole("button", { name: "Alpha, ⌘1" }));
+    await screen.findByRole("navigation", { name: "Alpha" });
+    expect(await screen.findByText(STOPPED)).toBeTruthy();
+    // Mounted again, host-less: it attaches nothing, so nothing is refused.
+    await waitFor(() => expect(pane.mounts.get("dev server")).toBe(2));
+    expect(pane.attaching.get("dev server")).toBe(1);
+    expect(
+      screen.getByRole("group", { name: "dev server" }).dataset.hostless,
+    ).toBe("true");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Show Log" })).toBeTruthy();
   });
 
   it("closes a stopped shell without asking the host (4.2)", async () => {

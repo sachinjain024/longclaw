@@ -67,6 +67,26 @@ function deferredIpc() {
 }
 
 describe("a pane's session over the terminal commands (LC-291a)", () => {
+  it("attaches nothing to a shell the host does not hold, and says its stream is over (4.2)", async () => {
+    const { ipc, calls } = fakeIpc();
+    const frames: TerminalFrame[] = [];
+    const errors: AppError[] = [];
+    const session = terminalSession(
+      "t1",
+      (error) => errors.push(error),
+      ipc,
+      () => false,
+    );
+    const detach = session.attach((frame) => frames.push(frame));
+    session.input(new Uint8Array([97]));
+    session.resize({ cols: 80, rows: 24 });
+    detach();
+    await settle();
+    expect(frames).toEqual([{ event: "lost" }]);
+    expect(calls).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
   it("attaches with its channel and hands on each frame", () => {
     const { ipc, calls, play } = fakeIpc();
     const frames: TerminalFrame[] = [];

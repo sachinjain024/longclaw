@@ -1,4 +1,4 @@
-import { useMemo, type Ref } from "react";
+import { useMemo, useRef, type Ref } from "react";
 import { openTerminalLink } from "./api";
 import { normalizeError } from "./errors";
 import { terminalSession } from "./terminalSession";
@@ -13,6 +13,7 @@ export default function TerminalPane({
   onClose,
   onRestart,
   onLost,
+  hostless,
   ref,
 }: {
   id: string;
@@ -27,9 +28,21 @@ export default function TerminalPane({
   onRestart?: (id: string) => void;
   /** The host went before the shell did (4.2). */
   onLost?: (id: string) => void;
+  /**
+   * The host no longer holds the shell (4.2). Read when the pane mounts, so
+   * a pane that saw its host go keeps its screen while it stays mounted,
+   * and one mounted afterwards — after a project switch, say — attaches
+   * nothing.
+   */
+  hostless?: boolean;
   ref?: Ref<TerminalViewHandle>;
 }) {
-  const session = useMemo(() => terminalSession(id, onError), [id, onError]);
+  const withoutHost = useRef(hostless);
+  withoutHost.current = hostless;
+  const session = useMemo(
+    () => terminalSession(id, onError, undefined, () => !withoutHost.current),
+    [id, onError],
+  );
   return (
     <TerminalView
       ref={ref}
