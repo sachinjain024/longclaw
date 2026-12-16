@@ -741,6 +741,48 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     expect(api.closeTerminal).not.toHaveBeenCalled();
   });
 
+  it("restarts a stopped shell on Return, and not while the host is still being asked (4.2)", async () => {
+    const column = await reattachedOne();
+    let answer: (list: api.TerminalSummary[]) => void = () => {};
+    vi.mocked(api.listTerminals).mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    vi.mocked(api.createTerminal).mockResolvedValue({ id: "t2", pid: 2 });
+    act(() => pane.lost.get("dev server")?.());
+    await screen.findByText("Reconnecting to your terminals…");
+    // A handover may yet answer that the host holds it.
+    act(() => pane.restart.get("dev server")?.());
+    await new Promise((settle) => setTimeout(settle, 50));
+    expect(api.createTerminal).not.toHaveBeenCalled();
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    act(() => answer([]));
+    await screen.findByText(STOPPED);
+    act(() => pane.restart.get("dev server")?.());
+    await waitFor(() => expect(rows(column)).toEqual(["t2"]));
+  });
+
+  it("offers no log for a lost shell that could not be started again (4.2)", async () => {
+    vi.mocked(api.readTerminalStore).mockResolvedValue({
+      version: 1,
+      projects: {
+        "project-1": {
+          selected: "t9",
+          terminals: [stored.projects["project-1"].terminals[1]],
+        },
+      },
+    });
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    vi.mocked(api.createTerminal).mockRejectedValue({
+      code: "io",
+      message: "The terminal host could not be started: denied",
+      recoverable: true,
+    });
+    await openAlpha();
+    expect(await screen.findByText(STOPPED)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Restart Shell" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show Log" })).toBeNull();
+  });
+
   it("closes a stopped shell without asking the host (4.2)", async () => {
     const column = await reattachedOne();
     vi.mocked(api.listTerminals).mockResolvedValue([]);

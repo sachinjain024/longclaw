@@ -173,8 +173,9 @@ export function TerminalView(props: {
       );
       // Whether the stream is over: Return then restarts the shell (3.8).
       let ended = false;
-      // Whether the host went first (4.2): the pane is a screen and nothing
-      // else, and Tab leaves it for the banner over it.
+      // Whether the host went first (4.2): the pane is a screen, Tab leaves
+      // it for the banner over it, and Return restarts the shell once the
+      // app has found it stopped.
       let lost = false;
       // A kept chord is the app's alone: ⌥⌘← must not also be an arrow.
       term.attachCustomKeyEventHandler((event) => {
@@ -187,6 +188,12 @@ export function TerminalView(props: {
         // for the shell: ⇧Tab reaches its banner's Close Terminal, the one
         // control it has.
         if (ended && !restart.current && event.key === "Tab") return false;
+        // A stopped shell restarts on Return as an ended one does (4.2); the
+        // app ignores it while it is still asking whether the host holds it.
+        if (lost && isRestartKey(event)) {
+          if (event.type === "keydown") restart.current?.();
+          return false;
+        }
         if (lost) return event.key === "Tab" ? false : !xtermSkipsKey(event);
         return !xtermSkipsKey(event);
       });

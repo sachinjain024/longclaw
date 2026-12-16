@@ -51,7 +51,7 @@ export function TerminalBanner(props: {
   onClose: () => void;
   /** _Restart Shell_: a new shell in the stopped one's place. */
   onRestart?: () => void;
-  /** _Show Log_: the host's log. */
+  /** _Show Log_: the host's log. Absent where a crash is not the reason. */
   onShowLog?: () => void;
   /** The renewed note's dismiss. */
   onDismiss?: () => void;
@@ -97,14 +97,16 @@ export function TerminalBanner(props: {
           >
             Restart Shell
           </button>
-          <button
-            type="button"
-            tabIndex={0}
-            className="ghost small"
-            onClick={props.onShowLog}
-          >
-            Show Log
-          </button>
+          {props.onShowLog && (
+            <button
+              type="button"
+              tabIndex={0}
+              className="ghost small"
+              onClick={props.onShowLog}
+            >
+              Show Log
+            </button>
+          )}
         </div>
       )}
       {showing === "dead" && (

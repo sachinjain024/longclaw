@@ -150,6 +150,9 @@ export function storedTerminalIds(
   return Object.values(terminals).flatMap((group) => group.ids);
 }
 
+/** A terminal and the project it belongs to (4.2). */
+export type TerminalPlace = { projectId: string; id: string };
+
 /**
  * The terminals the sidebar holds that the host does not (LC-291a 4.2), in
  * sidebar order with the project each belongs to: what a reattach finds gone.
@@ -160,7 +163,7 @@ export function storedTerminalIds(
 export function notHeld(
   terminals: Record<string, ProjectTerminals>,
   held: ReadonlySet<string>,
-): { projectId: string; id: string }[] {
+): TerminalPlace[] {
   return Object.entries(terminals).flatMap(([projectId, group]) =>
     group.ids.filter((id) => !held.has(id)).map((id) => ({ projectId, id })),
   );

@@ -119,7 +119,8 @@ pub async fn terminal_close(id: String, terminals: State<'_, Terminals>) -> AppR
 /// _Quit and Stop All Terminals_ (LC-291a 3.6): every terminal is closed and
 /// its processes are gone, the host's launchd job is booted out so nothing
 /// restarts it, the `TerminalStore` is emptied (4.2), and the app quits. ⌘Q
-/// is the quit that leaves them running.
+/// is the quit that leaves them running. A store that cannot be emptied
+/// keeps the app open, with the write's error.
 ///
 /// The job is booted out even when stopping failed: what was asked for is
 /// that nothing keeps running, and booting out ends the host, which hangs up
@@ -148,11 +149,11 @@ pub async fn terminal_quit_and_stop(
     // The terminals were stopped, not left running, so the next launch has
     // none to put back: a stored one the host no longer holds would come
     // back as a fresh shell (4.2), which is what ⌘Q keeps and this does not.
+    // If it cannot be emptied, the app stays open and says so (the shared
+    // write-error shape, as `life.store.failed`): quitting anyway would bring
+    // every stopped terminal back as a fresh shell, unexplained.
     let store = Arc::clone(&store);
-    if let Err(error) = run_off_thread(move || store.write(TerminalStoreDocument::default())).await
-    {
-        eprintln!("longclaw: the terminal layout could not be cleared: {error:?}");
-    }
+    run_off_thread(move || store.write(TerminalStoreDocument::default())).await?;
     app.exit(0);
     Ok(())
 }

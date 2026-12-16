@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-16T11:28:49.738Z
+updated_at: 2026-12-16T11:41:20.352Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -454,15 +454,15 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `settings.agents.missing` | note | An agent that is not installed | Not installed. | new |
 | `settings.agents.switch.aria` | aria-label | Each switch | Resume {agent} and show its status | new |
 | `settings.agents.without` | note | Foot of the section | Without the hook, an agent comes back as a plain shell after a restart, and its terminal only shows that it is running. | new |
-| `life.reconnecting` | note | Terminal pane while the app reattaches after launch | Reconnecting to your terminals… | new |
-| `life.crash` | banner | Top of each pane whose shell died with the terminal host | This terminal's shell stopped unexpectedly. | new |
+| `life.reconnecting` | note | Terminal pane while the app reattaches after launch, and after the host's end of a pane's stream closes until the host says whether it still holds the shell (4.2) | Reconnecting to your terminals… | new |
+| `life.crash` | banner | Top of each pane whose shell died with the terminal host; also, without Show Log, a terminal the host lost while LongClaw was closed whose new shell could not be started (4.2, for review in 4.2a) | This terminal's shell stopped unexpectedly. | new |
 | `life.crash.resume` | button | Crash banner, agent terminals | Resume {agent} | new |
 | `life.crash.restart` | button | Crash banner | Restart Shell | new |
 | `life.crash.log` | button | Crash banner | Show Log | new |
-| `life.crash.log.nohome` | refusal | Show Log, on a Mac that gives the account no home folder (added in 4.2, **not yet approved**, checklist 4.2a); a log macOS will not open says the shared `macOS would not open host.log.` | Terminals need a home folder, and macOS did not give one. | new |
+| `life.crash.log.nohome` | error | Show Log, on a Mac that gives the account no home folder (added in 4.2, **not yet approved**, checklist 4.2a); a log macOS will not open says the shared `macOS would not open host.log.` | Terminals need a home folder, and macOS did not give one. | new |
 | `life.store.failed` | toast | Once a session, when the terminals' layout cannot be saved to the TerminalStore (4.1); the shared write-error shape, `{action} failed for {file}. {why}` | Saving your terminals' layout failed for terminals.json. {why} | new |
 | `life.reboot.agent` | banner | A terminal after a logout or restart of the Mac, agent resumed | Your Mac restarted. {agent} was resumed where it left off. | new |
-| `life.reboot.shell` | banner | A terminal whose shell stopped while LongClaw was closed (a logout, a restart of the Mac, or the host crashing unseen), now a new shell in its place; changed in 4.2, **not yet approved** (checklist 4.2a): nothing on the Mac keeps the old output, and the app cannot tell a restart from a logout or an unseen crash | The shell here stopped while LongClaw was closed, so this is a new one. | changed |
+| `life.reboot.shell` | banner | A terminal whose shell stopped while LongClaw was closed (a logout, a restart of the Mac, or the host crashing unseen; also one that stopped with a crashed host and was not restarted before ⌘Q, which this note then misdescribes), now a new shell in its place; changed in 4.2, **not yet approved** (checklist 4.2a): nothing on the Mac keeps the old output, and the app cannot tell a restart from a logout or an unseen crash | The shell here stopped while LongClaw was closed, so this is a new one. | changed |
 | `life.banner.dismiss` | aria-label | Banner close | Dismiss | new |
 | `life.handover` | banner | Under the project column after an update whose handover failed | Your terminals are still running on the previous version. | new |
 | `life.handover.action` | button | Handover banner | Restart Terminals | new |
@@ -512,7 +512,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 4.1 Restart: reattach on launch, restore project, tab, focused terminal, scrollback (host snapshot); TerminalStore with each terminal's one-pane layout (narrowed: split layout and sizes moved to 5.1, as splits do not exist yet) <!-- longclaw:item=ck_1912329a -->
 - [ ] 4.1a Terminals: copy review of life.store.failed (the toast when the TerminalStore cannot be written, added in 4.1); needs the user's approval before the flag lifts <!-- longclaw:item=ck_29f0c6ce -->
 - [x] 4.2 Restart: logout/reboot restores fresh shells in place; host crash banner with Restart Shell and Show Log (narrowed: the banner's Resume {agent} moved to 6.3, as resume records arrive with 6.1) <!-- longclaw:item=ck_c2b29bee -->
-- [ ] 4.2a Terminals: copy review of life.reboot.shell (changed in 4.2: no old output is kept, and a logout or unseen crash looks the same as a restart) and life.crash.log.nohome (new in 4.2); needs the user's approval before the flag lifts <!-- longclaw:item=ck_fdb77d02 -->
+- [ ] 4.2a Terminals: copy review of life.reboot.shell (changed in 4.2: no old output is kept, and a logout, an unseen crash, or a crash left stopped before ⌘Q looks the same as a restart), life.crash.log.nohome (new in 4.2), and life.crash's second use, a lost shell whose new shell could not be started; needs the user's approval before the flag lifts <!-- longclaw:item=ck_fdb77d02 -->
 - [ ] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals, and typing latency now that a pane sends input one command at a time (batch input if it shows; PR #125) <!-- longclaw:item=ck_b5c96ca0 -->
 - [ ] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers; split layout, sizes and focused pane kept in the TerminalStore (a split layout kind beside 4.1's pane) and restored on launch (moved from 4.1); note a pre-5.1 build moves a store holding splits aside <!-- longclaw:item=ck_401f4b87 -->
 - [ ] 6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only; the host keeps each terminal's agent status (needs you, working, done) from its events and lists it (moved from 3.8) <!-- longclaw:item=ck_269e6b8f -->
@@ -2665,4 +2665,34 @@ changes:
 ### Claude Code updated this ticket
 
 4.2 built behind the terminals flag. Logout or reboot: a stored terminal the host no longer holds comes back as a fresh shell in its place, with its position, name, ticket (LONGCLAW_TICKET) and tab, under a note (life.reboot.shell, dismissable) once its project is known; in a project whose folder is missing, or one already dead, it is a dead shell (3.9) and closes without the host. Host crash while the app is open: the client now ends a pane's stream with a lost frame when the host's end closes before the shell's exit (a detach or a newer pane never sees one); the app keeps the pane's screen, says Reconnecting until a list made after the loss answers, attaches the pane again when the host still holds the shell (a handover), and otherwise marks it stopped: row stopped, header The shell stopped unexpectedly, and a banner (life.crash) with Restart Shell, which puts a new shell in its place, and Show Log, which opens the host's log (host.log in Application Support) in the default app. A stopped or host-less shell closes without asking the host. Quit and Stop All Terminals now empties the TerminalStore, so stopped terminals do not come back as fresh shells. Narrowed: Resume {agent} moved to 6.3 (no resume records before 6.1). Copy: life.reboot.shell changed (no old output is kept, and a logout or unseen crash cannot be told from a restart) and life.crash.log.nohome added, for review in 4.2a. a11y:audit A17 walks the crash banner by keyboard.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ef9638c3
+kind: update
+occurred_at: 2026-12-16T11:41:20.275Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2f550597
+kind: update
+occurred_at: 2026-12-16T11:41:20.352Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_fdb77d02.text
+    from: "4.2a Terminals: copy review of life.reboot.shell (changed in 4.2: no old output is kept, and a logout or unseen crash looks the same as a restart) and life.crash.log.nohome (new in 4.2); needs the user's approval before the flag lifts"
+    to: "4.2a Terminals: copy review of life.reboot.shell (changed in 4.2: no old output is kept, and a logout, an unseen crash, or a crash left stopped before ⌘Q looks the same as a restart), life.crash.log.nohome (new in 4.2), and life.crash's second use, a lost shell whose new shell could not be started; needs the user's approval before the flag lifts"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
