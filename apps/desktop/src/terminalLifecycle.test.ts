@@ -182,6 +182,11 @@ describe("useTerminalLifecycle", () => {
     ]);
     const { result } = lifecycle();
     await waitFor(() => expect(result.current.shells.reattaching.size).toBe(0));
+    // The row's name comes from the sidebar's poll, a list of its own that
+    // may answer after the launch's: the warning names what it holds.
+    await waitFor(() =>
+      expect(result.current.view.terminalRows[0].name).toBe("zsh"),
+    );
 
     act(() => result.current.actions.requestClose("t1"));
     await waitFor(() =>
