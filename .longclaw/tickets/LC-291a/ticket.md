@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-17T15:35:03.918Z
+updated_at: 2026-12-17T15:39:45.394Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -570,6 +570,9 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 12.7 #158 Nit: two blank lines inside existing lists, unrelated to 7.2 (docs/specs/LC-291a-terminals.md:529,600) <!-- longclaw:item=ck_45c9bc5d -->
 - [ ] 12.8 #160 Optional: the late re-judgement's external-only guard is untested; without it terminal-host rows would be reclassified and drop out of hostFindings, and --self-test-classify still passes; add a host row and a loopback row to the late-judgement case (network-audit.mjs:501) <!-- longclaw:item=ck_30ce6a92 -->
 - [ ] 12.9 #160 Consider: refreshSanctionedAddresses is fired every 500ms unawaited and dns.lookup runs on libuv's 4-thread pool, so slow DNS can queue lookups and delay the final awaited refresh; skip a refresh while one is in flight (network-audit.mjs:475, :961) <!-- longclaw:item=ck_ad69765a -->
+- [ ] 13.1 #165 Optional: the terminal surface has no error boundary, and the follow-up is only prose (ticket.md:4046) with no item or ticket tracking it; any other failure of the lazy terminal chunk (network or parse error, the next library to hit the override mistake) still unmounts the whole tree and blanks the window; decide the missing state and copy, then contain it <!-- longclaw:item=ck_6eeb1993 -->
+- [ ] 13.2 #165 Consider: the rewrite's lookbehind (?<=^|[;{}\s]) also accepts whitespace, so 'return o.toString=s;' or 'a = o.toString=s;' would be rewritten too and silently change value, since Object.defineProperty returns the object, and LEFTOVER would not catch it; drop \s (or allow only \n) so those fall through to the refusal; latent on an xterm upgrade, not a current bug (frozenPrototype.ts:52-58) <!-- longclaw:item=ck_06332b8c -->
+- [ ] 13.3 #165 Nit: { code: rewritten, map: null } tells Rollup the code did not move, but the rewrite lengthens a line of a minified one-line module, so dev source-map columns for xterm frames are off; use this.getCombinedSourcemap() or MagicString if it ever matters (frozenPrototype.ts:101) <!-- longclaw:item=ck_831db4b8 -->
 - [ ] 14.1 #163 Consider: the flag that lands focus after Restart Terminals clears only when every reconnecting terminal finishes or the handover fails again; a terminal whose project is gone from projects waits forever (terminalLifecycle.ts:969-972), so the flag can stay set and move focus at a later empty reconnecting set; clear it once the person moves focus after the confirm, or when the restart's own batch has started (apps/desktop/src/App.tsx:531-553) <!-- longclaw:item=ck_3332f123 -->
 - [ ] 14.2 #163 FYI: ⌘T, split or restart pressed before the terminal store is read now waits for it with nothing on screen; a local read that both paths end, so the delay is tiny (apps/desktop/src/terminalLifecycle.ts:303) <!-- longclaw:item=ck_f1690f0b -->
 - [ ] 15.1 #161 Optional: note_held holds the terminals lock while Records::note saves to disk (two sync_all fsyncs), so every Input/Resize/Attach/List in every terminal waits behind each agent status change; take the records lock under the terminals lock, release terminals, then note and save, or quote a perf:terminal typing run during agent events (terminal-host/src/host.rs:611-616) <!-- longclaw:item=ck_5c9d5120 -->
@@ -4044,4 +4047,97 @@ changes:
 ### Claude Code updated this ticket
 
 7.2c: confirmed, and wider than first noted. Both @xterm/xterm (xterm.mjs) and @xterm/addon-webgl compile VS Code's KeyCodeUtils namespace, which does o.toString = s on a plain object as the module evaluates; under Tauri's freezePrototype that assignment throws (the override mistake), the lazy terminal chunk fails to load, React.lazy rethrows and with no error boundary the window goes blank. freezePrototype stays on. A Vite plugin (apps/desktop/frozenPrototype.ts, in the app's and the perf harness's configs) rewrites each such assignment in the @xterm modules into Object.defineProperty, keeps them out of dev pre-bundling so npm run dev is rewritten too, and fails the build on any assignment to an Object.prototype name it could not rewrite. frozenPrototype.test.mjs loads the real modules in a child Node behind Tauri's own Object.freeze(Object.prototype): as shipped they throw, rewritten they load. a11y:audit now freezes the prototype in every page, as Tauri does; with the plugin taken out, a11y:audit:terminals goes red on A11-A21 (focus=body, no pane), with it all pass. No error boundary was added: the spec has no state or copy for a failed terminal surface; left as a follow-up.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_0c1e6846
+kind: update
+occurred_at: 2026-12-17T15:39:38.436Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6eeb1993.added
+    to: "13.1 #165 Optional: the terminal surface has no error boundary, and the follow-up is only prose (ticket.md:4046) with no item or ticket tracking it; any other failure of the lazy terminal chunk (network or parse error, the next library to hit the override mistake) still unmounts the whole tree and blanks the window; decide the missing state and copy, then contain it"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3aa93a26
+kind: update
+occurred_at: 2026-12-17T15:39:38.480Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_06332b8c.added
+    to: "13.2 #165 Consider: the rewrite's lookbehind (?<=^|[;{}\\s]) also accepts whitespace, so 'return o.toString=s;' or 'a = o.toString=s;' would be rewritten too and silently change value, since Object.defineProperty returns the object, and LEFTOVER would not catch it; drop \\s (or allow only \\n) so those fall through to the refusal; latent on an xterm upgrade, not a current bug (frozenPrototype.ts:52-58)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e43c62e0
+kind: update
+occurred_at: 2026-12-17T15:39:38.526Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_831db4b8.added
+    to: "13.3 #165 Nit: { code: rewritten, map: null } tells Rollup the code did not move, but the rewrite lengthens a line of a minified one-line module, so dev source-map columns for xterm frames are off; use this.getCombinedSourcemap() or MagicString if it ever matters (frozenPrototype.ts:101)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_bff0a022
+kind: update
+occurred_at: 2026-12-17T15:39:45.308Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6eeb1993.moved
+    from: "89"
+    to: "81"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_db5d766e
+kind: update
+occurred_at: 2026-12-17T15:39:45.354Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_06332b8c.moved
+    from: "90"
+    to: "82"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_07876172
+kind: update
+occurred_at: 2026-12-17T15:39:45.394Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_831db4b8.moved
+    from: "91"
+    to: "83"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
