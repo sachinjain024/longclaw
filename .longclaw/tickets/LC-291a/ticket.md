@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-17T04:37:29.594Z
+updated_at: 2026-12-17T04:41:49.706Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -529,6 +529,9 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 8.4 Close the review, last on the PR once the spec and every slice have landed: delete docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html and move its README entry to the past prototypes, naming the last commit that holds the file <!-- longclaw:item=ck_6ac0b6f8 -->
 - [ ] 9.1 #149 Nit: terminalChordsAct already requires selectedTerminal, so the guard at App.tsx:1108 checks it twice, and the inline comment at :1089-1091 repeats the helper's JSDoc <!-- longclaw:item=ck_5eda6dd8 -->
 - [ ] 9.2 #149 Consider: before readTerminalStore answers, startShell (terminalLifecycle.ts:231) works out the floor without the stored rows, so a terminal started right after a reboot can get an id the store still names and be merged into a stored row by withStored (terminalStore.ts:376-402); gate new terminal, split and restart on storeLoaded, or include the stored ids in the floor <!-- longclaw:item=ck_db6d228c -->
+- [ ] 10.1 #151 Optional: agentEvent checks the terminal under the terminals lock, drops it, then takes records, so a close landing in the gap retires the record and the event writes it back for a terminal that no longer exists; ids only rise, so nothing ever removes it, and it is the shape 6.3 resumes from (record present, shell gone); hold the terminals guard while noting, or re-check the terminal under the records lock (terminal-host/src/host.rs:541) <!-- longclaw:item=ck_3603f69c -->
+- [ ] 10.2 #151 Optional: any fs::read error on agents.json is treated as no records yet, not only NotFound, so a file that exists but cannot be read (EACCES, EIO) is replaced by the next save and every record is lost; match on ErrorKind::NotFound and move anything else aside (or refuse to save), as the parse-failure path does (terminal-host/src/records.rs:128) <!-- longclaw:item=ck_3a7fc768 -->
+- [ ] 10.3 #151 Consider: Claude Code's Notification carries a notification_type (permission prompt, idle prompt, auth success, elicitation), and an idle reminder after Stop flips a finished turn back to needs you; filter by notification_type as for Gemini, or register the hook with a matcher in 6.2; and if an agent runs its SessionEnd hook when its shell is hung up at logout, the record is retired before the reboot it should survive; check on a real install before 6.3 relies on it (terminal-host/src/hook.rs:89) <!-- longclaw:item=ck_36e54308 -->
 
 ## Ticket References
 
@@ -2924,4 +2927,23 @@ changes:
 ### Claude Code updated this ticket
 
 6.1 built: `longclaw terminal agent-event --agent claude|codex|grok|gemini|antigravity` maps each agent's hook JSON (and Codex's notify argument) into the host's event map and writes one `agentEvent` to the host's Unix socket, printing nothing and always exiting 0; outside a LongClaw terminal it does nothing. The host keeps one agent record per terminal (agent, session id, folder, shell, status) in `agents.json` in its state folder (Application Support for the launchd job), written atomically, and lists each terminal's agent and status in `terminals` (protocol 8). A record is retired by SessionEnd, by closing its terminal (even one the host no longer holds) and by a new shell taking its id, never because its shell ended, so 6.3 can decide a resume from it. The app does not show the status yet (6.2); Antigravity's event names are taken from both the Gemini and Claude families until 6.2 checks them on a real install.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_aca39988
+kind: update
+occurred_at: 2026-12-17T04:41:49.706Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3603f69c.added
+    to: "10.1 #151 Optional: agentEvent checks the terminal under the terminals lock, drops it, then takes records, so a close landing in the gap retires the record and the event writes it back for a terminal that no longer exists; ids only rise, so nothing ever removes it, and it is the shape 6.3 resumes from (record present, shell gone); hold the terminals guard while noting, or re-check the terminal under the records lock (terminal-host/src/host.rs:541)"
+  - field: checklist.ck_3a7fc768.added
+    to: "10.2 #151 Optional: any fs::read error on agents.json is treated as no records yet, not only NotFound, so a file that exists but cannot be read (EACCES, EIO) is replaced by the next save and every record is lost; match on ErrorKind::NotFound and move anything else aside (or refuse to save), as the parse-failure path does (terminal-host/src/records.rs:128)"
+  - field: checklist.ck_36e54308.added
+    to: "10.3 #151 Consider: Claude Code's Notification carries a notification_type (permission prompt, idle prompt, auth success, elicitation), and an idle reminder after Stop flips a finished turn back to needs you; filter by notification_type as for Gemini, or register the hook with a matcher in 6.2; and if an agent runs its SessionEnd hook when its shell is hung up at logout, the record is retired before the reboot it should survive; check on a real install before 6.3 relies on it (terminal-host/src/hook.rs:89)"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
