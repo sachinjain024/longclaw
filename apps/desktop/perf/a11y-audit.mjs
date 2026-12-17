@@ -92,6 +92,10 @@ async function board(browser, options = {}) {
     viewport: options.viewport ?? VIEWPORT,
     reducedMotion: options.reducedMotion,
   });
+  // The window as Tauri's `freezePrototype` leaves it, before the page's first
+  // script (`tauri.conf.json`). Without it a library that assigns `toString` to
+  // a plain object loads here and blanks the app (LC-291a 7.2c).
+  await context.addInitScript(() => Object.freeze(Object.prototype));
   const page = await context.newPage();
   const query = new URLSearchParams({ tickets: String(TICKETS), rw: "1" });
   if (options.fail) query.set("fail", options.fail);

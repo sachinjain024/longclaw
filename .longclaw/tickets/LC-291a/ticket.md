@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-17T13:31:10.055Z
+updated_at: 2026-12-17T15:35:03.918Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -532,7 +532,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 7.2 Updates: probe:terminal handover against the previous released host; audit:network shows no host peer <!-- longclaw:item=ck_de32316a -->
 - [ ] 7.2a Updates: run audit:network by hand on a terminals-on bundle (npm run build:app:terminals, then audit:network --terminals), offline and then online, opening a terminal during each; quote both runs, then tick 7.2 <!-- longclaw:item=ck_c3dae733 -->
 - [x] 7.2b Terminals: on a terminals-on bundle (d575e7e), Settings draws on top of the board and none of its controls take a click, so audit:network cannot drive Settings → Updates → Check now; found in both 7.2a runs; blocks the 7.2a re-run <!-- longclaw:item=ck_4af4bcd6 -->
-- [ ] 7.2c Terminals: on a terminals-on bundle (d575e7e), choosing Terminal in the sidebar turns the window blank, so no shell ever ran in either 7.2a run and C8 saw only an idle host; blocks the 7.2a re-run <!-- longclaw:item=ck_603f4c3f -->
+- [x] 7.2c Terminals: on a terminals-on bundle (d575e7e), choosing Terminal in the sidebar turns the window blank, so no shell ever ran in either 7.2a run and C8 saw only an idle host; blocks the 7.2a re-run <!-- longclaw:item=ck_603f4c3f -->
 - [x] 7.2d Updates: audit:network resolves the update hosts with dns.resolve4/resolve6 (network-audit.mjs:458), which can answer differently from the app's system resolver; the 7.2a online run reported the app's update check to github.com (4.186.157.192, in GitHub's published web range 4.186.157.192/28) as an external connection and failed C6 for the same reason. Resolve as the app does (dns.lookup) so a good run passes; blocks the 7.2a re-run <!-- longclaw:item=ck_700c989a -->
 - [ ] 8.1 Launch: lift the no-terminals rule (content brief §6, README, What is not here) <!-- longclaw:item=ck_48bf65b2 -->
 - [ ] 8.2 Launch: changelog entry, blog post, landing-page changes, and the terminals docs page explaining the agent hooks <!-- longclaw:item=ck_8518265c -->
@@ -4026,4 +4026,22 @@ actor:
 ### Claude Code commented
 
 7.2c, found while confirming 7.2b (not fixed there): the blank window is a TypeError, 'Attempted to assign to readonly property', thrown from @xterm/addon-webgl (addon-webgl.mjs:100, a compiled TypeScript namespace doing r.toString = …). tauri.conf.json sets freezePrototype: true, so Object.prototype.toString is non-writable and the assignment throws; with no error boundary React unmounts the whole tree. It reproduces in npm run dev, and at launch whenever terminals.json holds a terminal, even with selected: null. The WebKit audits never freeze prototypes, which is why none of them goes red.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_998e31b0
+kind: update
+occurred_at: 2026-12-17T15:35:03.918Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_603f4c3f.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+7.2c: confirmed, and wider than first noted. Both @xterm/xterm (xterm.mjs) and @xterm/addon-webgl compile VS Code's KeyCodeUtils namespace, which does o.toString = s on a plain object as the module evaluates; under Tauri's freezePrototype that assignment throws (the override mistake), the lazy terminal chunk fails to load, React.lazy rethrows and with no error boundary the window goes blank. freezePrototype stays on. A Vite plugin (apps/desktop/frozenPrototype.ts, in the app's and the perf harness's configs) rewrites each such assignment in the @xterm modules into Object.defineProperty, keeps them out of dev pre-bundling so npm run dev is rewritten too, and fails the build on any assignment to an Object.prototype name it could not rewrite. frozenPrototype.test.mjs loads the real modules in a child Node behind Tauri's own Object.freeze(Object.prototype): as shipped they throw, rewritten they load. a11y:audit now freezes the prototype in every page, as Tauri does; with the plugin taken out, a11y:audit:terminals goes red on A11-A21 (focus=body, no pane), with it all pass. No error boundary was added: the spec has no state or copy for a failed terminal surface; left as a follow-up.
 <!-- /longclaw:event -->
