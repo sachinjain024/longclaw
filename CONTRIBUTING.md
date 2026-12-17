@@ -70,20 +70,28 @@ them one PR at a time with the `proj-ship-step` skill
 
 Your session acts as the coordinator and does not write code. For each step it:
 
-1. starts a new builder subagent, which branches from an up-to-date `main`,
-   implements only that step, runs the gate and opens a PR;
+1. starts a new builder subagent, which branches from the base branch,
+   freshly pulled (`main`, or the feature branch named with `base=`),
+   implements only that step, runs the gate and opens a PR against that base;
 2. starts a new reviewer subagent each round, which reviews the PR without
    knowing how the code was written and posts its verdict as a PR comment;
-3. sends the findings back to the builder, which fixes every one (optional
-   ones and nits included) or disagrees with evidence, until a review approves
-   the current head with nothing open, up to `max-rounds` rounds;
-4. waits for green CI, squash-merges, and moves on with a new builder.
+3. sends the findings back to the builder, which fixes every Critical and
+   Required one or disagrees with evidence, and records each Optional,
+   Consider and Nit finding as an unchecked ticket checklist item
+   (`6.1 #147 Optional: …`) to be shipped together later as one cleanup
+   step, until a review approves the current head with no Critical or
+   Required finding open, up to `max-rounds` rounds. A push after approval
+   that only records those items needs no new review;
+4. waits for green CI, squash-merges, and moves on with a new builder. If CI
+   failed only for an infrastructure reason (no runner, quota, a GitHub API
+   outage) and the local gate passed on that head, it merges without
+   waiting and says so.
 
 Every `check-in` minutes it reads a heartbeat file each subagent writes, and
 nudges or replaces one that has gone quiet. It stops and asks, leaving the PR
 open, when the rounds run out, a fixed finding comes back, a finding conflicts
-with the spec or needs a decision, or CI fails for a reason outside the
-change. Typing the command is your permission for it to merge PRs that pass;
+with the spec or needs a decision, or CI fails and it cannot tell whether
+the cause is the change or the infrastructure. Typing the command is your permission for it to merge PRs that pass;
 it merges nothing else.
 
 The review loop uses two more skills from this repo, which also work on their
