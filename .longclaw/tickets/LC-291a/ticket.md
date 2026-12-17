@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-17T09:15:49.506Z
+updated_at: 2026-12-17T09:21:23.647Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -558,6 +558,10 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 12.1 #157 Optional: a request queued behind Restart Terminals can start a receiver when no older host is left: the sidebar's poll blocks in hand_over while restart_host holds the lock, then runs try_hand_over once it is released as NotTried; if the webview's post-restart list reaches launch() first, launch() boots the receiver out, the queued call abandons, sets Failed, and the life.handover notice comes back over fresh shells on this version's host; in hand_over, after taking the lock, re-check that an older host still answers hello (else return Ok and let connect re-greet), and optionally hold launching across retire() and the wait for Gone (apps/desktop/src-tauri/src/terminal/client.rs:593-600, restart_host :508-524, launchd.rs:85-90) <!-- longclaw:item=ck_26735c89 -->
 - [ ] 12.2 #157 Optional: the three new warning rows (life.handover.title, .body, .confirm) are in the copy deck but no scene draws the warning, so 7.1a's review reads the dialog's copy out of context; draw the confirm as a second handover state in scene H from the same COPY rows before 7.1a is reviewed (docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html:938-940) <!-- longclaw:item=ck_25106a1e -->
 - [ ] 12.3 #157 Consider: after Restart Terminals' confirm the notice's button unmounts and focus falls to the body; land it on the column's terminal list or the first relaunched terminal, and give keyboard-focus-map.md a line either way so A21 can assert it (apps/desktop/src/terminalLifecycle.ts:1151, ProjectColumn.tsx) <!-- longclaw:item=ck_71f8812a -->
+- [ ] 12.4 #158 Optional: audit:network --terminals teardown boots out the host jobs before SIGTERMing the app, so the app's client can find the socket gone and launch io.longclaw.terminal-host again in the gap, leaving it loaded after the app is killed; kill the app and wait first, then boot out the labels not loaded at start (apps/desktop/perf/network-audit.mjs:1028-1050) <!-- longclaw:item=ck_4e9e803b -->
+- [ ] 12.5 #158 Consider: the handover-from-baseline self-test (and handover's) passes on any finding, so a hello-check failure could keep the inversion green if the baseline stopped honouring close-before-send; assert the shell-lost or adoption check specifically (apps/desktop/src-tauri/terminal-host/tests/terminal_probe.rs:780) <!-- longclaw:item=ck_f9fca60d -->
+- [ ] 12.6 #158 Nit: process.argv.includes("--terminals") is repeated where the TERMINALS constant exists or could be hoisted, and the launchctl bootout try/catch is written twice and could be one helper (apps/desktop/perf/network-audit.mjs:172,208,1031-1044,1411-1421) <!-- longclaw:item=ck_f0913d69 -->
+- [ ] 12.7 #158 Nit: two blank lines inside existing lists, unrelated to 7.2 (docs/specs/LC-291a-terminals.md:529,600) <!-- longclaw:item=ck_45c9bc5d -->
 
 ## Ticket References
 
@@ -3442,4 +3446,64 @@ actor:
 ### Claude Code commented
 
 7.2 built (harness only; 7.2 stays open for the human audit:network pass, 7.2a). No release has shipped a terminal host, so probe:terminal hands over from a pinned baseline, 7.1's merge 5ef6410 (the first host with the frozen hello), built in a temporary git worktree with cargo --offline and kept under target/probe-baseline/<sha>/. New cases handover-from-baseline and launchd-from-baseline; every handover now checks the old host answers hello from a version that can hand over, no newer than the receiver's. --self-test has the baseline host close each PTY before sending and must see the shell lost. Move the pin to a release tag once a release ships terminals. audit:network --terminals audits a bundle from the new build:app:terminals (its own target folder, host copied beside the app, signed ad hoc) and watches the host found by its launchd labels: any inet socket or moved byte counter of the host's is a finding, and control C8 fails a run that never saw a host. It refuses to start while a host job is loaded and boots out the jobs the app loaded at the end. --self-test-host loads a debug host under a label of its own, clean and then with the debug-only open-peer sabotage, and must see the first clean and the second reported.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7c8e25e7
+kind: update
+occurred_at: 2026-12-17T09:21:23.528Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_4e9e803b.added
+    to: "12.4 #158 Optional: audit:network --terminals teardown boots out the host jobs before SIGTERMing the app, so the app's client can find the socket gone and launch io.longclaw.terminal-host again in the gap, leaving it loaded after the app is killed; kill the app and wait first, then boot out the labels not loaded at start (apps/desktop/perf/network-audit.mjs:1028-1050)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_72f2ffc9
+kind: update
+occurred_at: 2026-12-17T09:21:23.587Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f9fca60d.added
+    to: "12.5 #158 Consider: the handover-from-baseline self-test (and handover's) passes on any finding, so a hello-check failure could keep the inversion green if the baseline stopped honouring close-before-send; assert the shell-lost or adoption check specifically (apps/desktop/src-tauri/terminal-host/tests/terminal_probe.rs:780)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e6948584
+kind: update
+occurred_at: 2026-12-17T09:21:23.618Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f0913d69.added
+    to: "12.6 #158 Nit: process.argv.includes(\"--terminals\") is repeated where the TERMINALS constant exists or could be hoisted, and the launchctl bootout try/catch is written twice and could be one helper (apps/desktop/perf/network-audit.mjs:172,208,1031-1044,1411-1421)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_93048f3f
+kind: update
+occurred_at: 2026-12-17T09:21:23.647Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_45c9bc5d.added
+    to: "12.7 #158 Nit: two blank lines inside existing lists, unrelated to 7.2 (docs/specs/LC-291a-terminals.md:529,600)"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
