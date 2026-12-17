@@ -931,14 +931,15 @@ const COPY = {
     { id: "life.crash.resume.failed", kind: "toast", where: "After Resume {agent}, when the host could no longer resume the agent and started a plain shell in its place (added in 10.11, not yet approved, checklist 10.11a)", text: "{agent} couldn't be resumed, so this terminal has a new shell instead.", status: "new" },
     { id: "life.crash.restart", kind: "button", where: "Crash banner", text: "Restart Shell", status: "new" },
     { id: "life.crash.log", kind: "button", where: "Crash banner", text: "Show Log", status: "new" },
-    { id: "life.reboot.agent", kind: "banner", where: "A terminal after a logout or restart of the Mac, agent resumed", text: "Your Mac restarted. {agent} was resumed where it left off.", status: "new" },
-    { id: "life.reboot.shell", kind: "banner", where: "A terminal after a logout or restart of the Mac", text: "Your Mac restarted, so this is a new shell. The output above is from before.", status: "new" },
+    { id: "life.crash.log.nohome", kind: "error", where: "Show Log, on a Mac that gives the account no home folder", text: "Terminals need a home directory but macOS didn't give anything.", status: "new", note: "Added in LC-291a 4.2; changed and approved 2026-12-17 (4.2a)." },
+    { id: "life.reboot.agent", kind: "banner", where: "A terminal whose shell stopped while LongClaw was closed, now a new shell with its agent resumed in it (a logout, a restart of the Mac, or the host crashing unseen)", text: "The shell here stopped while LongClaw was closed, so {agent} was resumed in a new one.", status: "changed", note: "Changed in LC-291a 6.3, approved 2026-12-17 (6.3a): like life.reboot.shell, the app cannot tell a restart from a logout or an unseen crash." },
+    { id: "life.reboot.shell", kind: "banner", where: "A terminal whose shell stopped while LongClaw was closed (a logout, a restart of the Mac, or the host crashing unseen), now a new shell in its place", text: "The shell here stopped while LongClaw was closed, so this is a new one.", status: "changed", note: "Changed in LC-291a 4.2, approved 2026-12-17 (4.2a): nothing on the Mac keeps the old output, and the app cannot tell a restart from a logout or an unseen crash." },
     { id: "life.banner.dismiss", kind: "aria-label", where: "Banner close", text: "Dismiss", status: "new" },
     { id: "life.handover", kind: "banner", where: "Under the project column after an update whose handover failed", text: "Your terminals are still running on the previous version.", status: "new" },
     { id: "life.handover.action", kind: "button", where: "Handover banner", text: "Restart Terminals", status: "changed", note: "Changed in 7.1: asks first (life.handover.title), with no list, since the app cannot ask the previous version's host what is running; then every terminal starts again as a new shell in its place, with no note. No ellipsis (docs/design/copy-guidelines.md)." },
-    { id: "life.handover.title", kind: "dialog title", where: "Restart Terminals' warning (added in 7.1, not yet approved, checklist 7.1a)", text: "Restart all terminals?", status: "new" },
-    { id: "life.handover.body", kind: "dialog body", where: "Restart Terminals' warning (added in 7.1, not yet approved, checklist 7.1a)", text: "They are still running on the previous version. Restarting stops every process in them and starts a new shell in each terminal's place.", status: "new" },
-    { id: "life.handover.confirm", kind: "button", where: "Restart Terminals' warning (added in 7.1, not yet approved, checklist 7.1a)", text: "Restart Terminals", status: "new" },
+    { id: "life.handover.title", kind: "dialog title", where: "Restart Terminals' warning (added in 7.1, approved 2026-12-17)", text: "Restart all terminals?", status: "new" },
+    { id: "life.handover.body", kind: "dialog body", where: "Restart Terminals' warning (added in 7.1, approved 2026-12-17)", text: "They are still running on the previous version. Restarting stops every process in them and starts a new shell in each terminal's place.", status: "new" },
+    { id: "life.handover.confirm", kind: "button", where: "Restart Terminals' warning (added in 7.1, approved 2026-12-17)", text: "Restart Terminals", status: "new" },
 
     /* ---- projects that move or go away */
     { id: "gone.newterm", kind: "refusal", where: "Disabled + beside Terminals, unreachable project", text: "Locate the project's folder to open a terminal", status: "new" },
@@ -1735,18 +1736,20 @@ const SCENES = [
       "Is it right to tell you after a reboot that this is a new shell, or should a restored terminal just look restored?",
       "The failed-handover notice: will you understand what “still running on the previous version” means for you?",
     ],
-    controls: [{ key: "life", label: "case", options: [["reconnecting", "reconnecting"], ["crash-agent", "crash · agent"], ["crash-shell", "crash · shell"], ["reboot-agent", "reboot · agent"], ["reboot-shell", "reboot · shell"], ["handover", "failed handover"]] }],
+    controls: [{ key: "life", label: "case", options: [["reconnecting", "reconnecting"], ["crash-agent", "crash · agent"], ["crash-shell", "crash · shell"], ["reboot-agent", "reboot · agent"], ["reboot-shell", "reboot · shell"], ["handover", "failed handover"], ["handover-confirm", "failed handover · Restart Terminals"]] }],
     render: () => {
       const banner = (text, buttons, info) => '<div class="term-banner' + (info ? " info" : "") + '" role="status"><span class="grow">' + text + "</span>" + buttons + "</div>";
       const L = app.life;
       let t = term("t1"), b = "", kind;
-      if (L === "reconnecting" || L === "handover") { t = lcTerm({ state: "idle" }); kind = "blank"; b = banner(T("life.reconnecting"), "", true); }
+      const handover = L === "handover" || L === "handover-confirm";
+      if (L === "reconnecting" || handover) { t = lcTerm({ state: "idle" }); kind = "blank"; b = banner(T("life.reconnecting"), "", true); }
       if (L === "crash-agent") { t = lcTerm({ state: "stopped" }); b = banner(T("life.crash"), '<button tabindex="0" class="primary small">' + T("life.crash.resume") + '</button><button tabindex="0" class="secondary small">' + T("life.crash.restart") + '</button><button tabindex="0" class="ghost small">' + T("life.crash.log") + "</button>"); }
       if (L === "crash-shell") { t = Object.assign({}, term("t2"), { state: "stopped" }); b = banner(T("life.crash"), '<button tabindex="0" class="primary small">' + T("life.crash.restart") + '</button><button tabindex="0" class="ghost small">' + T("life.crash.log") + "</button>"); }
       if (L === "reboot-agent") { t = lcTerm({ state: "working" }); b = banner(T("life.reboot.agent"), '<button tabindex="0" class="ghost small" aria-label="' + T("life.banner.dismiss") + '">' + G.close + "</button>", true); }
       if (L === "reboot-shell") { t = Object.assign({}, term("t2"), { state: "idle" }); kind = "new"; b = banner(T("life.reboot.shell"), '<button tabindex="0" class="ghost small" aria-label="' + T("life.banner.dismiss") + '">' + G.close + "</button>", true); }
       const terms = DATA.terminals.map((x) => (x.id === t.id ? t : x));
-      return windowFrame({ tab: t.id, terminals: terms, handover: L === "handover", main: terminalTab(t, { banner: b, kind: kind || (L === "reconnecting" || L === "handover" ? "blank" : undefined) }) });
+      const overlay = L === "handover-confirm" ? dialog(T("life.handover.title"), "<p>" + T("life.handover.body") + "</p>", T("close.cancel"), T("life.handover.confirm")) : undefined;
+      return windowFrame({ tab: t.id, terminals: terms, handover, overlay, main: terminalTab(t, { banner: b, kind: kind || (L === "reconnecting" || handover ? "blank" : undefined) }) });
     },
   },
   {
