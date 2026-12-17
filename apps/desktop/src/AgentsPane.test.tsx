@@ -78,9 +78,16 @@ describe("Settings → Agents (LC-291a 6.2, copy deck settings.agents.*)", () =>
     expect(
       (within(gemini).getByRole("switch") as HTMLButtonElement).disabled,
     ).toBe(true);
-    expect((await agentRow("Antigravity")).textContent).toContain(
+    const antigravity = await agentRow("Antigravity");
+    expect(antigravity.textContent).toContain(
       "Shows when it is working and when it is done. LongClaw can't resume it after a restart yet.",
     );
+    // It cannot be resumed, so its switch does not say it is (10.7).
+    expect(
+      within(antigravity).getByRole("switch", {
+        name: "Show Antigravity's status",
+      }),
+    ).toBeTruthy();
     const cursor = await agentRow("Cursor");
     expect(within(cursor).queryByRole("switch")).toBeNull();
     expect(cursor.textContent).toContain(

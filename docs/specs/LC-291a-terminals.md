@@ -636,16 +636,33 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
   held are saved beside it as `<file>.longclaw-backup` (mode 0600) before
   LongClaw's first write; a later write replaces the backup only when the file
   held no LongClaw hook, so it stays the user's own file. A symlinked file is
-  written through its link.
+  written through its link. A file whose `hooks` is not an object is treated
+  as unreadable. Gemini CLI accepts comments in its settings, which plain JSON
+  does not, so a commented file is left alone and said to be unreadable.
 - **Two copies of the app.** A launch points the hooks at its own `longclaw`.
   While a copy runs, its checks (a file change, the pane opening) leave another
   copy's hook alone while that copy's `longclaw` is still there, so two copies
-  open at once do not rewrite each other's hook in turn. Turning a switch off
-  drops a group, an event or `hooks` that held only LongClaw's command; Grok's
-  `longclaw.json` is deleted. A file whose `hooks` is not an object is treated
-  as unreadable. Gemini CLI accepts comments in its settings, which plain JSON
-  does not, so a commented file is left alone and said to be unreadable.
+  open at once do not rewrite each other's hook in turn.
+- **A debug build adds no hook** (10.4). `npm run dev` runs against the
+  developer's real home, so its hooks would point every agent they run at a
+  worktree's `target/debug/longclaw`, and each worktree launched would take
+  them from the installed app in turn. A debug build points them at nothing —
+  it adds no hook and moves none — unless `LONGCLAW_DEV_AGENT_HOOKS=1` is set.
+  Its switches still work, so turning one off still removes LongClaw's hook.
 - **The switches** are kept in `agent-hooks.json` in Application Support.
+  Turning a switch off drops a group, an event or `hooks` that held only
+  LongClaw's command; Grok's `longclaw.json` is deleted.
+- **A tool that ran means working again** (10.6). _Needs you_ is a tool waiting
+  on the person's approval, and no other event says the approval was given, so
+  the bell would stay until the turn ended. So each agent with a _needs you_
+  also registers the event after a tool runs: `PostToolUse` for Claude Code,
+  Codex and Grok, `PostToolUseFailure` for Claude Code and Grok (Codex's
+  `PostToolUse` follows a failed command too), and Gemini CLI's `AfterTool`.
+  The event before a tool runs (`PreToolUse`, Gemini CLI's `BeforeTool`) is not
+  used: it comes before the permission prompt, so it cannot clear it. Sources:
+  [Claude Code hooks](https://code.claude.com/docs/en/hooks),
+  [Codex hooks](https://learn.chatgpt.com/docs/hooks), and the Grok and Gemini
+  CLI references above.
 - **Another agent's hook is ignored.** The host believes an event unless the
   foreground process is a different agent's command, so LongClaw's Claude Code
   hook firing inside Grok is not taken as Claude Code. A foreground it cannot

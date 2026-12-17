@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-17T05:47:45.224Z
+updated_at: 2026-12-17T06:56:17.894Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -453,6 +453,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `settings.agents.unreadable` | note | An agent whose settings file is not valid JSON | LongClaw can't read {file}, so it has left it alone. Once the file is fixed, LongClaw adds its hook again. | new |
 | `settings.agents.missing` | note | An agent that is not installed | Not installed. | new |
 | `settings.agents.switch.aria` | aria-label | Each switch | Resume {agent} and show its status | new |
+| `settings.agents.switch.aria.status` | aria-label | The switch of an agent that reports its status but cannot be resumed (Antigravity) | Show {agent}'s status | new |
 | `settings.agents.without` | note | Foot of the section | Without the hook, an agent comes back as a plain shell after a restart, and its terminal only shows that it is running. | new |
 | `life.reconnecting` | note | Terminal pane while the app reattaches after launch, and after the host's end of a pane's stream closes until the host says whether it still holds the shell (4.2) | Reconnecting to your terminals… | new |
 | `life.crash` | banner | Top of each pane whose shell died with the terminal host; also, without Show Log, a terminal the host lost while LongClaw was closed whose new shell could not be started (4.2, for review in 4.2a) | This terminal's shell stopped unexpectedly. | new |
@@ -532,12 +533,12 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 10.1 #151 Optional: agentEvent checks the terminal under the terminals lock, drops it, then takes records, so a close landing in the gap retires the record and the event writes it back for a terminal that no longer exists; ids only rise, so nothing ever removes it, and it is the shape 6.3 resumes from (record present, shell gone); hold the terminals guard while noting, or re-check the terminal under the records lock (terminal-host/src/host.rs:541) <!-- longclaw:item=ck_3603f69c -->
 - [ ] 10.2 #151 Optional: any fs::read error on agents.json is treated as no records yet, not only NotFound, so a file that exists but cannot be read (EACCES, EIO) is replaced by the next save and every record is lost; match on ErrorKind::NotFound and move anything else aside (or refuse to save), as the parse-failure path does (terminal-host/src/records.rs:128) <!-- longclaw:item=ck_3a7fc768 -->
 - [ ] 10.3 #151 Consider: Claude Code's Notification carries a notification_type (permission prompt, idle prompt, auth success, elicitation), and an idle reminder after Stop flips a finished turn back to needs you; filter by notification_type as for Gemini, or register the hook with a matcher in 6.2; and if an agent runs its SessionEnd hook when its shell is hung up at logout, the record is retired before the reboot it should survive; check on a real install before 6.3 relies on it (terminal-host/src/hook.rs:89) <!-- longclaw:item=ck_36e54308 -->
-- [ ] 10.4 #152 Optional: npm run dev installs hooks into the developer's real home pointing at a worktree's target/debug/longclaw (apps/desktop/src-tauri/src/terminal/hooks.rs:250 for_this_app); gate installation in debug builds behind an env opt-in, or install only from an .app bundle <!-- longclaw:item=ck_df2825c0 -->
+- [x] 10.4 #152 Optional: npm run dev installs hooks into the developer's real home pointing at a worktree's target/debug/longclaw (apps/desktop/src-tauri/src/terminal/hooks.rs:250 for_this_app); gate installation in debug builds behind an env opt-in, or install only from an .app bundle <!-- longclaw:item=ck_df2825c0 -->
 - [ ] 10.5 #152 Optional: whether Grok runs user-level Claude Code hooks is unverified, and reports_on refuses a Claude event when the foreground is node …/grok or bun … (docs/specs/LC-291a-terminals.md:594, terminal-host/src/protocol.rs reports_on); verify on a real install before the flag lifts <!-- longclaw:item=ck_e78d6ae6 -->
-- [ ] 10.6 #152 Consider: after a permission is approved the bell stays until Stop (apps/desktop/src-tauri/src/terminal/hooks.rs:119 event lists, terminal-host/src/hook.rs); register a tool-use event (PreToolUse/PostToolUse, Gemini BeforeTool) mapped to working <!-- longclaw:item=ck_434c4116 -->
-- [ ] 10.7 #152 Nit: settings.agents.switch.aria says "Resume Antigravity…" though Antigravity cannot be resumed (apps/desktop/src/AgentsPane.tsx:51); add a copy-deck .status variant for status-only agents <!-- longclaw:item=ck_c86d7c4b -->
+- [x] 10.6 #152 Consider: after a permission is approved the bell stays until Stop (apps/desktop/src-tauri/src/terminal/hooks.rs:119 event lists, terminal-host/src/hook.rs); register a tool-use event (PreToolUse/PostToolUse, Gemini BeforeTool) mapped to working <!-- longclaw:item=ck_434c4116 -->
+- [x] 10.7 #152 Nit: settings.agents.switch.aria says "Resume Antigravity…" though Antigravity cannot be resumed (apps/desktop/src/AgentsPane.tsx:51); add a copy-deck .status variant for status-only agents <!-- longclaw:item=ck_c86d7c4b -->
 - [ ] 10.8 #152 Optional: stale status cleared only inside List, so a chained or quickly typed next command keeps the agent's last status (needs-you bell, badge); track the foreground process group per event and drop status when it changes (terminal-host/src/host.rs:500) <!-- longclaw:item=ck_752c47b4 -->
-- [ ] 10.9 #152 Nit: the "Two copies of the app" bullet was spliced into "The file" bullet, so the switch-off sentences sit under the wrong heading (docs/specs/LC-291a-terminals.md:640) <!-- longclaw:item=ck_d180e37b -->
+- [x] 10.9 #152 Nit: the "Two copies of the app" bullet was spliced into "The file" bullet, so the switch-off sentences sit under the wrong heading (docs/specs/LC-291a-terminals.md:640) <!-- longclaw:item=ck_d180e37b -->
 
 ## Ticket References
 
@@ -3058,6 +3059,45 @@ actor:
 changes:
   - field: checklist.ck_d180e37b.added
     to: "10.9 #152 Nit: the \"Two copies of the app\" bullet was spliced into \"The file\" bullet, so the switch-off sentences sit under the wrong heading (docs/specs/LC-291a-terminals.md:640)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_80d62c2d
+kind: update
+occurred_at: 2026-12-17T06:56:10.907Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_41db8d4e
+kind: update
+occurred_at: 2026-12-17T06:56:17.894Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_df2825c0.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_434c4116.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_c86d7c4b.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_d180e37b.checked
+    from: "false"
+    to: "true"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

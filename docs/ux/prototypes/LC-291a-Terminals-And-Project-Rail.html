@@ -921,6 +921,7 @@ const COPY = {
     { id: "settings.agents.unreadable", kind: "note", where: "An agent whose settings file is not valid JSON", text: "LongClaw can't read {file}, so it has left it alone. Once the file is fixed, LongClaw adds its hook again.", status: "new", note: "Added in review of scene G: the hooks are checked on every launch, and a file LongClaw cannot parse is never rewritten." },
     { id: "settings.agents.missing", kind: "note", where: "An agent that is not installed", text: "Not installed.", status: "new" },
     { id: "settings.agents.switch.aria", kind: "aria-label", where: "Each switch", text: "Resume {agent} and show its status", status: "new" },
+    { id: "settings.agents.switch.aria.status", kind: "aria-label", where: "The switch of an agent that reports its status but cannot be resumed (Antigravity)", text: "Show {agent}'s status", status: "new", note: "Added in LC-291a 10.7: Antigravity cannot be resumed, so its switch does not say it is." },
     { id: "settings.agents.without", kind: "note", where: "Foot of the section", text: "Without the hook, an agent comes back as a plain shell after a restart, and its terminal only shows that it is running.", status: "new", note: "Changed in review: no agent is started by LongClaw any more, so none resumes without the hook." },
 
     /* ---- restart, crash, update */
@@ -1693,14 +1694,14 @@ const SCENES = [
       const off = app.agents === "settings-off";
       const missing = app.agents === "settings-missing";
       const unreadable = app.agents === "settings-unreadable";
-      const sw = (agent, checked, disabled) => '<button tabindex="0" class="switch" role="switch" aria-checked="' + checked + '" aria-label="' + T("settings.agents.switch.aria", { agent }) + '"' + (disabled ? " disabled" : "") + "></button>";
+      const sw = (agent, checked, disabled, aria) => '<button tabindex="0" class="switch" role="switch" aria-checked="' + checked + '" aria-label="' + T(aria || "settings.agents.switch.aria", { agent }) + '"' + (disabled ? " disabled" : "") + "></button>";
       /* One adapter per agent: which file, and what its events can tell. */
       const AGENTS = [
         { id: "claude", file: "~/.claude/settings.json" },
         { id: "codex", file: "~/.codex/hooks.json", extra: "settings.agents.codex.review" },
         { id: "grok", file: "~/.grok/hooks/longclaw.json" },
         { id: "gemini", file: "~/.gemini/settings.json" },
-        { id: "antigravity", file: "~/.gemini/config/hooks.json", does: "settings.agents.does.status" },
+        { id: "antigravity", file: "~/.gemini/config/hooks.json", does: "settings.agents.does.status", aria: "settings.agents.switch.aria.status" },
         { id: "cursor" },
       ];
       const rows = AGENTS.map((a) => {
@@ -1711,7 +1712,7 @@ const SCENES = [
         const isBad = unreadable && a.id === "claude";
         const lines = isMissing ? [T("settings.agents.missing")]
           : [T(a.does || "settings.agents.does")].concat(isOff ? [] : [fill(T(isBad ? "settings.agents.unreadable" : "settings.agents.file"), { file: "<code>" + a.file + "</code>" })], !isOff && a.extra ? [T(a.extra)] : []);
-        return '<div class="agent-row"><strong>' + name + "</strong>" + sw(ROW["settings.agents." + a.id].text, !isOff && !isMissing, isMissing) + "<p>" + lines.join("<br>") + "</p></div>";
+        return '<div class="agent-row"><strong>' + name + "</strong>" + sw(ROW["settings.agents." + a.id].text, !isOff && !isMissing, isMissing, a.aria) + "<p>" + lines.join("<br>") + "</p></div>";
       }).join("");
       return '<figure class="h-case"><figcaption>' + T("settings.agents.nav") + '</figcaption><div class="h-settings"><h2>' + T("settings.agents.title") + "</h2><p>" + T("settings.agents.intro") + "</p>" + rows +
         '<p class="note">' + T("settings.agents.without") + "</p>" +

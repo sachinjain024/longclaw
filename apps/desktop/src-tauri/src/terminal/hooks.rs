@@ -38,6 +38,7 @@
 //! Only the app edits agents' settings; the host never does.
 
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -105,7 +106,9 @@ struct Adapter {
     /// each agent makes its folder the first time it runs.
     installed: &'static [&'static str],
     /// The events the hook is registered for, in the agent's own names
-    /// (`hook.rs` maps them).
+    /// (`hook.rs` maps them). Each with a _needs you_ also has the event
+    /// after a tool runs, which is _working_ again: a tool that ran was let
+    /// through, so an approval is no longer waiting (10.6).
     events: &'static [&'static str],
     shape: Shape,
     /// The file is LongClaw's alone (Grok's `hooks/longclaw.json`), so
@@ -124,12 +127,16 @@ const ADAPTERS: [Adapter; 5] = [
             "UserPromptSubmit",
             "Stop",
             "Notification",
+            "PostToolUse",
+            "PostToolUseFailure",
         ],
         shape: Shape::Events,
         own_file: false,
     },
     // Codex has no `Notification`: a tool waiting on approval is its
-    // `PermissionRequest`. It asks the person to review a new hook once.
+    // `PermissionRequest`. It asks the person to review a new hook once. Its
+    // `PostToolUse` also follows a command that failed, so it has no
+    // `PostToolUseFailure`.
     Adapter {
         agent: AgentId::Codex,
         file: ".codex/hooks.json",
@@ -140,6 +147,7 @@ const ADAPTERS: [Adapter; 5] = [
             "UserPromptSubmit",
             "Stop",
             "PermissionRequest",
+            "PostToolUse",
         ],
         shape: Shape::Events,
         own_file: false,
@@ -154,6 +162,8 @@ const ADAPTERS: [Adapter; 5] = [
             "UserPromptSubmit",
             "Stop",
             "Notification",
+            "PostToolUse",
+            "PostToolUseFailure",
         ],
         shape: Shape::Events,
         own_file: true,
@@ -170,6 +180,7 @@ const ADAPTERS: [Adapter; 5] = [
             "BeforeAgent",
             "AfterAgent",
             "Notification",
+            "AfterTool",
         ],
         shape: Shape::Events,
         own_file: false,
@@ -251,13 +262,19 @@ pub struct AgentHooks {
 impl AgentHooks {
     /// The installer for this user and this copy of the app: the hook points
     /// at the `longclaw` beside the running binary, so it follows the app
-    /// when the app moves or updates.
+    /// when the app moves or updates. A debug build points it at nothing
+    /// unless [`DEV_HOOKS_ENV`] is `1` ([`hook_target`]).
     pub fn for_this_app(app_data_dir: &Path) -> Self {
-        let longclaw = std::env::current_exe()
+        let beside = std::env::current_exe()
             .ok()
             .and_then(|exe| fs::canonicalize(exe).ok())
             .and_then(|exe| exe.parent().map(|dir| dir.join("longclaw")))
             .filter(|path| path.is_file());
+        let longclaw = hook_target(
+            beside,
+            cfg!(debug_assertions),
+            std::env::var_os(DEV_HOOKS_ENV).as_deref(),
+        );
         AgentHooks::new(
             longclaw_terminal_host::pty::home(),
             longclaw.as_deref(),
@@ -372,6 +389,28 @@ impl AgentHooks {
 }
 
 const SWITCHES_ACTION: &str = "Saving the agents' switches";
+
+/// Set to `1` to let a debug build install its hooks (10.4).
+pub const DEV_HOOKS_ENV: &str = "LONGCLAW_DEV_AGENT_HOOKS";
+
+/// The `longclaw` the hooks point at, given the one beside the running
+/// binary (10.4). A debug build — `npm run dev`, from any worktree — runs
+/// against the developer's real home, so pointing the hooks at its
+/// `target/debug/longclaw` would hand every agent the developer runs, inside
+/// LongClaw or not, to a binary that goes when the worktree does, and every
+/// worktree launched would take them from the installed app in turn. So it
+/// points them at nothing — it adds no hook and moves none, though a switch
+/// turned off still removes — unless `opt_in` is `1`.
+fn hook_target(
+    beside: Option<PathBuf>,
+    debug_build: bool,
+    opt_in: Option<&OsStr>,
+) -> Option<PathBuf> {
+    if debug_build && opt_in != Some(OsStr::new("1")) {
+        return None;
+    }
+    beside
+}
 
 /// Whose hook a check leaves in a file that holds another copy's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -965,16 +1004,22 @@ mod tests {
             "UserPromptSubmit",
             "Stop",
             "Notification",
+            "PostToolUse",
+            "PostToolUseFailure",
         ] {
             assert_eq!(claude["hooks"][event], json!([ours("claude")]), "{event}");
         }
+        // Before a tool runs is before its permission prompt (10.6).
+        assert!(claude["hooks"].get("PreToolUse").is_none());
         let codex = f.json(".codex/hooks.json");
         assert_eq!(codex["hooks"]["PermissionRequest"], json!([ours("codex")]));
+        assert_eq!(codex["hooks"]["PostToolUse"], json!([ours("codex")]));
         assert!(codex["hooks"].get("Notification").is_none());
-        assert_eq!(
-            f.json(".grok/hooks/longclaw.json")["hooks"]["Stop"],
-            json!([ours("grok")])
-        );
+        assert!(codex["hooks"].get("PostToolUseFailure").is_none());
+        let grok = f.json(".grok/hooks/longclaw.json");
+        for event in ["Stop", "PostToolUse", "PostToolUseFailure"] {
+            assert_eq!(grok["hooks"][event], json!([ours("grok")]), "{event}");
+        }
         // Neither Gemini CLI nor Antigravity is installed: nothing is made.
         assert!(!f.home.join(".gemini").exists());
         let installed: Vec<_> = rows
@@ -1182,6 +1227,8 @@ mod tests {
         let file = f.json(".gemini/settings.json");
         assert_eq!(file["hooks"]["BeforeAgent"], json!([ours("gemini")]));
         assert_eq!(file["hooks"]["Notification"], json!([ours("gemini")]));
+        assert_eq!(file["hooks"]["AfterTool"], json!([ours("gemini")]));
+        assert!(file["hooks"].get("BeforeTool").is_none());
     }
 
     #[test]
@@ -1337,6 +1384,31 @@ mod tests {
         assert_eq!(mode & 0o777, 0o600);
         let backup = fs::metadata(f.home.join(".codex/hooks.json.longclaw-backup")).unwrap();
         assert_eq!(backup.permissions().mode() & 0o777, 0o600);
+    }
+
+    #[test]
+    fn a_debug_build_points_hooks_at_nothing_unless_asked_to() {
+        let beside = || Some(PathBuf::from("/w/target/debug/longclaw"));
+        // `npm run dev` would otherwise hook the developer's real agents to
+        // a worktree's binary (10.4).
+        assert_eq!(hook_target(beside(), true, None), None);
+        assert_eq!(hook_target(beside(), true, Some(OsStr::new("0"))), None);
+        assert_eq!(hook_target(beside(), true, Some(OsStr::new(""))), None);
+        assert_eq!(hook_target(beside(), true, Some(OsStr::new("1"))), beside());
+        // A release build always points at its own.
+        assert_eq!(hook_target(beside(), false, None), beside());
+        assert_eq!(hook_target(None, false, None), None);
+        assert_eq!(hook_target(None, true, Some(OsStr::new("1"))), None);
+    }
+
+    #[test]
+    fn a_debug_build_leaves_a_release_copys_hook_where_it_is() {
+        let f = fixture(&[".claude"]);
+        f.hooks(LONGCLAW).check();
+        let before = f.text(".claude/settings.json");
+        // What a debug build without the opt-in is given.
+        AgentHooks::new(Some(f.home.clone()), None, &f.data).check();
+        assert_eq!(f.text(".claude/settings.json"), before);
     }
 
     #[test]

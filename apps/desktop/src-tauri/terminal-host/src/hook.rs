@@ -17,13 +17,21 @@
 //!
 //! The event map (spec § Status), each agent's names into it:
 //!
-//! | agent        | fields      | start / end                  | working            | done              | needs you |
-//! |--------------|-------------|------------------------------|--------------------|-------------------|-----------|
-//! | claude       | snake_case  | `SessionStart`, `SessionEnd` | `UserPromptSubmit` | `Stop`            | `Notification` |
-//! | codex        | snake_case  | the same                     | the same           | the same          | `PermissionRequest` (or `Notification`) |
-//! | grok         | camelCase   | the same                     | the same           | the same          | `Notification` |
-//! | gemini       | snake_case  | the same                     | `BeforeAgent`      | `AfterAgent`      | `Notification` of type `ToolPermission` |
-//! | antigravity  | camelCase   | `SessionStart` only          | `PreInvocation`    | `Stop`            | none |
+//! | agent        | fields      | start / end                  | working                                                  | done              | needs you |
+//! |--------------|-------------|------------------------------|----------------------------------------------------------|-------------------|-----------|
+//! | claude       | snake_case  | `SessionStart`, `SessionEnd` | `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure` | `Stop`            | `Notification` |
+//! | codex        | snake_case  | the same                     | `UserPromptSubmit`, `PostToolUse`                        | the same          | `PermissionRequest` (or `Notification`) |
+//! | grok         | camelCase   | the same                     | the same as claude                                       | the same          | `Notification` |
+//! | gemini       | snake_case  | the same                     | `BeforeAgent`, `AfterTool`                               | `AfterAgent`      | `Notification` of type `ToolPermission` |
+//! | antigravity  | camelCase   | `SessionStart` only          | `PreInvocation`                                          | `Stop`            | none |
+//!
+//! **A tool that ran means working** (10.6): needs you is a tool waiting on
+//! the person's approval, and nothing else said the approval had been given,
+//! so the bell stayed until the turn ended. A tool that ran, or failed, after
+//! it can only have been let through. The event before a tool runs
+//! (`PreToolUse`, Gemini CLI's `BeforeTool`) is not used: it comes before the
+//! permission prompt, so it cannot clear it. Codex's `PostToolUse` covers a
+//! command that failed as well, and it has no `PostToolUseFailure`.
 //!
 //! Codex's turn-complete `notify` program is also understood: it is given its
 //! JSON as its last argument rather than on standard input, and its
@@ -63,7 +71,8 @@ pub struct Hook {
 }
 
 /// The hook `payload` from `agent`, or `None` for an event the host has no
-/// use for (a tool call, a compaction, a notification that is not a request).
+/// use for (a tool about to run, a compaction, a notification that is not a
+/// request).
 pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
     let text = |key: &str| payload.get(key).and_then(Value::as_str);
     // Codex's `notify`, which has its own shape.
@@ -93,7 +102,10 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
             }
             AgentEvent::NeedsYou
         }
+        (Agent::Gemini, "AfterTool") => AgentEvent::Working,
         (Agent::Codex, "PermissionRequest") => AgentEvent::NeedsYou,
+        (Agent::Claude | Agent::Codex | Agent::Grok, "PostToolUse") => AgentEvent::Working,
+        (Agent::Claude | Agent::Grok, "PostToolUseFailure") => AgentEvent::Working,
         (Agent::Claude | Agent::Codex | Agent::Grok, "UserPromptSubmit") => AgentEvent::Working,
         (Agent::Claude | Agent::Codex | Agent::Grok, "Stop") => AgentEvent::Done,
         (Agent::Claude | Agent::Codex | Agent::Grok, "Notification") => AgentEvent::NeedsYou,
@@ -235,6 +247,14 @@ mod tests {
         );
         assert_eq!(claude("Stop").unwrap().event, AgentEvent::Done);
         assert_eq!(claude("Notification").unwrap().event, AgentEvent::NeedsYou);
+        // A tool that ran means the turn is going again: a permission the
+        // person just approved is no longer waiting (10.6). Before a tool
+        // runs is before its permission prompt, so it says nothing.
+        assert_eq!(claude("PostToolUse").unwrap().event, AgentEvent::Working);
+        assert_eq!(
+            claude("PostToolUseFailure").unwrap().event,
+            AgentEvent::Working
+        );
         assert_eq!(claude("PreToolUse"), None);
 
         // Grok's payload is camelCase, and snake_case means nothing to it.
@@ -249,6 +269,12 @@ mod tests {
             parse(Agent::Grok, &json!({ "hook_event_name": "Stop" })),
             None
         );
+        let grok = |name: &str| {
+            parse(Agent::Grok, &json!({ "hookEventName": name })).map(|hook| hook.event)
+        };
+        assert_eq!(grok("PostToolUse"), Some(AgentEvent::Working));
+        assert_eq!(grok("PostToolUseFailure"), Some(AgentEvent::Working));
+        assert_eq!(grok("PreToolUse"), None);
 
         // Gemini CLI's turn is BeforeAgent and AfterAgent, and only a
         // permission request needs you.
@@ -271,6 +297,12 @@ mod tests {
             gemini(json!({ "hook_event_name": "Notification", "notification_type": "Other" })),
             None
         );
+        assert_eq!(
+            gemini(json!({ "hook_event_name": "AfterTool" })),
+            Some(AgentEvent::Working)
+        );
+        assert_eq!(gemini(json!({ "hook_event_name": "BeforeTool" })), None);
+        assert_eq!(gemini(json!({ "hook_event_name": "PostToolUse" })), None);
         assert_eq!(gemini(json!({ "hook_event_name": "Stop" })), None);
 
         // Antigravity reports a turn in camelCase, has no session end, and
@@ -283,6 +315,7 @@ mod tests {
         assert_eq!(antigravity("Stop"), Some(AgentEvent::Done));
         assert_eq!(antigravity("SessionEnd"), None);
         assert_eq!(antigravity("PreToolUse"), None);
+        assert_eq!(antigravity("PostToolUse"), None);
         assert_eq!(
             parse(Agent::Antigravity, &json!({ "hook_event_name": "Stop" })),
             None
@@ -318,6 +351,14 @@ mod tests {
             .event,
             AgentEvent::NeedsYou
         );
+        // Codex's tool ran, so an approval is no longer waiting; it has no
+        // PostToolUseFailure, since its PostToolUse covers a failed command.
+        let codex = |name: &str| {
+            parse(Agent::Codex, &json!({ "hook_event_name": name })).map(|hook| hook.event)
+        };
+        assert_eq!(codex("PostToolUse"), Some(AgentEvent::Working));
+        assert_eq!(codex("PostToolUseFailure"), None);
+        assert_eq!(codex("PreToolUse"), None);
     }
 
     /// A stub host: accepts one connection, hands its request to the test,
