@@ -926,6 +926,32 @@ fn a_receiver_that_dies_mid_handover_leaves_every_shell_with_the_old_host() {
 }
 
 #[test]
+fn a_receiver_whose_handoff_fails_exits_0_and_leaves_every_shell() {
+    // Exit 0, so launchd does not start the receiving job again and pause
+    // every terminal of the old host each throttle interval (LC-291a 7.1).
+    let mut host = Host::start();
+    let mut client = host.client();
+    let first = client.create();
+    let second = client.create();
+
+    let mut receiver = host.receiver(|command| {
+        command.env("LONGCLAW_TERMINAL_HOST_SABOTAGE", "fail-after-first");
+    });
+    assert!(wait_for(&mut receiver).success());
+
+    assert!(
+        host.process.try_wait().unwrap().is_none(),
+        "the old host stayed"
+    );
+    for (id, marker) in [(&first, "one"), (&second, "two")] {
+        let mut attached = host.client();
+        attached.attach(id);
+        attached.type_line(id, &format!("echo {marker}-$((40+2))"));
+        attached.output_until(&format!("{marker}-42"));
+    }
+}
+
+#[test]
 fn a_shell_lost_in_the_handover_shows_as_exited() {
     // The control for the two tests above: break the handoff so the shell
     // dies, and the list must say so.

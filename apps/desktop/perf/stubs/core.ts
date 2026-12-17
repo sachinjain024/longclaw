@@ -437,11 +437,35 @@ async function writing<T>(work: () => Promise<T> | T): Promise<T> {
 
 let terminalCount = 0;
 
+/**
+ * `?handover=failed` (LC-291a 7.1): an update could not hand the terminals to
+ * this version's host, so every terminal command is refused as the client
+ * refuses it, until _Restart Terminals_ ends the previous version's host.
+ */
+let handoverFailed = params.get("handover") === "failed";
+
 export async function invoke<T>(
   command: string,
   args?: Record<string, unknown>,
 ): Promise<T> {
   if (params.get("terminals") === "1") {
+    if (command === "terminal_restart_host") {
+      handoverFailed = false;
+      const counted = window as unknown as { restartHost?: number };
+      counted.restartHost = (counted.restartHost ?? 0) + 1;
+      return undefined as T;
+    }
+    if (
+      handoverFailed &&
+      (command === "terminal_create" || command === "terminal_list")
+    ) {
+      throw {
+        code: "unsupported_version",
+        message: "Your terminals are still running on the previous version.",
+        recoverable: false,
+        context: { appProtocol: "9", handover: "failed", hostProtocol: "8" },
+      };
+    }
     if (
       command === "terminal_create" &&
       projects.some((project) => project.id === args?.projectId)

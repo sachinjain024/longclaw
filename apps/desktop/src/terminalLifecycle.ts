@@ -20,6 +20,7 @@ import {
   createTerminal,
   listTerminals,
   readTerminalStore,
+  restartTerminalHost,
   resumableTerminals,
   showTerminalLog,
   writeTerminalStore,
@@ -99,6 +100,17 @@ function rowState(
     : { kind: "stopped" };
 }
 
+/**
+ * Whether `error` says an update could not hand the terminals to this
+ * version's host (LC-291a 7.1): the previous version's host still runs them,
+ * and this version cannot use it until _Restart Terminals_.
+ */
+export function isHandoverFailure(error: AppError): boolean {
+  return (
+    error.code === "unsupported_version" && error.context?.handover === "failed"
+  );
+}
+
 /** How often the sidebar asks the host what its terminals are running. */
 const TERMINAL_NAMES_EVERY_MS = 1000;
 
@@ -139,6 +151,12 @@ function sameSummaries(
     })
   );
 }
+
+/**
+ * A terminal to start again in its place (4.2), and whether quietly: after
+ * _Restart Terminals_ (7.1) its new shell carries no note.
+ */
+type Relaunch = TerminalPlace & { quiet?: boolean };
 
 /**
  * A set of terminal ids as state, with a ref that says what it holds now,
@@ -296,7 +314,29 @@ export function useTerminalLifecycle({
    * comes back fresh in its place, and one whose folder is missing is dead.
    * Each stays reconnecting until it is settled.
    */
-  const [relaunch, setRelaunch] = useState<readonly TerminalPlace[]>([]);
+  const [relaunch, setRelaunch] = useState<readonly Relaunch[]>([]);
+  /**
+   * An update could not hand the terminals to this version's host (7.1;
+   * copy deck `life.handover`): the previous version's still runs every
+   * shell, unseen, and this version cannot use it. The stored panes stay
+   * reconnecting, and the project column says so once, offering _Restart
+   * Terminals_. Nothing asks the host again until then.
+   */
+  const [handoverFailed, setHandoverFailed] = useState(false);
+  /** _Restart Terminals_' warning, while it is up, and whether it is
+   *  restarting. */
+  const [restartingHost, setRestartingHost] = useState<
+    "asking" | "restarting"
+  >();
+  /** A failure, said where it belongs: a failed handover by the project
+   *  column's notice, anything else by the error line. */
+  const sayFailure = useCallback(
+    (failure: AppError) => {
+      if (isHandoverFailure(failure)) setHandoverFailed(true);
+      else setError(failure);
+    },
+    [setError],
+  );
   /** Terminals whose pane's stream the host closed first (4.2), being asked
    *  about: the host crashed, or handed over. */
   const [lostIds, lost] = useIdSet();
@@ -367,6 +407,12 @@ export function useTerminalLifecycle({
         (error) => {
           if (!live) return;
           const failure = normalizeError(error);
+          // The previous version's host kept them (7.1): they stay
+          // reconnecting, as nothing here can reach them.
+          if (isHandoverFailure(failure)) {
+            setHandoverFailed(true);
+            return;
+          }
           // "Can't tell" is never "gone": a host that does not answer yet is
           // asked again, and nothing is forgotten meanwhile.
           if (failure.recoverable && attempt < REATTACH_ATTEMPTS) {
@@ -465,8 +511,12 @@ export function useTerminalLifecycle({
           );
         },
         // A name that does not follow for a second is no news; the host's
-        // own trouble is said by the pane that meets it.
-        () => {},
+        // own trouble is said by the pane that meets it. A failed handover
+        // (7.1) has no pane to meet it, so it is said here.
+        (error) => {
+          if (live && isHandoverFailure(normalizeError(error)))
+            setHandoverFailed(true);
+        },
       );
     };
     ask();
@@ -689,11 +739,11 @@ export function useTerminalLifecycle({
         },
         (error) => {
           if (useLongClawStore.getState().activeProjectId === projectId)
-            setError(normalizeError(error));
+            sayFailure(normalizeError(error));
         },
       );
     },
-    [project, setError, startShell],
+    [project, sayFailure, startShell],
   );
   const newTerminal = useCallback(() => startTerminal(), [startTerminal]);
   /**
@@ -869,7 +919,7 @@ export function useTerminalLifecycle({
   const relaunching = useRef(new Set<string>());
   useEffect(() => {
     if (!TERMINALS || relaunch.length === 0) return;
-    const waiting: TerminalPlace[] = [];
+    const waiting: Relaunch[] = [];
     const settled = (id: string) =>
       setReattaching((current) => {
         if (!current.has(id)) return current;
@@ -912,9 +962,10 @@ export function useTerminalLifecycle({
         relaunching.current.delete(id);
         const fresh = created?.id;
         const agent = created?.resumed;
-        if (fresh && agent)
+        // After _Restart Terminals_ (7.1) the human knows why: no note.
+        if (fresh && agent && !entry.quiet)
           setResumedIn((current) => new Map(current).set(fresh, agent));
-        if (fresh) renewed.change([fresh]);
+        if (fresh && !entry.quiet) renewed.change([fresh]);
         else if (rowOfPane(terminalsNow.current[projectId], id) !== undefined) {
           stopped.change([id]);
           unstarted.change([id]);
@@ -1049,7 +1100,7 @@ export function useTerminalLifecycle({
           if (!mounted.current) return;
           const failure = normalizeError(error);
           if (attempt === REATTACH_ATTEMPTS || !failure.recoverable)
-            setError(failure);
+            sayFailure(failure);
           if (!failure.recoverable) {
             // Not a host that is coming back: each pane attaches again and
             // says what it meets, as a launch that gives up does (4.1).
@@ -1068,7 +1119,7 @@ export function useTerminalLifecycle({
       );
     };
     ask();
-  }, [markGone, setError]);
+  }, [markGone, sayFailure]);
   const paneLost = useCallback(
     (id: string) => {
       // A host-less pane is told its stream is over as it mounts: there is
@@ -1079,6 +1130,43 @@ export function useTerminalLifecycle({
     },
     [askLost, hostless],
   );
+  /**
+   * _Restart Terminals_ (7.1; copy deck `life.handover.action`), after the
+   * warning: the previous version's host and every shell in it are ended,
+   * and each terminal starts again as a new shell in its place, on this
+   * version's host, with no note: the human asked for it. Its agent is
+   * resumed where the host holds a live record of it, as after a reboot.
+   */
+  const requestRestartTerminals = useCallback(
+    () => setRestartingHost("asking"),
+    [],
+  );
+  const cancelRestartTerminals = useCallback(
+    () =>
+      setRestartingHost((current) =>
+        current === "restarting" ? current : undefined,
+      ),
+    [],
+  );
+  const confirmRestartTerminals = useCallback(() => {
+    setRestartingHost("restarting");
+    void restartTerminalHost()
+      .then(() => listTerminals())
+      .then(
+        (list) => {
+          setRestartingHost(undefined);
+          setHandoverFailed(false);
+          const held = new Set(list.map((summary) => summary.id));
+          const gone = notHeld(terminalsNow.current, held);
+          setReattaching(new Set(gone.map(({ id }) => id)));
+          setRelaunch(gone.map((place) => ({ ...place, quiet: true })));
+        },
+        (error) => {
+          setRestartingHost(undefined);
+          sayFailure(normalizeError(error));
+        },
+      );
+  }, [sayFailure]);
   const showLog = useCallback(() => {
     void showTerminalLog().catch((error) => setError(normalizeError(error)));
   }, [setError]);
@@ -1435,6 +1523,10 @@ export function useTerminalLifecycle({
       needsCount,
       /** `live.needs`, and a count that changes with each saying of it. */
       needsSaid,
+      /** An update's handover failed (7.1): the column's notice. */
+      handoverFailed,
+      /** _Restart Terminals_' warning, while it is up. */
+      restartingHost,
     },
     /** What is known of each shell beyond the host's list (4.1, 4.2). */
     shells: {
@@ -1463,6 +1555,9 @@ export function useTerminalLifecycle({
       restartLive,
       paneLost,
       showLog,
+      requestRestartTerminals,
+      cancelRestartTerminals,
+      confirmRestartTerminals,
       removalTerminals,
       stopProjectTerminals,
       requestClose,

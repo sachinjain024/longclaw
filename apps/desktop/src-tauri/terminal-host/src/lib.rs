@@ -10,12 +10,14 @@
 //! builds (2.3); the launchd job that runs it (2.4); and what a terminal is
 //! running, and stopping it, for ⌘W and _Quit and Stop All Terminals_ (3.6);
 //! and agents' hooks, their records and statuses (6.1: `hook.rs`,
-//! `records.rs`).
+//! `records.rs`); and the frozen `hello` an update relies on (7.1:
+//! `hello.rs`).
 
 pub mod agent;
 pub mod claim;
 pub mod foreground;
 pub mod handoff;
+pub mod hello;
 pub mod hook;
 pub mod host;
 pub mod jobs;

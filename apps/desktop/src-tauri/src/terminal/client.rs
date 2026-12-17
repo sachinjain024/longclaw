@@ -16,6 +16,17 @@
 //! **"Can't tell" is never "gone"** (spec § The host). A host that does not
 //! answer but holds its lock is reconnecting: the client says so, and never
 //! starts a second one beside it.
+//!
+//! **An older host is handed over from, once** (LC-291a 7.1; spec § _Updates
+//! hand the PTYs over_). The frozen `hello` (`hello.rs`) is all this build
+//! says to a host from an older one. When it answers with an older protocol,
+//! the client has the jobs start this build's host in receive mode beside it,
+//! and waits for that host to answer in this build's protocol. If it never
+//! does, the old host keeps every shell, the receiving job is unloaded once
+//! launchd says it has ended, and every request this session is refused with
+//! [`handover_failed`], which the webview says once in the project column
+//! (`life.handover`). Nothing but _Restart Terminals_ ([`HostClient::restart_host`])
+//! asks again: this build does not speak an older host's protocol.
 
 use std::collections::HashMap;
 use std::io;
@@ -28,6 +39,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use longclaw_terminal_host::claim::{probe, HostState, SOCKET};
+use longclaw_terminal_host::hello::{say_hello, HostHello, HANDOFF_SINCE};
 use longclaw_terminal_host::protocol::{
     read_frame, write_frame, Agent, AgentStatus, ErrorCode as HostCode, HostError, Message,
     Request, Size, TerminalId, PROTOCOL_VERSION,
@@ -43,10 +55,76 @@ const LAUNCH_PATIENCE: Duration = Duration::from_secs(5);
 const ANSWER_PATIENCE: Duration = Duration::from_secs(5);
 /// What `stop` may take besides: the grace before the kill, and the kill.
 const STOP_PATIENCE: Duration = Duration::from_secs(5);
+/// How long a handover may take before the client stops waiting for it. The
+/// two hosts give each step ten seconds (`handoff::PATIENCE`), and the new one
+/// ten more to claim the socket.
+const HANDOVER_PATIENCE: Duration = Duration::from_secs(30);
+/// How often the client looks while a handover runs.
+const HANDOVER_POLL: Duration = Duration::from_millis(50);
 
-/// Starts a host in the client's folder. The app's loads the launchd job
-/// ([`launch_with_launchd`]); a test's serves one in-process.
+/// Starts a host in the client's folder: a test's serves one in-process.
 pub type Launcher = Box<dyn Fn() -> io::Result<()> + Send + Sync>;
+
+/// The jobs that run the host, as the client drives them (LC-291a 7.1). The
+/// app's are launchd's (`launchd.rs`); a test's serve hosts in-process, so no
+/// test ever loads a job in the user's own launchd domain.
+pub trait HostJobs: Send + Sync {
+    /// Start a host, none being there: proven gone.
+    fn launch(&self) -> io::Result<()>;
+    /// Start this build's host in receive mode beside an older one, to take
+    /// its terminals.
+    fn start_receiver(&self) -> io::Result<()>;
+    /// Whether the receiving host has ended, so unloading its job ends
+    /// nothing. Never true of one still running: that one may yet take over.
+    fn receiver_ended(&self) -> bool;
+    /// The handover failed: unload the receiving job, which has ended.
+    fn abandon_receiver(&self);
+    /// The handover succeeded: unload the old job, whose host has exited.
+    fn handed_over(&self);
+    /// _Restart Terminals_: end the running host, and every shell in it, and
+    /// unload its job.
+    fn retire(&self) -> io::Result<()>;
+}
+
+/// A [`Launcher`] as jobs that can only launch: a handover is refused.
+struct LaunchOnly(Launcher);
+
+impl HostJobs for LaunchOnly {
+    fn launch(&self) -> io::Result<()> {
+        (self.0)()
+    }
+    fn start_receiver(&self) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "this client starts no receiving host",
+        ))
+    }
+    fn receiver_ended(&self) -> bool {
+        true
+    }
+    fn abandon_receiver(&self) {}
+    fn handed_over(&self) {}
+    fn retire(&self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Whether this session has tried to hand over from an older host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Handover {
+    NotTried,
+    /// It failed: the older host keeps its terminals, and is not asked again
+    /// until _Restart Terminals_.
+    Failed,
+}
+
+/// What `hello` found.
+enum Greeted {
+    /// This build's host, ready for a request.
+    Ready(UnixStream),
+    /// A host from an older build, speaking this protocol version.
+    Older(u32),
+}
 
 /// Where a pane's frames go. `false` means nobody is listening any more: the
 /// pane's window closed, so its connection is let go.
@@ -113,7 +191,10 @@ struct Pane {
 
 pub struct HostClient {
     dir: PathBuf,
-    launch: Launcher,
+    jobs: Box<dyn HostJobs>,
+    /// Held while a handover runs, so requests that meet the older host at
+    /// once wait for one handover rather than starting two.
+    handover: Mutex<Handover>,
     /// Held from the probe to the host answering, so two panes opening at
     /// once against a gone host start one host, not two.
     launching: Mutex<()>,
@@ -123,9 +204,15 @@ pub struct HostClient {
 
 impl HostClient {
     pub fn new(dir: PathBuf, launch: Launcher) -> Self {
+        HostClient::with_jobs(dir, Box::new(LaunchOnly(launch)))
+    }
+
+    /// A client whose host runs under `jobs`, which can hand over (7.1).
+    pub fn with_jobs(dir: PathBuf, jobs: Box<dyn HostJobs>) -> Self {
         HostClient {
             dir,
-            launch,
+            jobs,
+            handover: Mutex::new(Handover::NotTried),
             launching: Mutex::new(()),
             panes: Arc::new(Mutex::new(HashMap::new())),
             next_attachment: AtomicU64::new(1),
@@ -415,15 +502,53 @@ impl HostClient {
         write(&mut writer).map_err(io_error)
     }
 
-    /// A connection to the host, said hello on: the one there, or one this
-    /// starts when the host is proven gone.
+    /// _Restart Terminals_ (LC-291a 7.1): after a failed handover, end the
+    /// older host and every shell in it, and unload its job, so the next
+    /// request starts this build's host. Answers once the old host is gone.
+    pub fn restart_host(&self) -> AppResult<()> {
+        let mut handover = self.handover.lock().unwrap();
+        self.jobs.retire().map_err(|error| {
+            AppError::new(
+                ErrorCode::Io,
+                format!("The terminal host could not be stopped: {error}"),
+                true,
+            )
+        })?;
+        let started = Instant::now();
+        while probe(&self.dir) != HostState::Gone {
+            if started.elapsed() > ANSWER_PATIENCE + STOP_PATIENCE {
+                return Err(reconnecting());
+            }
+            thread::sleep(HANDOVER_POLL);
+        }
+        *handover = Handover::NotTried;
+        Ok(())
+    }
+
+    /// A connection to this build's host, said hello on: the one there, or
+    /// one this starts when the host is proven gone, or, when an older one
+    /// is there, one this hands its terminals to (7.1).
     fn connect(&self) -> AppResult<UnixStream> {
+        match self.greet()? {
+            Greeted::Ready(stream) => Ok(stream),
+            Greeted::Older(host_protocol) => {
+                self.hand_over(host_protocol)?;
+                match self.greet()? {
+                    Greeted::Ready(stream) => Ok(stream),
+                    Greeted::Older(host_protocol) => Err(handover_failed(host_protocol)),
+                }
+            }
+        }
+    }
+
+    /// Say `hello` to the host there, starting one when it is proven gone.
+    fn greet(&self) -> AppResult<Greeted> {
         let launching = self.launching.lock().unwrap();
         match probe(&self.dir) {
             HostState::Alive => {}
             HostState::Unreachable => return Err(reconnecting()),
             HostState::Gone => {
-                (self.launch)().map_err(|error| {
+                self.jobs.launch().map_err(|error| {
                     AppError::new(
                         ErrorCode::Io,
                         format!("The terminal host could not be started: {error}"),
@@ -440,29 +565,96 @@ impl HostClient {
         stream
             .set_read_timeout(Some(ANSWER_PATIENCE))
             .map_err(io_error)?;
-        send(
-            &mut stream,
-            &Request::Hello {
-                protocol_version: PROTOCOL_VERSION,
-            },
-            b"",
-        )?;
-        match answer(&mut stream)? {
-            (Message::Hello { handoff: true, .. }, _) => Err(reconnecting()),
-            (
-                Message::Hello {
-                    protocol_version, ..
-                },
-                _,
-            ) if protocol_version == PROTOCOL_VERSION => Ok(stream),
-            (
-                Message::Hello {
-                    protocol_version, ..
-                },
-                _,
-            ) => Err(other_version(protocol_version)),
-            (other, _) => Err(unexpected(&other)),
+        let hello = say_hello(&mut stream).map_err(|error| match error.kind() {
+            io::ErrorKind::InvalidData => AppError::new(
+                ErrorCode::Internal,
+                format!("The terminal host answered hello out of turn: {error}"),
+                false,
+            ),
+            _ => reconnecting(),
+        })?;
+        match hello {
+            HostHello { handoff: true, .. } => Err(reconnecting()),
+            HostHello {
+                protocol_version, ..
+            } if protocol_version == PROTOCOL_VERSION => Ok(Greeted::Ready(stream)),
+            HostHello {
+                protocol_version, ..
+            } if protocol_version < PROTOCOL_VERSION => Ok(Greeted::Older(protocol_version)),
+            HostHello {
+                protocol_version, ..
+            } => Err(other_version(protocol_version)),
         }
+    }
+
+    /// Hand the older host's terminals to this build's, once a session. A
+    /// request that met the older host while another was handing over finds
+    /// the outcome here.
+    fn hand_over(&self, host_protocol: u32) -> AppResult<()> {
+        let mut handover = self.handover.lock().unwrap();
+        if *handover == Handover::Failed {
+            return Err(handover_failed(host_protocol));
+        }
+        if self.serves_this_version() {
+            return Ok(());
+        }
+        match self.try_hand_over(host_protocol) {
+            Ok(()) => Ok(()),
+            Err(why) => {
+                eprintln!(
+                    "longclaw: the terminal handover failed, leaving every terminal on the previous version: {why}"
+                );
+                *handover = Handover::Failed;
+                Err(handover_failed(host_protocol))
+            }
+        }
+    }
+
+    fn try_hand_over(&self, host_protocol: u32) -> Result<(), String> {
+        if host_protocol < HANDOFF_SINCE {
+            return Err(format!(
+                "the running host speaks protocol {host_protocol}, which has no handoff"
+            ));
+        }
+        self.jobs
+            .start_receiver()
+            .map_err(|error| format!("this version's host could not be started: {error}"))?;
+        let started = Instant::now();
+        loop {
+            if self.serves_this_version() {
+                self.jobs.handed_over();
+                return Ok(());
+            }
+            if self.jobs.receiver_ended() {
+                // It may have taken over a moment before it was looked at.
+                if self.serves_this_version() {
+                    self.jobs.handed_over();
+                    return Ok(());
+                }
+                self.jobs.abandon_receiver();
+                return Err("this version's host ended without the terminals".to_owned());
+            }
+            // Never unloaded while it runs: it may yet take over, and
+            // unloading it then would end every shell it holds. Left, it
+            // takes over or gives up and exits 0 on its own.
+            if started.elapsed() > HANDOVER_PATIENCE {
+                return Err("this version's host did not take over in time".to_owned());
+            }
+            thread::sleep(HANDOVER_POLL);
+        }
+    }
+
+    /// Whether this build's host is serving the socket now.
+    fn serves_this_version(&self) -> bool {
+        let Ok(mut stream) = UnixStream::connect(self.dir.join(SOCKET)) else {
+            return false;
+        };
+        let _ = stream.set_read_timeout(Some(ANSWER_PATIENCE));
+        let _ = stream.set_write_timeout(Some(ANSWER_PATIENCE));
+        matches!(
+            say_hello(&mut stream),
+            Ok(HostHello { protocol_version, handoff: false }) if protocol_version == PROTOCOL_VERSION
+        )
     }
 }
 
@@ -551,9 +743,10 @@ fn valid(size: Size) -> AppResult<()> {
     ))
 }
 
-/// A host from another build of LongClaw. It outlives the app, so reopening
-/// the app does not change it; moving its terminals to this build's host is
-/// the update's handover (checklist 7.1).
+/// A host from a newer build of LongClaw than this one: the app was moved
+/// back a version. It outlives the app, so reopening the app does not change
+/// it, and a host is never handed back to an older build. An older host is
+/// handed over from instead (7.1).
 pub(crate) fn other_version(host_protocol: u32) -> AppError {
     AppError::new(
         ErrorCode::UnsupportedVersion,
@@ -571,6 +764,21 @@ pub(crate) fn reconnecting() -> AppError {
         true,
     )
     .with_context("host", "unreachable")
+}
+
+/// An update could not hand the terminals to this build's host (LC-291a 7.1):
+/// the older host still has them, running, and this build cannot use it.
+/// `handover: failed` is what the webview reads to say so once
+/// (`life.handover`) and keep the panes reconnecting.
+pub(crate) fn handover_failed(host_protocol: u32) -> AppError {
+    AppError::new(
+        ErrorCode::UnsupportedVersion,
+        "Your terminals are still running on the previous version.",
+        false,
+    )
+    .with_context("handover", "failed")
+    .with_context("hostProtocol", host_protocol.to_string())
+    .with_context("appProtocol", PROTOCOL_VERSION.to_string())
 }
 
 /// A refusal from the host, in the app's error shape (ADR 0010). A host
@@ -614,31 +822,6 @@ fn io_error(error: io::Error) -> AppError {
         format!("The terminal host connection failed: {error}"),
         true,
     )
-}
-
-/// The app's launcher: copies the host built beside the app into Application
-/// Support and loads its launchd job (`agent.rs`, checklist 2.4). A job that
-/// is loaded but whose host is down — one that stepped aside and exited 0,
-/// which launchd leaves down — is kicked to start again.
-pub fn launch_with_launchd() -> io::Result<()> {
-    use longclaw_terminal_host::agent::{self, Bootstrap, Job, LABEL};
-
-    let build = std::env::current_exe()?.with_file_name("longclaw-terminal-host");
-    if !build.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            format!("no host is built at {}", build.display()),
-        ));
-    }
-    let support = agent::support_dir()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no home folder"))?;
-    let program = agent::install(&build, &support.join("bin"))?;
-    let job = Job::new(program, &support);
-    match agent::bootstrap(&job, &support.join(format!("{LABEL}.plist")))? {
-        Bootstrap::Loaded => Ok(()),
-        Bootstrap::AlreadyLoaded if agent::running_pid(LABEL).is_some() => Ok(()),
-        Bootstrap::AlreadyLoaded => agent::kickstart(LABEL),
-    }
 }
 
 #[cfg(test)]
@@ -1148,6 +1331,170 @@ mod tests {
                 "the {pane} pane was told lost: {seen:?}"
             );
         }
+    }
+
+    /// A host from an older build: it answers `hello` with the version
+    /// before this one, holds no lock, and goes when `stop` is sent, leaving
+    /// its socket behind refusing connections, as an exited host's does.
+    fn older_host(dir: &Path) -> mpsc::Sender<()> {
+        std::fs::create_dir_all(dir).unwrap();
+        let listener = std::os::unix::net::UnixListener::bind(dir.join(SOCKET)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let (stop, stopped) = mpsc::channel::<()>();
+        thread::spawn(move || loop {
+            if stopped.try_recv().is_ok() {
+                return;
+            }
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    stream.set_nonblocking(false).unwrap();
+                    thread::spawn(move || {
+                        while let Ok(Some(frame)) = read_frame(&mut stream) {
+                            if let Ok(Request::Hello { .. }) = frame.decode::<Request>() {
+                                let hello = Message::Hello {
+                                    protocol_version: PROTOCOL_VERSION - 1,
+                                    handoff: false,
+                                };
+                                let _ = write_frame(&mut stream, &hello, b"");
+                            }
+                        }
+                    });
+                }
+                Err(_) => thread::sleep(Duration::from_millis(5)),
+            }
+        });
+        stop
+    }
+
+    /// Jobs over an older host: a receiver that takes over (this build's
+    /// host, served in-process, once the older one has gone) or one that
+    /// ends without the terminals, and a count of what was asked of them.
+    struct FakeJobs {
+        dir: PathBuf,
+        takes_over: bool,
+        older: Mutex<Option<mpsc::Sender<()>>>,
+        asked: Arc<Mutex<Vec<&'static str>>>,
+    }
+
+    impl FakeJobs {
+        fn note(&self, what: &'static str) {
+            self.asked.lock().unwrap().push(what);
+        }
+        fn end_older(&self) {
+            if let Some(stop) = self.older.lock().unwrap().take() {
+                let _ = stop.send(());
+                // The listener goes on the thread's next turn.
+                thread::sleep(Duration::from_millis(50));
+            }
+        }
+    }
+
+    impl HostJobs for FakeJobs {
+        fn launch(&self) -> io::Result<()> {
+            self.note("launch");
+            serve_in(&self.dir);
+            Ok(())
+        }
+        fn start_receiver(&self) -> io::Result<()> {
+            self.note("start_receiver");
+            if self.takes_over {
+                self.end_older();
+                serve_in(&self.dir);
+            }
+            Ok(())
+        }
+        fn receiver_ended(&self) -> bool {
+            !self.takes_over
+        }
+        fn abandon_receiver(&self) {
+            self.note("abandon_receiver");
+        }
+        fn handed_over(&self) {
+            self.note("handed_over");
+        }
+        fn retire(&self) -> io::Result<()> {
+            self.note("retire");
+            self.end_older();
+            Ok(())
+        }
+    }
+
+    fn over_an_older_host(takes_over: bool) -> (HostClient, Arc<Mutex<Vec<&'static str>>>) {
+        let dir = folder();
+        let older = older_host(&dir);
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let jobs = FakeJobs {
+            dir: dir.clone(),
+            takes_over,
+            older: Mutex::new(Some(older)),
+            asked: Arc::clone(&asked),
+        };
+        (HostClient::with_jobs(dir, Box::new(jobs)), asked)
+    }
+
+    #[test]
+    fn an_older_host_is_handed_over_from_and_this_versions_host_is_used() {
+        let (client, asked) = over_an_older_host(true);
+        let terminal = client.create(SIZE, None, None, None).unwrap();
+        assert!(client.list().unwrap().iter().any(|t| t.id == terminal.id));
+        assert_eq!(*asked.lock().unwrap(), ["start_receiver", "handed_over"]);
+    }
+
+    #[test]
+    fn a_failed_handover_is_said_once_tried_once_and_leaves_the_older_host() {
+        let (client, asked) = over_an_older_host(false);
+        let error = client.list().unwrap_err();
+        assert_eq!(error.code, ErrorCode::UnsupportedVersion);
+        assert!(!error.recoverable);
+        assert_eq!(
+            error.context.get("handover").map(String::as_str),
+            Some("failed")
+        );
+        assert_eq!(
+            error.context.get("hostProtocol"),
+            Some(&(PROTOCOL_VERSION - 1).to_string())
+        );
+        // Every later request is refused the same way, and none hands over
+        // again: the older host keeps its terminals.
+        let again = client.create(SIZE, None, None, None).unwrap_err();
+        assert_eq!(
+            again.context.get("handover").map(String::as_str),
+            Some("failed")
+        );
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["start_receiver", "abandon_receiver"]
+        );
+        assert_eq!(
+            probe(&client.dir),
+            HostState::Alive,
+            "the older host stayed"
+        );
+    }
+
+    #[test]
+    fn restart_terminals_ends_the_older_host_and_starts_this_versions() {
+        let (client, asked) = over_an_older_host(false);
+        client.list().unwrap_err();
+        client.restart_host().unwrap();
+        let terminal = client.create(SIZE, None, None, None).unwrap();
+        assert!(client.list().unwrap().iter().any(|t| t.id == terminal.id));
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["start_receiver", "abandon_receiver", "retire", "launch"]
+        );
+    }
+
+    #[test]
+    fn a_client_that_cannot_start_a_receiver_fails_the_handover() {
+        let dir = folder();
+        let _older = older_host(&dir);
+        let client = HostClient::new(dir, Box::new(|| Ok(())));
+        let error = client.list().unwrap_err();
+        assert_eq!(
+            error.context.get("handover").map(String::as_str),
+            Some("failed")
+        );
     }
 
     #[test]
