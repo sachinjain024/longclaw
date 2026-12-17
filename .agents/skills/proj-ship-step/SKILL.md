@@ -47,8 +47,9 @@ then `proj-address-pr-review`.
   the project's `CLAUDE.md` or `AGENTS.md` says to.
 - **`base=<branch>`:** the branch every step starts from and every PR targets:
   the default branch, or a long-lived feature branch that a big feature is
-  being built on. Default: the default branch, unless the source or the user
-  names a feature branch for it.
+  being built on. Default: the repository's default branch. Only an explicit
+  `base=` from the user selects a feature branch; a source that mentions one
+  does not. If it does and `base=` is absent, ask once before the first step.
 - **`max-rounds=N`:** the most review rounds a single PR gets. Default 10.
 - **`check-in=Nm`:** how often you check on a running subagent. Default 10m.
 
@@ -315,9 +316,10 @@ stopped at, the PR link, and what you need. Do not go on to later steps.
 
 Give one line per step: the PR link, merged or stopped, the number of review
 rounds, whether it merged without CI and why, and any findings marked
-Disagree. Then list every deferred Optional, Consider and Nit finding by its
-ticket item number (`6.1 #147 Optional …`), so the user can ship them
-together as one cleanup step. Then list anything that was not run (a probe, a perf budget) and
+Disagree. Then list every deferred Optional, Consider and Nit finding, so
+the user can ship them together as one cleanup step: by its ticket item
+number (`6.1 #147 Optional …`) when the source has a checklist, or, when it
+does not, by the run-log fields (severity, finding, `file:line`, PR). Then list anything that was not run (a probe, a perf budget) and
 why, as the builders reported it.
 
 ## Rules
