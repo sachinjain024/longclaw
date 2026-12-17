@@ -38,18 +38,60 @@
 //! `agent-turn-complete` means _done_. Codex's hooks have no `Notification`:
 //! a tool waiting on the person's approval is its `PermissionRequest`.
 //!
+//! **Not every notification needs you** (10.3). Claude Code's `Notification`
+//! carries a `notification_type`, and only the types that wait on the person
+//! ring, as only Gemini CLI's `ToolPermission` does: `permission_prompt`,
+//! `elicitation_dialog` and `elicitation_url_dialog` (an MCP server's form or
+//! browser link), `agent_needs_input` (a background session or a teammate
+//! waiting on an answer), and `quota_auto_resume_stale` (a usage limit reset
+//! while the Mac slept, and Claude Code waits for Enter). The rest say
+//! something happened and wait on nothing: `idle_prompt`, the reminder a
+//! minute after a turn ended, which would flip a finished turn back to
+//! _needs you_; `auth_success`, `auth_storage_failure`, `elicitation_complete`,
+//! `elicitation_response`, `agent_completed`, `quota_auto_resume_fired`,
+//! `quota_auto_resume_disabled` and `plugin_notification`. A type not known
+//! here is ignored; a payload with no type at all (a Claude Code from before
+//! the field) still rings. Grok documents no subtypes. Source: the
+//! `Notification` matcher table of `code.claude.com/docs/en/hooks`.
+//!
+//! **A session that ended for no reason of its own is not retired** (10.3).
+//! Claude Code and Gemini CLI give `SessionEnd` a `reason`: `clear`,
+//! `resume`, `logout` (of the agent's account), `prompt_input_exit` (quit at
+//! the prompt: `/exit`, Ctrl+D, Ctrl+C twice) and `other`. A shell hung up at
+//! a logout ends its agent for no reason the agent knows of, and its record
+//! is what a resume after the reboot is decided from, so a `SessionEnd`
+//! whose reason is `other` is ignored: the record stays, and the status goes
+//! when the shell is back in front (6.2) or the terminal is closed. Nothing
+//! when the hook runs tells a hangup from a quit (the agent and its shell are
+//! both still alive, waiting on the hook, and the terminal is not hung up
+//! while the host can hear the hook), so this is a trade: a quit that says
+//! `other` keeps a record that a reboot would resume, as a Codex `exit`
+//! already does. What each agent sends on a hangup and on each way of
+//! quitting is checked on a real install (11.5), not here.
+//!
+//! **A payload over [`MAX_INPUT`] is still read** (11.1). A tool event
+//! carries the tool's input and its output, and a large file read or a long
+//! command's output makes it megabytes. The command keeps the first
+//! [`MAX_INPUT`] bytes, reads the rest to nothing — inside a LongClaw
+//! terminal or not — so the agent's write never meets a closed pipe, and
+//! takes the top-level string fields from the part it kept. Claude Code
+//! writes the event's name, session and folder before the tool's input and
+//! output (its reference's `PostToolUse` example); for the other agents that
+//! order is unchecked, and a payload of theirs cut before its name is
+//! dropped, as every cut payload was before.
+//!
 //! Antigravity's names were checked in 6.2 against its hooks reference
 //! (`antigravity.google/docs/hooks`): `SessionStart`, `PreInvocation` before
 //! each model call, and `Stop` when its loop ends, in a camelCase payload
 //! whose conversation is `conversationId`. It has no session end and nothing
 //! that waits on the person. Its records keep no session id anyway.
 
-use std::io;
+use std::io::{self, Read};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::protocol::{read_frame, write_frame, Agent, AgentEvent, Message, Request, TerminalId};
 
@@ -58,9 +100,111 @@ use crate::protocol::{read_frame, write_frame, Agent, AgentEvent, Message, Reque
 /// on the next one.
 pub const PATIENCE: Duration = Duration::from_secs(1);
 
-/// The most hook JSON the command reads. A hook's payload is a few hundred
-/// bytes; a Claude Code `Stop` can carry a transcript path, never a transcript.
+/// The most hook JSON the command keeps. A session or turn event is a few
+/// hundred bytes, but a tool event carries the tool's input and output and
+/// can run to megabytes; past this, only the top-level string fields before
+/// the cut are read ([`read_payload`]).
 pub const MAX_INPUT: u64 = 1024 * 1024;
+
+/// A hook's standard input: the first [`MAX_INPUT`] bytes, and the rest read
+/// and thrown away, so the agent writing it never meets a closed pipe.
+pub fn read_input(mut reader: impl Read) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    (&mut reader).take(MAX_INPUT).read_to_end(&mut bytes)?;
+    // What was kept is used whether or not the rest could be read.
+    let _ = io::copy(&mut reader, &mut io::sink());
+    Ok(bytes)
+}
+
+/// The hook's JSON, or for one cut at [`MAX_INPUT`], an object of the
+/// top-level string fields that came before the cut. Anything else that
+/// does not parse is `None`.
+pub fn read_payload(bytes: &[u8]) -> Option<Value> {
+    match serde_json::from_slice::<Value>(bytes) {
+        Ok(payload) => Some(payload),
+        Err(_) if bytes.len() as u64 >= MAX_INPUT => leading_strings(bytes).map(Value::Object),
+        Err(_) => None,
+    }
+}
+
+/// The top-level string fields of a JSON object, read up to where `bytes`
+/// stop or stop making sense; any other value is skipped. `None` when
+/// `bytes` is not the start of an object.
+fn leading_strings(bytes: &[u8]) -> Option<Map<String, Value>> {
+    let space = |at: &mut usize| {
+        while bytes.get(*at).is_some_and(u8::is_ascii_whitespace) {
+            *at += 1;
+        }
+    };
+    // The end of the string starting at `at`, past its closing quote.
+    let string_end = |at: usize| -> Option<usize> {
+        let mut at = at + 1;
+        loop {
+            match bytes.get(at)? {
+                b'"' => return Some(at + 1),
+                b'\\' => at += 2,
+                _ => at += 1,
+            }
+        }
+    };
+    let decode = |from: usize, to: usize| serde_json::from_slice::<String>(&bytes[from..to]).ok();
+    let mut fields = Map::new();
+    let mut at = 0;
+    space(&mut at);
+    if bytes.get(at) != Some(&b'{') {
+        return None;
+    }
+    at += 1;
+    loop {
+        space(&mut at);
+        if bytes.get(at) != Some(&b'"') {
+            break;
+        }
+        let Some(end) = string_end(at) else { break };
+        let Some(key) = decode(at, end) else { break };
+        at = end;
+        space(&mut at);
+        if bytes.get(at) != Some(&b':') {
+            break;
+        }
+        at += 1;
+        space(&mut at);
+        if bytes.get(at) == Some(&b'"') {
+            let Some(end) = string_end(at) else { break };
+            let Some(value) = decode(at, end) else { break };
+            fields.insert(key, Value::String(value));
+            at = end;
+        } else {
+            // Skip a number, literal, array or object to the comma after it.
+            let mut depth = 0usize;
+            loop {
+                match bytes.get(at) {
+                    None => return Some(fields),
+                    Some(b'"') => match string_end(at) {
+                        Some(end) => at = end,
+                        None => return Some(fields),
+                    },
+                    Some(b'{' | b'[') => {
+                        depth += 1;
+                        at += 1;
+                    }
+                    Some(b'}' | b']') if depth > 0 => {
+                        depth -= 1;
+                        at += 1;
+                    }
+                    Some(b',' | b'}') if depth == 0 => break,
+                    Some(_) => at += 1,
+                }
+            }
+        }
+        space(&mut at);
+        if bytes.get(at) != Some(&b',') {
+            break;
+        }
+        at += 1;
+    }
+    Some(fields)
+}
 
 /// What one hook means to the host.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,6 +237,8 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
         (Agent::Antigravity, "PreInvocation") => AgentEvent::Working,
         (Agent::Antigravity, "Stop") => AgentEvent::Done,
         (Agent::Antigravity, _) => return None,
+        // A session ended by a hangup is one a resume may want (10.3).
+        (_, "SessionEnd") if text("reason") == Some("other") => return None,
         (_, "SessionEnd") => AgentEvent::SessionEnd,
         (Agent::Gemini, "BeforeAgent") => AgentEvent::Working,
         (Agent::Gemini, "AfterAgent") => AgentEvent::Done,
@@ -108,7 +254,19 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
         (Agent::Claude | Agent::Grok, "PostToolUseFailure") => AgentEvent::Working,
         (Agent::Claude | Agent::Codex | Agent::Grok, "UserPromptSubmit") => AgentEvent::Working,
         (Agent::Claude | Agent::Codex | Agent::Grok, "Stop") => AgentEvent::Done,
-        (Agent::Claude | Agent::Codex | Agent::Grok, "Notification") => AgentEvent::NeedsYou,
+        // Only a notification that waits on the person (10.3).
+        (Agent::Claude, "Notification") => match text("notification_type") {
+            None
+            | Some(
+                "permission_prompt"
+                | "elicitation_dialog"
+                | "elicitation_url_dialog"
+                | "agent_needs_input"
+                | "quota_auto_resume_stale",
+            ) => AgentEvent::NeedsYou,
+            Some(_) => return None,
+        },
+        (Agent::Codex | Agent::Grok, "Notification") => AgentEvent::NeedsYou,
         _ => return None,
     };
     Some(Hook {
@@ -121,7 +279,8 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
 /// What the command did, for its tests: it prints none of it.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// Not in a LongClaw terminal: nothing was read or sent.
+    /// Not in a LongClaw terminal: nothing was sent, and standard input was
+    /// read to nothing.
     Outside,
     /// `--agent` is missing or names no agent LongClaw has a hook for.
     Usage(String),
@@ -134,33 +293,54 @@ pub enum Outcome {
 }
 
 /// The command's arguments after `terminal agent-event`, its environment, and
-/// where its hook JSON comes from: standard input, read only once the command
-/// knows it is inside a LongClaw terminal and has no `notify` argument.
+/// where its hook JSON comes from: standard input, unless a `notify`
+/// argument carries it. Standard input is read to its end even when the
+/// command has no use for it (outside a LongClaw terminal, a usage mistake),
+/// so the agent writing it never meets a closed pipe.
 pub fn run(
     arguments: &[String],
     env: impl Fn(&str) -> Option<String>,
     stdin: impl FnOnce() -> Option<Vec<u8>>,
 ) -> Outcome {
     let present = |name: &str| env(name).filter(|value| !value.is_empty());
-    let (Some(terminal), Some(socket)) = (
-        present("LONGCLAW_TERMINAL_ID"),
-        present("LONGCLAW_TERMINAL_SOCKET"),
-    ) else {
-        return Outcome::Outside;
-    };
     let mut agent = None;
     let mut positional = None;
+    let mut usage = None;
     let mut words = arguments.iter();
     while let Some(word) = words.next() {
         match word.as_str() {
             "--agent" => agent = words.next().cloned(),
             _ if word.starts_with("--") => {
-                return Outcome::Usage(format!("Unknown option {word}."));
+                // Read on, so a `notify` argument after it is still seen.
+                usage.get_or_insert_with(|| format!("Unknown option {word}."));
             }
             _ => positional = Some(word.clone()),
         }
     }
+    // Standard input is read to its end whatever happens next, so the agent
+    // writing it never meets a closed pipe (11.1) — but not when `notify`
+    // passed its JSON as an argument, since nothing may ever close it then.
+    let mut stdin = Some(stdin);
+    let mut drain = || {
+        if positional.is_none() {
+            if let Some(read) = stdin.take() {
+                let _ = read();
+            }
+        }
+    };
+    let (Some(terminal), Some(socket)) = (
+        present("LONGCLAW_TERMINAL_ID"),
+        present("LONGCLAW_TERMINAL_SOCKET"),
+    ) else {
+        drain();
+        return Outcome::Outside;
+    };
+    if let Some(message) = usage {
+        drain();
+        return Outcome::Usage(message);
+    }
     let Some(agent) = agent.as_deref().and_then(Agent::from_name) else {
+        drain();
         return Outcome::Usage(format!(
             "--agent must be one of {}.",
             Agent::ALL.map(Agent::name).join(", ")
@@ -168,10 +348,10 @@ pub fn run(
     };
     let payload = match positional {
         Some(argument) => Some(argument.into_bytes()),
-        None => stdin(),
+        None => stdin.take().and_then(|read| read()),
     };
     let Some(hook) = payload
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .and_then(|bytes| read_payload(&bytes))
         .and_then(|payload| parse(agent, &payload))
     else {
         return Outcome::Ignored;
@@ -322,6 +502,170 @@ mod tests {
         );
     }
 
+    /// Claude Code's idle reminder and sign-in notice do not need you (10.3).
+    #[test]
+    fn only_a_claude_notification_that_waits_on_the_person_needs_you() {
+        let notification = |kind: Option<&str>| {
+            let mut payload = json!({ "session_id": "s", "hook_event_name": "Notification" });
+            if let Some(kind) = kind {
+                payload["notification_type"] = json!(kind);
+            }
+            parse(Agent::Claude, &payload).map(|hook| hook.event)
+        };
+        // Each type in Claude Code's matcher table, decided on purpose.
+        for waits in [
+            "permission_prompt",
+            "elicitation_dialog",
+            "elicitation_url_dialog",
+            "agent_needs_input",
+            "quota_auto_resume_stale",
+        ] {
+            assert_eq!(
+                notification(Some(waits)),
+                Some(AgentEvent::NeedsYou),
+                "{waits}"
+            );
+        }
+        for says in [
+            "idle_prompt",
+            "auth_success",
+            "auth_storage_failure",
+            "elicitation_complete",
+            "elicitation_response",
+            "agent_completed",
+            "quota_auto_resume_fired",
+            "quota_auto_resume_disabled",
+            "plugin_notification",
+            "a_type_from_a_later_release",
+        ] {
+            assert_eq!(notification(Some(says)), None, "{says}");
+        }
+        // A Claude Code from before the field.
+        assert_eq!(notification(None), Some(AgentEvent::NeedsYou));
+        // Grok documents no subtypes: every one needs you.
+        assert_eq!(
+            parse(
+                Agent::Grok,
+                &json!({ "hookEventName": "Notification", "notification_type": "idle_prompt" })
+            )
+            .map(|hook| hook.event),
+            Some(AgentEvent::NeedsYou)
+        );
+    }
+
+    /// A session ended for no reason of its own — a hangup at logout — keeps
+    /// the record a resume is decided from (10.3).
+    #[test]
+    fn a_session_that_ended_for_no_reason_of_its_own_is_not_an_end() {
+        for agent in [Agent::Claude, Agent::Gemini, Agent::Codex] {
+            let end = |reason: Option<&str>| {
+                let mut payload = json!({ "session_id": "s", "hook_event_name": "SessionEnd" });
+                if let Some(reason) = reason {
+                    payload["reason"] = json!(reason);
+                }
+                parse(agent, &payload).map(|hook| hook.event)
+            };
+            assert_eq!(end(Some("other")), None, "{agent:?}");
+            for reason in [
+                None,
+                Some("prompt_input_exit"),
+                Some("clear"),
+                Some("resume"),
+                Some("logout"),
+                Some("exit"),
+            ] {
+                assert_eq!(
+                    end(reason),
+                    Some(AgentEvent::SessionEnd),
+                    "{agent:?} {reason:?}"
+                );
+            }
+        }
+        assert_eq!(
+            parse(
+                Agent::Grok,
+                &json!({ "hookEventName": "SessionEnd", "reason": "other" })
+            ),
+            None
+        );
+    }
+
+    /// A tool event's output can be megabytes. Cut at MAX_INPUT, its name,
+    /// session and folder are still read (11.1).
+    #[test]
+    fn an_oversized_payload_is_read_from_the_part_kept() {
+        // In Claude Code's order, which a `json!` object would sort.
+        let big = "x".repeat(MAX_INPUT as usize * 2);
+        let payload = format!(
+            r#"{{ "session_id": "s\"1", "cwd": "/w", "permission_mode": "default",
+                "hook_event_name": "PostToolUse", "tool_name": "Read",
+                "tool_input": {{ "file_path": "/w/big.log", "limit": [1, 2, {{ "a": "}}" }}] }},
+                "tool_use_id": "u1",
+                "tool_response": {{ "content": "{big}" }} }}"#
+        )
+        .into_bytes();
+        serde_json::from_slice::<Value>(&payload).expect("the whole payload is JSON");
+        assert!(payload.len() as u64 > MAX_INPUT * 2);
+
+        // The input is cut at MAX_INPUT, and the rest is read to nothing.
+        let mut reader = io::Cursor::new(payload.clone());
+        let kept = read_input(&mut reader).unwrap();
+        assert_eq!(kept.len() as u64, MAX_INPUT);
+        assert_eq!(reader.position() as usize, payload.len(), "drained");
+
+        assert_eq!(
+            read_payload(&kept).and_then(|payload| parse(Agent::Claude, &payload)),
+            hook(AgentEvent::Working, Some("s\"1"), Some("/w"))
+        );
+        // What follows a skipped object is still read.
+        assert_eq!(
+            read_payload(&kept).unwrap().get("tool_use_id"),
+            Some(&json!("u1"))
+        );
+        // A field cut in half is not read, and nothing after it.
+        let at = kept
+            .windows(4)
+            .position(|window| window == b"\"/w\"")
+            .unwrap();
+        let mut cut = kept[..at + 2].to_vec();
+        cut.resize(MAX_INPUT as usize, b' ');
+        let fields = read_payload(&cut).unwrap();
+        assert_eq!(fields.get("session_id"), Some(&json!("s\"1")));
+        assert_eq!(fields.get("cwd"), None);
+
+        // A payload under the limit that does not parse is still nothing.
+        assert_eq!(read_payload(br#"{"hook_event_name":"Stop""#), None);
+        // Nor is one over it that is not an object.
+        assert_eq!(read_payload(&vec![b'['; MAX_INPUT as usize]), None);
+    }
+
+    #[test]
+    fn an_oversized_tool_event_is_delivered() {
+        let (socket, served) = stub();
+        let env = |name: &str| match name {
+            "LONGCLAW_TERMINAL_ID" => Some("t1".to_owned()),
+            "LONGCLAW_TERMINAL_SOCKET" => Some(socket.display().to_string()),
+            _ => None,
+        };
+        let payload = serde_json::to_vec(&json!({
+            "session_id": "s1",
+            "hook_event_name": "PostToolUse",
+            "tool_response": "y".repeat(MAX_INPUT as usize + 1),
+        }))
+        .unwrap();
+        let outcome = run(&words(&["--agent", "claude"]), env, || {
+            read_input(payload.as_slice()).ok()
+        });
+        assert_eq!(outcome, Outcome::Noted);
+        assert!(matches!(
+            &served.join().unwrap()[..],
+            [Request::AgentEvent {
+                event: AgentEvent::Working,
+                ..
+            }]
+        ));
+    }
+
     #[test]
     fn codexs_notify_means_done() {
         assert_eq!(
@@ -418,18 +762,46 @@ mod tests {
     }
 
     #[test]
-    fn outside_a_longclaw_terminal_nothing_is_read_or_sent() {
-        let read = std::cell::Cell::new(false);
+    fn outside_a_longclaw_terminal_input_is_drained_and_nothing_sent() {
+        // Read to its end, so the agent writing it never meets a closed pipe.
+        let payload = vec![b' '; MAX_INPUT as usize * 2];
+        let mut reader = io::Cursor::new(payload.as_slice());
         let outcome = run(
             &words(&["--agent", "claude"]),
             |name| (name == "LONGCLAW_TERMINAL_ID").then(|| "t1".to_owned()),
-            || {
-                read.set(true);
-                None
-            },
+            || read_input(&mut reader).ok(),
         );
         assert_eq!(outcome, Outcome::Outside);
-        assert!(!read.get(), "standard input is left alone");
+        assert_eq!(reader.position() as usize, payload.len(), "drained");
+
+        // A usage mistake inside one drains it too.
+        let inside = |name: &str| match name {
+            "LONGCLAW_TERMINAL_ID" => Some("t1".to_owned()),
+            "LONGCLAW_TERMINAL_SOCKET" => Some("/nonexistent/longclaw.sock".to_owned()),
+            _ => None,
+        };
+        for line in [
+            &["--agent", "cursor"][..],
+            &["--agent", "claude", "--bad"][..],
+        ] {
+            let read = std::cell::Cell::new(false);
+            let outcome = run(&words(line), inside, || {
+                read.set(true);
+                None
+            });
+            assert!(matches!(outcome, Outcome::Usage(_)), "{line:?}");
+            assert!(read.get(), "{line:?}: drained");
+        }
+
+        // Codex's `notify` passes its JSON as an argument, and its standard
+        // input may never close: it is left alone, inside or out.
+        let notify = r#"{"type":"agent-turn-complete"}"#;
+        let outcome = run(
+            &words(&["--agent", "codex", notify]),
+            |name| (name == "LONGCLAW_TERMINAL_ID").then(|| "t1".to_owned()),
+            || panic!("standard input is not read beside a notify argument"),
+        );
+        assert_eq!(outcome, Outcome::Outside);
     }
 
     #[test]

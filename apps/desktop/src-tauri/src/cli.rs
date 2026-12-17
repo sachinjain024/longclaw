@@ -172,9 +172,9 @@ pub fn run() -> ExitCode {
 fn agent_event(arguments: &[String]) -> ExitCode {
     #[cfg(feature = "terminals")]
     {
-        use std::io::{IsTerminal, Read};
+        use std::io::IsTerminal;
 
-        use longclaw_terminal_host::hook::{self, Outcome, MAX_INPUT};
+        use longclaw_terminal_host::hook::{self, Outcome};
 
         let outcome = hook::run(
             arguments,
@@ -185,9 +185,8 @@ fn agent_event(arguments: &[String]) -> ExitCode {
                 if stdin.is_terminal() {
                     return None;
                 }
-                let mut bytes = Vec::new();
-                stdin.lock().take(MAX_INPUT).read_to_end(&mut bytes).ok()?;
-                Some(bytes)
+                // An oversized tool event is cut, not dropped (11.1).
+                hook::read_input(stdin.lock()).ok()
             },
         );
         if let Outcome::Usage(message) = outcome {
