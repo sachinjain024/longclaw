@@ -42,8 +42,22 @@ pub struct Resume {
 pub const FILE: &str = "agents.json";
 
 /// Where an unreadable records file is moved, so it is kept for a person to
-/// look at rather than written over.
+/// look at rather than written over. If one is there already, the next goes
+/// to the first free `agents.invalid.<n>.json`.
 pub const INVALID: &str = "agents.invalid.json";
+
+/// Where an unreadable records file in `folder` is moved: [`INVALID`], or,
+/// when an earlier one is already there, the first `agents.invalid.<n>.json`
+/// not taken, so no file set aside is ever written over.
+fn set_aside(folder: &Path) -> PathBuf {
+    let free = |name: String| {
+        let path = folder.join(name);
+        fs::symlink_metadata(&path).is_err().then_some(path)
+    };
+    free(INVALID.to_owned())
+        .or_else(|| (1u32..).find_map(|n| free(format!("agents.invalid.{n}.json"))))
+        .unwrap_or_else(|| folder.join(INVALID))
+}
 
 /// The document's version. A change to its shape raises it.
 const VERSION: u32 = 1;
@@ -136,8 +150,9 @@ pub struct Records {
 impl Records {
     /// The records in `folder`, or none when there are none yet. A file that
     /// cannot be read as records — it does not parse, or it is there but
-    /// reading it failed (EACCES, EIO) — is moved aside to [`INVALID`] and the
-    /// host starts with none, saying so on its log. Only a file that is not
+    /// reading it failed (EACCES, EIO) — is moved aside, to [`INVALID`] or
+    /// beside an earlier one there, and the host starts with none, saying so
+    /// on its log. Only a file that is not
     /// there at all is "no records yet": anything else was someone's records,
     /// and the next save would write over them. If it cannot be moved aside
     /// either, the records are never saved, so it is still there for a person
@@ -169,19 +184,22 @@ impl Records {
             }
             Err(error) => format!("cannot be read ({error})"),
         };
-        let held = match fs::rename(&path, folder.join(INVALID)) {
+        let aside = set_aside(folder);
+        let held = match fs::rename(&path, &aside) {
             Ok(()) => {
                 eprintln!(
-                    "longclaw-terminal-host: {} {unreadable}; moved to {INVALID}",
-                    path.display()
+                    "longclaw-terminal-host: {} {unreadable}; moved to {}",
+                    path.display(),
+                    aside.display()
                 );
                 None
             }
             Err(error) => {
                 let why = format!(
-                    "{} {unreadable} and could not be moved to {INVALID} ({error}); \
+                    "{} {unreadable} and could not be moved to {} ({error}); \
                      agent records will not be saved",
-                    path.display()
+                    path.display(),
+                    aside.display()
                 );
                 eprintln!("longclaw-terminal-host: {why}");
                 Some(why)
@@ -621,9 +639,18 @@ mod tests {
                     continue;
                 }
             }
-            // A folder with something in it cannot be renamed over.
-            fs::create_dir_all(dir.join(INVALID).join("taken")).unwrap();
+            // A folder that cannot be written to: nothing in it can be
+            // renamed.
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o500)).unwrap();
+            if fs::write(dir.join("probe"), b"").is_ok() {
+                // Running as root, which writes there anyway.
+                fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+                let _ = fs::remove_dir_all(&dir);
+                continue;
+            }
             let mut records = Records::open(&dir);
+            // Writable again, so the refusal below is the records' own.
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
             assert_eq!(records.all().count(), 0);
             let refused = records.note(event(
                 "t1",
@@ -642,6 +669,32 @@ mod tests {
             );
             let _ = fs::remove_dir_all(&dir);
         }
+    }
+
+    /// A second unreadable file is set aside beside the first, not over it.
+    #[test]
+    fn each_unreadable_file_is_kept_and_none_written_over() {
+        let dir = folder();
+        fs::create_dir_all(&dir).unwrap();
+        for (n, bytes) in [b"first".as_slice(), b"second", b"third"]
+            .iter()
+            .enumerate()
+        {
+            fs::write(dir.join(FILE), bytes).unwrap();
+            let records = Records::open(&dir);
+            assert_eq!(records.all().count(), 0);
+            assert!(!dir.join(FILE).exists(), "moved aside, #{n}");
+        }
+        assert_eq!(fs::read(dir.join(INVALID)).unwrap(), b"first");
+        assert_eq!(
+            fs::read(dir.join("agents.invalid.1.json")).unwrap(),
+            b"second"
+        );
+        assert_eq!(
+            fs::read(dir.join("agents.invalid.2.json")).unwrap(),
+            b"third"
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

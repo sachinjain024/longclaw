@@ -570,6 +570,7 @@ mod tests {
                 None,
                 Some("prompt_input_exit"),
                 Some("clear"),
+                Some("resume"),
                 Some("logout"),
                 Some("exit"),
             ] {

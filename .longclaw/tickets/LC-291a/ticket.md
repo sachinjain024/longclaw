@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-17T08:09:54.178Z
+updated_at: 2026-12-17T08:21:11.276Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -550,7 +550,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 11.2 #154 Optional: settings.agents.switch.aria.status was added to the copy deck without updating the deck's summary count or marking it not yet approved (.longclaw/tickets/LC-291a/ticket.md:318, :456); needs the user's copy approval like 4.1a/4.2a before the flag lifts <!-- longclaw:item=ck_6ff029bc -->
 - [ ] 11.3 #154 Consider: any PostToolUse now means working, so a parallel tool finishing while another tool's permission prompt is open clears the bell while the person still has to answer; check on a real install (terminal-host/src/hook.rs:107-108) <!-- longclaw:item=ck_329bbe89 -->
 - [ ] 11.4 #154 FYI: the tool-use hooks have no matcher, so every tool call in every agent session runs the hook (exits at once outside LongClaw, waits up to 1 s inside) (apps/desktop/src-tauri/src/terminal/hooks.rs:130,150,165,183) <!-- longclaw:item=ck_7c067195 -->
-- [ ] 11.5 From 10.3, check on a real install, for Claude Code, Codex, Gemini CLI and Grok, both directions of the SessionEnd reason=other guard: (a) when the agent's shell is hung up (log out of macOS with the agent idle, and again mid-turn), does it run its SessionEnd hook, and with which reason? A reason other than other (prompt_input_exit, exit) or none still retires the record the reboot should resume; (b) which reason do /exit, Ctrl+D, Ctrl+C twice (at the prompt, mid-turn, and from a permission dialog) and closing the terminal send? A deliberate quit that sends other keeps a record a later reboot resumes. Settle the guard on what both show before 6.3's resume relies on it (terminal-host/src/hook.rs, the SessionEnd arm of parse) <!-- longclaw:item=ck_16430546 -->
+- [ ] 11.5 From 10.3, check on a real install, for Claude Code, Codex, Gemini CLI and Grok, both directions of the SessionEnd reason=other guard: (a) when the agent's shell is hung up (log out of macOS with the agent idle, and again mid-turn), does it run its SessionEnd hook, and with which reason? A reason other than other (prompt_input_exit, exit) or none still retires the record the reboot should resume; (b) which reason do /exit, Ctrl+D, Ctrl+C twice (at the prompt, mid-turn, and from a permission dialog) and closing the terminal send? A deliberate quit that sends other keeps a record a later reboot resumes. Settle the guard on what both show before the terminals flag lifts (terminal-host/src/hook.rs, the SessionEnd arm of parse) <!-- longclaw:item=ck_16430546 -->
 
 ## Ticket References
 
@@ -3319,6 +3319,22 @@ changes:
   - field: checklist.ck_16430546.text
     from: "11.5 From 10.3, check on a real install: when a shell running Claude Code, Codex, Gemini CLI or Grok is hung up (log out of macOS with the agent idle, and again mid-turn), does the agent run its SessionEnd hook, and with which reason? 10.3 ignores a SessionEnd whose reason is other, so the record survives for the reboot's resume; if a hangup sends another reason (prompt_input_exit, exit) or none, the record is still retired and needs another guard (terminal-host/src/hook.rs, the SessionEnd arm of parse)"
     to: "11.5 From 10.3, check on a real install, for Claude Code, Codex, Gemini CLI and Grok, both directions of the SessionEnd reason=other guard: (a) when the agent's shell is hung up (log out of macOS with the agent idle, and again mid-turn), does it run its SessionEnd hook, and with which reason? A reason other than other (prompt_input_exit, exit) or none still retires the record the reboot should resume; (b) which reason do /exit, Ctrl+D, Ctrl+C twice (at the prompt, mid-turn, and from a permission dialog) and closing the terminal send? A deliberate quit that sends other keeps a record a later reboot resumes. Settle the guard on what both show before 6.3's resume relies on it (terminal-host/src/hook.rs, the SessionEnd arm of parse)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b4aff0ff
+kind: update
+occurred_at: 2026-12-17T08:21:11.276Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_16430546.text
+    from: "11.5 From 10.3, check on a real install, for Claude Code, Codex, Gemini CLI and Grok, both directions of the SessionEnd reason=other guard: (a) when the agent's shell is hung up (log out of macOS with the agent idle, and again mid-turn), does it run its SessionEnd hook, and with which reason? A reason other than other (prompt_input_exit, exit) or none still retires the record the reboot should resume; (b) which reason do /exit, Ctrl+D, Ctrl+C twice (at the prompt, mid-turn, and from a permission dialog) and closing the terminal send? A deliberate quit that sends other keeps a record a later reboot resumes. Settle the guard on what both show before 6.3's resume relies on it (terminal-host/src/hook.rs, the SessionEnd arm of parse)"
+    to: "11.5 From 10.3, check on a real install, for Claude Code, Codex, Gemini CLI and Grok, both directions of the SessionEnd reason=other guard: (a) when the agent's shell is hung up (log out of macOS with the agent idle, and again mid-turn), does it run its SessionEnd hook, and with which reason? A reason other than other (prompt_input_exit, exit) or none still retires the record the reboot should resume; (b) which reason do /exit, Ctrl+D, Ctrl+C twice (at the prompt, mid-turn, and from a permission dialog) and closing the terminal send? A deliberate quit that sends other keeps a record a later reboot resumes. Settle the guard on what both show before the terminals flag lifts (terminal-host/src/hook.rs, the SessionEnd arm of parse)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

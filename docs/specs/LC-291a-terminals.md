@@ -716,7 +716,8 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
   and Ctrl+C.
 - **An unreadable records file is never saved over** (10.2). Only a missing
   `agents.json` is "no records yet". One that exists but cannot be read is
-  moved aside to `agents.invalid.json`, as one that does not parse is; if it
+  moved aside to `agents.invalid.json`, as one that does not parse is, or to
+  the first free `agents.invalid.<n>.json` when an earlier one is there; if it
   cannot be moved either, the host keeps its records in memory and saves none.
 - **An oversized hook payload is still read** (11.1). The command keeps the
   first 1 MiB of a hook's JSON, reads the rest to nothing so the agent never
