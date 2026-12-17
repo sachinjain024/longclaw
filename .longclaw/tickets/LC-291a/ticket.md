@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-17T07:07:50.829Z
+updated_at: 2026-12-17T07:55:01.301Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -532,8 +532,8 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 9.1 #149 Nit: terminalChordsAct already requires selectedTerminal, so the guard at App.tsx:1108 checks it twice, and the inline comment at :1089-1091 repeats the helper's JSDoc <!-- longclaw:item=ck_5eda6dd8 -->
 - [ ] 9.2 #149 Consider: before readTerminalStore answers, startShell (terminalLifecycle.ts:231) works out the floor without the stored rows, so a terminal started right after a reboot can get an id the store still names and be merged into a stored row by withStored (terminalStore.ts:376-402); gate new terminal, split and restart on storeLoaded, or include the stored ids in the floor <!-- longclaw:item=ck_db6d228c -->
 - [ ] 10.1 #151 Optional: agentEvent checks the terminal under the terminals lock, drops it, then takes records, so a close landing in the gap retires the record and the event writes it back for a terminal that no longer exists; ids only rise, so nothing ever removes it, and it is the shape 6.3 resumes from (record present, shell gone); hold the terminals guard while noting, or re-check the terminal under the records lock (terminal-host/src/host.rs:541) <!-- longclaw:item=ck_3603f69c -->
-- [ ] 10.2 #151 Optional: any fs::read error on agents.json is treated as no records yet, not only NotFound, so a file that exists but cannot be read (EACCES, EIO) is replaced by the next save and every record is lost; match on ErrorKind::NotFound and move anything else aside (or refuse to save), as the parse-failure path does (terminal-host/src/records.rs:128) <!-- longclaw:item=ck_3a7fc768 -->
-- [ ] 10.3 #151 Consider: Claude Code's Notification carries a notification_type (permission prompt, idle prompt, auth success, elicitation), and an idle reminder after Stop flips a finished turn back to needs you; filter by notification_type as for Gemini, or register the hook with a matcher in 6.2; and if an agent runs its SessionEnd hook when its shell is hung up at logout, the record is retired before the reboot it should survive; check on a real install before 6.3 relies on it (terminal-host/src/hook.rs:89) <!-- longclaw:item=ck_36e54308 -->
+- [x] 10.2 #151 Optional: any fs::read error on agents.json is treated as no records yet, not only NotFound, so a file that exists but cannot be read (EACCES, EIO) is replaced by the next save and every record is lost; match on ErrorKind::NotFound and move anything else aside (or refuse to save), as the parse-failure path does (terminal-host/src/records.rs:128) <!-- longclaw:item=ck_3a7fc768 -->
+- [x] 10.3 #151 Consider: Claude Code's Notification carries a notification_type (permission prompt, idle prompt, auth success, elicitation), and an idle reminder after Stop flips a finished turn back to needs you; filter by notification_type as for Gemini, or register the hook with a matcher in 6.2; and if an agent runs its SessionEnd hook when its shell is hung up at logout, the record is retired before the reboot it should survive; check on a real install before 6.3 relies on it (terminal-host/src/hook.rs:89) <!-- longclaw:item=ck_36e54308 -->
 - [x] 10.4 #152 Optional: npm run dev installs hooks into the developer's real home pointing at a worktree's target/debug/longclaw (apps/desktop/src-tauri/src/terminal/hooks.rs:250 for_this_app); gate installation in debug builds behind an env opt-in, or install only from an .app bundle <!-- longclaw:item=ck_df2825c0 -->
 - [ ] 10.5 #152 Optional: whether Grok runs user-level Claude Code hooks is unverified, and reports_on refuses a Claude event when the foreground is node …/grok or bun … (docs/specs/LC-291a-terminals.md:594, terminal-host/src/protocol.rs reports_on); verify on a real install before the flag lifts <!-- longclaw:item=ck_e78d6ae6 -->
 - [x] 10.6 #152 Consider: after a permission is approved the bell stays until Stop (apps/desktop/src-tauri/src/terminal/hooks.rs:119 event lists, terminal-host/src/hook.rs); register a tool-use event (PreToolUse/PostToolUse, Gemini BeforeTool) mapped to working <!-- longclaw:item=ck_434c4116 -->
@@ -546,10 +546,11 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 10.13 #153 Nit: the resume line is typed into the PTY before the login shell has read its profile, so a profile that reads stdin (an update prompt, read) would swallow the command; worth one line in the spec's decision list (apps/desktop/src-tauri/terminal-host/src/host.rs:663) <!-- longclaw:item=ck_c9feddf9 -->
 - [ ] 10.14 #153 Nit: Request::Create's parameters are passed one by one through three signatures, two now needing #[allow(clippy::too_many_arguments)], and HostClient::resumable duplicates list's Request::List round trip; a struct, or one list call (apps/desktop/src-tauri/src/terminal/client.rs:152, terminal-host/src/host.rs:631, src-tauri/src/terminal/commands.rs:62) <!-- longclaw:item=ck_bef9c03a -->
 - [ ] 10.15 #153 Nit: the prototype's copy object still has the old life.reboot.agent, and life.reboot.shell at :933 is stale the same way since 4.2; settle both when 6.3a is reviewed (docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html:932) <!-- longclaw:item=ck_a5c8bcb1 -->
-- [ ] 11.1 #154 Optional: the 1 MiB MAX_INPUT cap (terminal-host/src/hook.rs:61-63, read at src/cli.rs:189) now meets tool-event payloads; an oversized one is truncated, fails to parse and is dropped, so the bell stays until Stop; fix the stale "a few hundred bytes" comment and raise the cap or read the event name from a truncated payload, with a test <!-- longclaw:item=ck_221743b0 -->
+- [x] 11.1 #154 Optional: the 1 MiB MAX_INPUT cap (terminal-host/src/hook.rs:61-63, read at src/cli.rs:189) now meets tool-event payloads; an oversized one is truncated, fails to parse and is dropped, so the bell stays until Stop; fix the stale "a few hundred bytes" comment and raise the cap or read the event name from a truncated payload, with a test <!-- longclaw:item=ck_221743b0 -->
 - [ ] 11.2 #154 Optional: settings.agents.switch.aria.status was added to the copy deck without updating the deck's summary count or marking it not yet approved (.longclaw/tickets/LC-291a/ticket.md:318, :456); needs the user's copy approval like 4.1a/4.2a before the flag lifts <!-- longclaw:item=ck_6ff029bc -->
 - [ ] 11.3 #154 Consider: any PostToolUse now means working, so a parallel tool finishing while another tool's permission prompt is open clears the bell while the person still has to answer; check on a real install (terminal-host/src/hook.rs:107-108) <!-- longclaw:item=ck_329bbe89 -->
 - [ ] 11.4 #154 FYI: the tool-use hooks have no matcher, so every tool call in every agent session runs the hook (exits at once outside LongClaw, waits up to 1 s inside) (apps/desktop/src-tauri/src/terminal/hooks.rs:130,150,165,183) <!-- longclaw:item=ck_7c067195 -->
+- [ ] 11.5 From 10.3, check on a real install: when a shell running Claude Code, Codex, Gemini CLI or Grok is hung up (log out of macOS with the agent idle, and again mid-turn), does the agent run its SessionEnd hook, and with which reason? 10.3 ignores a SessionEnd whose reason is other, so the record survives for the reboot's resume; if a hangup sends another reason (prompt_input_exit, exit) or none, the record is still retired and needs another guard (terminal-host/src/hook.rs, the SessionEnd arm of parse) <!-- longclaw:item=ck_16430546 -->
 
 ## Ticket References
 
@@ -3231,6 +3232,59 @@ actor:
 changes:
   - field: checklist.ck_7c067195.added
     to: "11.4 #154 FYI: the tool-use hooks have no matcher, so every tool call in every agent session runs the hook (exits at once outside LongClaw, waits up to 1 s inside) (apps/desktop/src-tauri/src/terminal/hooks.rs:130,150,165,183)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5801b328
+kind: update
+occurred_at: 2026-12-17T07:54:49.220Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_16430546.added
+    to: "11.5 #10.3 Check on a real install: when a shell running Claude Code, Codex, Gemini CLI or Grok is hung up (log out of macOS with the agent idle and mid-turn), does the agent run its SessionEnd hook, and with which reason? 10.3 ignores a SessionEnd whose reason is other, so the record survives for the reboot's resume; if the agent sends another reason (prompt_input_exit, exit) or none on a hangup, the record is still retired and needs another guard (terminal-host/src/hook.rs, the SessionEnd arm of parse)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_dfa7cab0
+kind: update
+occurred_at: 2026-12-17T07:55:01.245Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_16430546.text
+    from: "11.5 #10.3 Check on a real install: when a shell running Claude Code, Codex, Gemini CLI or Grok is hung up (log out of macOS with the agent idle and mid-turn), does the agent run its SessionEnd hook, and with which reason? 10.3 ignores a SessionEnd whose reason is other, so the record survives for the reboot's resume; if the agent sends another reason (prompt_input_exit, exit) or none on a hangup, the record is still retired and needs another guard (terminal-host/src/hook.rs, the SessionEnd arm of parse)"
+    to: "11.5 From 10.3, check on a real install: when a shell running Claude Code, Codex, Gemini CLI or Grok is hung up (log out of macOS with the agent idle, and again mid-turn), does the agent run its SessionEnd hook, and with which reason? 10.3 ignores a SessionEnd whose reason is other, so the record survives for the reboot's resume; if a hangup sends another reason (prompt_input_exit, exit) or none, the record is still retired and needs another guard (terminal-host/src/hook.rs, the SessionEnd arm of parse)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_55fd48d2
+kind: update
+occurred_at: 2026-12-17T07:55:01.301Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3a7fc768.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_36e54308.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_221743b0.checked
+    from: "false"
+    to: "true"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

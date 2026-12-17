@@ -544,6 +544,17 @@ Support/io.longclaw.desktop/terminal-host`. `terminals` lists each
   shell given its id; never because its shell ended, since that is what a
   resume is decided from. Antigravity's records keep no session id.
 
+  As changed in 10.3: a `SessionEnd` whose `reason` is `other` (Claude Code's
+  and Gemini CLI's word for an end the agent did not choose, which is what a
+  shell hung up at a logout would give) retires nothing, so the reboot can
+  still resume it; and Claude Code's `Notification` means _needs you_ only
+  for a `notification_type` of `permission_prompt` or `elicitation_dialog`
+  (or none), not for the idle reminder after a turn ends. In 10.2 a records
+  file that exists but cannot be read is moved aside like one that does not
+  parse, and never saved over. In 11.1 a hook payload over 1 MiB (a tool
+  event with a large output) is cut there and its leading string fields are
+  still read.
+
 - **Resume after a reboot.** A resume happens only when the host reports the PTY
   gone with a live record. It runs the agent's resume command in the saved
   working folder and sends the agent nothing. After a crash, resume is offered,

@@ -128,39 +128,69 @@ pub struct Event {
 pub struct Records {
     folder: PathBuf,
     records: BTreeMap<TerminalId, AgentRecord>,
+    /// Why nothing may be saved: the file on disk could not be read and
+    /// could not be moved aside, and a save would replace it (10.2).
+    held: Option<String>,
 }
 
 impl Records {
     /// The records in `folder`, or none when there are none yet. A file that
-    /// cannot be read as records is moved aside to [`INVALID`] and the host
-    /// starts with none, saying so on its log.
+    /// cannot be read as records — it does not parse, or it is there but
+    /// reading it failed (EACCES, EIO) — is moved aside to [`INVALID`] and the
+    /// host starts with none, saying so on its log. Only a file that is not
+    /// there at all is "no records yet": anything else was someone's records,
+    /// and the next save would write over them. If it cannot be moved aside
+    /// either, the records are never saved, so it is still there for a person
+    /// to look at.
     pub fn open(folder: &Path) -> Records {
         let path = folder.join(FILE);
-        let records = match fs::read(&path) {
+        let unreadable = match fs::read(&path) {
             Ok(bytes) => match serde_json::from_slice::<Document>(&bytes) {
-                Ok(document) if document.version == VERSION => document
-                    .records
-                    .into_iter()
-                    .map(|record| (record.terminal.clone(), record))
-                    .collect(),
-                outcome => {
-                    let why = match outcome {
-                        Ok(document) => format!("version {}", document.version),
-                        Err(error) => error.to_string(),
+                Ok(document) if document.version == VERSION => {
+                    return Records {
+                        folder: folder.to_path_buf(),
+                        records: document
+                            .records
+                            .into_iter()
+                            .map(|record| (record.terminal.clone(), record))
+                            .collect(),
+                        held: None,
                     };
-                    eprintln!(
-                        "longclaw-terminal-host: {} is not agent records ({why}); moved to {INVALID}",
-                        path.display()
-                    );
-                    let _ = fs::rename(&path, folder.join(INVALID));
-                    BTreeMap::new()
                 }
+                Ok(document) => format!("is not agent records (version {})", document.version),
+                Err(error) => format!("is not agent records ({error})"),
             },
-            Err(_) => BTreeMap::new(),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Records {
+                    folder: folder.to_path_buf(),
+                    records: BTreeMap::new(),
+                    held: None,
+                };
+            }
+            Err(error) => format!("cannot be read ({error})"),
+        };
+        let held = match fs::rename(&path, folder.join(INVALID)) {
+            Ok(()) => {
+                eprintln!(
+                    "longclaw-terminal-host: {} {unreadable}; moved to {INVALID}",
+                    path.display()
+                );
+                None
+            }
+            Err(error) => {
+                let why = format!(
+                    "{} {unreadable} and could not be moved to {INVALID} ({error}); \
+                     agent records will not be saved",
+                    path.display()
+                );
+                eprintln!("longclaw-terminal-host: {why}");
+                Some(why)
+            }
         };
         Records {
             folder: folder.to_path_buf(),
-            records,
+            records: BTreeMap::new(),
+            held,
         }
     }
 
@@ -305,6 +335,9 @@ impl Records {
     /// Write every record, atomically: a sibling file, synced, renamed over
     /// the old one, and the folder synced so the rename is kept.
     fn save(&self) -> io::Result<()> {
+        if let Some(why) = &self.held {
+            return Err(io::Error::other(why.clone()));
+        }
         fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -535,6 +568,80 @@ mod tests {
         assert!(!dir.join(FILE).exists());
         assert_eq!(fs::read(dir.join(INVALID)).unwrap(), b"{ not json");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A records file that is there but cannot be read (10.2): not "no
+    /// records yet", so it is moved aside rather than written over.
+    #[test]
+    fn a_file_that_cannot_be_read_is_moved_aside_not_written_over() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = folder();
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(FILE), b"someone's records").unwrap();
+        fs::set_permissions(dir.join(FILE), fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::read(dir.join(FILE)).is_ok() {
+            // Running as root, which reads it anyway: nothing to test.
+            let _ = fs::remove_dir_all(&dir);
+            return;
+        }
+        let mut records = Records::open(&dir);
+        assert_eq!(records.all().count(), 0);
+        assert!(!dir.join(FILE).exists(), "moved aside");
+        fs::set_permissions(dir.join(INVALID), fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(fs::read(dir.join(INVALID)).unwrap(), b"someone's records");
+        // Saving after that writes a new file and leaves the old one alone.
+        records
+            .note(event(
+                "t1",
+                Agent::Claude,
+                AgentEvent::SessionStart,
+                Some("s1"),
+            ))
+            .unwrap();
+        assert!(Records::open(&dir).get(&id("t1")).is_some());
+        assert_eq!(fs::read(dir.join(INVALID)).unwrap(), b"someone's records");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// And if it cannot be moved aside either, nothing is ever saved over it,
+    /// whether reading or parsing it failed.
+    #[test]
+    fn a_file_that_cannot_be_read_or_moved_is_never_saved_over() {
+        use std::os::unix::fs::PermissionsExt;
+
+        for unreadable in ["permission", "parse"] {
+            let dir = folder();
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join(FILE), b"someone's records").unwrap();
+            if unreadable == "permission" {
+                fs::set_permissions(dir.join(FILE), fs::Permissions::from_mode(0o000)).unwrap();
+                if fs::read(dir.join(FILE)).is_ok() {
+                    let _ = fs::remove_dir_all(&dir);
+                    continue;
+                }
+            }
+            // A folder with something in it cannot be renamed over.
+            fs::create_dir_all(dir.join(INVALID).join("taken")).unwrap();
+            let mut records = Records::open(&dir);
+            assert_eq!(records.all().count(), 0);
+            let refused = records.note(event(
+                "t1",
+                Agent::Claude,
+                AgentEvent::SessionStart,
+                Some("s1"),
+            ));
+            assert!(refused.is_err(), "{unreadable}: the save is refused");
+            // The memory still has it, so the status is listed.
+            assert!(records.get(&id("t1")).is_some());
+            fs::set_permissions(dir.join(FILE), fs::Permissions::from_mode(0o600)).unwrap();
+            assert_eq!(
+                fs::read(dir.join(FILE)).unwrap(),
+                b"someone's records",
+                "{unreadable}: the file is untouched"
+            );
+            let _ = fs::remove_dir_all(&dir);
+        }
     }
 
     #[test]
