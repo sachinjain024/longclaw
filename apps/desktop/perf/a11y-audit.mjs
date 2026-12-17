@@ -24,7 +24,7 @@
  *   npm run a11y:audit                 # rows A1–A9, over the release build's sidebar
  *   npm run a11y:audit -- --only=A3    # one row while it is being written
  *   npm run a11y:audit -- --self-test  # break the build, expect the rows to fail
- *   npm run a11y:audit:terminals       # A10–A19, over a build with the terminals flag on
+ *   npm run a11y:audit:terminals       # A10–A20, over a build with the terminals flag on
  */
 
 import { mkdirSync } from "node:fs";
@@ -56,13 +56,13 @@ const TICKETS = Number(argument("tickets", "600"));
  * The npm script builds and runs in one environment, so the variable that
  * turned the flag on for `vite build` is the one read here. A flag-on build
  * has the rail where A2 and A8 walk the Starred and Local rows, so it runs its
- * own rows, A10 to A19, and a flag-off build runs the rest.
+ * own rows, A10 to A20, and a flag-off build runs the rest.
  */
 const TERMINALS_BUILD = process.env.LONGCLAW_TERMINALS === "1";
 const ONLY = argument(
   "only",
   TERMINALS_BUILD
-    ? "A10,A11,A12,A13,A14,A15,A16,A17,A18,A19"
+    ? "A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20"
     : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
 ).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
@@ -3812,6 +3812,117 @@ async function auditSplits(browser) {
   }
 }
 
+/* ---------- A20: resuming an agent after a host crash (LC-291a 6.3) ---------- */
+
+const RESUME_AGENT =
+  "keyboard-focus-map.md:384-386 — a stopped shell whose agent the host can resume has Resume {agent} first in its banner, which ⇧Tab from the pane reaches after Show Log and Restart Shell";
+
+/**
+ * The host crashes under an agent it holds a live record for, from the
+ * keyboard alone: the stopped shell's banner offers _Resume Claude Code_
+ * before _Restart Shell_ and _Show Log_, `⇧Tab` from the pane reaches it
+ * third, and `Return` on it puts a new shell in the row's place with the
+ * agent resumed (`terminalResumed`, `stubs/core.ts`) and focus in its pane.
+ * The self-test swallows keys in the banner, so the resume never happens.
+ */
+async function auditResume(browser) {
+  row("A20", "A host crash under an agent: Resume is reached from its pane");
+  const { context, page } = await board(browser, {
+    query: { projects: "3", terminals: "1" },
+    selfTest: (target) =>
+      target.evaluate(() => {
+        window.addEventListener(
+          "keydown",
+          (event) => {
+            if (event.target?.closest?.(".term-banner")) {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+            }
+          },
+          true,
+        );
+      }),
+  });
+  const waitFor = (predicate, arg) =>
+    page.waitForFunction(predicate, arg, { timeout: 5000 }).then(
+      () => true,
+      () => false,
+    );
+  try {
+    if (!(await builtWithTerminals(page))) return;
+    await page.keyboard.press("Meta+t");
+    const opened = await waitFor(
+      () =>
+        document.querySelectorAll(".terminal-row").length === 1 &&
+        !!document.activeElement?.closest(".terminal-view"),
+    );
+    if (!opened) {
+      check(
+        "⌘T opens a terminal with focus in its pane",
+        false,
+        "",
+        RESUME_AGENT,
+      );
+      return;
+    }
+    await settle(page);
+    // Claude Code's hook has reported on it; then the host crashes.
+    await page.evaluate(() => {
+      window.terminalAgent = { t1: { agent: "claude", status: "working" } };
+    });
+    await settle(page);
+    await page.evaluate(() => window.crashHost?.());
+    const offered = await waitFor(() =>
+      [...document.querySelectorAll(".term-banner button")].some(
+        (button) => button.textContent === "Resume Claude Code",
+      ),
+    );
+    const order = await page.evaluate(() =>
+      [...document.querySelectorAll(".term-banner button")].map(
+        (button) => button.textContent,
+      ),
+    );
+    check(
+      "the stopped shell's banner offers Resume Claude Code first, and resumes nothing by itself",
+      offered &&
+        JSON.stringify(order) ===
+          JSON.stringify(["Resume Claude Code", "Restart Shell", "Show Log"]) &&
+        (await page.evaluate(() => (window.terminalResumed ?? []).length)) ===
+          0,
+      `buttons=${JSON.stringify(order)}`,
+      RESUME_AGENT,
+    );
+
+    const inPane = await page.evaluate(
+      () => !!document.activeElement?.closest(".terminal-view"),
+    );
+    for (let step = 0; step < 3; step += 1)
+      await page.keyboard.press("Shift+Tab");
+    const onResume = await page.evaluate(
+      () =>
+        document.activeElement?.closest(".term-banner") !== null &&
+        document.activeElement?.textContent === "Resume Claude Code",
+    );
+    const atResume = where(await focused(page));
+    await page.keyboard.press("Enter");
+    const resumed = await waitFor(
+      () =>
+        (window.terminalResumed ?? []).includes("t1") &&
+        document.querySelector(".terminal-row")?.dataset.terminalId === "t2" &&
+        !document.querySelector(".term-banner") &&
+        !!document.activeElement?.closest(".terminal-view"),
+    );
+    check(
+      "⇧Tab from the pane reaches Resume Claude Code, which resumes it in the row's place with focus in its pane",
+      inPane && onResume && resumed,
+      `inPane=${inPane} focus=${atResume} resumed=${JSON.stringify(await page.evaluate(() => window.terminalResumed ?? []))} now=${where(await focused(page))}`,
+      RESUME_AGENT,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 /* ---------- A19: an agent's status and its hook's switch (LC-291a 6.2) ---------- */
 
 const AGENT_STATUS =
@@ -4000,6 +4111,7 @@ const AUDITS = [
   ["A17", auditStoppedShell],
   ["A18", auditSplits],
   ["A19", auditAgents],
+  ["A20", auditResume],
 ];
 
 async function main() {

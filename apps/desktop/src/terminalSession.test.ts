@@ -209,7 +209,7 @@ describe("a pane's session over the terminal commands (LC-291a)", () => {
 
   it("reads terminal_create's answer as the fixture has it", () => {
     const created: CreatedTerminal = contract.terminalCreated;
-    expect(created).toEqual({ id: "t1", pid: 4242 });
+    expect(created).toEqual({ id: "t1", pid: 4242, resumed: "claude" });
   });
 
   it("asks for a terminal another pane is attaching to only once that attach has answered", async () => {

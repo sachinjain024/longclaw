@@ -11,9 +11,12 @@
  *                  close case's host closes a shell alone and misses its
  *                  background job, and the restart case runs against a host
  *                  that closes a terminal's PTY when the app's connection
- *                  goes and then one whose snapshot drops the scrollback;
- *                  passes only if the probe sees each shell lost, the job
- *                  left behind and the scrollback missing from the screen.
+ *                  goes and then one whose snapshot drops the scrollback,
+ *                  and the agent-resume case runs against a host that
+ *                  resumes beside a shell still running; passes only if the
+ *                  probe sees each shell lost, the job left behind, the
+ *                  scrollback missing from the screen and the resume made
+ *                  while the original shell ran.
  *                  Needs debug builds, since release builds ignore the
  *                  sabotage.
  */

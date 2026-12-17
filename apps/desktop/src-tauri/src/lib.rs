@@ -1226,6 +1226,8 @@ pub fn run() {
             #[cfg(feature = "terminals")]
             terminal::commands::terminal_list,
             #[cfg(feature = "terminals")]
+            terminal::commands::terminal_resumable,
+            #[cfg(feature = "terminals")]
             terminal::commands::terminal_clear,
             #[cfg(feature = "terminals")]
             terminal::commands::terminal_attach,

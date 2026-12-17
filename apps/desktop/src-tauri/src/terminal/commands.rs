@@ -17,7 +17,9 @@ use longclaw_terminal_host::protocol::Size;
 use tauri::ipc::Channel;
 use tauri::State;
 
-use super::client::{launch_with_launchd, CreatedTerminal, HostClient, TerminalSummary};
+use super::client::{
+    launch_with_launchd, CreatedTerminal, HostClient, ResumableTerminal, TerminalSummary,
+};
 use super::hooks::{AgentHookRow, AgentHooks, AgentId};
 use super::store::{TerminalStore, TerminalStoreDocument};
 use super::{link_to_open, TerminalFrame};
@@ -53,7 +55,11 @@ impl Terminals {
 /// key its shell is started for, set in it as `LONGCLAW_TICKET`. `floor` is
 /// the highest id number the app's rows and store name (5.1): the new
 /// terminal's id is numbered above it, so a fresh host never reissues one.
+/// `replaces` is the terminal whose place it takes (6.3), one the host may no
+/// longer hold; with `resume`, the host resumes that terminal's agent when it
+/// holds a live record for it.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn terminal_create(
     project_id: String,
     state: State<'_, crate::AppState>,
@@ -61,6 +67,8 @@ pub async fn terminal_create(
     rows: u16,
     ticket: Option<String>,
     floor: Option<u64>,
+    replaces: Option<String>,
+    resume: Option<bool>,
     terminals: State<'_, Terminals>,
 ) -> AppResult<CreatedTerminal> {
     let client = terminals.client()?;
@@ -76,11 +84,13 @@ pub async fn terminal_create(
     }
     let ticket = ticket_for_shell(ticket)?;
     run_off_thread(move || {
-        client.create(
+        client.create_in_place(
             Size { cols, rows },
             Some(project.root_path.into()),
             ticket,
             floor,
+            replaces,
+            resume.unwrap_or(false),
         )
     })
     .await
@@ -99,6 +109,16 @@ fn ticket_for_shell(ticket: Option<String>) -> AppResult<Option<String>> {
         )),
         ticket => Ok(ticket),
     }
+}
+
+/// The terminals the host no longer holds whose agent it could resume
+/// (LC-291a 6.3): what a crash banner may offer _Resume {agent}_ for.
+#[tauri::command]
+pub async fn terminal_resumable(
+    terminals: State<'_, Terminals>,
+) -> AppResult<Vec<ResumableTerminal>> {
+    let client = terminals.client()?;
+    run_off_thread(move || client.resumable()).await
 }
 
 /// Every terminal the host holds, with what its automatic name is made of

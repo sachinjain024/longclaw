@@ -487,6 +487,22 @@ export async function runStreamProbe(
 export interface CreatedTerminal {
   id: string;
   pid: number;
+  /**
+   * The agent resumed in it (6.3), when it took the place of a terminal
+   * whose agent the host could resume and was asked to. Absent or `null`
+   * for a plain shell.
+   */
+  resumed?: HookedAgent | null;
+}
+
+/**
+ * Where a new shell goes (6.3): in the place of terminal `replaces`, one the
+ * host may no longer hold, resuming its agent when `resume` asks and the host
+ * holds a live record for it. Otherwise the host forgets that record.
+ */
+export interface ShellPlace {
+  replaces: string;
+  resume: boolean;
 }
 
 /**
@@ -507,13 +523,30 @@ export async function createTerminal(
    * the app's rows name (`idFloor`), so a fresh host never reissues one.
    */
   floor?: number,
+  place?: ShellPlace,
 ): Promise<CreatedTerminal> {
   return invoke("terminal_create", {
     projectId,
     ...size,
     ticket: ticket ?? null,
     floor: floor ?? null,
+    replaces: place?.replaces ?? null,
+    resume: place?.resume ?? false,
   });
+}
+
+/** A terminal the host no longer holds whose agent it could resume (6.3). */
+export interface ResumableTerminal {
+  id: string;
+  agent: HookedAgent;
+}
+
+/**
+ * The terminals whose agent the host could resume (LC-291a 6.3): what a crash
+ * banner offers _Resume {agent}_ for.
+ */
+export async function resumableTerminals(): Promise<ResumableTerminal[]> {
+  return invoke("terminal_resumable");
 }
 
 /**

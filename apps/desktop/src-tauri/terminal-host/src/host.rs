@@ -25,8 +25,15 @@
 //! given an id takes none of a record left under it, and closing a terminal
 //! retires its record whether or not the host still holds the terminal: that
 //! is how the app forgets a dead one's.
+//!
+//! A shell started in the place of one the host no longer holds (6.3) names
+//! it as `replaces`. Asked to `resume`, and holding a live record for it, the
+//! host starts the new shell in the session's folder, types the agent's
+//! resume command into it, and carries the record to the new terminal; the
+//! agent is sent nothing else. Otherwise the old record is retired: the
+//! person chose a plain shell.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -52,7 +59,7 @@ use crate::handoff::{self, Adoption, Session, PATIENCE};
 use crate::jobs;
 use crate::process::ProcessIdentity;
 use crate::protocol::{
-    read_frame, write_frame, ErrorCode, HostError, Message, Request, Size, TerminalId,
+    read_frame, write_frame, ErrorCode, HostError, Message, Request, Resumable, Size, TerminalId,
     TerminalInfo, MAX_FRAME, PROTOCOL_VERSION,
 };
 use crate::pty::{self, Spawn};
@@ -453,11 +460,16 @@ impl Host {
                 cli_dir,
                 ticket,
                 floor,
+                replaces,
+                resume,
             } => {
-                let terminal = self.create(valid(size)?, cwd, cli_dir, ticket, floor)?;
+                let size = valid(size)?;
+                let (terminal, resumed) =
+                    self.replace(size, cwd, cli_dir, ticket, floor, replaces, resume)?;
                 let created = Message::Created {
                     id: terminal.id.clone(),
                     pid: terminal.shell.pid,
+                    resumed: resumed.map(|resume| resume.agent),
                 };
                 let _ = sender.send((created, Vec::new()));
             }
@@ -483,7 +495,11 @@ impl Host {
                 self.terminal(&id)?.resize(valid(size)?)?;
             }
             Request::List => {
-                let (mut terminals, at_prompt): (Vec<TerminalInfo>, Vec<TerminalId>) = {
+                let (mut terminals, at_prompt, held): (
+                    Vec<TerminalInfo>,
+                    Vec<TerminalId>,
+                    HashSet<TerminalId>,
+                ) = {
                     let held = self.terminals.lock().unwrap();
                     let infos = held.values().map(|terminal| terminal.info()).collect();
                     let at_prompt = held
@@ -491,7 +507,7 @@ impl Host {
                         .filter(|terminal| terminal.shell_in_front())
                         .map(|terminal| terminal.id.clone())
                         .collect();
-                    (infos, at_prompt)
+                    (infos, at_prompt, held.keys().cloned().collect())
                 };
                 let mut records = self.records.lock().unwrap();
                 // A shell back in front of its agent: the agent's status is
@@ -506,8 +522,25 @@ impl Host {
                 for info in &mut terminals {
                     info.agent = records.get(&info.id).map(records::AgentRecord::state);
                 }
+                // What a crash banner may offer to resume (6.3).
+                let resumable = records
+                    .all()
+                    .filter(|record| !held.contains(&record.terminal))
+                    .filter_map(|record| {
+                        record.resume().map(|resume| Resumable {
+                            id: record.terminal.clone(),
+                            agent: resume.agent,
+                        })
+                    })
+                    .collect();
                 drop(records);
-                let _ = sender.send((Message::Terminals { terminals }, Vec::new()));
+                let _ = sender.send((
+                    Message::Terminals {
+                        terminals,
+                        resumable,
+                    },
+                    Vec::new(),
+                ));
             }
             Request::Clear { id } => self.terminal(&id)?.clear(),
             Request::Close { id } => {
@@ -590,6 +623,74 @@ impl Host {
         }
     }
 
+    /// Start a shell, in the place of `replaces` when it names a terminal
+    /// the host no longer holds (6.3): resuming its agent when asked to and
+    /// its record is live, else retiring its record. Answers the agent
+    /// resumed, if one was.
+    #[allow(clippy::too_many_arguments)]
+    fn replace(
+        &self,
+        size: Size,
+        cwd: Option<PathBuf>,
+        cli_dir: Option<PathBuf>,
+        ticket: Option<String>,
+        floor: Option<u64>,
+        replaces: Option<TerminalId>,
+        resume: bool,
+    ) -> Result<(Arc<Terminal>, Option<records::Resume>), HostError> {
+        // A shell the host still holds is not replaced here: its record is
+        // its own, and closing it retires that.
+        let replaces = replaces.filter(|old| !self.terminals.lock().unwrap().contains_key(old));
+        let resuming = replaces.as_ref().filter(|_| resume).and_then(|old| {
+            self.records
+                .lock()
+                .unwrap()
+                .get(old)
+                .and_then(records::AgentRecord::resume)
+        });
+        // The session's folder, while it is one; else the project's root.
+        let folder = resuming
+            .as_ref()
+            .and_then(|resume| resume.cwd.clone())
+            .filter(|folder| folder.is_dir());
+        let terminal = self.create(size, cwd, folder, cli_dir, ticket, floor)?;
+        let Some(old) = replaces else {
+            return Ok((terminal, None));
+        };
+        let outcome = match &resuming {
+            Some(resume) => {
+                // Typed as a person would, so the login shell has built PATH
+                // by the time it reads the line; the tty holds it until then.
+                let line = format!("{}\r", resume.command);
+                if let Err(error) = (&*terminal.master).write_all(line.as_bytes()) {
+                    eprintln!("longclaw-terminal-host: the resume of {old} was not typed: {error}");
+                }
+                self.records
+                    .lock()
+                    .unwrap()
+                    .carry(&old, &terminal.id, Some(terminal.shell))
+            }
+            None => {
+                let mut records = self.records.lock().unwrap();
+                // Kept while the shell it ran under may still be running it:
+                // a resume later, once that shell has gone, is still right.
+                let running = records
+                    .get(&old)
+                    .and_then(|record| record.shell)
+                    .is_some_and(|shell| shell.is_alive());
+                if running {
+                    Ok(())
+                } else {
+                    records.retire(&old)
+                }
+            }
+        };
+        if let Err(error) = outcome {
+            eprintln!("longclaw-terminal-host: the agent records were not saved: {error}");
+        }
+        Ok((terminal, resuming))
+    }
+
     fn terminal(&self, id: &TerminalId) -> Result<Arc<Terminal>, HostError> {
         self.terminals
             .lock()
@@ -599,10 +700,13 @@ impl Host {
             .ok_or_else(|| unknown(id))
     }
 
+    /// Start a shell in `folder`, or else `cwd`, the project's root, which
+    /// its environment names either way.
     fn create(
         &self,
         size: Size,
         cwd: Option<PathBuf>,
+        folder: Option<PathBuf>,
         cli_dir: Option<PathBuf>,
         ticket: Option<String>,
         floor: Option<u64>,
@@ -622,7 +726,7 @@ impl Host {
         let shell = pty::spawn(Spawn {
             program: self.options.shell.clone(),
             env: self.environment(&id, cwd.as_ref(), ticket),
-            cwd,
+            cwd: folder.or(cwd),
             cli_dir,
             size,
         })

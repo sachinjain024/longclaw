@@ -52,7 +52,7 @@ import {
 } from "./properties";
 import { dropEdge, gapUnder, landingFor } from "./checklistOrder";
 import { automaticName, UNNAMED } from "./terminalNames";
-import { STOPPED_SHORT, terminalState } from "./terminalStatus";
+import { agentName, STOPPED_SHORT, terminalState } from "./terminalStatus";
 import { TerminalHeader } from "./TerminalHeader";
 import { TerminalBanner } from "./TerminalBanner";
 import {
@@ -484,6 +484,8 @@ export function App() {
       hostlessIds,
       renewedIds,
       unstartedIds,
+      resumedIn,
+      resumable,
     },
     actions: {
       selectTab,
@@ -494,6 +496,7 @@ export function App() {
       dismissRenewed,
       restartTerminal,
       restartPane,
+      resumePane,
       restartLive,
       paneLost,
       showLog,
@@ -3339,6 +3342,11 @@ export function App() {
                                   }
                                   stopped={state.kind === "stopped"}
                                   renewed={renewedIds.has(id)}
+                                  resumed={agentName(resumedIn.get(id))}
+                                  // Offered where the host holds a live
+                                  // record for the stopped shell (6.3).
+                                  resumeAgent={agentName(resumable.get(id))}
+                                  onResume={() => void resumePane(id)}
                                   // _Close Pane_ in a split, so a dead
                                   // pane's live siblings stay (review of
                                   // 5.1); _Close Terminal_ otherwise.

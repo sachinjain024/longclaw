@@ -10,6 +10,10 @@ const STOPPED = "This terminal's shell stopped unexpectedly.";
 const RENEWED =
   "The shell here stopped while LongClaw was closed, so this is a new one.";
 
+/** `life.reboot.agent` (changed in 6.3, for review in 6.3a). */
+const resumedNote = (agent: string) =>
+  `The shell here stopped while LongClaw was closed, so ${agent} was resumed in a new one.`;
+
 /**
  * The banner over a terminal's pane, saying what happened to its shell when
  * the pane alone cannot:
@@ -23,15 +27,18 @@ const RENEWED =
  * - **Stopped** (4.2; scene H; `life.crash`, `life.crash.restart`,
  *   `life.crash.log`): the terminal host crashed while the app was open, and
  *   the shell went with it. The pane keeps the screen it last showed; the
- *   banner offers a new shell in its place and the host's log. Resuming an
- *   agent (`life.crash.resume`) arrives with the agents' resume records (6.1,
- *   6.3).
+ *   banner offers a new shell in its place and the host's log, and, where
+ *   the host holds a live record of the agent that ran there, _Resume
+ *   {agent}_ first (6.3, `life.crash.resume`): after a crash a resume is
+ *   offered, never automatic.
  * - **Reconnecting** (4.1; `life.reconnecting`): a note while the app asks
  *   the host whether it still holds the shell, at launch or after the host's
  *   end of a pane's stream closed (4.2).
  * - **Renewed** (4.2; `life.reboot.shell`, `life.banner.dismiss`): a note
  *   that the shell here is new, because the one before it stopped while the
  *   app was closed (a logout or restart of the Mac), until it is dismissed.
+ *   Where the agent that ran there was resumed in it (6.3), the note names
+ *   the agent instead (`life.reboot.agent`).
  *
  * The status region is there for every terminal, empty while there is
  * nothing to say, and a banner is put into it when there is: a live region
@@ -50,6 +57,15 @@ export function TerminalBanner(props: {
   stopped?: boolean;
   /** A new shell after the app was closed (4.2), until dismissed. */
   renewed?: boolean;
+  /** The agent resumed in the renewed shell, by name (6.3). */
+  resumed?: string;
+  /**
+   * The agent a stopped shell's _Resume {agent}_ names (6.3), where the host
+   * can resume it; absent, the banner offers no resume.
+   */
+  resumeAgent?: string;
+  /** _Resume {agent}_: a new shell in the stopped one's place, resuming it. */
+  onResume?: () => void;
   /**
    * The terminal is split (5.1): the dead banner's close is the pane's
    * (`gone.close.pane`), so its live siblings stay.
@@ -82,7 +98,9 @@ export function TerminalBanner(props: {
       )}
       {showing === "renewed" && (
         <div className="term-banner info">
-          <span className="term-banner-text">{RENEWED}</span>
+          <span className="term-banner-text">
+            {props.resumed ? resumedNote(props.resumed) : RENEWED}
+          </span>
           <button
             type="button"
             tabIndex={0}
@@ -97,10 +115,20 @@ export function TerminalBanner(props: {
       {showing === "stopped" && (
         <div className="term-banner">
           <span className="term-banner-text">{STOPPED}</span>
+          {props.resumeAgent && (
+            <button
+              type="button"
+              tabIndex={0}
+              className="primary small"
+              onClick={props.onResume}
+            >
+              Resume {props.resumeAgent}
+            </button>
+          )}
           <button
             type="button"
             tabIndex={0}
-            className="primary small"
+            className={props.resumeAgent ? "secondary small" : "primary small"}
             onClick={props.onRestart}
           >
             Restart Shell

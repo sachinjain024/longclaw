@@ -166,6 +166,7 @@ vi.mock("./api", () => ({
   createTerminal: vi.fn(),
   editTicket: vi.fn(),
   listTerminals: vi.fn(),
+  resumableTerminals: vi.fn(async () => []),
   readTerminalStore: vi.fn(async () => ({ version: 1, projects: {} })),
   showTerminalLog: vi.fn(async () => {}),
   writeTerminalStore: vi.fn(async () => {}),
@@ -633,6 +634,8 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
       { cols: 80, rows: 24 },
       undefined,
       9,
+      // In t9's place, resuming its agent if the host can (6.3).
+      { replaces: "t9", resume: true },
     );
     // Its name, and the tab it was on, open on the new shell.
     expect(
@@ -658,10 +661,11 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
       { cols: 80, rows: 24 },
       "LC-1",
       9,
+      { replaces: "t2", resume: true },
     );
   });
 
-  it("leaves a lost shell dead where its project's folder is missing, and closes it without the host (4.2)", async () => {
+  it("leaves a lost shell dead where its project's folder is missing, and closes it with nothing to stop (4.2, 6.3)", async () => {
     vi.mocked(api.listProjects).mockResolvedValue(
       registry.map((one) =>
         one.id === "project-2" ? { ...one, reachable: false } : one,
@@ -716,7 +720,8 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     ).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Close Terminal" }));
     await waitFor(() => expect(rows(column)).toEqual([]));
-    expect(api.closeTerminal).not.toHaveBeenCalled();
+    // Nothing to stop, only its agent record for the host to forget (6.3).
+    expect(api.closeTerminal).toHaveBeenCalledExactlyOnceWith("t9");
   });
 
   /** Alpha reattached on "dev server" alone, its pane mounted. */
@@ -751,6 +756,8 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
         name: "dev server, The shell stopped unexpectedly",
       }).textContent,
     ).toContain("stopped");
+    // The host holds no live record of an agent here: nothing to resume.
+    expect(screen.queryByRole("button", { name: /^Resume / })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show Log" }));
     expect(api.showTerminalLog).toHaveBeenCalledTimes(1);
     vi.mocked(api.createTerminal).mockResolvedValue({ id: "t2", pid: 2 });
@@ -785,6 +792,100 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     await waitFor(() => expect(rows(column)).toEqual(["t2"]));
   });
 
+  it("resumes the agent of a shell the host lost while the app was closed, and the note names it (6.3)", async () => {
+    vi.mocked(api.readTerminalStore).mockResolvedValue({
+      version: 1,
+      projects: {
+        "project-1": {
+          selected: "t9",
+          terminals: [stored.projects["project-1"].terminals[1]],
+        },
+      },
+    });
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    vi.mocked(api.createTerminal).mockResolvedValue({
+      id: "t10",
+      pid: 10,
+      resumed: "claude",
+    });
+    const column = await openAlpha();
+    await waitFor(() => expect(rows(column)).toEqual(["t10"]));
+    const RESUMED =
+      "The shell here stopped while LongClaw was closed, so Claude Code was resumed in a new one.";
+    expect(await screen.findByText(RESUMED)).toBeTruthy();
+    expect(screen.queryByText(RENEWED)).toBeNull();
+    // Automatic: no question asked, nothing offered.
+    expect(screen.queryByRole("button", { name: /^Resume / })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(RESUMED)).toBeNull();
+  });
+
+  it("offers to resume the agent of a shell that went with a crashed host, and resumes it in its place (6.3)", async () => {
+    const column = await reattachedOne();
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    vi.mocked(api.resumableTerminals).mockResolvedValue([
+      { id: "t1", agent: "codex" },
+      // Another terminal's: not this banner's to offer.
+      { id: "t7", agent: "claude" },
+    ]);
+    act(() => pane.lost.get("dev server")?.());
+    expect(await screen.findByText(STOPPED)).toBeTruthy();
+    const resume = await screen.findByRole("button", { name: "Resume Codex" });
+    // Offered, never automatic, and first, as the primary action.
+    expect(api.createTerminal).not.toHaveBeenCalled();
+    expect(resume.className).toContain("primary");
+    expect(
+      screen.getByRole("button", { name: "Restart Shell" }).className,
+    ).toContain("secondary");
+    expect(
+      screen.queryByRole("button", { name: "Resume Claude Code" }),
+    ).toBeNull();
+    vi.mocked(api.createTerminal).mockResolvedValue({
+      id: "t2",
+      pid: 2,
+      resumed: "codex",
+    });
+    fireEvent.click(resume);
+    await waitFor(() => expect(rows(column)).toEqual(["t2"]));
+    expect(api.createTerminal).toHaveBeenCalledWith(
+      "project-1",
+      { cols: 80, rows: 24 },
+      undefined,
+      1,
+      { replaces: "t1", resume: true },
+    );
+    expect(screen.queryByText(STOPPED)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Resume Codex" })).toBeNull();
+    // Chosen, so no note follows it.
+    expect(screen.queryByText(/was resumed/)).toBeNull();
+    expect(
+      within(column)
+        .getByRole("button", { name: "dev server" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+  });
+
+  it("restarts a plain shell in a stopped one's place when Restart Shell is chosen over the resume (6.3)", async () => {
+    const column = await reattachedOne();
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    vi.mocked(api.resumableTerminals).mockResolvedValue([
+      { id: "t1", agent: "gemini" },
+    ]);
+    act(() => pane.lost.get("dev server")?.());
+    await screen.findByRole("button", { name: "Resume Gemini CLI" });
+    vi.mocked(api.createTerminal).mockResolvedValue({ id: "t2", pid: 2 });
+    fireEvent.click(screen.getByRole("button", { name: "Restart Shell" }));
+    await waitFor(() => expect(rows(column)).toEqual(["t2"]));
+    // The host forgets the record rather than resuming it.
+    expect(api.createTerminal).toHaveBeenCalledWith(
+      "project-1",
+      { cols: 80, rows: 24 },
+      undefined,
+      1,
+      { replaces: "t1", resume: false },
+    );
+  });
+
   it("offers no log for a lost shell that could not be started again (4.2)", async () => {
     vi.mocked(api.readTerminalStore).mockResolvedValue({
       version: 1,
@@ -807,7 +908,7 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     expect(screen.queryByRole("button", { name: "Show Log" })).toBeNull();
   });
 
-  it("stops every terminal the host went without, another project's too, and closes it without the host (4.2)", async () => {
+  it("stops every terminal the host went without, another project's too, and closes it with nothing to stop (4.2, 6.3)", async () => {
     vi.mocked(api.readTerminalStore).mockResolvedValue({
       version: 1,
       projects: {
@@ -852,7 +953,8 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     expect(pane.attaching.get("bravo shell") ?? 0).toBe(0);
     fireEvent.keyDown(document, { key: "w", metaKey: true });
     await waitFor(() => expect(rows(bravo)).toEqual([]));
-    expect(api.closeTerminal).not.toHaveBeenCalled();
+    // Nothing to stop, only its agent record for the host to forget (6.3).
+    expect(api.closeTerminal).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -879,7 +981,7 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     expect(screen.getByRole("button", { name: "Show Log" })).toBeTruthy();
   });
 
-  it("closes a stopped shell without asking the host (4.2)", async () => {
+  it("closes a stopped shell without asking the host what runs (4.2, 6.3)", async () => {
     const column = await reattachedOne();
     vi.mocked(api.listTerminals).mockResolvedValue([]);
     act(() => pane.lost.get("dev server")?.());
@@ -887,7 +989,8 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     vi.mocked(api.listTerminals).mockClear();
     fireEvent.keyDown(document, { key: "w", metaKey: true });
     await waitFor(() => expect(rows(column)).toEqual([]));
-    expect(api.closeTerminal).not.toHaveBeenCalled();
+    // Nothing runs to ask about; the host only forgets its record (6.3).
+    expect(api.closeTerminal).toHaveBeenCalledExactlyOnceWith("t1");
     expect(api.listTerminals).not.toHaveBeenCalled();
   });
 
@@ -2565,6 +2668,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       { cols: 80, rows: 24 },
       undefined,
       2,
+      { replaces: "t1", resume: false },
     ]);
     await waitFor(() =>
       expect(

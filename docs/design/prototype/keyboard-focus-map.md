@@ -381,3 +381,6 @@ This section is appended so that no cited line above it moves.
   keeps its screen and takes no keys. Its banner has _Restart Shell_ and _Show
   Log_, and `⇧Tab` from the pane reaches them, _Show Log_ first; _Restart
   Shell_ puts a new shell in its place and focus in its pane.
+- **A stopped shell whose agent the host can resume** (6.3) has _Resume {agent}_ first in
+  its banner, before _Restart Shell_ and _Show Log_; `⇧Tab` from the pane reaches it third,
+  and it puts a new shell, with the agent resumed, in its place and focus in its pane.

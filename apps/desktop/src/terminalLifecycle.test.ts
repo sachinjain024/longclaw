@@ -24,6 +24,7 @@ vi.mock("./api", () => ({
   closeTerminal: vi.fn(async () => {}),
   createTerminal: vi.fn(),
   listTerminals: vi.fn(),
+  resumableTerminals: vi.fn(async () => []),
   readTerminalStore: vi.fn(),
   showTerminalLog: vi.fn(async () => {}),
   writeTerminalStore: vi.fn(async () => {}),
