@@ -39,30 +39,46 @@
 //! a tool waiting on the person's approval is its `PermissionRequest`.
 //!
 //! **Not every notification needs you** (10.3). Claude Code's `Notification`
-//! carries a `notification_type`: `permission_prompt` and `elicitation_dialog`
-//! wait on the person; `idle_prompt` — the reminder a minute after a turn
-//! ended — and `auth_success` do not, and an idle reminder would flip a
-//! finished turn back to _needs you_. Only the first two ring, as only Gemini
-//! CLI's `ToolPermission` does; a payload with no type at all (a Claude Code
-//! from before the field) still does. Grok documents no subtypes.
+//! carries a `notification_type`, and only the types that wait on the person
+//! ring, as only Gemini CLI's `ToolPermission` does: `permission_prompt`,
+//! `elicitation_dialog` and `elicitation_url_dialog` (an MCP server's form or
+//! browser link), `agent_needs_input` (a background session or a teammate
+//! waiting on an answer), and `quota_auto_resume_stale` (a usage limit reset
+//! while the Mac slept, and Claude Code waits for Enter). The rest say
+//! something happened and wait on nothing: `idle_prompt`, the reminder a
+//! minute after a turn ended, which would flip a finished turn back to
+//! _needs you_; `auth_success`, `auth_storage_failure`, `elicitation_complete`,
+//! `elicitation_response`, `agent_completed`, `quota_auto_resume_fired`,
+//! `quota_auto_resume_disabled` and `plugin_notification`. A type not known
+//! here is ignored; a payload with no type at all (a Claude Code from before
+//! the field) still rings. Grok documents no subtypes. Source: the
+//! `Notification` matcher table of `code.claude.com/docs/en/hooks`.
 //!
 //! **A session that ended for no reason of its own is not retired** (10.3).
 //! Claude Code and Gemini CLI give `SessionEnd` a `reason`: `clear`,
-//! `logout` (of the agent's account), `prompt_input_exit`, … and `other`.
-//! A shell hung up at a logout ends its agent for no reason the agent knows
-//! of, and its record is what a resume after the reboot is decided from, so
-//! a `SessionEnd` whose reason is `other` is ignored: the record stays, and
-//! the status goes when the shell is back in front (6.2) or the terminal is
-//! closed. Whether an agent runs its hook at all when hung up is checked on
-//! a real install, not here.
+//! `resume`, `logout` (of the agent's account), `prompt_input_exit` (quit at
+//! the prompt: `/exit`, Ctrl+D, Ctrl+C twice) and `other`. A shell hung up at
+//! a logout ends its agent for no reason the agent knows of, and its record
+//! is what a resume after the reboot is decided from, so a `SessionEnd`
+//! whose reason is `other` is ignored: the record stays, and the status goes
+//! when the shell is back in front (6.2) or the terminal is closed. Nothing
+//! when the hook runs tells a hangup from a quit (the agent and its shell are
+//! both still alive, waiting on the hook, and the terminal is not hung up
+//! while the host can hear the hook), so this is a trade: a quit that says
+//! `other` keeps a record that a reboot would resume, as a Codex `exit`
+//! already does. What each agent sends on a hangup and on each way of
+//! quitting is checked on a real install (11.5), not here.
 //!
 //! **A payload over [`MAX_INPUT`] is still read** (11.1). A tool event
 //! carries the tool's input and its output, and a large file read or a long
 //! command's output makes it megabytes. The command keeps the first
-//! [`MAX_INPUT`] bytes, reads the rest to nothing so the agent's write never
-//! fails on a closed pipe, and takes the top-level string fields from the
-//! part it kept: every agent here writes the event's name, session and folder
-//! before the tool's input and output.
+//! [`MAX_INPUT`] bytes, reads the rest to nothing — inside a LongClaw
+//! terminal or not — so the agent's write never meets a closed pipe, and
+//! takes the top-level string fields from the part it kept. Claude Code
+//! writes the event's name, session and folder before the tool's input and
+//! output (its reference's `PostToolUse` example); for the other agents that
+//! order is unchecked, and a payload of theirs cut before its name is
+//! dropped, as every cut payload was before.
 //!
 //! Antigravity's names were checked in 6.2 against its hooks reference
 //! (`antigravity.google/docs/hooks`): `SessionStart`, `PreInvocation` before
@@ -240,7 +256,14 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
         (Agent::Claude | Agent::Codex | Agent::Grok, "Stop") => AgentEvent::Done,
         // Only a notification that waits on the person (10.3).
         (Agent::Claude, "Notification") => match text("notification_type") {
-            None | Some("permission_prompt" | "elicitation_dialog") => AgentEvent::NeedsYou,
+            None
+            | Some(
+                "permission_prompt"
+                | "elicitation_dialog"
+                | "elicitation_url_dialog"
+                | "agent_needs_input"
+                | "quota_auto_resume_stale",
+            ) => AgentEvent::NeedsYou,
             Some(_) => return None,
         },
         (Agent::Codex | Agent::Grok, "Notification") => AgentEvent::NeedsYou,
@@ -256,7 +279,8 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
 /// What the command did, for its tests: it prints none of it.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// Not in a LongClaw terminal: nothing was read or sent.
+    /// Not in a LongClaw terminal: nothing was sent, and standard input was
+    /// read to nothing.
     Outside,
     /// `--agent` is missing or names no agent LongClaw has a hook for.
     Usage(String),
@@ -269,33 +293,54 @@ pub enum Outcome {
 }
 
 /// The command's arguments after `terminal agent-event`, its environment, and
-/// where its hook JSON comes from: standard input, read only once the command
-/// knows it is inside a LongClaw terminal and has no `notify` argument.
+/// where its hook JSON comes from: standard input, unless a `notify`
+/// argument carries it. Standard input is read to its end even when the
+/// command has no use for it (outside a LongClaw terminal, a usage mistake),
+/// so the agent writing it never meets a closed pipe.
 pub fn run(
     arguments: &[String],
     env: impl Fn(&str) -> Option<String>,
     stdin: impl FnOnce() -> Option<Vec<u8>>,
 ) -> Outcome {
     let present = |name: &str| env(name).filter(|value| !value.is_empty());
-    let (Some(terminal), Some(socket)) = (
-        present("LONGCLAW_TERMINAL_ID"),
-        present("LONGCLAW_TERMINAL_SOCKET"),
-    ) else {
-        return Outcome::Outside;
-    };
     let mut agent = None;
     let mut positional = None;
+    let mut usage = None;
     let mut words = arguments.iter();
     while let Some(word) = words.next() {
         match word.as_str() {
             "--agent" => agent = words.next().cloned(),
             _ if word.starts_with("--") => {
-                return Outcome::Usage(format!("Unknown option {word}."));
+                // Read on, so a `notify` argument after it is still seen.
+                usage.get_or_insert_with(|| format!("Unknown option {word}."));
             }
             _ => positional = Some(word.clone()),
         }
     }
+    // Standard input is read to its end whatever happens next, so the agent
+    // writing it never meets a closed pipe (11.1) — but not when `notify`
+    // passed its JSON as an argument, since nothing may ever close it then.
+    let mut stdin = Some(stdin);
+    let mut drain = || {
+        if positional.is_none() {
+            if let Some(read) = stdin.take() {
+                let _ = read();
+            }
+        }
+    };
+    let (Some(terminal), Some(socket)) = (
+        present("LONGCLAW_TERMINAL_ID"),
+        present("LONGCLAW_TERMINAL_SOCKET"),
+    ) else {
+        drain();
+        return Outcome::Outside;
+    };
+    if let Some(message) = usage {
+        drain();
+        return Outcome::Usage(message);
+    }
     let Some(agent) = agent.as_deref().and_then(Agent::from_name) else {
+        drain();
         return Outcome::Usage(format!(
             "--agent must be one of {}.",
             Agent::ALL.map(Agent::name).join(", ")
@@ -303,7 +348,7 @@ pub fn run(
     };
     let payload = match positional {
         Some(argument) => Some(argument.into_bytes()),
-        None => stdin(),
+        None => stdin.take().and_then(|read| read()),
     };
     let Some(hook) = payload
         .and_then(|bytes| read_payload(&bytes))
@@ -467,16 +512,34 @@ mod tests {
             }
             parse(Agent::Claude, &payload).map(|hook| hook.event)
         };
-        assert_eq!(
-            notification(Some("permission_prompt")),
-            Some(AgentEvent::NeedsYou)
-        );
-        assert_eq!(
-            notification(Some("elicitation_dialog")),
-            Some(AgentEvent::NeedsYou)
-        );
-        assert_eq!(notification(Some("idle_prompt")), None);
-        assert_eq!(notification(Some("auth_success")), None);
+        // Each type in Claude Code's matcher table, decided on purpose.
+        for waits in [
+            "permission_prompt",
+            "elicitation_dialog",
+            "elicitation_url_dialog",
+            "agent_needs_input",
+            "quota_auto_resume_stale",
+        ] {
+            assert_eq!(
+                notification(Some(waits)),
+                Some(AgentEvent::NeedsYou),
+                "{waits}"
+            );
+        }
+        for says in [
+            "idle_prompt",
+            "auth_success",
+            "auth_storage_failure",
+            "elicitation_complete",
+            "elicitation_response",
+            "agent_completed",
+            "quota_auto_resume_fired",
+            "quota_auto_resume_disabled",
+            "plugin_notification",
+            "a_type_from_a_later_release",
+        ] {
+            assert_eq!(notification(Some(says)), None, "{says}");
+        }
         // A Claude Code from before the field.
         assert_eq!(notification(None), Some(AgentEvent::NeedsYou));
         // Grok documents no subtypes: every one needs you.
@@ -698,18 +761,46 @@ mod tests {
     }
 
     #[test]
-    fn outside_a_longclaw_terminal_nothing_is_read_or_sent() {
-        let read = std::cell::Cell::new(false);
+    fn outside_a_longclaw_terminal_input_is_drained_and_nothing_sent() {
+        // Read to its end, so the agent writing it never meets a closed pipe.
+        let payload = vec![b' '; MAX_INPUT as usize * 2];
+        let mut reader = io::Cursor::new(payload.as_slice());
         let outcome = run(
             &words(&["--agent", "claude"]),
             |name| (name == "LONGCLAW_TERMINAL_ID").then(|| "t1".to_owned()),
-            || {
-                read.set(true);
-                None
-            },
+            || read_input(&mut reader).ok(),
         );
         assert_eq!(outcome, Outcome::Outside);
-        assert!(!read.get(), "standard input is left alone");
+        assert_eq!(reader.position() as usize, payload.len(), "drained");
+
+        // A usage mistake inside one drains it too.
+        let inside = |name: &str| match name {
+            "LONGCLAW_TERMINAL_ID" => Some("t1".to_owned()),
+            "LONGCLAW_TERMINAL_SOCKET" => Some("/nonexistent/longclaw.sock".to_owned()),
+            _ => None,
+        };
+        for line in [
+            &["--agent", "cursor"][..],
+            &["--agent", "claude", "--bad"][..],
+        ] {
+            let read = std::cell::Cell::new(false);
+            let outcome = run(&words(line), inside, || {
+                read.set(true);
+                None
+            });
+            assert!(matches!(outcome, Outcome::Usage(_)), "{line:?}");
+            assert!(read.get(), "{line:?}: drained");
+        }
+
+        // Codex's `notify` passes its JSON as an argument, and its standard
+        // input may never close: it is left alone, inside or out.
+        let notify = r#"{"type":"agent-turn-complete"}"#;
+        let outcome = run(
+            &words(&["--agent", "codex", notify]),
+            |name| (name == "LONGCLAW_TERMINAL_ID").then(|| "t1".to_owned()),
+            || panic!("standard input is not read beside a notify argument"),
+        );
+        assert_eq!(outcome, Outcome::Outside);
     }
 
     #[test]

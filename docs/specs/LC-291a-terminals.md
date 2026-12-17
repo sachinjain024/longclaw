@@ -544,17 +544,6 @@ Support/io.longclaw.desktop/terminal-host`. `terminals` lists each
   shell given its id; never because its shell ended, since that is what a
   resume is decided from. Antigravity's records keep no session id.
 
-  As changed in 10.3: a `SessionEnd` whose `reason` is `other` (Claude Code's
-  and Gemini CLI's word for an end the agent did not choose, which is what a
-  shell hung up at a logout would give) retires nothing, so the reboot can
-  still resume it; and Claude Code's `Notification` means _needs you_ only
-  for a `notification_type` of `permission_prompt` or `elicitation_dialog`
-  (or none), not for the idle reminder after a turn ends. In 10.2 a records
-  file that exists but cannot be read is moved aside like one that does not
-  parse, and never saved over. In 11.1 a hook payload over 1 MiB (a tool
-  event with a large output) is cut there and its leading string fields are
-  still read.
-
 - **Resume after a reboot.** A resume happens only when the host reports the PTY
   gone with a live record. It runs the agent's resume command in the saved
   working folder and sends the agent nothing. After a crash, resume is offered,
@@ -706,6 +695,34 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
   quit without a session end (Codex's `exit`, Antigravity) marks neither the
   prompt nor the next command. The record and its session stay for 6.3. A split terminal's row
   shows the bell when any of its panes needs you, and the rail counts panes.
+- **Only a notification that waits on the person needs you** (10.3). Claude
+  Code's `Notification` rings for a `notification_type` of `permission_prompt`,
+  `elicitation_dialog`, `elicitation_url_dialog`, `agent_needs_input` or
+  `quota_auto_resume_stale`, or for none (a Claude Code from before the
+  field). The others in [its matcher table](https://code.claude.com/docs/en/hooks)
+  say that something happened and wait on nothing — `idle_prompt`, the
+  reminder a minute after a turn ends, would flip a finished turn back to
+  _needs you_ — and a type it adds later is ignored until it is listed.
+- **A session that ended for no reason of its own keeps its record** (10.3).
+  A `SessionEnd` whose `reason` is `other` retires nothing, so that a shell
+  hung up at a logout leaves the record its reboot resumes from; `clear`,
+  `resume`, `logout`, `prompt_input_exit` (a quit at the prompt) or no reason
+  still retire it. Nothing when the hook runs tells a hangup from a quit: the
+  agent and its shell are both alive, waiting on the hook, and the terminal
+  is not hung up while the host can still hear it. So this is a trade: a quit
+  that says `other` keeps a record that a later reboot resumes, as a Codex
+  `exit`, which sends no session end, already does. Checklist 11.5 checks on
+  a real install what each agent sends on a hangup and on `/exit`, Ctrl+D
+  and Ctrl+C.
+- **An unreadable records file is never saved over** (10.2). Only a missing
+  `agents.json` is "no records yet". One that exists but cannot be read is
+  moved aside to `agents.invalid.json`, as one that does not parse is; if it
+  cannot be moved either, the host keeps its records in memory and saves none.
+- **An oversized hook payload is still read** (11.1). The command keeps the
+  first 1 MiB of a hook's JSON, reads the rest to nothing so the agent never
+  writes into a closed pipe (outside a LongClaw terminal too), and reads the
+  top-level string fields before the cut. Claude Code writes the event's
+  name, session and folder before a tool's input and output.
 
 ### Layout and interaction
 
