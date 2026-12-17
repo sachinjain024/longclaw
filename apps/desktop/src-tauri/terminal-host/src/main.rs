@@ -87,6 +87,8 @@ fn main() -> ExitCode {
             };
         }
     };
+    #[cfg(debug_assertions)]
+    open_peer_for_the_audit();
     let options = Options {
         socket: claim.socket.clone(),
         shell,
@@ -100,4 +102,31 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// The sabotage `audit:network --self-test-host` uses (LC-291a 7.2): a debug
+/// host asked to `open-peer` connects to the address in
+/// `LONGCLAW_TERMINAL_HOST_SABOTAGE_PEER` and keeps sending to it, so the
+/// audit can show it would see the host add a peer. The host itself never
+/// opens one: it speaks only on its Unix socket. Compiled out of release
+/// builds, which do not carry this function at all.
+#[cfg(debug_assertions)]
+fn open_peer_for_the_audit() {
+    use std::io::Write;
+    if !longclaw_terminal_host::handoff::sabotage("open-peer") {
+        return;
+    }
+    let Some(peer) = std::env::var_os("LONGCLAW_TERMINAL_HOST_SABOTAGE_PEER") else {
+        return;
+    };
+    let peer = peer.to_string_lossy().into_owned();
+    std::thread::spawn(move || {
+        let Ok(mut stream) = std::net::TcpStream::connect(&peer) else {
+            eprintln!("longclaw-terminal-host: open-peer could not reach {peer}");
+            return;
+        };
+        while stream.write_all(&[b'y'; 4096]).is_ok() {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    });
 }

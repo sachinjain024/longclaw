@@ -9,6 +9,17 @@
 //!   host exits cleanly, one host serves the socket, and the counter carries
 //!   on with no tick lost or repeated between the snapshot and the stream.
 //!
+//! - **handover-from-baseline** and **launchd-from-baseline** (checklist
+//!   7.2): **handover** above and **launchd** below, with the baseline host
+//!   as the old build and this checkout's as the new: an update's handover
+//!   between versions rather than between two copies of one build. The baseline is a
+//!   pinned commit's host (`perf/terminal-probe.mjs`, `BASELINE`), built in a
+//!   temporary worktree, until a release ships terminals and the pin moves to
+//!   its tag. Each handover also checks the frozen `hello`: the old host
+//!   answers it from a version that can hand over, and no newer than the
+//!   receiver's. `--self-test` has the baseline host close each PTY before
+//!   sending it, as in **handover**; the launchd variant is not run by it.
+//!
 //! - **launchd** (checklist 2.4): the host as the LaunchAgent the app loads,
 //!   in this user's real `gui` domain under labels of the probe's own. A host
 //!   killed with `SIGKILL` is restarted; a host that exits 0 after a handover
@@ -76,6 +87,7 @@ use alacritty_terminal::vte::ansi::Processor;
 use common::{fake_agent, wait_for, wait_until_listening, Client, SIZE, TIMEOUT};
 use longclaw_terminal_host::agent::{self, Bootstrap, Job};
 use longclaw_terminal_host::claim::SOCKET;
+use longclaw_terminal_host::hello::{say_hello, HostHello, HANDOFF_SINCE};
 use longclaw_terminal_host::jobs;
 use longclaw_terminal_host::process::ProcessIdentity;
 use longclaw_terminal_host::protocol::{Agent, AgentEvent, Message, Request, TerminalId};
@@ -85,6 +97,29 @@ fn build(variable: &str) -> PathBuf {
     std::env::var_os(variable)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_longclaw-terminal-host")))
+}
+
+/// The baseline host (7.2): the build an update hands over from, which
+/// `perf/terminal-probe.mjs` builds from its pinned commit. Never this build
+/// by default, since a case that ran this build against itself would report
+/// on a handover between versions it never drove.
+fn baseline() -> PathBuf {
+    let path = std::env::var_os("LONGCLAW_PROBE_BASELINE_HOST").map(PathBuf::from);
+    match path {
+        Some(path) if path.is_file() => path,
+        _ => panic!(
+            "no baseline host: LONGCLAW_PROBE_BASELINE_HOST must name one. \
+             Run `npm run probe:terminal`, which builds it from the pinned commit"
+        ),
+    }
+}
+
+/// What the host serving `socket` says of itself in answer to the frozen
+/// `hello`.
+fn hello_of(socket: &Path) -> Option<HostHello> {
+    let mut stream = std::os::unix::net::UnixStream::connect(socket).ok()?;
+    stream.set_read_timeout(Some(TIMEOUT)).ok()?;
+    say_hello(&mut stream).ok()
 }
 
 /// The checks a case made: each prints, and each failure is kept.
@@ -173,20 +208,13 @@ fn host(binary: &Path, dir: &Path) -> Command {
     command
 }
 
-/// The handover case: each check that failed, as a sentence.
-fn handover() -> Vec<String> {
-    let (old_build, new_build) = (
-        build("LONGCLAW_PROBE_OLD_HOST"),
-        build("LONGCLAW_PROBE_NEW_HOST"),
-    );
-    println!(
-        "handover: {} -> {}",
-        old_build.display(),
-        new_build.display()
-    );
+/// The handover case, from `old_build` to `new_build`: each check that
+/// failed, as a sentence.
+fn handover(name: &str, old_build: &Path, new_build: &Path) -> Vec<String> {
+    println!("{name}: {} -> {}", old_build.display(), new_build.display());
     let dir = std::env::temp_dir().join(format!("lctp-{}", std::process::id()));
     let socket = dir.join(SOCKET);
-    let mut old = host(&old_build, &dir);
+    let mut old = host(old_build, &dir);
     if self_test() {
         old.env("LONGCLAW_TERMINAL_HOST_SABOTAGE", "close-before-send");
     }
@@ -215,14 +243,34 @@ fn handover() -> Vec<String> {
     let mut checks = Checks::default();
     let mut check = |ok: bool, what: &str| checks.check(ok, what);
 
+    let old_hello = hello_of(&socket);
+    check(
+        old_hello.is_some_and(|hello| hello.protocol_version >= HANDOFF_SINCE),
+        &format!(
+            "the old host answers the frozen hello from a version that can hand over \
+             (protocol {:?}, handoff since {HANDOFF_SINCE})",
+            old_hello.map(|hello| hello.protocol_version)
+        ),
+    );
+
     run.hosts
-        .push(host(&new_build, &dir).arg("--receive").spawn().unwrap());
+        .push(host(new_build, &dir).arg("--receive").spawn().unwrap());
     let status = wait_for(&mut run.hosts[0]);
     check(status.success(), "the old host exited cleanly");
     wait_until_listening(&socket);
     check(
         run.hosts[1].try_wait().unwrap().is_none(),
         "the new host serves the socket",
+    );
+    let new_hello = hello_of(&socket);
+    check(
+        matches!((old_hello, new_hello), (Some(old), Some(new))
+            if old.protocol_version <= new.protocol_version),
+        &format!(
+            "the old host's protocol is no newer than the new one's ({:?} -> {:?})",
+            old_hello.map(|hello| hello.protocol_version),
+            new_hello.map(|hello| hello.protocol_version)
+        ),
     );
 
     let listed = Client::connect(&socket).list();
@@ -277,9 +325,9 @@ impl Drop for Loaded {
     }
 }
 
-/// The launchd case: each check that failed, as a sentence.
-fn launchd() -> Vec<String> {
-    let build = build("LONGCLAW_PROBE_NEW_HOST");
+/// The launchd case: the job runs `old_build`, and the update loads
+/// `new_build` under the other label. Each check that failed, as a sentence.
+fn launchd(name: &str, old_build: &Path, new_build: &Path) -> Vec<String> {
     let root = std::env::temp_dir().join(format!("lctpa-{}", std::process::id()));
     let dir = root.join("h");
     let socket = dir.join(SOCKET);
@@ -289,7 +337,7 @@ fn launchd() -> Vec<String> {
         labels: vec![label.clone(), alternate.clone()],
         root: root.clone(),
     };
-    let program = agent::install(&build, &root.join("bin")).unwrap();
+    let program = agent::install(old_build, &root.join("bin")).unwrap();
     let job = Job {
         label: label.clone(),
         dir: Some(dir.clone()),
@@ -298,7 +346,12 @@ fn launchd() -> Vec<String> {
         throttle: 1,
         ..Job::new(program, &root)
     };
-    println!("launchd: {} as {}", build.display(), job.label);
+    println!(
+        "{name}: {} as {}, then {} as {alternate}",
+        old_build.display(),
+        job.label,
+        new_build.display()
+    );
     let plist = root.join("job.plist");
     let loaded_first = agent::bootstrap(&job, &plist).unwrap();
     wait_until_listening(&socket);
@@ -340,10 +393,12 @@ fn launchd() -> Vec<String> {
     let pid = client.list().into_iter().find(|t| t.id == id).unwrap().pid;
     let shell = ProcessIdentity::of(pid).expect("the shell is running");
 
-    // An update (7.1): this build's host is loaded under the other label, in
+    // An update (7.1): the newer host is loaded under the other label, in
     // receive mode, as the app loads it, and takes the terminal over.
+    let old_hello = hello_of(&socket);
     let receiver = Job {
         label: alternate.clone(),
+        program: agent::install(new_build, &root.join("bin")).unwrap(),
         ..job.clone()
     };
     agent::bootstrap(&receiver, &root.join("alternate.plist")).unwrap();
@@ -364,6 +419,18 @@ fn launchd() -> Vec<String> {
         .into_iter()
         .any(|t| t.id == id && t.pid == pid && !t.exited);
     checks.check(adopted, "the other label's job has the terminal");
+    let receiving_hello = hello_of(&socket);
+    checks.check(
+        matches!((old_hello, receiving_hello), (Some(old), Some(new))
+            if old.protocol_version >= HANDOFF_SINCE
+                && old.protocol_version <= new.protocol_version),
+        &format!(
+            "the old job's host could hand over, and its protocol is no newer than the \
+             other label's ({:?} -> {:?})",
+            old_hello.map(|hello| hello.protocol_version),
+            receiving_hello.map(|hello| hello.protocol_version)
+        ),
+    );
     let description = agent::describe(&job.label).unwrap_or_default();
     checks.check(
         agent::has_ended(&description),
@@ -678,14 +745,60 @@ fn probe_launchd() {
         println!("launchd: not part of the self-test");
         return;
     }
-    let findings = launchd();
+    let new = build("LONGCLAW_PROBE_NEW_HOST");
+    let findings = launchd("launchd", &new, &new);
     assert!(findings.is_empty(), "launchd failed: {findings:#?}");
 }
 
 #[test]
 #[ignore = "run by `npm run probe:terminal`"]
+fn probe_launchd_from_baseline() {
+    if self_test() {
+        println!("launchd-from-baseline: not part of the self-test");
+        return;
+    }
+    let findings = launchd(
+        "launchd-from-baseline",
+        &baseline(),
+        &build("LONGCLAW_PROBE_NEW_HOST"),
+    );
+    assert!(
+        findings.is_empty(),
+        "launchd-from-baseline failed: {findings:#?}"
+    );
+}
+
+#[test]
+#[ignore = "run by `npm run probe:terminal`"]
+fn probe_handover_from_baseline() {
+    let findings = handover(
+        "handover-from-baseline",
+        &baseline(),
+        &build("LONGCLAW_PROBE_NEW_HOST"),
+    );
+    if self_test() {
+        assert!(
+            !findings.is_empty(),
+            "self-test: the baseline host closed the PTY before sending and the probe saw \
+             nothing wrong"
+        );
+        println!("self-test: the probe saw the shell lost from the baseline host, as it must");
+    } else {
+        assert!(
+            findings.is_empty(),
+            "handover-from-baseline failed: {findings:#?}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "run by `npm run probe:terminal`"]
 fn probe_handover() {
-    let findings = handover();
+    let findings = handover(
+        "handover",
+        &build("LONGCLAW_PROBE_OLD_HOST"),
+        &build("LONGCLAW_PROBE_NEW_HOST"),
+    );
     if self_test() {
         assert!(
             !findings.is_empty(),

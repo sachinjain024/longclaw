@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-17T08:30:34.627Z
+updated_at: 2026-12-17T09:15:49.506Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -527,8 +527,9 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 6.3 Agents: automatic resume after logout/reboot; the crash banner's Resume {agent}, offered where the host holds a live record for the stopped terminal (moved from 4.2); probe:terminal agent-resume case <!-- longclaw:item=ck_9129f9d1 -->
 - [x] 6.3a Terminals: copy review of life.reboot.agent (changed in 6.3 from "Your Mac restarted. {agent} was resumed where it left off.": a logout or a crash while LongClaw was closed looks the same as a restart, as with life.reboot.shell); needs the user's approval before the flag lifts <!-- longclaw:item=ck_676de3f4 -->
 - [x] 7.1 Updates: frozen hello handshake; handover wired into the update flow; failed-handover message <!-- longclaw:item=ck_7ad8c2a6 -->
-- [ ] 7.1a Terminals: copy review of the three rows for Restart Terminals' warning (life.handover.title, life.handover.body, life.handover.confirm) and life.handover.action's changed note, added in 7.1; needs the user's approval before the flag lifts <!-- longclaw:item=ck_a75f2c23 -->
+- [x] 7.1a Terminals: copy review of the three rows for Restart Terminals' warning (life.handover.title, life.handover.body, life.handover.confirm) and life.handover.action's changed note, added in 7.1; needs the user's approval before the flag lifts <!-- longclaw:item=ck_a75f2c23 -->
 - [ ] 7.2 Updates: probe:terminal handover against the previous released host; audit:network shows no host peer <!-- longclaw:item=ck_de32316a -->
+- [ ] 7.2a Updates: run audit:network by hand on a terminals-on bundle (npm run build:app:terminals, then audit:network --terminals), offline and then online, opening a terminal during each; quote both runs, then tick 7.2 <!-- longclaw:item=ck_c3dae733 -->
 - [ ] 8.1 Launch: lift the no-terminals rule (content brief §6, README, What is not here) <!-- longclaw:item=ck_48bf65b2 -->
 - [ ] 8.2 Launch: changelog entry, blog post, landing-page changes, and the terminals docs page explaining the agent hooks <!-- longclaw:item=ck_8518265c -->
 - [ ] 8.3 Launch: flip the flag defaults and delete the flag; perf:terminal numbers quoted <!-- longclaw:item=ck_c199e6ab -->
@@ -3378,4 +3379,67 @@ changes:
     to: "12.3 #157 Consider: after Restart Terminals' confirm the notice's button unmounts and focus falls to the body; land it on the column's terminal list or the first relaunched terminal, and give keyboard-focus-map.md a line either way so A21 can assert it (apps/desktop/src/terminalLifecycle.ts:1151, ProjectColumn.tsx)"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_27cdb5e1
+kind: update
+occurred_at: 2026-12-17T09:15:46.519Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_a75f2c23.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+7.1a: the user approved the copy for Restart Terminals' warning as shipped in 7.1: life.handover.title ("Restart all terminals?"), life.handover.body ("They are still running on the previous version. Restarting stops every process in them and starts a new shell in each terminal's place."), life.handover.confirm ("Restart Terminals"), and life.handover.action's changed note. No copy changed.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_90c250d3
+kind: update
+occurred_at: 2026-12-17T09:15:46.566Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c3dae733.added
+    to: "7.2a Updates: run audit:network by hand on a terminals-on bundle (npm run build:app:terminals, then audit:network --terminals), offline and then online, opening a terminal during each; quote both runs, then tick 7.2"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b2c05e8c
+kind: update
+occurred_at: 2026-12-17T09:15:49.506Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c3dae733.moved
+    from: "69"
+    to: "41"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_dcdc7c11
+kind: comment
+occurred_at: 2026-12-17T09:15:57.137Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+7.2 built (harness only; 7.2 stays open for the human audit:network pass, 7.2a). No release has shipped a terminal host, so probe:terminal hands over from a pinned baseline, 7.1's merge 5ef6410 (the first host with the frozen hello), built in a temporary git worktree with cargo --offline and kept under target/probe-baseline/<sha>/. New cases handover-from-baseline and launchd-from-baseline; every handover now checks the old host answers hello from a version that can hand over, no newer than the receiver's. --self-test has the baseline host close each PTY before sending and must see the shell lost. Move the pin to a release tag once a release ships terminals. audit:network --terminals audits a bundle from the new build:app:terminals (its own target folder, host copied beside the app, signed ad hoc) and watches the host found by its launchd labels: any inet socket or moved byte counter of the host's is a finding, and control C8 fails a run that never saw a host. It refuses to start while a host job is loaded and boots out the jobs the app loaded at the end. --self-test-host loads a debug host under a label of its own, clean and then with the debug-only open-peer sabotage, and must see the first clean and the second reported.
 <!-- /longclaw:event -->

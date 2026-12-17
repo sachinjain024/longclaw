@@ -242,7 +242,8 @@ npm run probe:drag                    # where a dragged ticket actually lands
 npm run probe:checklist               # whether the add-row is still on screen
 npm run probe:labels                  # whether defining a label keeps the draft
 npm run probe:update                  # whether a real bundle survives a failed update
-npm run probe:terminal                # whether a shell survives a host handover and a restart
+npm run probe:terminal                # whether a shell survives a host handover and a restart,
+                                      # from this build and from the pinned baseline host
 npm run perf:terminal                 # reattaching 20 terminals, typing, throughput
 npm run matrix                        # theme × appearance visual regression
 npm run a11y:audit                    # accessibility Part A, keyboard-only, in WebKit
@@ -250,6 +251,9 @@ npm run a11y:audit -- --self-test     # the same, expecting every row to go red
 npm run a11y:audit:terminals          # its A10 row, over a build with the terminals flag on
 npm run audit:network                 # runtime network audit, needs a built app
 npm run audit:network -- --self-test  # the same, expecting an injected peer to be caught
+npm run build:app:terminals           # a bundle with terminals on, for the next line
+npm run audit:network -- --terminals  # the same, watching the terminal host too
+npm run audit:network -- --self-test-host   # the host half's inversion, unattended
 ```
 
 `audit:network` is the release gate's process-monitor pass. It needs a person to
@@ -257,6 +261,13 @@ drive the app — it samples, it does not click — and it needs a **quiet machi
 because it attributes WebKit helpers by launch window and anything else that
 starts a webview during the run lands in its record. Run it on a bundle, offline
 and then online, with `--phase` naming which.
+
+With `--terminals` it audits the bundle `build:app:terminals` makes and watches
+the terminal host as well, found by its launchd labels, since the host is not
+the app's child and no launch window would ever attribute it (LC-291a 7.2). Its
+C8 control fails a run that never saw a host, so open a terminal during it. It
+refuses to start while a host job is loaded, and boots out the jobs the app
+loaded when it ends, which ends the shells opened during the run.
 
 **Do not point `lsof` at the app's PID and conclude anything.** On macOS the
 webview's traffic belongs to WebKit XPC services that are reparented to launchd,
