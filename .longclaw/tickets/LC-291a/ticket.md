@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-17T13:03:19.577Z
+updated_at: 2026-12-17T13:13:29.571Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -563,6 +563,10 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 12.5 #158 Consider: the handover-from-baseline self-test (and handover's) passes on any finding, so a hello-check failure could keep the inversion green if the baseline stopped honouring close-before-send; assert the shell-lost or adoption check specifically (apps/desktop/src-tauri/terminal-host/tests/terminal_probe.rs:780) <!-- longclaw:item=ck_f9fca60d -->
 - [ ] 12.6 #158 Nit: process.argv.includes("--terminals") is repeated where the TERMINALS constant exists or could be hoisted, and the launchctl bootout try/catch is written twice and could be one helper (apps/desktop/perf/network-audit.mjs:172,208,1031-1044,1411-1421) <!-- longclaw:item=ck_f0913d69 -->
 - [ ] 12.7 #158 Nit: two blank lines inside existing lists, unrelated to 7.2 (docs/specs/LC-291a-terminals.md:529,600) <!-- longclaw:item=ck_45c9bc5d -->
+- [ ] 15.1 #161 Optional: note_held holds the terminals lock while Records::note saves to disk (two sync_all fsyncs), so every Input/Resize/Attach/List in every terminal waits behind each agent status change; take the records lock under the terminals lock, release terminals, then note and save, or quote a perf:terminal typing run during agent events (terminal-host/src/host.rs:611-616) <!-- longclaw:item=ck_5c9d5120 -->
+- [ ] 15.2 #161 Consider: older_host_answers() treats one timed-out hello as "no older host", so a single stall makes connect return handover_failed while the state is NotTried and the webview offers Restart Terminals; skip the handover only when the socket is Gone or served by this version, else fall through to try_hand_over (src/terminal/client.rs:607, :667-680) <!-- longclaw:item=ck_d623b36b -->
+- [ ] 15.3 #161 Nit: create_in_place takes a public NewTerminal.cli_dir and always overwrites it, so both callers pass cli_dir: None (src/terminal/client.rs:244-251) <!-- longclaw:item=ck_7ac6a017 -->
+- [ ] 15.4 #161 FYI: replace() carries a resumed record onto the new terminal outside the terminals lock, so a Stop in that window can bring the record back, the same race as 10.1 on a narrower path; pre-existing (terminal-host/src/host.rs:681-684) <!-- longclaw:item=ck_91fcd1e7 -->
 
 ## Ticket References
 
@@ -3612,6 +3616,27 @@ changes:
   - field: checklist.ck_bef9c03a.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1213c5b6
+kind: update
+occurred_at: 2026-12-17T13:13:29.571Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_5c9d5120.added
+    to: "15.1 #161 Optional: note_held holds the terminals lock while Records::note saves to disk (two sync_all fsyncs), so every Input/Resize/Attach/List in every terminal waits behind each agent status change; take the records lock under the terminals lock, release terminals, then note and save, or quote a perf:terminal typing run during agent events (terminal-host/src/host.rs:611-616)"
+  - field: checklist.ck_d623b36b.added
+    to: "15.2 #161 Consider: older_host_answers() treats one timed-out hello as \"no older host\", so a single stall makes connect return handover_failed while the state is NotTried and the webview offers Restart Terminals; skip the handover only when the socket is Gone or served by this version, else fall through to try_hand_over (src/terminal/client.rs:607, :667-680)"
+  - field: checklist.ck_7ac6a017.added
+    to: "15.3 #161 Nit: create_in_place takes a public NewTerminal.cli_dir and always overwrites it, so both callers pass cli_dir: None (src/terminal/client.rs:244-251)"
+  - field: checklist.ck_91fcd1e7.added
+    to: "15.4 #161 FYI: replace() carries a resumed record onto the new terminal outside the terminals lock, so a Stop in that window can bring the record back, the same race as 10.1 on a narrower path; pre-existing (terminal-host/src/host.rs:681-684)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
