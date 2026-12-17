@@ -29,8 +29,8 @@ use std::time::{Duration, Instant};
 
 use longclaw_terminal_host::claim::{probe, HostState, SOCKET};
 use longclaw_terminal_host::protocol::{
-    read_frame, write_frame, ErrorCode as HostCode, HostError, Message, Request, Size, TerminalId,
-    PROTOCOL_VERSION,
+    read_frame, write_frame, Agent, AgentStatus, ErrorCode as HostCode, HostError, Message,
+    Request, Size, TerminalId, PROTOCOL_VERSION,
 };
 use serde::Serialize;
 
@@ -74,6 +74,20 @@ pub struct TerminalSummary {
     pub running: bool,
     /// The code an ended shell exited with (3.8), when there is one to give.
     pub exit_code: Option<i32>,
+    /// The agent its hook last reported on it, and what it is doing (6.2):
+    /// the row's and the header's mark, and the rail's count. `None` when no
+    /// hook has reported, or the session ended.
+    pub agent: Option<TerminalAgent>,
+}
+
+/// A terminal's agent as the webview reads it (LC-291a 6.2). The session id
+/// stays with the host: only a resume (6.3) names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalAgent {
+    pub agent: Agent,
+    /// `None` between a session's start and its first prompt.
+    pub status: Option<AgentStatus>,
 }
 
 /// One attached pane: the writing half of its connection, behind a lock of its
@@ -154,6 +168,10 @@ impl HostClient {
                     command: info.command,
                     running: info.running,
                     exit_code: info.exit_code,
+                    agent: info.agent.map(|state| TerminalAgent {
+                        agent: state.agent,
+                        status: state.status,
+                    }),
                 })
                 .collect()),
             (Message::Error(error), _) => Err(refused(error)),

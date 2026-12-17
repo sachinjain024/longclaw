@@ -536,7 +536,7 @@ checklist as a small pie.
   As built in 6.1: one record per terminal (agent, session id, the session's
   folder, the shell it ran under, and the status), in `agents.json` in the
   host's state folder, the job's `~/Library/Application
-  Support/io.longclaw.desktop/terminal-host`. `terminals` lists each
+Support/io.longclaw.desktop/terminal-host`. `terminals` lists each
   terminal's agent and status. A status event with no record before it
   records the agent, so a hook added mid-session catches up. A record is
   retired by its session's end, by closing its terminal (even one the host
@@ -615,6 +615,46 @@ checklist as a small pie.
   undone. Only the app edits agents' settings, never the host.
 
 - **LongClaw's entries are found by the absolute path of its `longclaw` command.**
+
+As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
+
+- **The adapters.** Claude Code, Codex, Grok and Gemini CLI share one shape: a
+  top-level `hooks` object from event name to groups of commands, LongClaw's a
+  group of its own with no matcher. Codex has no `Notification` hook, so its
+  _needs you_ is `PermissionRequest`. Antigravity's file maps a hook set's name
+  to its events, and LongClaw's set is `longclaw`; its events, checked against
+  [its hooks reference](https://antigravity.google/docs/hooks), are
+  `SessionStart`, `PreInvocation` (_working_) and `Stop` (_done_), with a
+  camelCase payload and no session end. No hook is given a timeout: each
+  agent's default is longer than the command's one second.
+- **Installed** means the agent's folder exists (`~/.claude`, `~/.codex`,
+  `~/.grok`), or for Gemini CLI its `settings.json` and for Antigravity
+  `~/.gemini/antigravity-cli` or `~/.gemini/config`, since both share
+  `~/.gemini`. Cursor is listed by `~/.cursor`. A folder that appears while the
+  app runs is hooked at the next launch.
+- **The file** keeps its keys in their order and its indentation. The bytes it
+  held are saved beside it as `<file>.longclaw-backup` (mode 0600) before
+  LongClaw's first write; a later write replaces the backup only when the file
+  held no LongClaw hook, so it stays the user's own file. A symlinked file is
+  written through its link.
+- **Two copies of the app.** A launch points the hooks at its own `longclaw`.
+  While a copy runs, its checks (a file change, the pane opening) leave another
+  copy's hook alone while that copy's `longclaw` is still there, so two copies
+  open at once do not rewrite each other's hook in turn. Turning a switch off
+  drops a group, an event or `hooks` that held only LongClaw's command; Grok's
+  `longclaw.json` is deleted. A file whose `hooks` is not an object is treated
+  as unreadable. Gemini CLI accepts comments in its settings, which plain JSON
+  does not, so a commented file is left alone and said to be unreadable.
+- **The switches** are kept in `agent-hooks.json` in Application Support.
+- **Another agent's hook is ignored.** The host believes an event unless the
+  foreground process is a different agent's command, so LongClaw's Claude Code
+  hook firing inside Grok is not taken as Claude Code. A foreground it cannot
+  name (a shell, `node`) says nothing against the hook.
+- **A status ends when the shell is back in front.** The host drops a record's
+  status once its terminal's shell is the foreground again, so an agent that
+  quit without a session end (Codex's `exit`, Antigravity) marks neither the
+  prompt nor the next command. The record and its session stay for 6.3. A split terminal's row
+  shows the bell when any of its panes needs you, and the rail counts panes.
 
 ### Layout and interaction
 

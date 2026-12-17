@@ -1,4 +1,4 @@
-import type { TerminalSummary } from "./api";
+import type { AgentStatus, HookedAgent, TerminalSummary } from "./api";
 
 /**
  * What a terminal is doing, as its row, its header and a ticket's menu say it
@@ -8,9 +8,8 @@ import type { TerminalSummary } from "./api";
  * Built so far: an ended shell, a running command and an idle prompt, from
  * what the host lists each second, a dead shell (3.9): one that ended in a
  * project whose folder could not be found, which never starts again, and a
- * stopped one (4.2), whose shell went with a crashed host. The
- * agent statuses (needs you, working, done) come from the agents' hooks and
- * arrive with them (6.1, 6.2).
+ * stopped one (4.2), whose shell went with a crashed host, and an agent's
+ * (6.2): needs you, working and done, from what its hook last told the host.
  */
 export type TerminalState =
   | {
@@ -28,8 +27,26 @@ export type TerminalState =
    * no code, and the pane keeps the screen it last showed.
    */
   | { kind: "stopped" }
+  /**
+   * An agent with a hook is running in it (6.2): what its hook last said.
+   * Only while something runs on the terminal, so an agent that quit
+   * without a session end (Codex's `exit`, Antigravity, which has none)
+   * does not leave its last status on an idle prompt.
+   */
+  | { kind: "agent"; agent: HookedAgent; status: AgentStatus }
   | { kind: "running"; command: string }
   | { kind: "idle" };
+
+/** Each agent as Settings and the statuses name it (copy deck
+ *  `settings.agents.*`). */
+export const AGENT_NAMES: Readonly<Record<HookedAgent | "cursor", string>> = {
+  claude: "Claude Code",
+  codex: "Codex",
+  grok: "Grok",
+  gemini: "Gemini CLI",
+  antigravity: "Antigravity",
+  cursor: "Cursor",
+};
 
 /**
  * The state the host's latest word on a terminal says, idle until it speaks.
@@ -37,7 +54,8 @@ export type TerminalState =
  */
 export function terminalState(
   summary:
-    | Pick<TerminalSummary, "exited" | "exitCode" | "running" | "command">
+    | (Pick<TerminalSummary, "exited" | "exitCode" | "running" | "command"> &
+        Partial<Pick<TerminalSummary, "agent">>)
     | undefined,
   dead = false,
 ): TerminalState {
@@ -45,6 +63,13 @@ export function terminalState(
     return dead
       ? { kind: "exited", code: summary.exitCode, dead: true }
       : { kind: "exited", code: summary.exitCode };
+  // An agent's hook has the last word while something runs (6.2).
+  if (summary?.running && summary.agent?.status)
+    return {
+      kind: "agent",
+      agent: summary.agent.agent,
+      status: summary.agent.status,
+    };
   // The host's running rule (3.6): anything besides the shell, in front or
   // behind, with the foreground command as its name.
   if (summary?.running && summary.command)
@@ -76,6 +101,30 @@ export function exitedLong(code: number | null, dead = false): string {
     : `The shell exited with code ${code}. Press Return to start a new one.`;
 }
 
+/** `status.needs`, `status.working`, `status.done`. */
+export function agentWords(agent: HookedAgent, status: AgentStatus): string {
+  const name = AGENT_NAMES[agent];
+  switch (status) {
+    case "needsYou":
+      return `${name} needs your input`;
+    case "working":
+      return `${name} is working`;
+    case "done":
+      return `${name} is done`;
+  }
+}
+
+/** Whether a state is an agent waiting on the person: the bell, the row's
+ *  wash, the rail's count and `live.needs`. */
+export function needsYou(state: TerminalState | undefined): boolean {
+  return state?.kind === "agent" && state.status === "needsYou";
+}
+
+/** `live.needs`: `{name}: {agent} needs your input`. */
+export function needsAnnouncement(name: string, agent: HookedAgent): string {
+  return `${name}: ${agentWords(agent, "needsYou")}`;
+}
+
 /** The words for a state, as the row's tooltip and the header read them. */
 export function statusWords(state: TerminalState): string {
   switch (state.kind) {
@@ -83,6 +132,8 @@ export function statusWords(state: TerminalState): string {
       return exitedLong(state.code, state.dead);
     case "stopped":
       return "The shell stopped unexpectedly";
+    case "agent":
+      return agentWords(state.agent, state.status);
     case "running":
       return `${state.command} is running`;
     case "idle":

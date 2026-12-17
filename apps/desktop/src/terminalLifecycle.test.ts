@@ -51,6 +51,7 @@ function summary(id: string, running = false): api.TerminalSummary {
     command: "zsh",
     running,
     exitCode: null,
+    agent: null,
   };
 }
 

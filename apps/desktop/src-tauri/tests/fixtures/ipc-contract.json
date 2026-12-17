@@ -365,7 +365,8 @@
       "cwd": "/Users/me/longclaw",
       "command": "npm run dev",
       "running": true,
-      "exitCode": null
+      "exitCode": null,
+      "agent": { "agent": "claude", "status": "needsYou" }
     },
     {
       "id": "t2",
@@ -374,7 +375,8 @@
       "cwd": null,
       "command": null,
       "running": false,
-      "exitCode": 1
+      "exitCode": 1,
+      "agent": null
     }
   ],
   "terminalStore": {

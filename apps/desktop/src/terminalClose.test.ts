@@ -20,6 +20,7 @@ function summary(
     command: "zsh",
     running: false,
     exitCode: null,
+    agent: null,
     ...more,
   };
 }

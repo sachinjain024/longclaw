@@ -40,7 +40,8 @@ import {
   type TerminalLayout,
 } from "./terminalLayout";
 import { automaticName } from "./terminalNames";
-import { terminalState, type TerminalState } from "./terminalStatus";
+import { needsYou, terminalState, type TerminalState } from "./terminalStatus";
+import { needingPanes, needsByProject, newlyNeeding } from "./agentNeeds";
 import {
   focusedPaneOf,
   fromStoreDocument,
@@ -126,7 +127,10 @@ function sameSummaries(
         held.command === summary.command &&
         // The row's status reads these two (3.8).
         held.running === summary.running &&
-        held.exitCode === summary.exitCode
+        held.exitCode === summary.exitCode &&
+        // And its agent's, from the hook (6.2).
+        held.agent?.agent === summary.agent?.agent &&
+        held.agent?.status === summary.agent?.status
       );
     })
   );
@@ -469,11 +473,17 @@ export function useTerminalLifecycle({
           : undefined;
         const layout = layoutOf(tabs, id);
         const panes = panesOf(tabs, id);
+        // The row reads as its focused pane does, unless another of its
+        // panes has an agent waiting on you (6.2): the bell is never hidden
+        // behind a split.
+        const waiting = needsYou(paneState(focused))
+          ? focused
+          : (panes.find((pane) => needsYou(paneState(pane))) ?? focused);
         return {
           id,
           automatic,
           name: tabs?.names?.[id] ?? automatic,
-          state: paneState(focused),
+          state: paneState(waiting),
           layout,
           focused,
           /** Each pane's shell (5.1): its state, for its own banner. */
@@ -488,6 +498,40 @@ export function useTerminalLifecycle({
     [tabs, summaries, tickets, unreachable, paneState],
   );
   const selectedRow = terminalRows.find((row) => row.id === selectedTerminal);
+  /**
+   * The agents waiting on you, in every project (6.2): the rail's count, and
+   * `live.needs` for each that starts to. A shell the host no longer holds
+   * is not counted: what it last said is no longer true.
+   */
+  const needing = useMemo(
+    () =>
+      needingPanes(
+        terminals,
+        summaries,
+        new Set([...stoppedIds, ...hostlessIds]),
+      ),
+    [terminals, summaries, stoppedIds, hostlessIds],
+  );
+  const needsCount = useMemo(() => needsByProject(needing), [needing]);
+  const [needsSaid, setNeedsSaid] = useState<{ text: string; count: number }>({
+    text: "",
+    count: 0,
+  });
+  const neededBefore = useRef<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const said = newlyNeeding(
+      neededBefore.current,
+      needing,
+      terminalsNow.current,
+      summaries,
+    );
+    neededBefore.current = new Set(needing.map(({ pane }) => pane));
+    if (said.length > 0)
+      setNeedsSaid((last) => ({
+        text: said.join(". "),
+        count: last.count + 1,
+      }));
+  }, [needing, summaries]);
   const renameTerminal = useCallback(
     (id: string, name: string | undefined) => {
       if (!activeProjectId) return;
@@ -1279,6 +1323,10 @@ export function useTerminalLifecycle({
       closing,
       /** Bumped by each close, for focus to follow it. */
       closedCount,
+      /** How many agents need you, by project: the rail's badge (6.2). */
+      needsCount,
+      /** `live.needs`, and a count that changes with each saying of it. */
+      needsSaid,
     },
     /** What is known of each shell beyond the host's list (4.1, 4.2). */
     shells: {

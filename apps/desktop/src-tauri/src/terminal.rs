@@ -3,11 +3,14 @@
 //! host client that fills it (`client.rs`), the commands over both
 //! (`commands.rs`), the native menu's Close Window and Quit and Stop All
 //! Terminals (`menu.rs`), the per-machine layout the app reopens with
-//! (`store.rs`), and the rule a link must pass to be opened. The webview
+//! (`store.rs`), the agents' hooks (`hooks.rs`, 6.2), and the rule a link
+//! must pass to be opened. The webview
 //! never opens a socket (spec § Modules, the host client).
 
 pub mod client;
 pub mod commands;
+pub mod hooks;
+mod json;
 #[cfg(target_os = "macos")]
 pub mod menu;
 pub mod store;
@@ -177,6 +180,10 @@ mod json_contract_tests {
                 command: Some("npm run dev".to_owned()),
                 running: true,
                 exit_code: None,
+                agent: Some(super::client::TerminalAgent {
+                    agent: longclaw_terminal_host::protocol::Agent::Claude,
+                    status: Some(longclaw_terminal_host::protocol::AgentStatus::NeedsYou),
+                }),
             },
             TerminalSummary {
                 id: "t2".to_owned(),
@@ -186,6 +193,7 @@ mod json_contract_tests {
                 command: None,
                 running: false,
                 exit_code: Some(1),
+                agent: None,
             },
         ];
         assert_eq!(

@@ -24,7 +24,7 @@
  *   npm run a11y:audit                 # rows A1–A9, over the release build's sidebar
  *   npm run a11y:audit -- --only=A3    # one row while it is being written
  *   npm run a11y:audit -- --self-test  # break the build, expect the rows to fail
- *   npm run a11y:audit:terminals       # A10–A18, over a build with the terminals flag on
+ *   npm run a11y:audit:terminals       # A10–A19, over a build with the terminals flag on
  */
 
 import { mkdirSync } from "node:fs";
@@ -56,13 +56,13 @@ const TICKETS = Number(argument("tickets", "600"));
  * The npm script builds and runs in one environment, so the variable that
  * turned the flag on for `vite build` is the one read here. A flag-on build
  * has the rail where A2 and A8 walk the Starred and Local rows, so it runs its
- * own rows, A10 to A18, and a flag-off build runs the rest.
+ * own rows, A10 to A19, and a flag-off build runs the rest.
  */
 const TERMINALS_BUILD = process.env.LONGCLAW_TERMINALS === "1";
 const ONLY = argument(
   "only",
   TERMINALS_BUILD
-    ? "A10,A11,A12,A13,A14,A15,A16,A17,A18"
+    ? "A10,A11,A12,A13,A14,A15,A16,A17,A18,A19"
     : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
 ).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
@@ -3812,6 +3812,174 @@ async function auditSplits(browser) {
   }
 }
 
+/* ---------- A19: an agent's status and its hook's switch (LC-291a 6.2) ---------- */
+
+const AGENT_STATUS =
+  "LC-291a § Terminals, statuses after the name — a mark is never the only signal: its words are the row's name and the header's hidden text, and the rail's tile counts it";
+const AGENT_SWITCH =
+  "LC-291a § Agent integration — Settings → Agents is where to turn a hook off, one switch per agent";
+
+/**
+ * An agent's status and its hook's switch from the keyboard alone (LC-291a
+ * 6.2). The harness's host reports an agent waiting on the person
+ * (`terminalAgent`, `stubs/core.ts`): the row, the header, the rail's tile
+ * and the live region must say it in words. Then Settings → Agents is
+ * reached by the gear's _All settings_ and the nav's arrows, and Claude
+ * Code's switch is turned off and on again with Space. The self-test strips
+ * the words from the row and swallows Space on a switch, so both checks go
+ * red.
+ */
+async function auditAgents(browser) {
+  row("A19", "An agent's status in words, and its hook's switch");
+  const { context, page } = await board(browser, {
+    query: { projects: "3", terminals: "1" },
+    selfTest: (target) =>
+      target.evaluate(() => {
+        window.addEventListener(
+          "keydown",
+          (event) => {
+            if (event.key === " " && event.target?.closest?.(".switch")) {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+            }
+          },
+          true,
+        );
+        const strip = () =>
+          document
+            .querySelectorAll(".terminal-row .tab-link")
+            .forEach((link) => {
+              if (link.getAttribute("aria-label") !== "shell-1 · zsh")
+                link.setAttribute("aria-label", "shell-1 · zsh");
+            });
+        new globalThis.MutationObserver(strip).observe(document.body, {
+          attributes: true,
+          childList: true,
+          subtree: true,
+        });
+      }),
+  });
+  const waitFor = (predicate, arg) =>
+    page.waitForFunction(predicate, arg, { timeout: 5000 }).then(
+      () => true,
+      () => false,
+    );
+  const NEEDS = "Claude Code needs your input";
+  try {
+    if (!(await builtWithTerminals(page))) return;
+    await page.keyboard.press("Meta+t");
+    if (
+      !(await waitFor(
+        () => !!document.activeElement?.closest(".terminal-view"),
+      ))
+    ) {
+      check("⌘T opens a terminal", false, "", AGENT_STATUS);
+      return;
+    }
+    await settle(page);
+    await page.evaluate(() => {
+      window.terminalAgent = { t1: { agent: "claude", status: "needsYou" } };
+    });
+    const rowSaid = await waitFor(
+      (label) =>
+        document
+          .querySelector(".terminal-row .tab-link")
+          ?.getAttribute("aria-label") === label,
+      `shell-1 · zsh, ${NEEDS}`,
+    );
+    const header = await textOf(page, ".terminal-header .term-state");
+    const bell = await page.evaluate(
+      () => !!document.querySelector(".terminal-header .term-mark.needs"),
+    );
+    const tile = await page.evaluate(
+      () =>
+        document
+          .querySelector(".rail-tile[aria-current='true']")
+          ?.getAttribute("aria-label") ?? "",
+    );
+    const live = await page.evaluate(() =>
+      [...document.querySelectorAll("[aria-live='polite']")].some((region) =>
+        region.textContent?.includes("needs your input"),
+      ),
+    );
+    check(
+      "an agent that needs you is said in words by its row, its header, its tile and the live region",
+      rowSaid &&
+        header === NEEDS &&
+        bell &&
+        tile.endsWith("1 waiting for you") &&
+        live,
+      `row=${JSON.stringify(
+        await page.evaluate(() =>
+          document
+            .querySelector(".terminal-row .tab-link")
+            ?.getAttribute("aria-label"),
+        ),
+      )} header=${JSON.stringify(header)} bell=${bell} tile=${JSON.stringify(tile)} live=${live}`,
+      AGENT_STATUS,
+    );
+
+    // To Board, then the gear's All settings, then the nav to Agents.
+    await page.keyboard.press("Control+Tab");
+    await settle(page);
+    const gear = await tabTo(page, (at) => at.label === "Project settings");
+    await page.keyboard.press("Enter");
+    await settle(page);
+    const all = await tabTo(
+      page,
+      (at) => at.text.startsWith("All settings"),
+      12,
+      "ArrowDown",
+    );
+    await page.keyboard.press("Enter");
+    await settle(page);
+    const nav = await tabTo(page, (at) => at.role === "tab", 12, "Shift+Tab");
+    const agents = await tabTo(
+      page,
+      (at) => at.role === "tab" && at.text === "Agents",
+      14,
+      "ArrowDown",
+    );
+    const toggle = await tabTo(
+      page,
+      (at) =>
+        at.role === "switch" &&
+        at.label === "Resume Claude Code and show its status",
+      8,
+    );
+    const checked = () =>
+      page.evaluate(
+        () => document.activeElement?.getAttribute("aria-checked") ?? "",
+      );
+    const before = await checked();
+    await page.keyboard.press(" ");
+    const off = await waitFor(
+      () =>
+        document.activeElement?.getAttribute("aria-checked") === "false" &&
+        window.agentHooks?.find((one) => one.agent === "claude")?.on === false,
+    );
+    await page.keyboard.press(" ");
+    const on = await waitFor(
+      () => document.activeElement?.getAttribute("aria-checked") === "true",
+    );
+    check(
+      "Settings → Agents is reached by keyboard, and Space turns a hook off and on",
+      gear.found &&
+        all.found &&
+        nav.found &&
+        agents.found &&
+        toggle.found &&
+        before === "true" &&
+        off &&
+        on,
+      `gear=${gear.found} all=${all.found} nav=${nav.found} agents=${agents.found} switch=${toggle.found} before=${before} off=${off} on=${on} focus=${where(await focused(page))}`,
+      AGENT_SWITCH,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 const AUDITS = [
   ["A1", auditLifecycle],
   ["A2", auditFocusOrder],
@@ -3831,6 +3999,7 @@ const AUDITS = [
   ["A16", auditUnreachableTerminals],
   ["A17", auditStoppedShell],
   ["A18", auditSplits],
+  ["A19", auditAgents],
 ];
 
 async function main() {

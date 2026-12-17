@@ -225,6 +225,22 @@ impl Records {
         self.save()
     }
 
+    /// The shell is back in front of terminal `terminal`'s agent (6.2): the
+    /// agent quit, or was put in the background, so what it last said is no
+    /// longer true of the terminal. Its status goes; the record, and the
+    /// session a resume names, stay. An agent that quit without a session
+    /// end (Codex's `exit`, Antigravity, which has none) would otherwise
+    /// mark whatever runs next with its last status.
+    pub fn quiet(&mut self, terminal: &TerminalId) -> io::Result<()> {
+        match self.records.get_mut(terminal) {
+            Some(record) if record.status.is_some() => {
+                record.status = None;
+                self.save()
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Forget terminal `terminal`'s record: it was closed, or a new shell has
     /// its id.
     pub fn retire(&mut self, terminal: &TerminalId) -> io::Result<()> {
@@ -333,6 +349,23 @@ mod tests {
             Records::open(&dir).get(&id("t1")).is_none(),
             "retired on disk too"
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn quieting_a_record_drops_its_status_and_keeps_its_session() {
+        let dir = folder();
+        let mut records = Records::open(&dir);
+        records
+            .note(event("t1", Agent::Codex, AgentEvent::NeedsYou, Some("s1")))
+            .unwrap();
+        records.quiet(&id("t1")).unwrap();
+        let reopened = Records::open(&dir);
+        let record = reopened.get(&id("t1")).expect("the record stays");
+        assert_eq!(record.status, None);
+        assert_eq!(record.session_id.as_deref(), Some("s1"));
+        // Nothing to quiet is no write and no error.
+        records.quiet(&id("t9")).unwrap();
         let _ = fs::remove_dir_all(&dir);
     }
 

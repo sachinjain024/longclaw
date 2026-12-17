@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import ipcContractJson from "../src-tauri/tests/fixtures/ipc-contract.json";
 import type { TerminalSummary } from "./api";
 import {
+  agentWords,
   exitedLong,
+  needsAnnouncement,
+  needsYou,
   exitedShort,
   rowAriaLabel,
   rowTitle,
@@ -22,6 +25,7 @@ const summary = (over: Partial<TerminalSummary> = {}): TerminalSummary => ({
   command: "zsh",
   running: false,
   exitCode: null,
+  agent: null,
   ...over,
 });
 
@@ -33,7 +37,7 @@ describe("what a terminal is doing (LC-291a 3.8, ticket § Terminals)", () => {
 
   it("runs a command while the host's running rule says so", () => {
     const [running] = contract.terminalList;
-    expect(terminalState(running)).toEqual({
+    expect(terminalState({ ...running, agent: null })).toEqual({
       kind: "running",
       command: "npm run dev",
     });
@@ -109,5 +113,68 @@ describe("a terminal row's words (term.row.aria and its tooltip)", () => {
     expect(rowTitle("a", exited)).toBe(statusWords(exited));
     expect(rowTitle("a", running)).toBe("npm run dev is running");
     expect(rowTitle("longclaw · zsh", idle)).toBe("longclaw · zsh");
+  });
+});
+
+describe("an agent's status (LC-291a 6.2, copy deck status.needs/working/done)", () => {
+  it("is what its hook last said, with terminal_list's shape", () => {
+    const [running] = contract.terminalList;
+    expect(terminalState(running)).toEqual({
+      kind: "agent",
+      agent: "claude",
+      status: "needsYou",
+    });
+  });
+
+  it("is said in words, by the agent's own name", () => {
+    expect(agentWords("claude", "needsYou")).toBe(
+      "Claude Code needs your input",
+    );
+    expect(agentWords("gemini", "working")).toBe("Gemini CLI is working");
+    expect(agentWords("codex", "done")).toBe("Codex is done");
+    expect(
+      rowAriaLabel("LC-291a · Terminals", {
+        kind: "agent",
+        agent: "grok",
+        status: "done",
+      }),
+    ).toBe("LC-291a · Terminals, Grok is done");
+    expect(needsAnnouncement("LC-291a · Terminals", "claude")).toBe(
+      "LC-291a · Terminals: Claude Code needs your input",
+    );
+  });
+
+  it("is shown only while something runs, so a quit agent leaves no mark", () => {
+    const agent = { agent: "antigravity", status: "done" } as const;
+    expect(terminalState(summary({ running: false, agent }))).toEqual({
+      kind: "idle",
+    });
+    expect(
+      terminalState(summary({ running: true, command: "agy", agent })),
+    ).toEqual({ kind: "agent", agent: "antigravity", status: "done" });
+  });
+
+  it("waits for its first prompt as a running command", () => {
+    expect(
+      terminalState(
+        summary({
+          running: true,
+          command: "claude",
+          agent: { agent: "claude", status: null },
+        }),
+      ),
+    ).toEqual({ kind: "running", command: "claude" });
+  });
+
+  it("gives way to an ended shell", () => {
+    const state = terminalState(
+      summary({
+        exited: true,
+        exitCode: 0,
+        agent: { agent: "claude", status: "needsYou" },
+      }),
+    );
+    expect(state).toEqual({ kind: "exited", code: 0 });
+    expect(needsYou(state)).toBe(false);
   });
 });

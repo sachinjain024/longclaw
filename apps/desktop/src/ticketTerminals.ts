@@ -76,13 +76,13 @@ export function nameInTicketMenu(name: string, key: string): string {
  * The words a ticket's menu says a terminal is doing (copy deck
  * `ticket.term.attached.aria`, `{name}, {status}`), from what the host last
  * said of it (3.8): an ended shell with its code (`status.exited`), a running
- * command, or an idle prompt. The agent statuses arrive with their hooks
- * (6.1, 6.2). The menu says `exited 1` rather than the header's sentence,
+ * command, an agent's status (6.2), or an idle prompt. The menu says `exited 1` rather than the header's sentence,
  * whose Return belongs to the pane.
  */
 export function terminalStatusWords(
   summary:
-    | Pick<TerminalSummary, "exited" | "exitCode" | "running" | "command">
+    | (Pick<TerminalSummary, "exited" | "exitCode" | "running" | "command"> &
+        Partial<Pick<TerminalSummary, "agent">>)
     | undefined,
 ): string {
   const state = terminalState(summary);

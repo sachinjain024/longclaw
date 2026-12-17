@@ -298,6 +298,42 @@ impl Agent {
         Agent::ALL.into_iter().find(|agent| agent.name() == name)
     }
 
+    /// The command a person types to start it (spec § Agents, the table's
+    /// _Command_ column): how it is known in the foreground.
+    pub fn command(self) -> &'static str {
+        match self {
+            Agent::Claude => "claude",
+            Agent::Codex => "codex",
+            Agent::Grok => "grok",
+            Agent::Gemini => "gemini",
+            Agent::Antigravity => "agy",
+        }
+    }
+
+    /// The agent a foreground command line runs, when its program is one of
+    /// the agents' commands: `claude --resume s1` is Claude Code. Anything
+    /// else — a shell, `node`, a script — names no agent.
+    pub fn of_command(command: &str) -> Option<Agent> {
+        let program = command.split_whitespace().next()?;
+        let program = program.rsplit('/').next().unwrap_or(program);
+        Agent::ALL
+            .into_iter()
+            .find(|agent| agent.command() == program)
+    }
+
+    /// Whether this agent's hook can be believed about a terminal whose
+    /// foreground runs `foreground` (spec § Agents, 6.2): not when another
+    /// agent is in front. Grok reads Claude Code's hook files as well as its
+    /// own, so inside Grok LongClaw's Claude Code hook fires too, as `claude`;
+    /// the foreground says it is Grok's turn. Anything that is not an agent's
+    /// command — a shell after the agent quit, a `node` the host cannot name
+    /// — says nothing against the hook, and it is believed.
+    pub fn reports_on(self, foreground: Option<&str>) -> bool {
+        foreground
+            .and_then(Agent::of_command)
+            .is_none_or(|running| running == self)
+    }
+
     /// Whether a session of it can be resumed by its id. Antigravity's
     /// `agy --continue` resumes only the most recent conversation, so it
     /// reports status alone and its record keeps no session id.
@@ -468,6 +504,32 @@ mod tests {
 
     fn id(id: &str) -> TerminalId {
         TerminalId(id.into())
+    }
+
+    #[test]
+    fn an_agent_is_known_by_its_command_in_the_foreground() {
+        assert_eq!(Agent::of_command("claude"), Some(Agent::Claude));
+        assert_eq!(Agent::of_command("claude --resume s1"), Some(Agent::Claude));
+        assert_eq!(
+            Agent::of_command("/Users/me/.grok/bin/grok"),
+            Some(Agent::Grok)
+        );
+        assert_eq!(Agent::of_command("agy"), Some(Agent::Antigravity));
+        assert_eq!(Agent::of_command("zsh"), None);
+        assert_eq!(Agent::of_command("npm run dev"), None);
+        assert_eq!(Agent::of_command(""), None);
+    }
+
+    #[test]
+    fn a_hook_is_believed_unless_another_agent_is_in_front() {
+        // Grok runs LongClaw's Claude Code hook too: it is not Claude's turn.
+        assert!(!Agent::Claude.reports_on(Some("grok")));
+        assert!(Agent::Grok.reports_on(Some("grok")));
+        assert!(Agent::Claude.reports_on(Some("claude")));
+        // A shell after the agent quit, or a program the host cannot name.
+        assert!(Agent::Claude.reports_on(Some("zsh")));
+        assert!(Agent::Gemini.reports_on(Some("node /opt/gemini/cli.js")));
+        assert!(Agent::Codex.reports_on(None));
     }
 
     #[test]

@@ -18,6 +18,7 @@ use tauri::ipc::Channel;
 use tauri::State;
 
 use super::client::{launch_with_launchd, CreatedTerminal, HostClient, TerminalSummary};
+use super::hooks::{AgentHookRow, AgentHooks, AgentId};
 use super::store::{TerminalStore, TerminalStoreDocument};
 use super::{link_to_open, TerminalFrame};
 use crate::core::{AppError, AppResult, ErrorCode};
@@ -311,4 +312,24 @@ mod tests {
             );
         }
     }
+}
+
+/// Settings → Agents (LC-291a 6.2): every agent's hook checked and repaired
+/// as the pane opens, and where each stands.
+#[tauri::command]
+pub async fn agent_hooks_read(hooks: State<'_, Arc<AgentHooks>>) -> AppResult<Vec<AgentHookRow>> {
+    let hooks = hooks.inner().clone();
+    run_off_thread(move || Ok(hooks.repair())).await
+}
+
+/// An agent's switch in Settings → Agents (6.2): on adds its hook, off
+/// removes LongClaw's lines and keeps them out.
+#[tauri::command]
+pub async fn agent_hooks_set(
+    agent: AgentId,
+    on: bool,
+    hooks: State<'_, Arc<AgentHooks>>,
+) -> AppResult<Vec<AgentHookRow>> {
+    let hooks = hooks.inner().clone();
+    run_off_thread(move || hooks.set(agent, on)).await
 }

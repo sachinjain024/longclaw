@@ -62,6 +62,11 @@ export function ProjectRail(props: {
    * form's Cancel, which takes away the thing focus was on.
    */
   addRef?: RefObject<HTMLButtonElement | null>;
+  /**
+   * How many of each project's agents need you, by id (LC-291a 6.2): the
+   * tile's badge, and its name says so. Nothing else badges the rail.
+   */
+  needs?: ReadonlyMap<string, number>;
 }) {
   const appearance = useResolvedAppearance();
   const tileRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -207,6 +212,7 @@ export function ProjectRail(props: {
         {props.projects.map((item, index) => {
           const active = item.id === props.activeProjectId;
           const chord = props.chords.get(item.id);
+          const needs = props.needs?.get(item.id) ?? 0;
           return (
             <div
               key={item.id}
@@ -231,7 +237,7 @@ export function ProjectRail(props: {
                   "rail-tile",
                   !item.reachable && "unreachable",
                 )}
-                aria-label={tileLabel(item, chord)}
+                aria-label={tileLabel(item, chord, needs)}
                 aria-current={active ? "true" : undefined}
                 aria-keyshortcuts={keyshortcutsFor(chord, reorderable)}
                 title={item.name}
@@ -249,6 +255,14 @@ export function ProjectRail(props: {
                 >
                   {item.reachable ? projectInitial(item.name) : "⚠"}
                 </span>
+                {/* The count's words are in the tile's name. An unreachable
+                    tile's name has no room for them, so it shows none: its
+                    rows below still ring. */}
+                {needs > 0 && item.reachable && (
+                  <span className="rail-badge" aria-hidden="true">
+                    {needs}
+                  </span>
+                )}
               </button>
             </div>
           );
@@ -355,9 +369,15 @@ function PlusGlyph() {
 /**
  * A tile is one letter, so its name is said here (copy deck `rail.tile.aria`,
  * `rail.tile.unreachable`). The ⚠ has no room for the word beside it, so
- * _unreachable_ moves into the name. The agents-need-you count joins it in 3.8.
+ * _unreachable_ moves into the name. The count of its agents that need you
+ * joins it (6.2; `rail.tile.aria.needs`), as the badge's words.
  */
-function tileLabel(item: ProjectReference, chord: number | undefined) {
+function tileLabel(
+  item: ProjectReference,
+  chord: number | undefined,
+  needs = 0,
+) {
   if (!item.reachable) return `${item.name}, unreachable`;
-  return chord === undefined ? item.name : `${item.name}, ⌘${chord}`;
+  const named = chord === undefined ? item.name : `${item.name}, ⌘${chord}`;
+  return needs > 0 ? `${named}, ${needs} waiting for you` : named;
 }

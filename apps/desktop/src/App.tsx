@@ -474,6 +474,8 @@ export function App() {
       selectedRow,
       closing,
       closedCount,
+      needsCount,
+      needsSaid,
     },
     shells: {
       reattaching,
@@ -2712,7 +2714,18 @@ export function App() {
             onCreateProject={() => setQuickCreateOpen(true)}
             onOpenFolder={openFolderOrOfferCreate}
             addRef={railAddButton}
+            needs={needsCount}
           />
+        )}
+        {/* `live.needs` (LC-291a 6.2): an agent in any project has stopped
+            for you. Polite, because it never interrupts what you are
+            reading; keyed, so the same words said twice are said twice. */}
+        {TERMINALS && (
+          <div className="visually-hidden" aria-live="polite">
+            {needsSaid.text && (
+              <span key={needsSaid.count}>{needsSaid.text}</span>
+            )}
+          </div>
         )}
         <aside className={classes("side-panel", quickCreateOpen && "creating")}>
           {/* What the lockup used to be, answering a better question. The window's

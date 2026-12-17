@@ -15,6 +15,7 @@ const summary = (over: Partial<TerminalSummary> = {}): TerminalSummary => ({
   command: null,
   running: false,
   exitCode: null,
+  agent: null,
   ...over,
 });
 
