@@ -17,7 +17,9 @@ const RENEWED =
  * - **Dead** (LC-291a 3.9; review of scene I; copy deck `gone.dead`,
  *   `gone.close`): the shell ended while its project's folder could not be
  *   found, so it never starts again, here or anywhere else, and does not wait
- *   for the folder. Closing it is the one thing left to do.
+ *   for the folder. Closing it is the one thing left to do: _Close Pane_ while
+ *   the terminal is split (`gone.close.pane`, review of 5.1), which leaves the
+ *   live panes beside it, else _Close Terminal_.
  * - **Stopped** (4.2; scene H; `life.crash`, `life.crash.restart`,
  *   `life.crash.log`): the terminal host crashed while the app was open, and
  *   the shell went with it. The pane keeps the screen it last showed; the
@@ -48,6 +50,12 @@ export function TerminalBanner(props: {
   stopped?: boolean;
   /** A new shell after the app was closed (4.2), until dismissed. */
   renewed?: boolean;
+  /**
+   * The terminal is split (5.1): the dead banner's close is the pane's
+   * (`gone.close.pane`), so its live siblings stay.
+   */
+  split?: boolean;
+  /** The dead banner's close: the pane's while split, else the terminal's. */
   onClose: () => void;
   /** _Restart Shell_: a new shell in the stopped one's place. */
   onRestart?: () => void;
@@ -118,7 +126,7 @@ export function TerminalBanner(props: {
             className="secondary small"
             onClick={props.onClose}
           >
-            Close Terminal
+            {props.split ? "Close Pane" : "Close Terminal"}
           </button>
         </div>
       )}

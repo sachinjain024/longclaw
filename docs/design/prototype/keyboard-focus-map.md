@@ -338,9 +338,9 @@ This section is appended so that no cited line above it moves.
 - **Tabs** (3.4, built behind the flag): Board, then the terminals, in order.
   ⌃Tab / ⌃⇧Tab and ⇧⌘] / ⇧⌘[ cycle them, wrapping; ⌘K lists a _Tabs_ group.
   Board cannot be closed, and each project remembers the tab it was on.
-- **⌘D** splits the focused pane side by side, **⇧⌘D** stacked (5.1); ⌥⌘ +
-  arrows move between panes. Split Vertically, Split Horizontally and Close
-  are Tab stops in the header (3.4); Close is ⌘W's (3.6), the splits wait for 5.1.
+- **⌘D** splits the focused pane side by side, **⇧⌘D** stacked (5.1); the new
+  pane takes focus, ⌥⌘ + arrows move between panes, and a divider drags (no key).
+  The header's splits and Close are Tab stops (3.4); Close closes every pane (3.6).
 - **⌘W** closes the focused pane, and the terminal with its last pane. With a
   process running it asks first (_Close_ / _Cancel_, focus on Cancel). On Board
   it does nothing. _Close Window_ has no shortcut.
@@ -361,14 +361,14 @@ This section is appended so that no cited line above it moves.
   the app's), emptying the field restores the automatic name, and focus returns
   to the row. Leaving the field saves, and focus stays where it went.
 - **A pane's menu** opens on right-click: Copy, Paste, Select All and Clear
-  Terminal (3.3), then the splits and Close Pane with 5.1 and 3.6. Clear
+  Terminal (3.3), then the splits (5.1) and Close Pane (3.6). Clear
   Terminal is in ⌘K too, at the root, while a terminal is the open tab.
 - **The ticket's Terminal button** opens one menu (_New Terminal_, a rule, the
   ticket's open terminals) with the app's menu keys; the card's menu and ⌘K
   follow the same shape. Choosing a terminal focuses its pane, with the ticket
   panel docked beside it where the window allows.
-- **A dead shell in an unreachable project** (3.9) has one control, _Close
-  Terminal_, in its banner; `Return` starts nothing and `⇧Tab` reaches it.
+- **A dead shell in an unreachable project** (3.9) has one control in its banner,
+  _Close Terminal_, or _Close Pane_ in a split (5.1); `Return` starts nothing and `⇧Tab` reaches it.
 - **A docked ticket panel** (3.4) never closes on `Esc`: beside a terminal,
   `Esc` is the shell's and the panel's own fields'. **⌘L** closes it, from the
   panel or from the pane beside it, so ⌘L joins the keys a pane keeps. The

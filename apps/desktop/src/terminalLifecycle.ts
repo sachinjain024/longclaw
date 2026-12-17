@@ -7,6 +7,12 @@
  * Moved out of `App` whole, with no change in behaviour, so the panes and
  * splits of 5.1 have one place to grow; `App` keeps the layout, the dock and
  * where focus goes.
+ *
+ * With splits (5.1) a sidebar row holds one or more panes, each its own shell
+ * in the host. What is said of a shell — reconnecting, lost, stopped,
+ * host-less, renewed, dead, restarting, closing — names a pane; a row's name,
+ * ticket, place and status are its own, the status and automatic name read
+ * from the pane that has focus, as iTerm2's tab follows its focused pane.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -24,20 +30,34 @@ import { TERMINALS } from "./features";
 import { useMutationStore } from "./mutations";
 import { MISSING_TERMINAL_FOLDER } from "./ProjectColumn";
 import { useLongClawStore } from "./state";
+import { closeNeedsWarning, removalLines } from "./terminalClose";
 import {
-  closeNeedsWarning,
-  removalLines,
-  tabAfterClose,
-} from "./terminalClose";
+  neighbour,
+  withShare,
+  type PaneDirection,
+  type SplitDirection,
+  type SplitPath,
+  type TerminalLayout,
+} from "./terminalLayout";
 import { automaticName } from "./terminalNames";
 import { terminalState, type TerminalState } from "./terminalStatus";
 import {
+  focusedPaneOf,
   fromStoreDocument,
+  groupPaneIds,
+  idFloor,
   latestWriter,
+  layoutOf,
   notHeld,
+  panesOf,
   replaceTerminal,
+  rowOfPane,
+  splitTerminal as withSplit,
   storedTerminalIds,
   toStoreDocument,
+  withFocusedPane,
+  withLayout,
+  withoutPane,
   withStored,
   type ProjectTerminals,
   type TerminalPlace,
@@ -195,6 +215,20 @@ export function useTerminalLifecycle({
       terminalsNow.current = next;
       setTerminalsState(next);
     },
+    [],
+  );
+  /**
+   * Every new shell (a new terminal, a split, a restart, a relaunch) is
+   * numbered above every id a row or pane names now (5.1): a host that
+   * adopted none of them counts from `t1` again, and a relaunch's fresh ids
+   * would otherwise land on the stale ones they are replacing.
+   */
+  const startShell = useCallback(
+    (
+      projectId: string,
+      size: { cols: number; rows: number },
+      ticket?: string,
+    ) => createTerminal(projectId, size, ticket, idFloor(terminalsNow.current)),
     [],
   );
   /**
@@ -401,7 +435,7 @@ export function useTerminalLifecycle({
       for (const [projectId, group] of Object.entries(current)) {
         const owner = projects.find((one) => one.id === projectId);
         if (!owner || owner.reachable) continue;
-        const ended = group.ids.filter(
+        const ended = groupPaneIds(group).filter(
           (id) => summaries.get(id)?.exited && !group.dead?.includes(id),
         );
         if (ended.length === 0) continue;
@@ -413,23 +447,37 @@ export function useTerminalLifecycle({
       return next;
     });
   }, [projects, summaries]);
+  /** One pane's shell, as its banner and its row read it. */
+  const paneState = useCallback(
+    (id: string) =>
+      rowState(
+        summaries.get(id),
+        unreachable || Boolean(tabs?.dead?.includes(id)),
+        stoppedIds.has(id) || hostlessIds.has(id),
+      ),
+    [summaries, unreachable, tabs, stoppedIds, hostlessIds],
+  );
   const terminalRows = useMemo(
     () =>
       (tabs?.ids ?? []).map((id) => {
-        const automatic = automaticFor(tabs, id, summaries.get(id));
+        // The row reads as its focused pane does (5.1).
+        const focused = focusedPaneOf(tabs, id);
+        const automatic = automaticFor(tabs, id, summaries.get(focused));
         const ticket = tabs?.tickets?.[id];
         const row = ticket
           ? tickets.find((one) => one.key === ticket)
           : undefined;
+        const layout = layoutOf(tabs, id);
+        const panes = panesOf(tabs, id);
         return {
           id,
           automatic,
           name: tabs?.names?.[id] ?? automatic,
-          state: rowState(
-            summaries.get(id),
-            unreachable || Boolean(tabs?.dead?.includes(id)),
-            stoppedIds.has(id) || hostlessIds.has(id),
-          ),
+          state: paneState(focused),
+          layout,
+          focused,
+          /** Each pane's shell (5.1): its state, for its own banner. */
+          panes: panes.map((pane) => ({ id: pane, state: paneState(pane) })),
           ticket,
           base:
             ticket && row?.state === "indexed"
@@ -437,7 +485,7 @@ export function useTerminalLifecycle({
               : undefined,
         };
       }),
-    [tabs, summaries, tickets, unreachable, stoppedIds, hostlessIds],
+    [tabs, summaries, tickets, unreachable, paneState],
   );
   const selectedRow = terminalRows.find((row) => row.id === selectedTerminal);
   const renameTerminal = useCallback(
@@ -493,11 +541,7 @@ export function useTerminalLifecycle({
       const projectId = project.id;
       // Start at xterm's default size. Its first fit resizes the PTY.
       const size = { cols: 80, rows: 24 };
-      void (
-        from
-          ? createTerminal(projectId, size, from.key)
-          : createTerminal(projectId, size)
-      ).then(
+      void startShell(projectId, size, from?.key).then(
         ({ id }) => {
           // Removed while its shell was starting (3.9): no row would show it,
           // and removing a project stops its shells.
@@ -523,7 +567,11 @@ export function useTerminalLifecycle({
                 // an emptied rename gives back, so both names count as taken.
                 (group?.ids ?? []).flatMap((one) => [
                   ...(group?.names?.[one] ? [group.names[one]] : []),
-                  automaticFor(group, one, summariesNow.current.get(one)),
+                  automaticFor(
+                    group,
+                    one,
+                    summariesNow.current.get(focusedPaneOf(group, one)),
+                  ),
                 ]),
               );
             return {
@@ -551,7 +599,7 @@ export function useTerminalLifecycle({
         },
       );
     },
-    [project, setError],
+    [project, setError, startShell],
   );
   const newTerminal = useCallback(() => startTerminal(), [startTerminal]);
   /**
@@ -594,8 +642,8 @@ export function useTerminalLifecycle({
       // As last changed, not as the render that handed out this callback
       // saw them: a Return can land after the terminal has closed.
       const group = terminalsNow.current[projectId];
-      if (!group?.ids.includes(id) || group.dead?.includes(id))
-        return undefined;
+      const row = rowOfPane(group, id);
+      if (row === undefined || group?.dead?.includes(id)) return undefined;
       // Read now rather than from the render that made this callback: a
       // Return pressed as the folder goes must not start a shell (3.9).
       const reachable = useLongClawStore
@@ -608,12 +656,11 @@ export function useTerminalLifecycle({
         return undefined;
       }
       restartingIds.current.add(id);
-      const ticket = group.tickets?.[id];
+      // A split's every pane carries its terminal's ticket (5.1).
+      const ticket = group?.tickets?.[row];
       const size = { cols: 80, rows: 24 };
       try {
-        const { id: fresh } = await (ticket
-          ? createTerminal(projectId, size, ticket)
-          : createTerminal(projectId, size));
+        const { id: fresh } = await startShell(projectId, size, ticket);
         if (closingIds.current.has(id) || closedIds.current.has(id)) {
           // Closed while the new shell was starting: nothing shows it.
           void closeTerminal(fresh).catch(() => {});
@@ -621,7 +668,7 @@ export function useTerminalLifecycle({
         }
         setTerminals((current) => {
           const owner = current[projectId];
-          if (!owner?.ids.includes(id)) return current;
+          if (rowOfPane(owner, id) === undefined || !owner) return current;
           return {
             ...current,
             [projectId]: replaceTerminal(owner, id, fresh),
@@ -630,7 +677,7 @@ export function useTerminalLifecycle({
         // `setTerminals` applies at once, so the ref says whether the new
         // shell took the row. If the row went meanwhile, nothing shows it,
         // and the ended one was closed with its row.
-        if (!terminalsNow.current[projectId]?.ids.includes(fresh)) {
+        if (rowOfPane(terminalsNow.current[projectId], fresh) === undefined) {
           void closeTerminal(fresh).catch(() => {});
           return undefined;
         }
@@ -649,11 +696,32 @@ export function useTerminalLifecycle({
         closedIds.current.delete(id);
       }
     },
-    [setTerminals, setError, hostHolds, forgetShell],
+    [setTerminals, setError, hostHolds, forgetShell, startShell],
   );
-  const restartTerminal = useCallback(
+  /** A new shell in one pane's place: its banner's _Restart Shell_. */
+  const restartPane = useCallback(
     (id: string): Promise<string | undefined> =>
       project ? replaceShell(project.id, id) : Promise.resolve(undefined),
+    [project, replaceShell],
+  );
+  /**
+   * A row's _Restart Shell_: its focused pane's, which is the one its status
+   * says ended (5.1). Answers the row's id once the new shell has its place:
+   * an unsplit row takes the new shell's id, as in 3.8, and a split keeps
+   * its own.
+   */
+  const restartTerminal = useCallback(
+    async (row: string): Promise<string | undefined> => {
+      if (!project) return undefined;
+      const projectId = project.id;
+      const fresh = await replaceShell(
+        projectId,
+        focusedPaneOf(terminalsNow.current[projectId], row),
+      );
+      return fresh === undefined
+        ? undefined
+        : rowOfPane(terminalsNow.current[projectId], fresh);
+    },
     [project, replaceShell],
   );
   /**
@@ -664,9 +732,9 @@ export function useTerminalLifecycle({
   const restartLive = useCallback(
     (id: string) => {
       if (lost.has(id)) return;
-      void restartTerminal(id);
+      void restartPane(id);
     },
-    [lost, restartTerminal],
+    [lost, restartPane],
   );
   /**
    * What the host lost while the app was closed (4.2; ticket § Surviving
@@ -696,7 +764,7 @@ export function useTerminalLifecycle({
         continue;
       }
       const group = terminalsNow.current[projectId];
-      if (!group?.ids.includes(id)) {
+      if (rowOfPane(group, id) === undefined || !group) {
         settled(id);
         continue;
       }
@@ -719,7 +787,7 @@ export function useTerminalLifecycle({
       void replaceShell(projectId, id).then((fresh) => {
         relaunching.current.delete(id);
         if (fresh) renewed.change([fresh]);
-        else if (terminalsNow.current[projectId]?.ids.includes(id)) {
+        else if (rowOfPane(terminalsNow.current[projectId], id) !== undefined) {
           stopped.change([id]);
           unstarted.change([id]);
         }
@@ -785,8 +853,9 @@ export function useTerminalLifecycle({
             .getState()
             .projects.find((one) => one.id === projectId);
           if (owner?.reachable !== false) continue;
+          const panes = groupPaneIds(group);
           const dead = gone.filter(
-            (id) => group.ids.includes(id) && !group.dead?.includes(id),
+            (id) => panes.includes(id) && !group.dead?.includes(id),
           );
           if (dead.length === 0) continue;
           next = {
@@ -878,12 +947,25 @@ export function useTerminalLifecycle({
     (projectId: string) => {
       if (!TERMINALS) return undefined;
       const group = terminals[projectId];
-      return removalLines(
-        group?.ids ?? [],
-        summaries,
-        (id) =>
-          group?.names?.[id] ?? automaticFor(group, id, summaries.get(id)),
-      );
+      // A row once, by the pane that says most: one running something, or
+      // else one still live (5.1).
+      const shown = new Map<string, string>();
+      const panes = (group?.ids ?? []).map((row) => {
+        const all = panesOf(group, row);
+        const pane =
+          all.find((one) => closeNeedsWarning(summaries.get(one))) ??
+          all.find((one) => !summaries.get(one)?.exited) ??
+          all[0];
+        shown.set(pane, row);
+        return pane;
+      });
+      return removalLines(panes, summaries, (pane) => {
+        const row = shown.get(pane) ?? pane;
+        return (
+          group?.names?.[row] ??
+          automaticFor(group, row, summaries.get(focusedPaneOf(group, row)))
+        );
+      });
     },
     [terminals, summaries],
   );
@@ -908,7 +990,7 @@ export function useTerminalLifecycle({
         delete rest[projectId];
         return rest;
       });
-      for (const id of group.ids) {
+      for (const id of groupPaneIds(group)) {
         if (closingIds.current.has(id)) continue;
         if (restartingIds.current.has(id)) closedIds.current.add(id);
         if (!hostHolds(id)) continue;
@@ -924,92 +1006,262 @@ export function useTerminalLifecycle({
    * host is asked at the press, so a job started a moment ago counts. What
    * is closed leaves its project's list and its name, and the tab moves to
    * the terminal that took its place, or to Board.
+   *
+   * With splits (5.1) ⌘W and _Close Pane_ close one pane, asking _Close this
+   * pane?_ when it runs anything, and a terminal's last pane closes the
+   * terminal. The header's and the row's _Close Terminal_ close every pane,
+   * asking when any of them runs anything.
    */
-  const [closing, setClosing] = useState<{ id: string; name: string }>();
+  const [closing, setClosing] = useState<{
+    /** The row. */
+    id: string;
+    name: string;
+    /** The panes going: one for a pane's close, every one for the row's. */
+    panes: readonly string[];
+    /** Whether the warning is a pane's (`close.title.pane`). */
+    pane: boolean;
+  }>();
   /** Bumped by each close, for the effect below to move focus after it. */
   const [closedCount, setClosedCount] = useState(0);
   const finishClose = useCallback(
-    (id: string) => {
-      const projectId = Object.keys(terminals).find((key) =>
-        terminals[key].ids.includes(id),
+    (panes: readonly string[]) => {
+      const projectId = Object.keys(terminalsNow.current).find((key) =>
+        panes.some(
+          (id) => rowOfPane(terminalsNow.current[key], id) !== undefined,
+        ),
       );
       // A shell the host no longer holds (4.2) has nothing to stop there.
-      void (hostHolds(id) ? closeTerminal(id) : Promise.resolve())
-        .then(
-          () => {
+      // Each pane is settled on its own (5.1): one the host refused to close
+      // keeps its place, and the ones it did close leave the row, so the
+      // sidebar never holds a shell the host has already dropped.
+      void Promise.allSettled(
+        panes.map((id) => (hostHolds(id) ? closeTerminal(id) : undefined)),
+      )
+        .then((results) => {
+          const gone = panes.filter(
+            (_, index) => results[index].status === "fulfilled",
+          );
+          const refused = results.find(
+            (result): result is PromiseRejectedResult =>
+              result.status === "rejected",
+          );
+          if (refused) setError(normalizeError(refused.reason));
+          if (gone.length === 0) return;
+          for (const id of gone) {
             if (restartingIds.current.has(id)) closedIds.current.add(id);
             forgetShell(id);
-            setTerminals((current) => {
-              const owner = projectId && current[projectId];
-              if (!projectId || !owner) return current;
-              const names = { ...owner.names };
-              delete names[id];
-              const linked = { ...owner.tickets };
-              delete linked[id];
-              const ticketNames = { ...owner.ticketNames };
-              delete ticketNames[id];
-              return {
-                ...current,
-                [projectId]: {
-                  ids: owner.ids.filter((one) => one !== id),
-                  selected: tabAfterClose(owner.ids, id, owner.selected),
-                  names,
-                  tickets: linked,
-                  ticketNames,
-                  dead: owner.dead?.filter((one) => one !== id),
-                },
-              };
-            });
-            setClosedCount((count) => count + 1);
-          },
-          (error) => setError(normalizeError(error)),
-        )
-        .finally(() => closingIds.current.delete(id));
+          }
+          setTerminals((current) => {
+            const owner = projectId && current[projectId];
+            if (!projectId || !owner) return current;
+            let next = owner;
+            for (const id of gone) next = withoutPane(next, id);
+            return { ...current, [projectId]: next };
+          });
+          setClosedCount((count) => count + 1);
+        })
+        .finally(() => {
+          for (const id of panes) closingIds.current.delete(id);
+        });
     },
-    [terminals, setError, hostHolds, forgetShell],
+    [setError, hostHolds, forgetShell, setTerminals],
   );
-  const requestClose = useCallback(
-    (id: string) => {
-      if (!TERMINALS || closingIds.current.has(id)) return;
-      closingIds.current.add(id);
+  /** Asks first when any of `panes` runs anything, then closes them. */
+  const closeAsking = useCallback(
+    (row: string, panes: readonly string[], pane: boolean) => {
+      if (!TERMINALS || panes.some((id) => closingIds.current.has(id))) return;
+      for (const id of panes) closingIds.current.add(id);
       // Nothing runs on a shell the host no longer holds (4.2).
-      if (!hostHolds(id)) {
-        finishClose(id);
+      const asked = panes.filter(hostHolds);
+      if (asked.length === 0) {
+        finishClose(panes);
         return;
       }
-      const row = terminalRows.find((one) => one.id === id);
+      const shown = terminalRows.find((one) => one.id === row);
       void listTerminals().then(
         (list) => {
-          const summary = list.find((one) => one.id === id);
-          if (closeNeedsWarning(summary))
-            setClosing({ id, name: row?.name ?? automaticName(summary) });
-          else finishClose(id);
+          const running = asked.some((id) =>
+            closeNeedsWarning(list.find((one) => one.id === id)),
+          );
+          if (running)
+            setClosing({
+              id: row,
+              name:
+                shown?.name ??
+                automaticName(list.find((one) => one.id === asked[0])),
+              panes,
+              pane,
+            });
+          else finishClose(panes);
         },
         (error) => {
-          closingIds.current.delete(id);
+          for (const id of panes) closingIds.current.delete(id);
           setError(normalizeError(error));
         },
       );
     },
     [finishClose, setError, terminalRows, hostHolds],
   );
+  /** The header's and the row's _Close Terminal_: every pane of `row`. */
+  const requestClose = useCallback(
+    (row: string) => {
+      const group = Object.values(terminalsNow.current).find((one) =>
+        one.ids.includes(row),
+      );
+      if (!group) return;
+      closeAsking(row, panesOf(group, row), false);
+    },
+    [closeAsking],
+  );
+  /**
+   * ⌘W and _Close Pane_ (5.1): one pane, or the terminal when it is the
+   * last, which then asks as the terminal's close does.
+   */
+  const requestClosePane = useCallback(
+    (id: string) => {
+      const group = Object.values(terminalsNow.current).find(
+        (one) => rowOfPane(one, id) !== undefined,
+      );
+      const row = rowOfPane(group, id);
+      if (!group || row === undefined) return;
+      const single = panesOf(group, row).length === 1;
+      closeAsking(row, [id], !single);
+    },
+    [closeAsking],
+  );
   /** The warning's Cancel: the terminal stays, and can be closed again. */
-  const cancelClose = useCallback((id: string) => {
-    closingIds.current.delete(id);
-    setClosing(undefined);
+  const cancelClose = useCallback(() => {
+    setClosing((current) => {
+      for (const id of current?.panes ?? []) closingIds.current.delete(id);
+      return undefined;
+    });
   }, []);
   /** The renewed note's dismissal (4.2). */
   const dismissRenewed = useCallback(
     (id: string) => renewed.change([], [id]),
     [renewed],
   );
-  /** The warning's Close: the terminal goes. */
-  const confirmClose = useCallback(
-    (id: string) => {
-      setClosing(undefined);
-      finishClose(id);
+  /** The warning's Close: the terminal, or the pane, goes. */
+  const confirmClose = useCallback(() => {
+    if (!closing) return;
+    setClosing(undefined);
+    finishClose(closing.panes);
+  }, [closing, finishClose]);
+  /**
+   * ⌘D and ⇧⌘D, the header's buttons and the menus' _Split Vertically_ and
+   * _Split Horizontally_ (5.1): a new shell in the project root, beside the
+   * pane that has focus in `row` (the open terminal when none is named),
+   * carrying the terminal's ticket. It takes focus, and the terminal the
+   * tab. A project whose folder is missing splits nothing (3.9).
+   */
+  const splittingIds = useRef(new Set<string>());
+  const splitTerminal = useCallback(
+    (direction: SplitDirection, row?: string) => {
+      if (!TERMINALS || !project) return;
+      const projectId = project.id;
+      const target = row ?? terminalsNow.current[projectId]?.selected;
+      const group = terminalsNow.current[projectId];
+      if (target === undefined || !group?.ids.includes(target)) return;
+      if (!project.reachable) {
+        useMutationStore
+          .getState()
+          .raise({ message: MISSING_TERMINAL_FOLDER, tone: "danger" });
+        return;
+      }
+      // One split at a time per terminal: a held chord is one split.
+      if (splittingIds.current.has(target)) return;
+      splittingIds.current.add(target);
+      const ticket = group.tickets?.[target];
+      const size = { cols: 80, rows: 24 };
+      void startShell(projectId, size, ticket)
+        .then(
+          ({ id: fresh }) => {
+            let placed = false;
+            setTerminals((current) => {
+              const owner = current[projectId];
+              if (!owner?.ids.includes(target)) return current;
+              placed = true;
+              // The pane with focus now, not at the press: it may have closed.
+              const split = withSplit(
+                owner,
+                target,
+                focusedPaneOf(owner, target),
+                fresh,
+                direction,
+              );
+              return {
+                ...current,
+                [projectId]: { ...split, selected: target },
+              };
+            });
+            // Closed, or its project removed, while the shell was starting.
+            if (!placed) void closeTerminal(fresh).catch(() => {});
+            else if (useLongClawStore.getState().activeProjectId === projectId)
+              setError(undefined);
+          },
+          (error) => {
+            if (useLongClawStore.getState().activeProjectId === projectId)
+              setError(normalizeError(error));
+          },
+        )
+        .finally(() => splittingIds.current.delete(target));
     },
-    [finishClose],
+    [project, setTerminals, setError, startShell],
+  );
+  /** A pane takes focus within its terminal: a click, or ⌥⌘ + an arrow. */
+  const focusPane = useCallback(
+    (row: string, id: string) => {
+      if (!activeProjectId) return;
+      setTerminals((current) => {
+        const group = current[activeProjectId];
+        if (!group || !panesOf(group, row).includes(id)) return current;
+        const next = withFocusedPane(group, row, id);
+        return next === group
+          ? current
+          : { ...current, [activeProjectId]: next };
+      });
+    },
+    [activeProjectId, setTerminals],
+  );
+  /**
+   * ⌥⌘ + an arrow (5.1): the pane beside the open terminal's focused one, on
+   * that side, takes focus. Answers it, or nothing at the area's edge.
+   */
+  const movePaneFocus = useCallback(
+    (direction: PaneDirection): string | undefined => {
+      if (!activeProjectId) return undefined;
+      const group = terminalsNow.current[activeProjectId];
+      const row = group?.selected;
+      if (row === undefined || !group?.ids.includes(row)) return undefined;
+      const next = neighbour(
+        layoutOf(group, row),
+        focusedPaneOf(group, row),
+        direction,
+      );
+      if (next !== undefined) focusPane(row, next);
+      return next;
+    },
+    [activeProjectId, focusPane],
+  );
+  /** A divider's drag (5.1): the split at `path` in `row` takes `share`. */
+  const resizeSplit = useCallback(
+    (row: string, path: SplitPath, share: number) => {
+      if (!activeProjectId) return;
+      setTerminals((current) => {
+        const group = current[activeProjectId];
+        if (!group?.ids.includes(row)) return current;
+        const layout: TerminalLayout = withShare(
+          layoutOf(group, row),
+          path,
+          share,
+        );
+        return {
+          ...current,
+          [activeProjectId]: withLayout(group, row, layout),
+        };
+      });
+    },
+    [activeProjectId, setTerminals],
   );
   return {
     /** The open project, and whether its folder answered. */
@@ -1046,14 +1298,20 @@ export function useTerminalLifecycle({
       newTerminal,
       dismissRenewed,
       restartTerminal,
+      restartPane,
       restartLive,
       paneLost,
       showLog,
       removalTerminals,
       stopProjectTerminals,
       requestClose,
+      requestClosePane,
       cancelClose,
       confirmClose,
+      splitTerminal,
+      focusPane,
+      movePaneFocus,
+      resizeSplit,
     },
   };
 }

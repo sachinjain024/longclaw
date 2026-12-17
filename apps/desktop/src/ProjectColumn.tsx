@@ -1,4 +1,5 @@
 import { TerminalList, type TerminalRow } from "./TerminalList";
+import type { SplitDirection } from "./terminalLayout";
 import { ViewGlyph } from "./ViewGlyph";
 
 export const MISSING_TERMINAL_FOLDER =
@@ -28,6 +29,8 @@ export function ProjectColumn(props: {
   onOpenTicket: (id: string, key: string) => void;
   /** An ended shell's row menu, _Restart Shell_ (3.8). */
   onRestartTerminal: (id: string) => Promise<string | undefined>;
+  /** A row menu's _Split Vertically_ and _Split Horizontally_ (5.1). */
+  onSplitTerminal?: (id: string, direction: SplitDirection) => void;
 }) {
   const refusal = props.unreachable ? MISSING_TERMINAL_FOLDER : undefined;
   function board() {
@@ -87,6 +90,7 @@ export function ProjectColumn(props: {
             onClose={props.onCloseTerminal}
             onOpenTicket={props.onOpenTicket}
             onRestart={props.onRestartTerminal}
+            onSplit={props.onSplitTerminal}
           />
         ) : (
           <>

@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-16T15:17:04.846Z
+updated_at: 2026-12-17T03:36:34.980Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -144,7 +144,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - Live shells keep running and stay visible.
   - New terminals are disabled: _Locate the project's folder to open a terminal_.
   - After _Locate…_, existing shells stay where they are and new ones use the new root.
-  - **A shell that ends while the project is unreachable is dead** (settled in review of scene I). It never restarts somewhere else and does not wait for the folder. Its banner reads _This shell has ended, and its project's folder can't be found._ with _Close Terminal_, and its header drops _Press Return to start a new one_. The same holds after a logout or reboot.
+  - **A shell that ends while the project is unreachable is dead** (settled in review of scene I). It never restarts somewhere else and does not wait for the folder. Its banner reads _This shell has ended, and its project's folder can't be found._ with _Close Pane_ while the terminal is split (closing that pane alone, so its live siblings stay; settled in review of 5.1) and _Close Terminal_ otherwise, and its header drops _Press Return to start a new one_. The same holds after a logout or reboot.
 
 ## Shell and environment
 
@@ -304,7 +304,7 @@ The prototype review ran on PR #113 and settled on 2026-12-03 with all twelve sc
   - There is one adapter per agent: Claude Code, Codex, Grok and Gemini CLI. Antigravity gets status only, and Cursor gets no hook until its support is confirmed.
 - **H · Restart, crash, update.** Approved as proposed.
 - **I · Projects that move or go away.**
-  - A shell that ends while its project is unreachable is dead, and its banner offers _Close Terminal_ rather than waiting for Locate.
+  - A shell that ends while its project is unreachable is dead, and its banner offers _Close Pane_ in a split (that pane alone) or _Close Terminal_ otherwise, rather than waiting for Locate (the split case settled in review of 5.1).
   - Removing a project stays in Settings. The dialog reads _Project files and tickets live in the directory. You can open the project anytime later._ and, with terminals, _The following active terminals will get closed:_.
 - **J · Edges.** Approved as proposed.
 - **K · Open questions.** Variant A for both: the + on the Terminals heading, and split and close as icon buttons in the terminal header.
@@ -315,7 +315,7 @@ The prototype review ran on PR #113 and settled on 2026-12-03 with all twelve sc
 
 ## Copy deck
 
-The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (approved 2026-12-16) and one refusal added in 3.7 (approved 2026-12-16), two status rows added in 3.8 (approved 2026-12-16) and two rows added in 3.9 (approved 2026-12-16) and one toast added in 4.1 (`life.store.failed`, **not yet approved**: its copy needs the user's approval before the flag lifts, checklist 4.1a), and in 4.2 a changed `life.reboot.shell` and one new error, `life.crash.log.nohome` (**not yet approved**, checklist 4.2a), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
+The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (approved 2026-12-16) and one refusal added in 3.7 (approved 2026-12-16), two status rows added in 3.8 (approved 2026-12-16) and two rows added in 3.9 (approved 2026-12-16) and one toast added in 4.1 (`life.store.failed`, **not yet approved**: its copy needs the user's approval before the flag lifts, checklist 4.1a), and in 4.2 a changed `life.reboot.shell` and one new error, `life.crash.log.nohome` (**not yet approved**, checklist 4.2a), and one button added in 5.1's review (`gone.close.pane`, approved 2026-12-17), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
 
 | id | kind | where | text | status |
 | --- | --- | --- | --- | --- |
@@ -468,7 +468,8 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `life.handover.action` | button | Handover banner | Restart Terminals | new |
 | `gone.newterm` | refusal | Disabled + beside Terminals, unreachable project | Locate the project's folder to open a terminal | new |
 | `gone.dead` | banner | A terminal whose shell ended while its project is unreachable | This shell has ended, and its project's folder can't be found. | new |
-| `gone.close` | button | Dead-shell banner | Close Terminal | new |
+| `gone.close` | button | Dead-shell banner, a terminal with one pane | Close Terminal | new |
+| `gone.close.pane` | button | Dead-shell banner, a pane of a split terminal: closes that pane alone (added in review of 5.1, approved 2026-12-17) | Close Pane | new |
 | `gone.locate` | button | Unreachable banner | Locate… | existing |
 | `remove.title` | dialog title | Removing a project that has terminals | Remove “{name}” from LongClaw? | existing |
 | `remove.body` | dialog body | Remove project (ConfirmDialog.tsx, RemoveProjectConfirm) | Project files and tickets live in the directory. You can open the project anytime later. | changed |
@@ -516,7 +517,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 4.3 Restart: probe:terminal restart case; perf:terminal reattach of 20 terminals, and typing latency now that a pane sends input one command at a time (batch input if it shows; PR #125) <!-- longclaw:item=ck_b5c96ca0 -->
 - [ ] 4.3a Restart: attach the shown pane first and the hidden ones after its snapshot is drawn, so a relaunch with 20 terminals paints the shown one within 750 ms (alone it painted in 153 ms; beside 19 hidden panes, each parsing a 2.7 MB Channel message and its snapshot on the main thread, about 1.3 s: it tracks the pane count, not the frame rate); confirm with perf:terminal at 60 Hz, as 4.3's run was at 30 Hz in Low Power Mode <!-- longclaw:item=ck_d0b99a40 -->
 - [x] 4.4 Terminals: move the terminal lifecycle out of App.tsx into a useTerminalLifecycle hook (store read and write, reattach, relaunch, lost and stopped shells, restart and close; 3.6–4.2 code, about 376 lines from 4.2 alone), with no change in behaviour, before 5.1 adds splits (deferred from PR #146's review) <!-- longclaw:item=ck_4671a73e -->
-- [ ] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers; split layout, sizes and focused pane kept in the TerminalStore (a split layout kind beside 4.1's pane) and restored on launch (moved from 4.1); note a pre-5.1 build moves a store holding splits aside <!-- longclaw:item=ck_401f4b87 -->
+- [x] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers; split layout, sizes and focused pane kept in the TerminalStore (a split layout kind beside 4.1's pane) and restored on launch (moved from 4.1); note a pre-5.1 build moves a store holding splits aside <!-- longclaw:item=ck_401f4b87 -->
 - [ ] 6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only; the host keeps each terminal's agent status (needs you, working, done) from its events and lists it (moved from 3.8) <!-- longclaw:item=ck_269e6b8f -->
 - [ ] 6.2 Agents: one hook adapter per agent (Claude Code, Codex, Grok, Gemini CLI; Antigravity status only); install automatically; verify and repair on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches; clean removal; the row and header statuses needs you (filled bell, row outlined and washed in the human accent), working (turning dotted circle) and done (check in a ring), live.needs, and the rail's needs-you badge (moved from 3.8) <!-- longclaw:item=ck_05b350be -->
 - [ ] 6.3 Agents: automatic resume after logout/reboot; the crash banner's Resume {agent}, offered where the host holds a live record for the stopped terminal (moved from 4.2); probe:terminal agent-resume case <!-- longclaw:item=ck_9129f9d1 -->
@@ -526,6 +527,8 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 8.2 Launch: changelog entry, blog post, landing-page changes, and the terminals docs page explaining the agent hooks <!-- longclaw:item=ck_8518265c -->
 - [ ] 8.3 Launch: flip the flag defaults and delete the flag; perf:terminal numbers quoted <!-- longclaw:item=ck_c199e6ab -->
 - [ ] 8.4 Close the review, last on the PR once the spec and every slice have landed: delete docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html and move its README entry to the past prototypes, naming the last commit that holds the file <!-- longclaw:item=ck_6ac0b6f8 -->
+- [ ] 9.1 #149 Nit: terminalChordsAct already requires selectedTerminal, so the guard at App.tsx:1108 checks it twice, and the inline comment at :1089-1091 repeats the helper's JSDoc <!-- longclaw:item=ck_5eda6dd8 -->
+- [ ] 9.2 #149 Consider: before readTerminalStore answers, startShell (terminalLifecycle.ts:231) works out the floor without the stored rows, so a terminal started right after a reboot can get an id the store still names and be merged into a stored row by withStored (terminalStore.ts:376-402); gate new terminal, split and restart on storeLoaded, or include the stored ids in the floor <!-- longclaw:item=ck_db6d228c -->
 
 ## Ticket References
 
@@ -2837,6 +2840,70 @@ changes:
   - field: checklist.ck_4671a73e.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1f84f077
+kind: update
+occurred_at: 2026-12-16T17:00:55.140Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_401f4b87.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+5.1 built behind the terminals flag. ⌘D splits the open terminal's focused pane side by side and ⇧⌘D stacks it, each new pane its own shell in the host (LONGCLAW_TICKET carried on a ticket terminal) taking focus; the header's Split Vertically / Split Horizontally buttons, the row menu's and the pane menu's Split rows do the same. ⌥⌘ + arrows move between panes and hold at the edge; a click or Tab into a pane focuses it. Dividers drag (pointer only; no key resizes a pane, so a divider is not a Tab stop and is hidden from screen readers). ⌘W and Close Pane close the focused pane (Close this pane? / Close Pane when it runs anything), the terminal with its last; the header's and the row's Close Terminal close every pane, asking when any runs anything, and carry ⌘W only while the terminal has one pane. Panes are placed by share in one box, so a split or a close never remounts a shell's view. A row reads as its focused pane (name, status); each pane has its own banner (reconnecting, stopped, renewed, dead). TerminalStore: a split layout kind beside 4.1's pane (direction, share, first, second), a split terminal's focused pane, and a dead pane other than the row's own on its leaf; an unsplit terminal is written exactly as 4.1 wrote it and the version stays 1, so a pre-5.1 build reads a store without splits as before and moves one holding a split aside as terminals.invalid.json (spec § Modules). Restored on launch: each pane reattaches or relaunches on its own. a11y:audit gains A18 (splits from the keyboard); keyboard-focus-map.md:341-343 and 363 replaced in place. No new copy: every string is in the settled deck.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5c1e0a27
+kind: update
+occurred_at: 2026-12-17T02:02:02.000Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+5.1, review round 1 point 2, settled by the user as option (b): while a terminal is split, a dead pane's banner offers Close Pane (new deck row gone.close.pane, a button), which closes that pane alone through ⌘W's pane close, so its live siblings stay and the split collapses as it does for ⌘W; an unsplit terminal's banner keeps Close Terminal (gone.close). § Projects, review of scene I and the deck updated to match.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_624c54cd
+kind: update
+occurred_at: 2026-12-17T03:23:25.706Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_5eda6dd8.added
+    to: "9.1 #149 Nit: terminalChordsAct already requires selectedTerminal, so the guard at App.tsx:1108 checks it twice, and the inline comment at :1089-1091 repeats the helper's JSDoc"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_63609c5e
+kind: update
+occurred_at: 2026-12-17T03:36:34.980Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_db6d228c.added
+    to: "9.2 #149 Consider: before readTerminalStore answers, startShell (terminalLifecycle.ts:231) works out the floor without the stored rows, so a terminal started right after a reboot can get an id the store still names and be merged into a stored row by withStored (terminalStore.ts:376-402); gate new terminal, split and restart on storeLoaded, or include the stored ids in the floor"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

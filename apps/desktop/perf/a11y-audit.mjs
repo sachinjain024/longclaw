@@ -24,7 +24,7 @@
  *   npm run a11y:audit                 # rows A1–A9, over the release build's sidebar
  *   npm run a11y:audit -- --only=A3    # one row while it is being written
  *   npm run a11y:audit -- --self-test  # break the build, expect the rows to fail
- *   npm run a11y:audit:terminals       # A10–A17, over a build with the terminals flag on
+ *   npm run a11y:audit:terminals       # A10–A18, over a build with the terminals flag on
  */
 
 import { mkdirSync } from "node:fs";
@@ -56,13 +56,13 @@ const TICKETS = Number(argument("tickets", "600"));
  * The npm script builds and runs in one environment, so the variable that
  * turned the flag on for `vite build` is the one read here. A flag-on build
  * has the rail where A2 and A8 walk the Starred and Local rows, so it runs its
- * own rows, A10 to A17, and a flag-off build runs the rest.
+ * own rows, A10 to A18, and a flag-off build runs the rest.
  */
 const TERMINALS_BUILD = process.env.LONGCLAW_TERMINALS === "1";
 const ONLY = argument(
   "only",
   TERMINALS_BUILD
-    ? "A10,A11,A12,A13,A14,A15,A16,A17"
+    ? "A10,A11,A12,A13,A14,A15,A16,A17,A18"
     : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
 ).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
@@ -3303,7 +3303,7 @@ async function auditEndedShell(browser) {
 /* ---------- A16: an unreachable project's terminals (LC-291a 3.9) ---------- */
 
 const GONE =
-  "keyboard-focus-map.md:370-371 — a dead shell in an unreachable project has one control, Close Terminal, in its banner";
+  "keyboard-focus-map.md:370-371 — a dead shell in an unreachable project has one control in its banner, Close Terminal (Close Pane in a split)";
 
 /**
  * A project whose folder goes, from the keyboard alone. Its live shells stay
@@ -3657,6 +3657,161 @@ async function auditStoppedShell(browser) {
   }
 }
 
+/* ---------- A18: splits (LC-291a 5.1) ---------- */
+
+const SPLIT_KEYS =
+  "keyboard-focus-map.md:341-344 — ⌘D and ⇧⌘D split the focused pane and the new one takes focus; ⌥⌘ + arrows move between panes; ⌘W closes the focused pane";
+
+/**
+ * Splits from the keyboard alone (LC-291a 5.1): ⌘D puts a new pane beside
+ * the shell with focus in it, ⌥⌘← goes back and holds at the edge, ⇧⌘D
+ * stacks the focused pane, and ⌘W closes the focused pane, not the
+ * terminal, with focus in a pane left. The self-test swallows ⌘D, ⇧⌘D and
+ * ⌥⌘ + arrows before the app sees them, so every check after the first
+ * terminal must go red.
+ */
+async function auditSplits(browser) {
+  row("A18", "Splitting a terminal from the keyboard");
+  const { context, page } = await board(browser, {
+    query: { projects: "3", terminals: "1" },
+    selfTest: (target) =>
+      target.evaluate(() => {
+        window.addEventListener(
+          "keydown",
+          (event) => {
+            if (
+              event.metaKey &&
+              (event.key.toLowerCase() === "d" ||
+                (event.altKey && event.key.startsWith("Arrow")))
+            )
+              event.stopImmediatePropagation();
+          },
+          true,
+        );
+      }),
+  });
+  const waitFor = (predicate, arg) =>
+    page.waitForFunction(predicate, arg, { timeout: 5000 }).then(
+      () => true,
+      () => false,
+    );
+  /** The open terminal's panes, by host id, and the one focus is in. */
+  const panes = () =>
+    page.evaluate(() => {
+      const cells = [
+        ...document.querySelectorAll(
+          ".terminal-stage:not([hidden]) .terminal-cell",
+        ),
+      ];
+      const at = document.activeElement;
+      return {
+        ids: cells.map((cell) => cell.dataset.pane),
+        focus: at?.closest(".terminal-view")
+          ? (at.closest(".terminal-cell")?.dataset.pane ?? null)
+          : null,
+        label:
+          at?.closest(".terminal-pane")?.getAttribute("aria-label") ?? null,
+        rows: document.querySelectorAll(".terminal-row").length,
+      };
+    });
+  const closed = () => page.evaluate(() => window.terminalClosed ?? []);
+  try {
+    if (!(await builtWithTerminals(page))) return;
+    await page.keyboard.press("Meta+t");
+    const opened = await waitFor(
+      () => !!document.activeElement?.closest(".terminal-view"),
+    );
+    if (!opened) {
+      check("⌘T opens a terminal", false, "", SPLIT_KEYS);
+      return;
+    }
+    await settle(page);
+
+    await page.keyboard.press("Meta+d");
+    await waitFor(() => {
+      const cells = document.querySelectorAll(
+        ".terminal-stage:not([hidden]) .terminal-cell",
+      );
+      return (
+        cells.length === 2 &&
+        document.activeElement?.closest(".terminal-cell") === cells[1] &&
+        !!document.activeElement?.closest(".terminal-view")
+      );
+    });
+    const split = await panes();
+    check(
+      "⌘D splits the terminal into two panes in one row, and the new pane's shell has focus",
+      split.ids.length === 2 &&
+        split.rows === 1 &&
+        split.focus === split.ids[1] &&
+        /, pane 2 of 2$/.test(split.label ?? ""),
+      JSON.stringify(split),
+      SPLIT_KEYS,
+    );
+
+    await page.keyboard.press("Meta+Alt+ArrowLeft");
+    await waitFor(
+      (first) =>
+        document.activeElement?.closest(".terminal-cell")?.dataset.pane ===
+        first,
+      split.ids[0],
+    );
+    const left = await panes();
+    await page.keyboard.press("Meta+Alt+ArrowLeft");
+    await settle(page);
+    const edge = await panes();
+    check(
+      "⌥⌘← moves to the pane on the left, and holds at the edge",
+      split.ids.length === 2 &&
+        left.focus === split.ids[0] &&
+        edge.focus === split.ids[0],
+      `left=${left.focus} edge=${edge.focus}`,
+      SPLIT_KEYS,
+    );
+
+    await page.keyboard.press("Meta+Shift+KeyD");
+    await waitFor(
+      () =>
+        document.querySelectorAll(
+          ".terminal-stage:not([hidden]) .terminal-cell",
+        ).length === 3,
+    );
+    await settle(page);
+    const stacked = await panes();
+    const fresh = stacked.ids.find((id) => !split.ids.includes(id));
+    check(
+      "⇧⌘D stacks the focused pane, and the new pane's shell has focus",
+      stacked.ids.length === 3 &&
+        fresh !== undefined &&
+        stacked.focus === fresh,
+      JSON.stringify(stacked),
+      SPLIT_KEYS,
+    );
+
+    await page.keyboard.press("Meta+w");
+    await waitFor(
+      () =>
+        document.querySelectorAll(
+          ".terminal-stage:not([hidden]) .terminal-cell",
+        ).length === 2 && !!document.activeElement?.closest(".terminal-view"),
+    );
+    const after = await panes();
+    check(
+      "⌘W closes the focused pane, not the terminal, and focus is in a pane left",
+      fresh !== undefined &&
+        JSON.stringify(await closed()) === JSON.stringify([fresh]) &&
+        after.ids.length === 2 &&
+        after.rows === 1 &&
+        after.focus !== null &&
+        after.ids.includes(after.focus),
+      `closed=${JSON.stringify(await closed())} now=${JSON.stringify(after)}`,
+      SPLIT_KEYS,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 const AUDITS = [
   ["A1", auditLifecycle],
   ["A2", auditFocusOrder],
@@ -3675,6 +3830,7 @@ const AUDITS = [
   ["A15", auditEndedShell],
   ["A16", auditUnreachableTerminals],
   ["A17", auditStoppedShell],
+  ["A18", auditSplits],
 ];
 
 async function main() {

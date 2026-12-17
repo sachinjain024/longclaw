@@ -63,11 +63,22 @@ impl Client {
     }
 
     pub fn create_with(&mut self, cwd: Option<&Path>, ticket: Option<&str>) -> TerminalId {
+        self.create_above(cwd, ticket, None)
+    }
+
+    /// Create, numbered above `t<floor>` when given one.
+    pub fn create_above(
+        &mut self,
+        cwd: Option<&Path>,
+        ticket: Option<&str>,
+        floor: Option<u64>,
+    ) -> TerminalId {
         self.send(Request::Create {
             size: SIZE,
             cwd: cwd.map(Path::to_path_buf),
             cli_dir: None,
             ticket: ticket.map(str::to_owned),
+            floor,
         });
         match self.recv() {
             (Message::Created { id, pid }, _) => {

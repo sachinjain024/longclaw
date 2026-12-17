@@ -8079,6 +8079,81 @@ html.theme-transition *::after {
   color: var(--lc-terminal-foreground);
 }
 
+/* A terminal's panes (LC-291a 5.1; prototype scene B's splits). Each is
+   placed by its share of one box rather than nested in its split, so a split
+   or a close never remounts a shell's view (`TerminalSplits.tsx`). The
+   divider is a 1px line between two panes, drawn as the later pane's edge,
+   and a drag handle wider than the line sits over it. */
+.terminal-splits {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  background: var(--lc-terminal-background);
+}
+
+.terminal-cell {
+  position: absolute;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.terminal-cell[data-edge-left] {
+  border-left: 1px solid
+    color-mix(
+      in oklab,
+      var(--lc-terminal-foreground) 16%,
+      var(--lc-terminal-background)
+    );
+}
+
+.terminal-cell[data-edge-top] {
+  border-top: 1px solid
+    color-mix(
+      in oklab,
+      var(--lc-terminal-foreground) 16%,
+      var(--lc-terminal-background)
+    );
+}
+
+/* The pane the keys go to is the bright one, as in iTerm2: the others dim,
+   since a 1px focus line alone is lost against output. */
+.terminal-splits[data-split] .terminal-cell:not([data-focused]) .terminal-view {
+  opacity: 0.72;
+}
+
+.terminal-splits[data-split] .terminal-cell[data-focused] .terminal-pane {
+  box-shadow: inset 0 0 0 1px var(--lc-accent-human);
+}
+
+/* After every cell in the box, so it paints over them without a z-index. */
+.terminal-divider {
+  position: absolute;
+  touch-action: none;
+}
+
+.terminal-divider[data-direction="vertical"] {
+  width: 7px;
+  translate: -3px 0;
+  cursor: col-resize;
+}
+
+.terminal-divider[data-direction="horizontal"] {
+  height: 7px;
+  translate: 0 -3px;
+  cursor: row-resize;
+}
+
+/* While a divider is dragged, the panes under the pointer do not select
+   text or take the pointer from it. */
+.terminal-splits[data-resizing] .terminal-cell {
+  pointer-events: none;
+  user-select: none;
+}
+
 .terminal-view {
   flex: 1;
   min-width: 0;
@@ -8312,7 +8387,7 @@ html.theme-transition *::after {
    pane, in its dark frame, before the output rather than over it, so the
    last lines the shell wrote are never hidden. The shell has ended, so the
    rows it takes resize nothing that is still running. */
-.terminal-stage:has(> .term-banner-region > .term-banner) {
+.terminal-cell:has(> .term-banner-region > .term-banner) {
   background: var(--lc-terminal-background);
 }
 

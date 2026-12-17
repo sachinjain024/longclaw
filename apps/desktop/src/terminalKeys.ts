@@ -99,6 +99,38 @@ export function isCloseChord(event: KeyPress): boolean {
   );
 }
 
+/**
+ * ⌘D, which splits the focused pane side by side, and ⇧⌘D, which stacks it
+ * (5.1; iTerm2's _Split Vertically_ and _Split Horizontally_).
+ */
+export function splitChord(
+  event: KeyPress,
+): "vertical" | "horizontal" | undefined {
+  if (!event.metaKey || event.ctrlKey || event.altKey) return undefined;
+  if (event.key.toLowerCase() !== "d") return undefined;
+  return event.shiftKey ? "horizontal" : "vertical";
+}
+
+/** ⌥⌘ + an arrow, which moves to the pane on that side (5.1). */
+export function paneChord(
+  event: KeyPress,
+): "left" | "right" | "up" | "down" | undefined {
+  if (!event.metaKey || !event.altKey || event.ctrlKey || event.shiftKey)
+    return undefined;
+  switch (event.key) {
+    case "ArrowLeft":
+      return "left";
+    case "ArrowRight":
+      return "right";
+    case "ArrowUp":
+      return "up";
+    case "ArrowDown":
+      return "down";
+    default:
+      return undefined;
+  }
+}
+
 /** ⌥⌘Q, _Quit and Stop All Terminals_ (3.6), by the physical key: ⌥Q is `œ`. */
 export function isQuitAndStopChord(event: KeyPress): boolean {
   return (

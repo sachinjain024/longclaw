@@ -3,6 +3,7 @@ import { copyToClipboard } from "./clipboard";
 import { MenuList, type MenuItem } from "./MenuList";
 import { useMutationStore } from "./mutations";
 import { usePointPlacement, type Point } from "./popover";
+import type { SplitDirection } from "./terminalLayout";
 
 /** What a pane's menu does, given the pane's own terminal. */
 export interface PaneActions {
@@ -14,29 +15,52 @@ export interface PaneActions {
   clear: () => void;
   /** _Close Pane_: ⌘W's close, asking first when anything runs (3.6). */
   close?: () => void;
+  /** _Split Vertically_ and _Split Horizontally_: this pane, split (5.1). */
+  split?: (direction: SplitDirection) => void;
 }
 
 /**
  * A pane's right-click menu (LC-291a 3.3; copy deck `menu.pane.*`): Copy,
- * Paste, Select All and Clear Terminal, then a rule and _Close Pane_ (3.6).
- * The splits join _Close Pane_ under the rule with 5.1; until then a terminal
- * has one pane, and closing it closes the terminal, as ⌘W does.
+ * Paste, Select All and Clear Terminal, then a rule, _Split Vertically_ and
+ * _Split Horizontally_ (5.1), and _Close Pane_ (3.6), which closes the
+ * terminal with its last pane, as ⌘W does.
  */
 export function paneMenuItems(actions: PaneActions): MenuItem[] {
   const raise = useMutationStore.getState().raise;
-  const close = actions.close;
-  const closing: MenuItem[] = close
-    ? [
-        { kind: "rule", id: "close-rule" },
-        {
-          kind: "action",
-          id: "close",
-          label: "Close Pane",
-          hint: "⌘W",
-          run: close,
-        },
-      ]
-    : [];
+  const { close, split } = actions;
+  const below: MenuItem[] = [
+    ...(split
+      ? [
+          {
+            kind: "action" as const,
+            id: "split-vertical",
+            label: "Split Vertically",
+            hint: "⌘D",
+            run: () => split("vertical"),
+          },
+          {
+            kind: "action" as const,
+            id: "split-horizontal",
+            label: "Split Horizontally",
+            hint: "⇧⌘D",
+            run: () => split("horizontal"),
+          },
+        ]
+      : []),
+    ...(close
+      ? [
+          {
+            kind: "action" as const,
+            id: "close",
+            label: "Close Pane",
+            hint: "⌘W",
+            run: close,
+          },
+        ]
+      : []),
+  ];
+  const closing: MenuItem[] =
+    below.length > 0 ? [{ kind: "rule", id: "close-rule" }, ...below] : [];
   return [
     {
       kind: "action",

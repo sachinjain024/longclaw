@@ -49,7 +49,9 @@ impl Terminals {
 }
 
 /// _New Terminal_ (LC-291a 3.2), and from a ticket (3.7): `ticket` is the
-/// key its shell is started for, set in it as `LONGCLAW_TICKET`.
+/// key its shell is started for, set in it as `LONGCLAW_TICKET`. `floor` is
+/// the highest id number the app's rows and store name (5.1): the new
+/// terminal's id is numbered above it, so a fresh host never reissues one.
 #[tauri::command]
 pub async fn terminal_create(
     project_id: String,
@@ -57,6 +59,7 @@ pub async fn terminal_create(
     cols: u16,
     rows: u16,
     ticket: Option<String>,
+    floor: Option<u64>,
     terminals: State<'_, Terminals>,
 ) -> AppResult<CreatedTerminal> {
     let client = terminals.client()?;
@@ -72,7 +75,12 @@ pub async fn terminal_create(
     }
     let ticket = ticket_for_shell(ticket)?;
     run_off_thread(move || {
-        client.create(Size { cols, rows }, Some(project.root_path.into()), ticket)
+        client.create(
+            Size { cols, rows },
+            Some(project.root_path.into()),
+            ticket,
+            floor,
+        )
     })
     .await
 }

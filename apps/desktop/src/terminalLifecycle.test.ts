@@ -4,7 +4,9 @@
  * store read at launch and written back, a relaunch in place of a shell the
  * host lost while the app was closed, a lost pane settling as stopped, and a
  * close. `App.rail.test.tsx` covers the same behaviour through the screen;
- * these pin the hook's own surface, which 5.1's splits build on.
+ * these pin the hook's own surface, which 5.1's splits build on, and the
+ * splits themselves: one shell per pane, focus, ⌘W on a pane, and the layout
+ * written to the store and read back at launch.
  */
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -190,15 +192,20 @@ describe("useTerminalLifecycle", () => {
 
     act(() => result.current.actions.requestClose("t1"));
     await waitFor(() =>
-      expect(result.current.view.closing).toEqual({ id: "t1", name: "zsh" }),
+      expect(result.current.view.closing).toEqual({
+        id: "t1",
+        name: "zsh",
+        panes: ["t1"],
+        pane: false,
+      }),
     );
-    act(() => result.current.actions.cancelClose("t1"));
+    act(() => result.current.actions.cancelClose());
     expect(result.current.view.closing).toBeUndefined();
     expect(api.closeTerminal).not.toHaveBeenCalled();
 
     act(() => result.current.actions.requestClose("t1"));
     await waitFor(() => expect(result.current.view.closing?.id).toBe("t1"));
-    act(() => result.current.actions.confirmClose("t1"));
+    act(() => result.current.actions.confirmClose());
     await waitFor(() =>
       expect(result.current.view.terminalRows.map((row) => row.id)).toEqual([
         "t2",
@@ -208,5 +215,203 @@ describe("useTerminalLifecycle", () => {
     expect(result.current.view.closing).toBeUndefined();
     expect(result.current.view.selectedTerminal).toBe("t2");
     expect(result.current.view.closedCount).toBe(1);
+  });
+
+  describe("splits (LC-291a 5.1)", () => {
+    /** t1 split side by side with t2, focus on t2, as 5.1 stores it. */
+    function storedSplit(): TerminalStoreDocument {
+      const document = stored("t1", "t9");
+      document.projects[alpha.id].terminals[0] = {
+        ...document.projects[alpha.id].terminals[0],
+        layout: {
+          kind: "split",
+          direction: "vertical",
+          share: 0.5,
+          first: { kind: "pane", id: "t1" },
+          second: { kind: "pane", id: "t2" },
+        },
+        focused: "t2",
+      };
+      return document;
+    }
+
+    it("reopens a split with its layout and focused pane, reattaching each pane", async () => {
+      vi.mocked(api.readTerminalStore).mockResolvedValue(storedSplit());
+      const answer = holdLists();
+      const { result } = lifecycle();
+      await waitFor(() =>
+        expect([...result.current.shells.reattaching]).toEqual([
+          "t1",
+          "t2",
+          "t9",
+        ]),
+      );
+      act(() => answer([summary("t1"), summary("t2"), summary("t9")]));
+      await waitFor(() =>
+        expect(result.current.shells.reattaching.size).toBe(0),
+      );
+      const row = result.current.view.terminalRows[0];
+      expect(row.panes.map((pane) => pane.id)).toEqual(["t1", "t2"]);
+      expect(row.focused).toBe("t2");
+      expect(api.createTerminal).not.toHaveBeenCalled();
+      expect(api.writeTerminalStore).toHaveBeenLastCalledWith(storedSplit());
+    });
+
+    it("splits the open terminal's focused pane with a new shell that takes focus", async () => {
+      vi.mocked(api.readTerminalStore).mockResolvedValue(stored("t1"));
+      vi.mocked(api.listTerminals).mockResolvedValue([summary("t1")]);
+      vi.mocked(api.createTerminal).mockResolvedValue({ id: "t2", pid: 1 });
+      const { result } = lifecycle();
+      await waitFor(() =>
+        expect(result.current.shells.reattaching.size).toBe(0),
+      );
+
+      act(() => result.current.actions.splitTerminal("horizontal"));
+      await waitFor(() =>
+        expect(result.current.view.terminalRows[0].focused).toBe("t2"),
+      );
+      const row = result.current.view.terminalRows[0];
+      expect(row.id).toBe("t1");
+      expect(row.layout).toEqual({
+        kind: "split",
+        direction: "horizontal",
+        share: 0.5,
+        first: { kind: "pane", id: "t1" },
+        second: { kind: "pane", id: "t2" },
+      });
+      // One row in the sidebar, one shell per pane in the host.
+      expect(result.current.view.terminalRows).toHaveLength(1);
+
+      act(() => {
+        result.current.actions.movePaneFocus("up");
+      });
+      expect(result.current.view.terminalRows[0].focused).toBe("t1");
+      act(() => {
+        result.current.actions.movePaneFocus("up");
+      });
+      expect(result.current.view.terminalRows[0].focused).toBe("t1");
+
+      act(() => result.current.actions.resizeSplit("t1", [], 0.3));
+      expect(
+        result.current.view.terminalRows[0].layout.kind === "split" &&
+          result.current.view.terminalRows[0].layout.share,
+      ).toBe(0.3);
+    });
+
+    it("closes one pane on ⌘W, asking first as a pane, and the terminal with its last", async () => {
+      vi.mocked(api.readTerminalStore).mockResolvedValue(storedSplit());
+      vi.mocked(api.listTerminals).mockResolvedValue([
+        summary("t1"),
+        summary("t2", true),
+        summary("t9"),
+      ]);
+      const { result } = lifecycle();
+      await waitFor(() =>
+        expect(result.current.shells.reattaching.size).toBe(0),
+      );
+
+      act(() => result.current.actions.requestClosePane("t2"));
+      await waitFor(() =>
+        expect(result.current.view.closing).toMatchObject({
+          id: "t1",
+          panes: ["t2"],
+          pane: true,
+        }),
+      );
+      act(() => result.current.actions.confirmClose());
+      await waitFor(() =>
+        expect(result.current.view.terminalRows[0].panes).toHaveLength(1),
+      );
+      expect(api.closeTerminal).toHaveBeenCalledWith("t2");
+      expect(result.current.view.terminalRows[0].focused).toBe("t1");
+      expect(result.current.view.selectedTerminal).toBe("t1");
+
+      // t1 is idle: its last pane closes the terminal without asking.
+      act(() => result.current.actions.requestClosePane("t1"));
+      await waitFor(() =>
+        expect(result.current.view.terminalRows.map((row) => row.id)).toEqual([
+          "t9",
+        ]),
+      );
+      expect(result.current.view.selectedTerminal).toBe("t9");
+    });
+
+    it("closes every pane of a terminal from its row, asking when any runs", async () => {
+      vi.mocked(api.readTerminalStore).mockResolvedValue(storedSplit());
+      vi.mocked(api.listTerminals).mockResolvedValue([
+        summary("t1"),
+        summary("t2", true),
+        summary("t9"),
+      ]);
+      const { result } = lifecycle();
+      await waitFor(() =>
+        expect(result.current.shells.reattaching.size).toBe(0),
+      );
+      act(() => result.current.actions.requestClose("t1"));
+      await waitFor(() =>
+        expect(result.current.view.closing).toMatchObject({
+          panes: ["t1", "t2"],
+          pane: false,
+        }),
+      );
+      act(() => result.current.actions.confirmClose());
+      await waitFor(() =>
+        expect(result.current.view.terminalRows.map((row) => row.id)).toEqual([
+          "t9",
+        ]),
+      );
+      expect(api.closeTerminal).toHaveBeenCalledWith("t1");
+      expect(api.closeTerminal).toHaveBeenCalledWith("t2");
+    });
+
+    it("keeps a pane the host would not close, and lets the others go", async () => {
+      vi.mocked(api.readTerminalStore).mockResolvedValue(storedSplit());
+      vi.mocked(api.listTerminals).mockResolvedValue([
+        summary("t1"),
+        summary("t2"),
+        summary("t9"),
+      ]);
+      vi.mocked(api.closeTerminal).mockImplementation(async (id) => {
+        if (id === "t2") throw new Error("refused");
+      });
+      const { result } = lifecycle();
+      await waitFor(() =>
+        expect(result.current.shells.reattaching.size).toBe(0),
+      );
+      act(() => result.current.actions.requestClose("t1"));
+      await waitFor(() => expect(setError).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(
+          result.current.view.terminalRows[0].panes.map((pane) => pane.id),
+        ).toEqual(["t2"]),
+      );
+      expect(result.current.view.terminalRows[0].id).toBe("t1");
+      vi.mocked(api.closeTerminal).mockImplementation(async () => {});
+    });
+
+    it("restarts one ended pane in its place, and the row keeps its id", async () => {
+      vi.mocked(api.readTerminalStore).mockResolvedValue(storedSplit());
+      vi.mocked(api.listTerminals).mockResolvedValue([
+        summary("t1"),
+        { ...summary("t2"), exited: true, exitCode: 1 },
+        summary("t9"),
+      ]);
+      vi.mocked(api.createTerminal).mockResolvedValue({ id: "t3", pid: 1 });
+      const { result } = lifecycle();
+      await waitFor(() =>
+        expect(result.current.view.terminalRows[0].state).toMatchObject({
+          kind: "exited",
+        }),
+      );
+      let answered: string | undefined;
+      await act(async () => {
+        answered = await result.current.actions.restartTerminal("t1");
+      });
+      expect(answered).toBe("t1");
+      expect(
+        result.current.view.terminalRows[0].panes.map((p) => p.id),
+      ).toEqual(["t1", "t3"]);
+      expect(api.closeTerminal).toHaveBeenCalledWith("t2");
+    });
   });
 });

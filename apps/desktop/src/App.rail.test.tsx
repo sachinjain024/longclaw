@@ -63,6 +63,7 @@ vi.mock("./TerminalPane", () => ({
   default: (props: {
     id: string;
     name: string;
+    label?: string;
     /** The open tab: the real pane focuses itself on open when it is. */
     active?: boolean;
     onRestart?: (id: string) => void;
@@ -91,7 +92,7 @@ vi.mock("./TerminalPane", () => ({
     return (
       <div
         role="group"
-        aria-label={props.name}
+        aria-label={props.label ?? props.name}
         data-active={String(Boolean(props.active))}
         data-hostless={String(Boolean(props.hostless))}
       />
@@ -471,10 +472,13 @@ describe("opening a terminal (LC-291a 3.2)", () => {
         );
       } else
         fireEvent.click(within(column).getByRole("button", { name: action }));
-      expect(api.createTerminal).toHaveBeenCalledExactlyOnceWith("project-2", {
-        cols: 80,
-        rows: 24,
-      });
+      // No row names an id yet, so the floor is 0 (5.1).
+      expect(api.createTerminal).toHaveBeenCalledExactlyOnceWith(
+        "project-2",
+        { cols: 80, rows: 24 },
+        undefined,
+        0,
+      );
       expect(await screen.findByRole("alert")).toBeTruthy();
       expect(
         screen.queryByRole("dialog", { name: "Command palette" }),
@@ -621,10 +625,14 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     vi.mocked(api.createTerminal).mockResolvedValue({ id: "t10", pid: 10 });
     const column = await openAlpha();
     await waitFor(() => expect(rows(column)).toEqual(["t10"]));
-    expect(api.createTerminal).toHaveBeenCalledWith("project-1", {
-      cols: 80,
-      rows: 24,
-    });
+    // Numbered above the stale t9 it replaces (5.1): a host that adopted
+    // nothing counts from t1 again.
+    expect(api.createTerminal).toHaveBeenCalledWith(
+      "project-1",
+      { cols: 80, rows: 24 },
+      undefined,
+      9,
+    );
     // Its name, and the tab it was on, open on the new shell.
     expect(
       within(column)
@@ -648,6 +656,7 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
       "project-1",
       { cols: 80, rows: 24 },
       "LC-1",
+      9,
     );
   });
 
@@ -1939,6 +1948,154 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
     );
     expect(api.quitAndStopTerminals).toHaveBeenCalledOnce();
   });
+  describe("splits (LC-291a 5.1)", () => {
+    const panes = () => [
+      ...document.querySelectorAll(
+        ".terminal-stage:not([hidden]) [role='group']",
+      ),
+    ];
+    const active = () =>
+      panes().find((one) => one.getAttribute("data-active") === "true");
+
+    it("splits the open terminal on ⌘D: one row, two panes, the new one focused", async () => {
+      const column = await openTerminals(1);
+      fireEvent.keyDown(document, { key: "d", metaKey: true });
+      await waitFor(() => expect(panes()).toHaveLength(2));
+      expect(rows(column)).toBe(1);
+      expect(api.createTerminal).toHaveBeenCalledTimes(2);
+      expect(panes().map((one) => one.getAttribute("aria-label"))).toEqual([
+        expect.stringMatching(/, pane 1 of 2$/),
+        expect.stringMatching(/, pane 2 of 2$/),
+      ]);
+      expect(active()).toBe(panes()[1]);
+      const cells = document.querySelectorAll(
+        ".terminal-stage:not([hidden]) .terminal-cell",
+      );
+      // Side by side: the second starts halfway across.
+      expect((cells[1] as HTMLElement).style.left).toBe("50%");
+
+      // ⌥⌘← moves to the pane on the left; at the edge it stays.
+      fireEvent.keyDown(document, {
+        key: "ArrowLeft",
+        metaKey: true,
+        altKey: true,
+      });
+      await waitFor(() => expect(active()).toBe(panes()[0]));
+      fireEvent.keyDown(document, {
+        key: "ArrowLeft",
+        metaKey: true,
+        altKey: true,
+      });
+      expect(active()).toBe(panes()[0]);
+
+      // ⇧⌘D stacks the focused pane.
+      fireEvent.keyDown(document, { key: "D", metaKey: true, shiftKey: true });
+      await waitFor(() => expect(panes()).toHaveLength(3));
+      expect(
+        (
+          document.querySelectorAll(
+            ".terminal-stage:not([hidden]) .terminal-cell",
+          )[1] as HTMLElement
+        ).style.top,
+      ).toBe("50%");
+
+      // The layout and the focused pane go to the TerminalStore.
+      await waitFor(() =>
+        expect(
+          vi.mocked(api.writeTerminalStore).mock.lastCall?.[0].projects[
+            "project-1"
+          ]?.terminals[0],
+        ).toMatchObject({
+          id: "t1",
+          focused: "t3",
+          layout: {
+            kind: "split",
+            direction: "vertical",
+            first: { kind: "split", direction: "horizontal" },
+            second: { kind: "pane", id: "t2" },
+          },
+        }),
+      );
+    });
+
+    it("closes the focused pane on ⌘W, and the terminal with its last", async () => {
+      const column = await openTerminals(1);
+      fireEvent.keyDown(document, { key: "d", metaKey: true });
+      await waitFor(() => expect(panes()).toHaveLength(2));
+      // Split, the header's Close is every pane's, and does not claim ⌘W.
+      const close = document.querySelector(
+        ".terminal-header [aria-label='Close terminal']",
+      ) as HTMLElement;
+      expect(close.getAttribute("title")).toBe("Close Terminal");
+
+      fireEvent.keyDown(document, { key: "w", metaKey: true });
+      await waitFor(() => expect(panes()).toHaveLength(1));
+      expect(api.closeTerminal).toHaveBeenCalledExactlyOnceWith("t2");
+      expect(rows(column)).toBe(1);
+      expect(panes()[0].getAttribute("aria-label")).toBe("t1 · zsh");
+      expect(close.getAttribute("title")).toBe("Close Terminal ⌘W");
+
+      fireEvent.keyDown(document, { key: "w", metaKey: true });
+      await waitFor(() => expect(rows(column)).toBe(0));
+    });
+
+    it("asks before closing a pane that runs something, as a pane", async () => {
+      await openTerminals(1);
+      fireEvent.keyDown(document, { key: "d", metaKey: true });
+      await waitFor(() => expect(panes()).toHaveLength(2));
+      summaries = summaries.map((one) =>
+        one.id === "t2" ? summary("t2", true, "npm") : one,
+      );
+      fireEvent.keyDown(document, { key: "w", metaKey: true });
+      const dialog = await screen.findByRole("dialog", {
+        name: "Close this pane?",
+      });
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "Close Pane" }),
+      );
+      await waitFor(() => expect(panes()).toHaveLength(1));
+      expect(api.closeTerminal).toHaveBeenCalledExactlyOnceWith("t2");
+    });
+
+    it("offers the splits in the row's menu, and ⌘W on Close Terminal only unsplit", async () => {
+      const column = await openTerminals(1);
+      const row = () =>
+        column.querySelector(".terminal-row button") as HTMLElement;
+      fireEvent.contextMenu(row());
+      let menu = await screen.findByRole("menu");
+      fireEvent.click(
+        within(menu).getByRole("menuitem", { name: /Split Horizontally/ }),
+      );
+      await waitFor(() => expect(panes()).toHaveLength(2));
+      fireEvent.contextMenu(row());
+      menu = await screen.findByRole("menu");
+      expect(
+        within(menu)
+          .getAllByRole("menuitem")
+          .map((item) => item.textContent),
+      ).toEqual([
+        "Rename",
+        "Split Vertically⌘D",
+        "Split Horizontally⇧⌘D",
+        "Close Terminal",
+      ]);
+      // Close Terminal closes every pane.
+      fireEvent.click(
+        within(menu).getByRole("menuitem", { name: "Close Terminal" }),
+      );
+      await waitFor(() => expect(rows(column)).toBe(0));
+      expect(api.closeTerminal).toHaveBeenCalledWith("t1");
+      expect(api.closeTerminal).toHaveBeenCalledWith("t2");
+    });
+
+    it("does nothing on Board", async () => {
+      const column = await openTerminals(1);
+      fireEvent.click(board(column));
+      fireEvent.keyDown(document, { key: "d", metaKey: true });
+      await new Promise((settle) => setTimeout(settle, 20));
+      expect(api.createTerminal).toHaveBeenCalledTimes(1);
+    });
+  });
 });
 
 describe("starting a terminal from a ticket (LC-291a 3.7)", () => {
@@ -2013,6 +2170,7 @@ describe("starting a terminal from a ticket (LC-291a 3.7)", () => {
       "project-1",
       { cols: 80, rows: 24 },
       "LC-1",
+      0,
     );
     const column = screen.getByRole("navigation", { name: "Alpha" });
     expect(
@@ -2061,6 +2219,7 @@ describe("starting a terminal from a ticket (LC-291a 3.7)", () => {
       "project-1",
       { cols: 80, rows: 24 },
       "LC-1",
+      1,
     );
     // The header keeps the number clear of the ellipsis.
     const header = document.querySelector(".terminal-header h2")!;
@@ -2114,6 +2273,7 @@ describe("starting a terminal from a ticket (LC-291a 3.7)", () => {
       "project-1",
       { cols: 80, rows: 24 },
       "LC-2",
+      1,
     );
 
     fireEvent.click(within(column).getByRole("button", { name: "Board" }));
@@ -2378,7 +2538,13 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual(["Rename", "Restart Shell", "Close Terminal⌘W"]);
+    ).toEqual([
+      "Rename",
+      "Split Vertically⌘D",
+      "Split Horizontally⇧⌘D",
+      "Restart Shell",
+      "Close Terminal⌘W",
+    ]);
     fireEvent.click(
       within(menu).getByRole("menuitem", { name: "Restart Shell" }),
     );
@@ -2387,7 +2553,12 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     // ended one is let go of.
     await waitFor(() => expect(api.closeTerminal).toHaveBeenCalledWith("t1"));
     const calls = vi.mocked(api.createTerminal).mock.calls;
-    expect(calls.at(-1)).toEqual([calls[0][0], { cols: 80, rows: 24 }]);
+    expect(calls.at(-1)).toEqual([
+      calls[0][0],
+      { cols: 80, rows: 24 },
+      undefined,
+      2,
+    ]);
     await waitFor(() =>
       expect(
         [...column.querySelectorAll(".terminal-row")].map(
@@ -2736,7 +2907,12 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
         within(menu)
           .getAllByRole("menuitem")
           .map((item) => item.textContent),
-      ).toEqual(["Rename", "Close Terminal⌘W"]);
+      ).toEqual([
+        "Rename",
+        "Split Vertically⌘D",
+        "Split Horizontally⇧⌘D",
+        "Close Terminal⌘W",
+      ]);
       fireEvent.keyDown(menu, { key: "Escape" });
 
       const banner = region.querySelector(".term-banner") as HTMLElement;
@@ -2751,6 +2927,44 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
         expect(column.querySelectorAll(".terminal-row")).toHaveLength(1),
       );
       expect(api.createTerminal).toHaveBeenCalledTimes(2);
+    });
+
+    it("offers Close Pane on a split's dead pane, which leaves its live sibling (review of 5.1)", async () => {
+      const column = await openTerminals(1);
+      fireEvent.keyDown(document, { key: "d", metaKey: true });
+      const cells = () => [
+        ...document.querySelectorAll(
+          ".terminal-stage:not([hidden]) .terminal-cell",
+        ),
+      ];
+      await waitFor(() => expect(cells()).toHaveLength(2));
+      loseFolder();
+      end("t2", 3);
+      const deadBanner = await waitFor(
+        () => {
+          const found = document.querySelector(
+            ".terminal-stage:not([hidden]) .term-banner",
+          ) as HTMLElement | null;
+          expect(found).toBeTruthy();
+          return found as HTMLElement;
+        },
+        { timeout: 2500 },
+      );
+      // The banner is the dead pane's, not its live sibling's.
+      expect(cells()[1].contains(deadBanner)).toBe(true);
+      expect(cells()[0].querySelector(".term-banner")).toBeNull();
+      expect(
+        within(deadBanner).queryByRole("button", { name: "Close Terminal" }),
+      ).toBeNull();
+      fireEvent.click(
+        within(deadBanner).getByRole("button", { name: "Close Pane" }),
+      );
+      await waitFor(() => expect(cells()).toHaveLength(1));
+      expect(api.closeTerminal).toHaveBeenCalledExactlyOnceWith("t2");
+      expect(column.querySelectorAll(".terminal-row")).toHaveLength(1);
+      expect(
+        document.querySelector(".terminal-stage:not([hidden]) .term-banner"),
+      ).toBeNull();
     });
 
     it("leaves a dead shell dead once the folder is found again", async () => {

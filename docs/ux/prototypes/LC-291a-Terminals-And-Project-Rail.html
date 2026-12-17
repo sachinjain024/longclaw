@@ -938,7 +938,8 @@ const COPY = {
     /* ---- projects that move or go away */
     { id: "gone.newterm", kind: "refusal", where: "Disabled + beside Terminals, unreachable project", text: "Locate the project's folder to open a terminal", status: "new" },
     { id: "gone.dead", kind: "banner", where: "A terminal whose shell ended while its project is unreachable", text: "This shell has ended, and its project's folder can't be found.", status: "new", note: "Changed in review of scene I: a dead shell, closed, rather than one waiting for Locate." },
-    { id: "gone.close", kind: "button", where: "Dead-shell banner", text: "Close Terminal", status: "new" },
+    { id: "gone.close", kind: "button", where: "Dead-shell banner, a terminal with one pane", text: "Close Terminal", status: "new" },
+    { id: "gone.close.pane", kind: "button", where: "Dead-shell banner, a pane of a split terminal", text: "Close Pane", status: "new", note: "Added in review of 5.1: closes that pane alone, so its live siblings stay." },
     { id: "gone.locate", kind: "button", where: "Unreachable banner", text: "Locate…", status: "existing" },
     { id: "remove.title", kind: "dialog title", where: "Removing a project that has terminals", text: "Remove “{name}” from LongClaw?", status: "existing" },
     { id: "remove.body", kind: "dialog body", where: "Remove project (ConfirmDialog.tsx, RemoveProjectConfirm)", text: "Project files and tickets live in the directory. You can open the project anytime later.", status: "changed", note: "Changed in review of scene I. Was: The folder {path} and every ticket file in it stay on disk, untouched. You can open it again anytime. The dialog shows this with or without terminals." },

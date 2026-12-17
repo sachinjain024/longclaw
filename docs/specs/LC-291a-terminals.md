@@ -291,7 +291,8 @@ checklist as a small pie.
     unexpected.
 77. As someone in an unreachable project, I want a shell that has ended to show
     _This shell has ended, and its project's folder can't be found._ with _Close
-    Terminal_, so that a dead shell is closed rather than left waiting.
+    Terminal_ (_Close Pane_ in a split, which leaves the live panes beside it),
+    so that a dead shell is closed rather than left waiting.
 78. As someone removing a project, I want the dialog to say _Project files and
     tickets live in the directory. You can open the project anytime later._ and
     list the active terminals that will close, so that I know what removing stops.
@@ -392,6 +393,23 @@ checklist as a small pie.
   terminal state in Application Support, keyed by project id: names, order,
   layout and sizes, ticket links, and the last tab per project. Nothing goes in
   `.longclaw/`.
+  - A terminal's layout is a tree (5.1): a `pane` leaf names one host terminal,
+    and a `split` holds two children, `vertical` (side by side, ⌘D) or
+    `horizontal` (stacked, ⇧⌘D), with the `share` of the first. A split
+    terminal keeps its `focused` pane. An unsplit terminal is written exactly
+    as 4.1 wrote it, under its one pane's id even when that is not the pane
+    it was started with, and the document stays version 1.
+  - **A pre-5.1 build moves a store holding a split aside.** It does not know
+    the `split` kind, so it renames `terminals.json` to
+    `terminals.invalid.json` and starts with no stored terminals; the shells
+    keep running in the host, unlisted. A store with no split reads as before.
+  - **Every new shell is numbered above the ids the app names** (5.1). A row
+    and a pane are named for host ids (`t<n>`), a split row keeps its id once
+    its panes are replaced, and a host that adopted nothing (after a logout,
+    a reboot or a crash) counts from `t1` again. So each `create` carries a
+    `floor`, the highest id number any row or pane names (protocol 7), and the
+    host numbers the new shell above it and above its own count. The store's
+    format does not change.
 - **The agent hook installer (new, in the app's Rust side).** It has one adapter
   per agent: the settings file, the key the hook goes under, and how the agent's
   events map to _working_, _done_, _needs you_ and a session id. Install, the
@@ -657,7 +675,8 @@ checklist as a small pie.
   refuses new terminals. After _Locate…_, existing shells stay where they are and
   new ones use the new root. A shell that ends while the project is unreachable
   is dead: it never restarts somewhere else, and its banner offers _Close
-  Terminal_.
+  Pane_ while the terminal is split, closing that pane alone so its live
+  siblings stay (as ⌘W does), and _Close Terminal_ otherwise.
 
 ### IPC (ADR 0007)
 

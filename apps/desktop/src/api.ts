@@ -502,11 +502,17 @@ export async function createTerminal(
     rows: number;
   },
   ticket?: string,
+  /**
+   * The new shell's id is numbered above `t<floor>` (5.1): the highest id
+   * the app's rows name (`idFloor`), so a fresh host never reissues one.
+   */
+  floor?: number,
 ): Promise<CreatedTerminal> {
   return invoke("terminal_create", {
     projectId,
     ...size,
     ticket: ticket ?? null,
+    floor: floor ?? null,
   });
 }
 

@@ -53,6 +53,28 @@ describe("the terminal header (LC-291a 3.4)", () => {
     expect(onClose).toHaveBeenCalledWith("t1");
   });
 
+  it("splits as ⌘D and ⇧⌘D do, and says so (5.1)", () => {
+    const onSplit = vi.fn();
+    header({ onSplit });
+    const vertical = screen.getByRole("button", { name: "Split vertically" });
+    expect(vertical.getAttribute("title")).toBe("Split Vertically ⌘D");
+    expect(vertical.getAttribute("aria-keyshortcuts")).toBe("Meta+D");
+    fireEvent.click(vertical);
+    const horizontal = screen.getByRole("button", {
+      name: "Split horizontally",
+    });
+    expect(horizontal.getAttribute("title")).toBe("Split Horizontally ⇧⌘D");
+    fireEvent.click(horizontal);
+    expect(onSplit.mock.calls).toEqual([["vertical"], ["horizontal"]]);
+  });
+
+  it("does not claim ⌘W for Close once the terminal is split (5.1)", () => {
+    header({ split: true });
+    const close = screen.getByRole("button", { name: "Close terminal" });
+    expect(close.getAttribute("title")).toBe("Close Terminal");
+    expect(close.getAttribute("aria-keyshortcuts")).toBeNull();
+  });
+
   it("renames in place, and an empty name restores the automatic one", () => {
     const { onRename } = header({
       name: "dev server",
