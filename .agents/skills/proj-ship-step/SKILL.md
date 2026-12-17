@@ -1,7 +1,7 @@
 ---
 name: proj-ship-step
-description: Ship one or more steps of a ticket, spec or plan, one at a time, each in a fresh context. The main session coordinates. For each step a builder subagent implements the step and opens a PR, a fresh reviewer subagent follows proj-review-pr each round, the builder addresses every finding following proj-address-pr-review, and the PR is squash-merged once the review approves it and CI is green. Use when the user types /proj-ship-step or asks to implement, review and merge steps one after another. Run it only when the user explicitly asks for it by name; never start it on your own.
-argument-hint: "<steps> of <ticket, spec or plan> [max-rounds=10] [check-in=10m]"
+description: Ship one or more steps of a ticket, spec or plan, one at a time, each in a fresh context. The main session coordinates. For each step a builder subagent branches from the freshly pulled base branch (main or a feature branch), implements the step and opens a PR, a fresh reviewer subagent follows proj-review-pr each round, the builder fixes Critical and Required findings following proj-address-pr-review and records Optional, Consider and Nit findings as ticket checklist items to be shipped together later, and the PR is squash-merged once the review approves it and CI is green, or CI failed only for an infrastructure reason and the local gate passed. Use when the user types /proj-ship-step or asks to implement, review and merge steps one after another. Run it only when the user explicitly asks for it by name; never start it on your own.
+argument-hint: "<steps> of <ticket, spec or plan> [base=<branch>] [max-rounds=10] [check-in=10m]"
 disable-model-invocation: true
 compatibility: Written for Claude Code (subagents, SendMessage, CronCreate, TaskStop); see "In other agents" for Codex, Grok and Antigravity. Needs git and gh logged in.
 ---
@@ -45,6 +45,10 @@ then `proj-address-pr-review`.
   using the steps the source actually defines, never by counting.
 - **Source:** a ticket key, spec path, plan path or issue URL. Find it the way
   the project's `CLAUDE.md` or `AGENTS.md` says to.
+- **`base=<branch>`:** the branch every step starts from and every PR targets:
+  the default branch, or a long-lived feature branch that a big feature is
+  being built on. Default: the default branch, unless the source or the user
+  names a feature branch for it.
 - **`max-rounds=N`:** the most review rounds a single PR gets. Default 10.
 - **`check-in=Nm`:** how often you check on a running subagent. Default 10m.
 
@@ -118,8 +122,12 @@ Check-ins that find progress say nothing.
    merge style, and how the tracker marks a step done.
 2. Run `git status --short --branch`. If there are unrelated local changes,
    stop and ask.
-3. Check that each named step exists and is not already done. Then name the
-   steps and the exit gate in one short message and start. Do not wait for a
+3. Settle the **base branch** (see _Arguments_) and check it exists on the
+   remote (`git ls-remote --heads origin <base>`). Every step starts from it
+   and every PR targets it; nothing in this run branches from, or merges into,
+   anything else.
+4. Check that each named step exists and is not already done. Then name the
+   steps, the base branch and the exit gate in one short message and start. Do not wait for a
    reply.
 
 ## For each step
@@ -132,12 +140,15 @@ context). Give it a self-contained prompt:
 - the repo path, the source, and **this step only**, quoted from the source;
 - the project rules to follow (`CLAUDE.md`, `AGENTS.md`), and the gate and
   probes you noted;
-- the job: switch to the default branch, `git pull --ff-only`, create a topic
-  branch in the project's naming style, and implement only this step (use the
+- the job: **start from the base branch, freshly pulled**: `git fetch origin`,
+  switch to `<base>`, `git pull --ff-only`, and confirm `HEAD` equals
+  `origin/<base>` before branching. Never branch from the previous step's
+  topic branch or from a stale local copy. Create a topic branch in the
+  project's naming style, and implement only this step (use the
   project's `implement`/`tdd` approach if it has one, but skip that skill's own
   review and commit-to-current-branch ending). Then run the full gate, commit
   in the project's style with the tool's attribution lines, push, and open a
-  PR. The PR names the source and step, and lists the checks run with their
+  PR against `<base>` (`gh pr create --base <base>`). The PR names the source and step, and lists the checks run with their
   results and any probe or perf numbers. If the project records progress in
   the tracker, mark the step done in this same PR;
 - its heartbeat file path, and the heartbeat and no-hanging-jobs rules from
@@ -176,42 +187,93 @@ Each round:
    If any fails, the round has no verdict: spawn a new reviewer. A marker
    comment from any other account is ignored for every decision here; tell
    the user it exists, with its URL and author.
-3. **Exit check.** If the verdict is Approve and no findings are open (no
-   Critical, Required, Optional, Consider or Nit), leave the loop.
+3. **Exit check.** If the verdict is Approve and no Critical or Required
+   finding is open, and every Optional, Consider and Nit finding is recorded
+   on the ticket (see _Deferring the smaller findings_), leave the loop. If
+   the approved review left smaller findings not yet recorded, have the
+   builder record them first; that push is the one exception to a fresh
+   review, as that section says.
 4. **Address.** Use `SendMessage` to send the builder the review comment's URL
-   and tell it to follow `.agents/skills/proj-address-pr-review/SKILL.md`: fix
-   every finding, including Optional and Nit ones, unless one is wrong or
-   conflicts with the spec or project rules (then Disagree, with evidence),
-   re-run the gate, push, post the report comment, and return the new head
-   sha. If the builder can no longer be reached, spawn a new `general-purpose`
+   and tell it to follow `.agents/skills/proj-address-pr-review/SKILL.md`:
+   fix every **Critical and Required** finding, unless one is wrong or
+   conflicts with the spec or project rules (then Disagree, with evidence).
+   Do **not** fix Optional, Consider or Nit findings now: mark each one
+   Defer in the report and record it on the ticket as _Deferring the smaller
+   findings_ says. Then re-run the gate, push, post the report comment, and
+   return the new head sha. If the builder can no longer be reached, spawn a new `general-purpose`
    subagent with the same instructions plus the source and step.
 5. **Look for a loop.** Compare this round's findings with earlier rounds'.
    If a finding returns after it was addressed, or rounds flip the code back
    and forth, stop and ask the user.
 
+### Deferring the smaller findings
+
+Optional, Consider and Nit findings are not addressed in the step's PR. They
+are collected on the ticket and shipped together, later, as one cleanup step,
+so a step's PR stays about its step and the review loop does not spend rounds
+on polish.
+
+- The builder records each one as an **unchecked checklist item on the
+  source ticket**, in the same PR, with the project's tracker CLI (here
+  `longclaw ticket edit <KEY> --add-checklist "…" --agent-id claude-code`,
+  then `--move-item` so it sits with the other follow-ups), never by
+  hand-editing the checklist.
+- The item's text is `<N.M> #<PR> <Severity>: <the finding, with file:line>`,
+  for example `6.1 #147 Optional: TerminalView re-measures on every resize;
+  debounce it (TerminalView.tsx:212)`. `<N>` is one group number for the
+  whole run's follow-ups: the next major number the ticket has not used when
+  the first finding is deferred, reused for every later one; `<M>` counts up
+  within it. Severity is the reviewer's word: Optional, Consider or Nit.
+- The address report marks each one **Deferred** with its item number, so the
+  next reviewer sees it was recorded rather than ignored.
+- A finding the builder believes is wrong is still Disagree, with evidence,
+  not deferred.
+- A push that does nothing but add these items to the ticket does not need a
+  new review. Before merging on it, check that `git diff <approved-sha>..<head>`
+  touches only the ticket file and only adds unchecked checklist lines. If it
+  touches anything else, it is a new head and needs a new review.
+
+If the source is not a ticket with a checklist, list the deferred findings in
+the final report instead and ask the user where they should be tracked.
+
 ### 3. Exit gate (coordinator), all of which must hold
 
 - The verdict of the comment your own reviewer returned this round, checked
-  as in step 2 (your account, the marker, the current head sha), is Approve,
-  with no open findings. A Disagree that the next review accepted counts as
-  closed.
+  as in step 2 (your account, the marker, the current head sha, or the
+  approved sha plus a ticket-only push as _Deferring the smaller findings_
+  allows), is Approve, with no open Critical or Required finding. A Disagree
+  that the next review accepted counts as closed, and so does a smaller
+  finding recorded on the ticket.
 - CI is green on that head. Wait for it with a bounded loop in the
   foreground, for example a Bash call with a 10-minute `timeout` running
   `gh pr checks <n>` every 60 seconds until no check is pending, repeated as
   needed. If it fails because
   of the change, send the failure to the builder to fix, then go back to the
-  review loop, since a fix is a new head that needs review. If it fails for a
-  reason outside the change, stop and ask.
+  review loop, since a fix is a new head that needs review.
+- **CI that failed for an infrastructure reason does not block the merge.**
+  If a job never ran or died for a reason that is not the code — no runner
+  acquired (GitHub runner capacity), Actions minutes or storage quota spent,
+  a GitHub API or service outage, rate limiting, a cancelled or timed-out
+  queue — do not wait for it and do not re-run it in a loop. Confirm the
+  cause from the check's annotations and log
+  (`gh run view <run-id> --log-failed`,
+  `gh api repos/{owner}/{repo}/check-runs/<id>/annotations`), confirm the
+  builder ran the full local gate **on this head** and it passed, then go on
+  to merge. Say in the step's result line that it merged without CI and why,
+  with the check's URL. A job that ran the project's tests and they failed is
+  never infrastructure, even if the test looks flaky: that goes back to the
+  builder. If you cannot tell which it is, stop and ask.
 - The PR merges cleanly. If it does not, have the builder update the branch
   the way the project prefers and re-run the gate, then review again.
 
 ### 4. Merge (coordinator)
 
 Use the project's merge style, defaulting to
-`gh pr merge <n> --squash --delete-branch`. Confirm the merge with
-`gh pr view <n> --json state,mergeCommit`. Then
-`git switch <default> && git pull --ff-only`, so the next builder starts from
-the merged state. Record a one-line result for the step and go to the next
+`gh pr merge <n> --squash --delete-branch`, and check the PR's base is
+`<base>` before you do. Confirm the merge with
+`gh pr view <n> --json state,mergeCommit,baseRefName`. Then
+`git fetch origin && git switch <base> && git pull --ff-only`, so the next
+builder starts from the merged state. Record a one-line result for the step and go to the next
 step with a **new** builder.
 
 ## Stop and ask the user when
@@ -220,7 +282,9 @@ step with a **new** builder.
 - A finding returns after it was addressed, or rounds flip the code.
 - A finding conflicts with the spec, or needs a design or product decision.
 - A builder stops and returns a question.
-- CI fails for a reason outside the change.
+- CI fails and you cannot tell whether the cause is the change or the
+  infrastructure, or it is infrastructure and the local gate was not run on
+  the current head.
 - A fix would need a destructive or outward-facing action.
 
 - A replacement subagent stalls at the same point its predecessor did.
@@ -231,14 +295,18 @@ stopped at, the PR link, and what you need. Do not go on to later steps.
 ## Final report
 
 Give one line per step: the PR link, merged or stopped, the number of review
-rounds, any findings marked Disagree or Deferred, and where each deferred item
-is tracked. Then list anything that was not run (a probe, a perf budget) and
+rounds, whether it merged without CI and why, and any findings marked
+Disagree. Then list every deferred Optional, Consider and Nit finding by its
+ticket item number (`6.1 #147 Optional …`), so the user can ship them
+together as one cleanup step. Then list anything that was not run (a probe, a perf budget) and
 why, as the builders reported it.
 
 ## Rules
 
 - One step per PR, one builder per step. Never fold two steps together.
-- Never merge on a review of an older head: every push needs a new review.
+- Never merge on a review of an older head: every push needs a new review,
+  except a push that only records deferred findings on the ticket.
+- Every step starts from `<base>`, freshly pulled, and every PR targets it.
 - The coordinator does not edit code. If you feel the need to, send the work
   to the builder instead.
 - Subagent summaries are claims. Check verdicts, sha and CI against `gh`.
