@@ -1244,6 +1244,8 @@ pub fn run() {
             #[cfg(feature = "terminals")]
             terminal::commands::terminal_quit_and_stop,
             #[cfg(feature = "terminals")]
+            terminal::commands::terminal_restart_host,
+            #[cfg(feature = "terminals")]
             terminal::commands::terminal_store_read,
             #[cfg(feature = "terminals")]
             terminal::commands::terminal_store_write,

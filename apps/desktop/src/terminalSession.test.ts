@@ -9,7 +9,11 @@ import type { AppError } from "./types";
 const contract = ipcContractJson as unknown as {
   terminalCreated: CreatedTerminal;
   terminalErrors: Record<
-    "reconnecting" | "otherVersion" | "notAttached" | "linkRefused",
+    | "reconnecting"
+    | "otherVersion"
+    | "handoverFailed"
+    | "notAttached"
+    | "linkRefused",
     AppError
   >;
   terminalFrames: Record<"snapshot" | "output" | "exit", TerminalFrame>;

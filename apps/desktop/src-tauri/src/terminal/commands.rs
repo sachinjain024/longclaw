@@ -17,10 +17,9 @@ use longclaw_terminal_host::protocol::Size;
 use tauri::ipc::Channel;
 use tauri::State;
 
-use super::client::{
-    launch_with_launchd, CreatedTerminal, HostClient, ResumableTerminal, TerminalSummary,
-};
+use super::client::{CreatedTerminal, HostClient, ResumableTerminal, TerminalSummary};
 use super::hooks::{AgentHookRow, AgentHooks, AgentId};
+use super::launchd::{boot_out_every_job, LaunchdJobs};
 use super::store::{TerminalStore, TerminalStoreDocument};
 use super::{link_to_open, TerminalFrame};
 use crate::core::{AppError, AppResult, ErrorCode};
@@ -36,7 +35,8 @@ impl Terminals {
     /// The client for the host launchd runs, in its default folder.
     pub fn for_this_user() -> Self {
         Terminals(
-            default_dir().map(|dir| Arc::new(HostClient::new(dir, Box::new(launch_with_launchd)))),
+            default_dir()
+                .map(|dir| Arc::new(HostClient::with_jobs(dir, Box::new(LaunchdJobs::default())))),
         )
     }
 
@@ -169,9 +169,9 @@ pub async fn terminal_quit_and_stop(
     if let Err(error) = &stopped {
         eprintln!("longclaw: stopping the terminals failed, booting the host out: {error:?}");
     }
-    // A job that is not loaded answers an error, and has nothing to boot out.
+    // Both of the job's labels (7.1): one not loaded has nothing to boot out.
     let _ = run_off_thread(|| {
-        let _ = longclaw_terminal_host::agent::bootout(longclaw_terminal_host::agent::LABEL);
+        let _ = boot_out_every_job();
         Ok(())
     })
     .await;
@@ -185,6 +185,17 @@ pub async fn terminal_quit_and_stop(
     run_off_thread(move || store.write(TerminalStoreDocument::default())).await?;
     app.exit(0);
     Ok(())
+}
+
+/// _Restart Terminals_ (LC-291a 7.1; copy deck `life.handover.action`): an
+/// update could not hand the terminals to this version's host, so the older
+/// host still runs them. This ends that host and every shell in it, and
+/// unloads its job; the webview then starts each terminal again, as a new
+/// shell in its place, which starts this version's host.
+#[tauri::command]
+pub async fn terminal_restart_host(terminals: State<'_, Terminals>) -> AppResult<()> {
+    let client = terminals.client()?;
+    run_off_thread(move || client.restart_host()).await
 }
 
 /// Attach the pane whose frames go to `on_frame`, and answer its attachment,

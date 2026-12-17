@@ -441,6 +441,16 @@
       "recoverable": false,
       "context": { "appProtocol": "9", "hostProtocol": "1" }
     },
+    "handoverFailed": {
+      "code": "unsupported_version",
+      "message": "Your terminals are still running on the previous version.",
+      "recoverable": false,
+      "context": {
+        "appProtocol": "9",
+        "handover": "failed",
+        "hostProtocol": "8"
+      }
+    },
     "notAttached": {
       "code": "not_found",
       "message": "That terminal is not open in a pane.",

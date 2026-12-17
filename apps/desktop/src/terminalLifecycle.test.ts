@@ -14,8 +14,9 @@ import * as api from "./api";
 import { resetMutations } from "./mutations";
 import { NO_PROPERTIES } from "./properties";
 import { useLongClawStore } from "./state";
+import ipcContractJson from "../src-tauri/tests/fixtures/ipc-contract.json";
 import type { TerminalStoreDocument } from "./terminalStore";
-import type { ProjectReference } from "./types";
+import type { AppError, ProjectReference } from "./types";
 import { useTerminalLifecycle } from "./terminalLifecycle";
 
 vi.mock("./features", () => ({ TERMINALS: true, loadTerminalPane: null }));
@@ -26,6 +27,7 @@ vi.mock("./api", () => ({
   listTerminals: vi.fn(),
   resumableTerminals: vi.fn(async () => []),
   readTerminalStore: vi.fn(),
+  restartTerminalHost: vi.fn(async () => {}),
   showTerminalLog: vi.fn(async () => {}),
   writeTerminalStore: vi.fn(async () => {}),
 }));
@@ -153,6 +155,50 @@ describe("useTerminalLifecycle", () => {
 
     act(() => result.current.actions.dismissRenewed("fresh"));
     expect(result.current.shells.renewedIds.has("fresh")).toBe(false);
+  });
+
+  it("keeps the panes reconnecting after a failed handover, says so once, and restarts them quietly", async () => {
+    const handoverFailed = (
+      ipcContractJson as unknown as {
+        terminalErrors: { handoverFailed: AppError };
+      }
+    ).terminalErrors.handoverFailed;
+    vi.mocked(api.readTerminalStore).mockResolvedValue(stored("t1", "t2"));
+    vi.mocked(api.listTerminals).mockRejectedValue(handoverFailed);
+    const { result } = lifecycle();
+
+    await waitFor(() => expect(result.current.view.handoverFailed).toBe(true));
+    // Not the error line, and nothing is taken for gone or started: the
+    // previous version's host still runs them.
+    expect(setError).not.toHaveBeenCalledWith(handoverFailed);
+    expect([...result.current.shells.reattaching]).toEqual(["t1", "t2"]);
+    expect(api.createTerminal).not.toHaveBeenCalled();
+
+    act(() => result.current.actions.requestRestartTerminals());
+    expect(result.current.view.restartingHost).toBe("asking");
+    act(() => result.current.actions.cancelRestartTerminals());
+    expect(result.current.view.restartingHost).toBeUndefined();
+    expect(api.restartTerminalHost).not.toHaveBeenCalled();
+
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    vi.mocked(api.createTerminal)
+      .mockResolvedValueOnce({ id: "t3", pid: 1, resumed: "claude" })
+      .mockResolvedValueOnce({ id: "t4", pid: 2 });
+    act(() => result.current.actions.requestRestartTerminals());
+    act(() => result.current.actions.confirmRestartTerminals());
+    await waitFor(() =>
+      expect(result.current.view.terminalRows.map((row) => row.id)).toEqual([
+        "t3",
+        "t4",
+      ]),
+    );
+    expect(api.restartTerminalHost).toHaveBeenCalledTimes(1);
+    expect(result.current.view.handoverFailed).toBe(false);
+    expect(result.current.view.restartingHost).toBeUndefined();
+    expect(result.current.shells.reattaching.size).toBe(0);
+    // No note: the human asked for new shells.
+    expect(result.current.shells.renewedIds.size).toBe(0);
+    expect(result.current.shells.resumedIn.size).toBe(0);
   });
 
   it("settles a lost pane as stopped once a list says the host went without it", async () => {

@@ -132,6 +132,22 @@ export const QUIT_STOP_COPY = {
 } as const;
 
 /**
+ * Copy deck `life.handover*` (LC-291a 7.1): the project column's notice
+ * after an update whose handover failed, and _Restart Terminals_' warning.
+ * The notice and its button were approved with scene H; the warning's three
+ * rows are new in 7.1 and not yet approved (checklist 7.1a). The warning
+ * names nothing: this version cannot ask the previous version's host what
+ * is running.
+ */
+export const HANDOVER_COPY = {
+  notice: "Your terminals are still running on the previous version.",
+  action: "Restart Terminals",
+  title: "Restart all terminals?",
+  body: "They are still running on the previous version. Restarting stops every process in them and starts a new shell in each terminal's place.",
+  confirm: "Restart Terminals",
+} as const;
+
+/**
  * Copy deck `remove.*` with the terminals flag on (3.9), settled in review of
  * scene I. The body is the same with or without terminals; the list follows
  * when there are live ones. `more` is `remove.terminals.more`, new in 3.9.

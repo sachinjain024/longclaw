@@ -216,3 +216,33 @@ describe("the terminal list (LC-291a 3.3)", () => {
     ).toBeTruthy();
   });
 });
+
+describe("a failed update handover (LC-291a 7.1)", () => {
+  it("is said once under the column, in a live region there before it", () => {
+    const { rerender } = render(
+      <ProjectColumn {...actions} projectName="Moonbase" />,
+    );
+    const region = screen.getByRole("status");
+    expect(region.textContent).toBe("");
+    const restart = vi.fn();
+    rerender(
+      <ProjectColumn
+        {...actions}
+        projectName="Moonbase"
+        onRestartTerminals={restart}
+      />,
+    );
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region.textContent).toContain(
+      "Your terminals are still running on the previous version.",
+    );
+    const button = within(region).getByRole("button", {
+      name: "Restart Terminals",
+    });
+    expect(button.tabIndex).toBe(0);
+    fireEvent.click(button);
+    expect(restart).toHaveBeenCalledTimes(1);
+    // Under the column, not in it.
+    expect(column().contains(region)).toBe(false);
+  });
+});

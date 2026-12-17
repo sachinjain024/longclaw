@@ -628,6 +628,15 @@ export async function quitAndStopTerminals(): Promise<void> {
   return invoke("terminal_quit_and_stop");
 }
 
+/**
+ * _Restart Terminals_ (LC-291a 7.1): after an update whose handover failed,
+ * end the previous version's terminal host and every shell in it, so the next
+ * request starts this version's.
+ */
+export async function restartTerminalHost(): Promise<void> {
+  return invoke("terminal_restart_host");
+}
+
 /** The native menu's _Quit and Stop All Terminals_ (`terminal/menu.rs`). */
 const QUIT_AND_STOP_EVENT_NAME = "longclaw://quit-and-stop";
 

@@ -56,13 +56,13 @@ const TICKETS = Number(argument("tickets", "600"));
  * The npm script builds and runs in one environment, so the variable that
  * turned the flag on for `vite build` is the one read here. A flag-on build
  * has the rail where A2 and A8 walk the Starred and Local rows, so it runs its
- * own rows, A10 to A20, and a flag-off build runs the rest.
+ * own rows, A10 to A21, and a flag-off build runs the rest.
  */
 const TERMINALS_BUILD = process.env.LONGCLAW_TERMINALS === "1";
 const ONLY = argument(
   "only",
   TERMINALS_BUILD
-    ? "A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20"
+    ? "A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21"
     : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
 ).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
@@ -3657,6 +3657,144 @@ async function auditStoppedShell(browser) {
   }
 }
 
+/* ---------- A21: an update whose handover failed (LC-291a 7.1) ---------- */
+
+const FAILED_HANDOVER =
+  "LC-291a copy deck life.handover, life.handover.action; ConfirmDialog: focus opens on Cancel and Esc cancels";
+
+/**
+ * An update could not hand the terminals over (`?handover=failed`,
+ * `stubs/core.ts`), from the keyboard alone. ⌘T is refused, and the notice
+ * under the project column says so; Tab reaches its _Restart Terminals_ after
+ * the column's own controls; Enter asks first, with focus on Cancel, and Esc
+ * cancels; the confirm restarts the host, the notice goes, and ⌘T opens a
+ * terminal again.
+ */
+async function auditFailedHandover(browser) {
+  row("A21", "A failed handover: Restart Terminals is reached and asks first");
+  const { context, page } = await board(browser, {
+    query: { terminals: "1", handover: "failed" },
+    // The notice's button never acts on a key: nothing is restarted.
+    selfTest: (target) =>
+      target.evaluate(() => {
+        window.addEventListener(
+          "keydown",
+          (event) => {
+            if (event.target?.closest?.(".handover-notice")) {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+            }
+          },
+          true,
+        );
+      }),
+  });
+  const waitFor = (predicate, arg) =>
+    page.waitForFunction(predicate, arg, { timeout: 5000 }).then(
+      () => true,
+      () => false,
+    );
+  const NOTICE = "Your terminals are still running on the previous version.";
+  try {
+    if (!(await builtWithTerminals(page))) return;
+    await page.keyboard.press("Meta+t");
+    const said = await waitFor(
+      (text) =>
+        document.querySelector(".handover-notice-text")?.textContent === text,
+      NOTICE,
+    );
+    const alert = await page.evaluate(
+      () => document.querySelector('[role="alert"]')?.textContent ?? null,
+    );
+    check(
+      "⌘T is refused and the notice under the column says why, not the error line",
+      said && alert === null,
+      `notice=${said} alert=${JSON.stringify(alert)}`,
+      FAILED_HANDOVER,
+    );
+
+    const isRestart = (at) =>
+      at.tag === "button" && at.text === "Restart Terminals";
+    const reached = await tabTo(page, (at) => isRestart(at), 60);
+    const afterColumn = await page.evaluate(() => {
+      const button = document.activeElement;
+      const column = document.querySelector(".project-column");
+      return (
+        !!column &&
+        !!button?.closest(".handover-notice") &&
+        // 4 is DOCUMENT_POSITION_FOLLOWING: the button comes after the column.
+        (column.compareDocumentPosition(button) & 4) !== 0
+      );
+    });
+    check(
+      "Tab reaches Restart Terminals, after the project column",
+      reached.found && afterColumn,
+      `presses=${reached.presses} focus=${where(reached.at)}`,
+      FAILED_HANDOVER,
+    );
+    if (!reached.found) return;
+
+    await page.keyboard.press("Enter");
+    const asked = await waitFor(
+      () =>
+        document.querySelector('[role="alertdialog"], [role="dialog"]') !==
+          null && document.activeElement?.textContent === "Cancel",
+    );
+    await page.keyboard.press("Escape");
+    const cancelled = await waitFor(
+      () =>
+        document.querySelector('[role="alertdialog"], [role="dialog"]') ===
+          null && !!document.querySelector(".handover-notice"),
+    );
+    check(
+      "Enter asks first, with focus on Cancel, and Esc cancels with nothing restarted",
+      asked &&
+        cancelled &&
+        (await page.evaluate(() => window.restartHost ?? 0)) === 0,
+      `asked=${asked} cancelled=${cancelled} focus=${where(await focused(page))}`,
+      FAILED_HANDOVER,
+    );
+
+    const again = await tabTo(page, (at) => isRestart(at), 60);
+    await page.keyboard.press("Enter");
+    await waitFor(() => document.activeElement?.textContent === "Cancel");
+    const toConfirm = await tabTo(
+      page,
+      (at) => at.tag === "button" && at.text === "Restart Terminals",
+      4,
+    );
+    await page.keyboard.press("Enter");
+    const restarted = await waitFor(
+      () =>
+        (window.restartHost ?? 0) === 1 &&
+        !document.querySelector(".handover-notice") &&
+        document.querySelector('[role="alertdialog"], [role="dialog"]') ===
+          null,
+    );
+    check(
+      "the warning's Restart Terminals restarts the host, and the notice goes",
+      again.found && toConfirm.found && restarted,
+      `reached=${again.found} confirm=${toConfirm.found} restarted=${restarted}`,
+      FAILED_HANDOVER,
+    );
+
+    await page.keyboard.press("Meta+t");
+    const opened = await waitFor(
+      () =>
+        document.querySelectorAll(".terminal-row").length === 1 &&
+        !!document.activeElement?.closest(".terminal-view"),
+    );
+    check(
+      "⌘T opens a terminal on this version's host afterwards",
+      opened,
+      `rows=${await page.evaluate(() => document.querySelectorAll(".terminal-row").length)} focus=${where(await focused(page))}`,
+      FAILED_HANDOVER,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 /* ---------- A18: splits (LC-291a 5.1) ---------- */
 
 const SPLIT_KEYS =
@@ -4112,6 +4250,7 @@ const AUDITS = [
   ["A18", auditSplits],
   ["A19", auditAgents],
   ["A20", auditResume],
+  ["A21", auditFailedHandover],
 ];
 
 async function main() {

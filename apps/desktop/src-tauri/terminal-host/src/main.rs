@@ -8,8 +8,12 @@
 //!
 //! With `--receive`, an update's new host first takes every terminal from the
 //! host running there, if one is (`handoff.rs`), then claims the endpoint as
-//! that host exits. Exits 1, leaving the old host with every terminal, when
-//! the handoff fails.
+//! that host exits. When the handoff fails it exits 0, saying why, and leaves
+//! the old host with every terminal (LC-291a 7.1): that host still has its
+//! place, so as with a host that finds another in its place there is nothing
+//! for launchd to restart. A non-zero exit would have launchd start it again
+//! every throttle interval, and each attempt pause every terminal of the old
+//! host; the app instead sees the receiving job end and unloads it.
 //!
 //! `--state` is the host's own folder, which outlives a reboot as the
 //! temporary one does not: its agent records (6.1). It defaults to
@@ -64,8 +68,10 @@ fn main() -> ExitCode {
             Ok(Some(adopted)) => (adopted, HANDOVER_PATIENCE),
             Ok(None) => (Vec::new(), LOCK_PATIENCE),
             Err(error) => {
-                eprintln!("longclaw-terminal-host: the handoff failed: {error}");
-                return ExitCode::FAILURE;
+                eprintln!(
+                    "longclaw-terminal-host: the handoff failed, leaving every terminal with the running host: {error}"
+                );
+                return ExitCode::SUCCESS;
             }
         }
     } else {

@@ -1,6 +1,11 @@
 import { ConfirmDialog } from "./ConfirmDialog";
 import { RunningList } from "./RunningList";
-import { CLOSE_COPY, QUIT_STOP_COPY, type RunningLine } from "./terminalClose";
+import {
+  CLOSE_COPY,
+  HANDOVER_COPY,
+  QUIT_STOP_COPY,
+  type RunningLine,
+} from "./terminalClose";
 
 /**
  * ⌘W's warning on a terminal running anything (LC-291a 3.6; copy deck
@@ -58,6 +63,32 @@ export function QuitAndStopConfirm(props: {
       cancelLabel={CLOSE_COPY.cancel}
       confirmDisabled={props.stopping}
       cancelDisabled={props.stopping}
+      onConfirm={props.onConfirm}
+      onCancel={props.onCancel}
+    />
+  );
+}
+
+/**
+ * _Restart Terminals_' warning (LC-291a 7.1; copy deck `life.handover.title`,
+ * `.body`, `.confirm`): an update could not hand the terminals over, and
+ * restarting stops whatever the previous version's host still runs. It lists
+ * nothing, since this version cannot ask that host what is running.
+ */
+export function RestartTerminalsConfirm(props: {
+  /** Set once the confirm is pressed: the old host takes a moment to go. */
+  restarting: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <ConfirmDialog
+      title={HANDOVER_COPY.title}
+      body={<p>{HANDOVER_COPY.body}</p>}
+      confirmLabel={HANDOVER_COPY.confirm}
+      cancelLabel={CLOSE_COPY.cancel}
+      confirmDisabled={props.restarting}
+      cancelDisabled={props.restarting}
       onConfirm={props.onConfirm}
       onCancel={props.onCancel}
     />

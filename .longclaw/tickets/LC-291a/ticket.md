@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-17T07:41:35.436Z
+updated_at: 2026-12-17T08:16:25.889Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -204,7 +204,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 
 - **Adopted shells:** reparented to launchd, tracked with `kqueue` `EVFILT_PROC`/`NOTE_EXIT` plus EOF on the master. Exit status is not needed.
 - **Verify a process's start time before signalling it,** so a recycled PID is never killed.
-- **If the handoff fails,** keep the old host and the shells, and say _Terminals are running on an older version; restart them to update_. Never kill a shell to finish an update. Hosts cannot pile up, because there is only ever one.
+- **If the handoff fails,** keep the old host and the shells, and say so once (`life.handover` in the copy deck). Never kill a shell to finish an update. The app does not use the old host's terminals: they keep running unseen until _Restart Terminals_ (decided in 7.1). Hosts cannot pile up, because there is only ever one.
 
 ### Agent session ids
 
@@ -315,7 +315,7 @@ The prototype review ran on PR #113 and settled on 2026-12-03 with all twelve sc
 
 ## Copy deck
 
-The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (approved 2026-12-16) and one refusal added in 3.7 (approved 2026-12-16), two status rows added in 3.8 (approved 2026-12-16) and two rows added in 3.9 (approved 2026-12-16) and one toast added in 4.1 (`life.store.failed`, **not yet approved**: its copy needs the user's approval before the flag lifts, checklist 4.1a), and in 4.2 a changed `life.reboot.shell` and one new error, `life.crash.log.nohome` (**not yet approved**, checklist 4.2a), and one button added in 5.1's review (`gone.close.pane`, approved 2026-12-17), and in 6.3 a changed `life.reboot.agent` (**not yet approved**, checklist 6.3a), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
+The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (approved 2026-12-16) and one refusal added in 3.7 (approved 2026-12-16), two status rows added in 3.8 (approved 2026-12-16) and two rows added in 3.9 (approved 2026-12-16) and one toast added in 4.1 (`life.store.failed`, **not yet approved**: its copy needs the user's approval before the flag lifts, checklist 4.1a), and in 4.2 a changed `life.reboot.shell` and one new error, `life.crash.log.nohome` (**not yet approved**, checklist 4.2a), and one button added in 5.1's review (`gone.close.pane`, approved 2026-12-17), and in 6.3 a changed `life.reboot.agent` (**not yet approved**, checklist 6.3a), and in 7.1 a changed `life.handover.action` and three new rows for its warning, `life.handover.title`, `.body` and `.confirm` (**not yet approved**, checklist 7.1a), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
 
 | id | kind | where | text | status |
 | --- | --- | --- | --- | --- |
@@ -466,7 +466,10 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `life.reboot.shell` | banner | A terminal whose shell stopped while LongClaw was closed (a logout, a restart of the Mac, or the host crashing unseen; also one that stopped with a crashed host and was not restarted before ⌘Q, which this note then misdescribes), now a new shell in its place; changed in 4.2, **not yet approved** (checklist 4.2a): nothing on the Mac keeps the old output, and the app cannot tell a restart from a logout or an unseen crash | The shell here stopped while LongClaw was closed, so this is a new one. | changed |
 | `life.banner.dismiss` | aria-label | Banner close | Dismiss | new |
 | `life.handover` | banner | Under the project column after an update whose handover failed | Your terminals are still running on the previous version. | new |
-| `life.handover.action` | button | Handover banner | Restart Terminals | new |
+| `life.handover.action` | button | Handover banner; changed in 7.1: asks first (`life.handover.title`), then every terminal starts again as a new shell in its place, with no note | Restart Terminals | changed |
+| `life.handover.title` | dialog title | Restart Terminals' warning, which lists nothing: the app cannot ask the previous version's host what is running (added in 7.1, **not yet approved**, checklist 7.1a) | Restart all terminals? | new |
+| `life.handover.body` | dialog body | Restart Terminals' warning (added in 7.1, **not yet approved**, checklist 7.1a) | They are still running on the previous version. Restarting stops every process in them and starts a new shell in each terminal's place. | new |
+| `life.handover.confirm` | button | Restart Terminals' warning (added in 7.1, **not yet approved**, checklist 7.1a) | Restart Terminals | new |
 | `gone.newterm` | refusal | Disabled + beside Terminals, unreachable project | Locate the project's folder to open a terminal | new |
 | `gone.dead` | banner | A terminal whose shell ended while its project is unreachable | This shell has ended, and its project's folder can't be found. | new |
 | `gone.close` | button | Dead-shell banner, a terminal with one pane | Close Terminal | new |
@@ -523,7 +526,8 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 6.2 Agents: one hook adapter per agent (Claude Code, Codex, Grok, Gemini CLI; Antigravity status only); install automatically; verify and repair on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches; clean removal; the row and header statuses needs you (filled bell, row outlined and washed in the human accent), working (turning dotted circle) and done (check in a ring), live.needs, and the rail's needs-you badge (moved from 3.8) <!-- longclaw:item=ck_05b350be -->
 - [x] 6.3 Agents: automatic resume after logout/reboot; the crash banner's Resume {agent}, offered where the host holds a live record for the stopped terminal (moved from 4.2); probe:terminal agent-resume case <!-- longclaw:item=ck_9129f9d1 -->
 - [x] 6.3a Terminals: copy review of life.reboot.agent (changed in 6.3 from "Your Mac restarted. {agent} was resumed where it left off.": a logout or a crash while LongClaw was closed looks the same as a restart, as with life.reboot.shell); needs the user's approval before the flag lifts <!-- longclaw:item=ck_676de3f4 -->
-- [ ] 7.1 Updates: frozen hello handshake; handover wired into the update flow; failed-handover message <!-- longclaw:item=ck_7ad8c2a6 -->
+- [x] 7.1 Updates: frozen hello handshake; handover wired into the update flow; failed-handover message <!-- longclaw:item=ck_7ad8c2a6 -->
+- [ ] 7.1a Terminals: copy review of the three rows for Restart Terminals' warning (life.handover.title, life.handover.body, life.handover.confirm) and life.handover.action's changed note, added in 7.1; needs the user's approval before the flag lifts <!-- longclaw:item=ck_a75f2c23 -->
 - [ ] 7.2 Updates: probe:terminal handover against the previous released host; audit:network shows no host peer <!-- longclaw:item=ck_de32316a -->
 - [ ] 8.1 Launch: lift the no-terminals rule (content brief §6, README, What is not here) <!-- longclaw:item=ck_48bf65b2 -->
 - [ ] 8.2 Launch: changelog entry, blog post, landing-page changes, and the terminals docs page explaining the agent hooks <!-- longclaw:item=ck_8518265c -->
@@ -3251,4 +3255,79 @@ changes:
 ### Claude Code updated this ticket
 
 6.3a: the user approved the life.reboot.agent copy as shipped in 6.3 ("The shell here stopped while LongClaw was closed, so {agent} was resumed in a new one.").
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_49b97ffa
+kind: update
+occurred_at: 2026-12-17T08:16:20.826Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e7b9da8a
+kind: update
+occurred_at: 2026-12-17T08:16:25.795Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_a75f2c23.added
+    to: "7.1a Terminals: copy review of the three rows for Restart Terminals' warning (life.handover.title, life.handover.body, life.handover.confirm) and life.handover.action's changed note, added in 7.1; needs the user's approval before the flag lifts"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_739fd28a
+kind: update
+occurred_at: 2026-12-17T08:16:25.859Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_a75f2c23.moved
+    from: "65"
+    to: "39"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6e281d99
+kind: update
+occurred_at: 2026-12-17T08:16:25.889Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_7ad8c2a6.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_cb51247e
+kind: comment
+occurred_at: 2026-12-17T08:25:04.489Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+7.1 (updates) built behind the terminals flag. hello is read through a frozen shape of its own (terminal-host/src/hello.rs), and its bytes and the handoff's handoff, adopted, received and Session frames are pinned by tests. A host that answers hello with an older protocol gets a handover, at most once a session: the app loads this build's host under the job's other label (io.longclaw.terminal-host and io.longclaw.terminal-host.alternate take turns across updates) in receive mode, waits for it to answer in this protocol, then unloads the old job, whose host exited 0, and prunes host copies no loaded job runs. A receiver whose handoff fails now exits 0, not 1, so launchd does not retry it every throttle interval and pause the old host's terminals each time; the app unloads its job once launchd says it has ended, and never unloads one still running. Decided with the user: after a failed handover the app does not use the previous version's host (option B). The stored panes stay reconnecting, every request is refused with handover: failed, and life.handover is said once under the project column. Restart Terminals asks first (three new rows, checklist 7.1a), then unloads every job and starts each terminal again as a new shell in its place, with no note (decided with the user); an agent with a live record is resumed. Quit and Stop now boots out both labels. probe:terminal's launchd case loads the receiver as a second job under a second probe label. a11y:audit A21 walks the notice and its warning by keyboard.
 <!-- /longclaw:event -->

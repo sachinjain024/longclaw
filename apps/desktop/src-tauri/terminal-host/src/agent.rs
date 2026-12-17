@@ -37,6 +37,33 @@ use crate::pty;
 /// The job's label.
 pub const LABEL: &str = "io.longclaw.terminal-host";
 
+/// The job's other label (LC-291a 7.1). An update's new host cannot be
+/// loaded under the label of the job it takes over from: launchd will not
+/// load a second job under one label, and unloading the first ends its host
+/// and every shell in it. So the two labels take turns: the new host is
+/// loaded under whichever is free, in receive mode, takes the terminals from
+/// the old job's host, which exits 0 and stays down, and the old job is then
+/// unloaded.
+pub const ALTERNATE_LABEL: &str = "io.longclaw.terminal-host.alternate";
+
+/// Both of the job's labels, [`LABEL`] first.
+pub const LABELS: [&str; 2] = [LABEL, ALTERNATE_LABEL];
+
+/// The label an update's new host is loaded under while `running` has the
+/// host.
+pub fn other_label(running: &str) -> &'static str {
+    if running == ALTERNATE_LABEL {
+        LABEL
+    } else {
+        ALTERNATE_LABEL
+    }
+}
+
+/// Where the plist of the job under `label` is kept.
+pub fn plist_path(support: &Path, label: &str) -> PathBuf {
+    support.join(format!("{label}.plist"))
+}
+
 /// The least time between two starts of the job, in seconds: launchd's own
 /// default, written down so it is not a surprise.
 pub const THROTTLE: u32 = 10;
@@ -258,6 +285,50 @@ pub fn running_pid(label: &str) -> Option<u32> {
     pid_in(&describe(label)?)
 }
 
+/// Whether launchd's description of a job says its host ran and has ended:
+/// it has run at least once and is not running now. A job loaded a moment
+/// ago that launchd has not started yet has not ended.
+pub fn has_ended(description: &str) -> bool {
+    let runs = description
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("runs = ")?.parse::<u32>().ok())
+        .unwrap_or(0);
+    runs > 0 && pid_in(description).is_none()
+}
+
+/// The program a job runs, from launchd's description of it.
+pub fn program_in(description: &str) -> Option<PathBuf> {
+    description
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("program = "))
+        .map(PathBuf::from)
+}
+
+/// Remove every copy of the host under `root` ([`install`]) but those in
+/// `keep`: an update leaves its predecessor's copy behind, and once no job
+/// runs it nothing will again. A copy a loaded job still names must be in
+/// `keep`, since launchd would start it again after a crash.
+pub fn prune(root: &Path, keep: &[PathBuf]) -> io::Result<()> {
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    for entry in entries {
+        let folder = entry?.path();
+        let kept = keep.iter().any(|program| program.parent() == Some(&folder));
+        // Only the folders `install` makes: sixteen hex digits.
+        let named = folder
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.len() == 16 && name.chars().all(|c| c.is_ascii_hexdigit()));
+        if named && !kept && folder.is_dir() {
+            fs::remove_dir_all(&folder)?;
+        }
+    }
+    Ok(())
+}
+
 fn pid_in(description: &str) -> Option<u32> {
     description
         .lines()
@@ -341,6 +412,55 @@ mod tests {
         fs::write(&build, b"one").unwrap();
         assert_eq!(install(&build, &root.join("bin")).unwrap(), first);
         assert_eq!(fs::read(&first).unwrap(), b"one");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_labels_take_turns() {
+        assert_eq!(other_label(LABEL), ALTERNATE_LABEL);
+        assert_eq!(other_label(ALTERNATE_LABEL), LABEL);
+        assert_eq!(
+            plist_path(Path::new("/s"), ALTERNATE_LABEL),
+            PathBuf::from("/s/io.longclaw.terminal-host.alternate.plist")
+        );
+    }
+
+    #[test]
+    fn a_job_has_ended_once_it_ran_and_is_not_running() {
+        assert!(
+            !has_ended("\tstate = waiting\n\truns = 0\n"),
+            "not started yet"
+        );
+        assert!(!has_ended("\tstate = running\n\truns = 1\n\tpid = 12\n"));
+        assert!(has_ended(
+            "\tstate = not running\n\truns = 1\n\tlast exit code = 0\n"
+        ));
+        assert_eq!(
+            program_in("\tprogram = /a/b/longclaw-terminal-host\n"),
+            Some(PathBuf::from("/a/b/longclaw-terminal-host"))
+        );
+    }
+
+    #[test]
+    fn pruning_keeps_the_copies_a_job_names_and_nothing_else_it_did_not_make() {
+        let root = std::env::temp_dir().join(format!("lc-prune-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let build = root.join("build");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(&build, b"one").unwrap();
+        let bin = root.join("bin");
+        let old = install(&build, &bin).unwrap();
+        fs::write(&build, b"two").unwrap();
+        let new = install(&build, &bin).unwrap();
+        fs::create_dir_all(bin.join("not-a-copy")).unwrap();
+        prune(&bin, std::slice::from_ref(&new)).unwrap();
+        assert!(new.is_file());
+        assert!(!old.parent().unwrap().exists(), "the old copy went");
+        assert!(
+            bin.join("not-a-copy").exists(),
+            "what install did not make stays"
+        );
+        prune(&root.join("missing"), &[]).unwrap();
         let _ = fs::remove_dir_all(&root);
     }
 

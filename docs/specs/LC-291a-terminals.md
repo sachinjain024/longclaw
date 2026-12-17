@@ -501,6 +501,31 @@ checklist as a small pie.
     recycled PID is never killed.
   - If the handover fails, the old host and its shells keep running, and the app
     says so once. A shell is never killed to finish an update.
+
+  As built in 7.1: `hello` is read through a shape of its own
+  (`terminal-host/src/hello.rs`), never through the rest of the protocol, and
+  its bytes are pinned by a test, as are the handoff's `handoff`, `adopted`,
+  `received` and `Session` frames. The app says `hello` first. A host with an
+  older `protocolVersion` gets a handover, at most once a session: the app
+  loads this build's host as the job's other label, in receive mode, and the
+  two labels (`io.longclaw.terminal-host` and `….alternate`) take turns across
+  updates, because launchd loads one job per label and unloading the old one
+  would end its shells. The old host exits 0 after handing over, its job is
+  unloaded, and the copies of the host no job runs are removed. A receiver
+  whose handoff fails exits 0 as well, so launchd does not retry it each
+  throttle interval, and the app unloads its job once launchd says it has
+  ended. One still running is never unloaded, since it may yet take over.
+
+  After a failed handover the app does not use the previous version's host:
+  it speaks no older protocol than its own, beyond `hello` (decided in 7.1).
+  The shells keep running unseen, the stored panes stay at _Reconnecting_, and
+  every request is refused with the `handover: failed` error, which the app
+  says once, under the project column (`life.handover`). _Restart Terminals_
+  asks first. Its warning can list nothing, because only the old host knows
+  what is running. It then unloads every job, which ends the old host and
+  hangs up its shells, and starts each terminal again as a new shell in its
+  place on this version's host, with no note (decided in 7.1). An agent with
+  a live record is resumed in it, as after a reboot.
 - **No loopback HTTP anywhere.** Only Unix sockets.
 
 ### The shell and its environment
