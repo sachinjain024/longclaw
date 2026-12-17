@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-17T06:36:17.433Z
+updated_at: 2026-12-17T06:50:56.199Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -539,6 +539,12 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 10.7 #152 Nit: settings.agents.switch.aria says "Resume Antigravity…" though Antigravity cannot be resumed (apps/desktop/src/AgentsPane.tsx:51); add a copy-deck .status variant for status-only agents <!-- longclaw:item=ck_c86d7c4b -->
 - [ ] 10.8 #152 Optional: stale status cleared only inside List, so a chained or quickly typed next command keeps the agent's last status (needs-you bell, badge); track the foreground process group per event and drop status when it changes (terminal-host/src/host.rs:500) <!-- longclaw:item=ck_752c47b4 -->
 - [ ] 10.9 #152 Nit: the "Two copies of the app" bullet was spliced into "The file" bullet, so the switch-off sentences sit under the wrong heading (docs/specs/LC-291a-terminals.md:640) <!-- longclaw:item=ck_d180e37b -->
+- [ ] 10.10 #153 Optional: a crash the app saw, then ⌘Q without choosing, resumes the agent automatically on relaunch (the stopped terminal goes through the relaunch path with resume), against the spec's "After a crash, resume is offered, not automatic" (docs/specs/LC-291a-terminals.md:549), and life.reboot.agent then says the shell stopped while LongClaw was closed; record it in the spec and 6.3a's decision, or pass resume: false on relaunch for a terminal the store already had as stopped or host-less when the app quit (apps/desktop/src/terminalLifecycle.ts:909) <!-- longclaw:item=ck_a35564d6 -->
+- [ ] 10.11 #153 Consider: resumePane gives no word when Resume {agent} produces a plain shell (the record stopped being live between the banner showing and the press, created.resumed absent); a note, or keeping the banner up (apps/desktop/src/terminalLifecycle.ts:815) <!-- longclaw:item=ck_9a2bc65e -->
+- [ ] 10.12 #153 Consider: resumableTerminals() is asked once, right after the list that found the shells gone, and the host offers a resume only once the old shell's pid and start time are gone (records.rs:85), so a shell still exiting from its SIGHUP at that moment is never offered a resume and nothing asks again; inferred, not reproduced (apps/desktop/src/terminalLifecycle.ts:975) <!-- longclaw:item=ck_e1a59042 -->
+- [ ] 10.13 #153 Nit: the resume line is typed into the PTY before the login shell has read its profile, so a profile that reads stdin (an update prompt, read) would swallow the command; worth one line in the spec's decision list (apps/desktop/src-tauri/terminal-host/src/host.rs:663) <!-- longclaw:item=ck_c9feddf9 -->
+- [ ] 10.14 #153 Nit: Request::Create's parameters are passed one by one through three signatures, two now needing #[allow(clippy::too_many_arguments)], and HostClient::resumable duplicates list's Request::List round trip; a struct, or one list call (apps/desktop/src-tauri/src/terminal/client.rs:152, terminal-host/src/host.rs:631, src-tauri/src/terminal/commands.rs:62) <!-- longclaw:item=ck_bef9c03a -->
+- [ ] 10.15 #153 Nit: the prototype's copy object still has the old life.reboot.agent, and life.reboot.shell at :933 is stale the same way since 4.2; settle both when 6.3a is reviewed (docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html:932) <!-- longclaw:item=ck_a5c8bcb1 -->
 
 ## Ticket References
 
@@ -3096,6 +3102,31 @@ changes:
   - field: checklist.ck_676de3f4.moved
     from: "54"
     to: "37"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c0021584
+kind: update
+occurred_at: 2026-12-17T06:50:56.199Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_a35564d6.added
+    to: "10.10 #153 Optional: a crash the app saw, then ⌘Q without choosing, resumes the agent automatically on relaunch (the stopped terminal goes through the relaunch path with resume), against the spec's \"After a crash, resume is offered, not automatic\" (docs/specs/LC-291a-terminals.md:549), and life.reboot.agent then says the shell stopped while LongClaw was closed; record it in the spec and 6.3a's decision, or pass resume: false on relaunch for a terminal the store already had as stopped or host-less when the app quit (apps/desktop/src/terminalLifecycle.ts:909)"
+  - field: checklist.ck_9a2bc65e.added
+    to: "10.11 #153 Consider: resumePane gives no word when Resume {agent} produces a plain shell (the record stopped being live between the banner showing and the press, created.resumed absent); a note, or keeping the banner up (apps/desktop/src/terminalLifecycle.ts:815)"
+  - field: checklist.ck_e1a59042.added
+    to: "10.12 #153 Consider: resumableTerminals() is asked once, right after the list that found the shells gone, and the host offers a resume only once the old shell's pid and start time are gone (records.rs:85), so a shell still exiting from its SIGHUP at that moment is never offered a resume and nothing asks again; inferred, not reproduced (apps/desktop/src/terminalLifecycle.ts:975)"
+  - field: checklist.ck_c9feddf9.added
+    to: "10.13 #153 Nit: the resume line is typed into the PTY before the login shell has read its profile, so a profile that reads stdin (an update prompt, read) would swallow the command; worth one line in the spec's decision list (apps/desktop/src-tauri/terminal-host/src/host.rs:663)"
+  - field: checklist.ck_bef9c03a.added
+    to: "10.14 #153 Nit: Request::Create's parameters are passed one by one through three signatures, two now needing #[allow(clippy::too_many_arguments)], and HostClient::resumable duplicates list's Request::List round trip; a struct, or one list call (apps/desktop/src-tauri/src/terminal/client.rs:152, terminal-host/src/host.rs:631, src-tauri/src/terminal/commands.rs:62)"
+  - field: checklist.ck_a5c8bcb1.added
+    to: "10.15 #153 Nit: the prototype's copy object still has the old life.reboot.agent, and life.reboot.shell at :933 is stale the same way since 4.2; settle both when 6.3a is reviewed (docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html:932)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
