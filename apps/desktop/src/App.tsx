@@ -518,6 +518,40 @@ export function App() {
       resizeSplit,
     },
   } = useTerminalLifecycle({ projects, activeProjectId, tickets, setError });
+  /**
+   * Where focus goes after _Restart Terminals_' confirm (LC-291a 12.3;
+   * `keyboard-focus-map.md`, § Terminals): the notice that opened the warning
+   * goes with the failed handover, so the warning has nothing to hand focus
+   * back to. Once every terminal has started again it lands on the column's
+   * terminal list, on the heading's + while there are none, and on Board
+   * where that is disabled. A failed restart keeps the notice, which the
+   * warning hands focus back to, and a person who moved focus meanwhile
+   * keeps it where they put it.
+   */
+  const landAfterRestart = useRef(false);
+  const confirmRestartAndLand = useCallback(() => {
+    landAfterRestart.current = true;
+    confirmRestartTerminals();
+  }, [confirmRestartTerminals]);
+  useEffect(() => {
+    if (!landAfterRestart.current || restartingHost) return;
+    if (handoverFailed) {
+      landAfterRestart.current = false;
+      return;
+    }
+    if (reattaching.size > 0) return;
+    landAfterRestart.current = false;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const column = document.querySelector(".project-column");
+    const target =
+      column?.querySelector<HTMLElement>(
+        '.terminal-list button[tabindex="0"]',
+      ) ??
+      column?.querySelector<HTMLElement>(".column-add:not(:disabled)") ??
+      column?.querySelector<HTMLElement>(".tab-link");
+    target?.focus();
+  }, [restartingHost, handoverFailed, reattaching]);
   /** The project whose `⋮` menu is open, as the store holds it *now*. */
   const menuProject = projects.find(
     (item) => item.id === projectMenu?.projectId,
@@ -1096,17 +1130,14 @@ export function App() {
         if (!event.repeat && !quitStop) requestQuitAndStop();
         return;
       }
-      // ⌘W closes the open terminal. Board cannot be closed: the press is
-      // left alone, and with Close Window no longer holding ⌘W the Mac beeps.
-      // Nor does it reach past a layer, or close the terminal from inside
-      // the ticket docked beside it.
       /**
-       * Whether a terminal's own chords — ⌘W, ⌘D, ⇧⌘D, ⌥⌘ + arrows — act:
-       * only on an open terminal, never past a layer or a warning, and never
-       * from inside the ticket docked beside it. One rule, so they agree.
+       * The open terminal a terminal's own chords — ⌘W, ⌘D, ⇧⌘D, ⌥⌘ +
+       * arrows — act on, or `undefined` where they do not act: on Board,
+       * past a layer or a warning, or from inside the ticket docked beside
+       * it. One rule, so they agree.
        */
-      const terminalChordsAct = () =>
-        Boolean(selectedTerminal) &&
+      const chordTerminal = () =>
+        selectedTerminal &&
         !overlayOpen &&
         !closing &&
         !quitStop &&
@@ -1114,23 +1145,25 @@ export function App() {
         !(
           event.target instanceof Element &&
           event.target.closest(".ticket-panel")
-        );
+        )
+          ? selectedTerminal
+          : undefined;
+      // ⌘W closes the open terminal. Board cannot be closed: the press is
+      // left alone, and with Close Window no longer holding ⌘W the Mac beeps.
       if (TERMINALS && isCloseChord(event)) {
-        if (!selectedTerminal || !terminalChordsAct()) return;
+        const open = chordTerminal();
+        if (!open) return;
         event.preventDefault();
         // The focused pane, and the terminal with its last (5.1).
-        if (!event.repeat)
-          requestClosePane(focusedPaneNow.current ?? selectedTerminal);
+        if (!event.repeat) requestClosePane(focusedPaneNow.current ?? open);
         return;
       }
       // ⌘D splits the open terminal's focused pane side by side, ⇧⌘D stacks
-      // it, and ⌥⌘ + an arrow moves to the pane beside it (5.1). Like ⌘W,
-      // none of them reaches past a layer or acts from the docked ticket,
-      // and on Board they do nothing.
+      // it, and ⌥⌘ + an arrow moves to the pane beside it (5.1).
       const split = TERMINALS ? splitChord(event) : undefined;
       const across = TERMINALS ? paneChord(event) : undefined;
       if (split || across) {
-        if (!terminalChordsAct()) return;
+        if (!chordTerminal()) return;
         event.preventDefault();
         if (split && !event.repeat) splitTerminal(split);
         if (across) {
@@ -3606,7 +3639,7 @@ export function App() {
           <RestartTerminalsConfirm
             restarting={restartingHost === "restarting"}
             onCancel={cancelRestartTerminals}
-            onConfirm={confirmRestartTerminals}
+            onConfirm={confirmRestartAndLand}
           />
         )}
         {TERMINALS && quitStop && (

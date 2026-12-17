@@ -29,7 +29,13 @@ import { NO_PROPERTIES } from "./properties";
 import { resetMutations } from "./mutations";
 import { useLongClawStore } from "./state";
 import type { TerminalStoreDocument } from "./terminalStore";
-import type { ProjectReference, StreamEnvelope, TicketRow } from "./types";
+import type {
+  AppError,
+  ProjectReference,
+  StreamEnvelope,
+  TicketRow,
+} from "./types";
+import ipcContractJson from "../src-tauri/tests/fixtures/ipc-contract.json";
 import type * as TerminalHeaderModule from "./TerminalHeader";
 import type * as TicketPanelModule from "./TicketPanel";
 import {
@@ -168,6 +174,7 @@ vi.mock("./api", () => ({
   listTerminals: vi.fn(),
   resumableTerminals: vi.fn(async () => []),
   readTerminalStore: vi.fn(async () => ({ version: 1, projects: {} })),
+  restartTerminalHost: vi.fn(async () => {}),
   showTerminalLog: vi.fn(async () => {}),
   writeTerminalStore: vi.fn(async () => {}),
   checkForUpdate: vi.fn(),
@@ -473,12 +480,15 @@ describe("opening a terminal (LC-291a 3.2)", () => {
         );
       } else
         fireEvent.click(within(column).getByRole("button", { name: action }));
-      // No row names an id yet, so the floor is 0 (5.1).
-      expect(api.createTerminal).toHaveBeenCalledExactlyOnceWith(
-        "project-2",
-        { cols: 80, rows: 24 },
-        undefined,
-        0,
+      // No row names an id yet, so the floor is 0 (5.1). Asked once the
+      // store has been read (9.2), which is a tick after the press.
+      await waitFor(() =>
+        expect(api.createTerminal).toHaveBeenCalledExactlyOnceWith(
+          "project-2",
+          { cols: 80, rows: 24 },
+          undefined,
+          0,
+        ),
       );
       expect(await screen.findByRole("alert")).toBeTruthy();
       expect(
@@ -858,11 +868,67 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     expect(screen.queryByRole("button", { name: "Resume Codex" })).toBeNull();
     // Chosen, so no note follows it.
     expect(screen.queryByText(/was resumed/)).toBeNull();
+    expect(screen.queryByText(/couldn't be resumed/)).toBeNull();
     expect(
       within(column)
         .getByRole("button", { name: "dev server" })
         .getAttribute("aria-current"),
     ).toBe("page");
+  });
+
+  it("says so when Resume {agent} could only start a plain shell (10.11)", async () => {
+    const column = await reattachedOne();
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    vi.mocked(api.resumableTerminals).mockResolvedValue([
+      { id: "t1", agent: "codex" },
+    ]);
+    act(() => pane.lost.get("dev server")?.());
+    const resume = await screen.findByRole("button", { name: "Resume Codex" });
+    // The record stopped being live between the banner and the press.
+    vi.mocked(api.createTerminal).mockResolvedValue({ id: "t2", pid: 2 });
+    fireEvent.click(resume);
+    await waitFor(() => expect(rows(column)).toEqual(["t2"]));
+    expect(
+      await screen.findByText(
+        "Codex couldn't be resumed, so this terminal has a new shell instead.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("lands focus on the terminal list after Restart Terminals, not the body (12.3)", async () => {
+    const handoverFailed = (
+      ipcContractJson as unknown as {
+        terminalErrors: { handoverFailed: AppError };
+      }
+    ).terminalErrors.handoverFailed;
+    vi.mocked(api.readTerminalStore).mockResolvedValue({
+      version: 1,
+      projects: {
+        "project-1": {
+          selected: "t1",
+          terminals: [stored.projects["project-1"].terminals[2]],
+        },
+      },
+    });
+    vi.mocked(api.listTerminals).mockRejectedValue(handoverFailed);
+    const column = await openAlpha();
+    const notice = await screen.findByRole("button", {
+      name: "Restart Terminals",
+    });
+    notice.focus();
+    fireEvent.click(notice);
+    const dialog = await screen.findByRole("dialog");
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    vi.mocked(api.createTerminal).mockResolvedValue({ id: "t2", pid: 2 });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Restart Terminals" }),
+    );
+    await waitFor(() => expect(rows(column)).toEqual(["t2"]));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(column).getByRole("button", { name: "dev server" }),
+      ),
+    );
   });
 
   it("restarts a plain shell in a stopped one's place when Restart Shell is chosen over the resume (6.3)", async () => {

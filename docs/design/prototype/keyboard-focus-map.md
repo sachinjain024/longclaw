@@ -384,3 +384,10 @@ This section is appended so that no cited line above it moves.
 - **A stopped shell whose agent the host can resume** (6.3) has _Resume {agent}_ first in
   its banner, before _Restart Shell_ and _Show Log_; `⇧Tab` from the pane reaches it third,
   and it puts a new shell, with the agent resumed, in its place and focus in its pane.
+- **A failed handover's notice** (7.1) sits under the project column, after its
+  controls, and Tab reaches its _Restart Terminals_. It asks first (focus on
+  Cancel; `Esc` cancels and focus goes back to the notice). The confirm takes
+  the notice away, so once every terminal has started again focus lands on the
+  column's terminal list, on the heading's + while there are none, or on Board
+  where the project's folder is missing (12.3). A failed restart keeps the
+  notice and focus on it.

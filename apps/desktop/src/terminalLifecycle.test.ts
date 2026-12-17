@@ -157,6 +157,39 @@ describe("useTerminalLifecycle", () => {
     expect(result.current.shells.renewedIds.has("fresh")).toBe(false);
   });
 
+  it("numbers a terminal started before the store answers above the stored ones", async () => {
+    let answerStore: (document: TerminalStoreDocument) => void = () => {};
+    vi.mocked(api.readTerminalStore).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answerStore = resolve;
+        }),
+    );
+    holdLists();
+    vi.mocked(api.createTerminal).mockResolvedValue({ id: "t3", pid: 3 });
+    const { result } = lifecycle();
+
+    act(() => result.current.actions.newTerminal());
+    await act(async () => {});
+    // Not before the stored rows are known: t1 could be the id it is given.
+    expect(api.createTerminal).not.toHaveBeenCalled();
+
+    act(() => answerStore(stored("t1", "t2")));
+    await waitFor(() =>
+      expect(result.current.view.terminalRows.map((row) => row.id)).toEqual([
+        "t1",
+        "t2",
+        "t3",
+      ]),
+    );
+    expect(api.createTerminal).toHaveBeenCalledWith(
+      alpha.id,
+      { cols: 80, rows: 24 },
+      undefined,
+      2,
+    );
+  });
+
   it("keeps the panes reconnecting after a failed handover, says so once, and restarts them quietly", async () => {
     const handoverFailed = (
       ipcContractJson as unknown as {

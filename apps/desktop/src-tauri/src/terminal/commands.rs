@@ -286,7 +286,7 @@ pub async fn terminal_show_log() -> AppResult<()> {
         .ok_or_else(|| {
             AppError::new(
                 ErrorCode::Io,
-                "Terminals need a home folder, and macOS did not give one.",
+                "Terminals need a home directory but macOS didn't give anything.",
                 false,
             )
         })?;
