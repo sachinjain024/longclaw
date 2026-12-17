@@ -45,6 +45,7 @@ import {
   focusedPaneOf,
   fromStoreDocument,
   groupPaneIds,
+  idFloor,
   latestWriter,
   layoutOf,
   notHeld,
@@ -214,6 +215,20 @@ export function useTerminalLifecycle({
       terminalsNow.current = next;
       setTerminalsState(next);
     },
+    [],
+  );
+  /**
+   * Every new shell (a new terminal, a split, a restart, a relaunch) is
+   * numbered above every id a row or pane names now (5.1): a host that
+   * adopted none of them counts from `t1` again, and a relaunch's fresh ids
+   * would otherwise land on the stale ones they are replacing.
+   */
+  const startShell = useCallback(
+    (
+      projectId: string,
+      size: { cols: number; rows: number },
+      ticket?: string,
+    ) => createTerminal(projectId, size, ticket, idFloor(terminalsNow.current)),
     [],
   );
   /**
@@ -526,11 +541,7 @@ export function useTerminalLifecycle({
       const projectId = project.id;
       // Start at xterm's default size. Its first fit resizes the PTY.
       const size = { cols: 80, rows: 24 };
-      void (
-        from
-          ? createTerminal(projectId, size, from.key)
-          : createTerminal(projectId, size)
-      ).then(
+      void startShell(projectId, size, from?.key).then(
         ({ id }) => {
           // Removed while its shell was starting (3.9): no row would show it,
           // and removing a project stops its shells.
@@ -588,7 +599,7 @@ export function useTerminalLifecycle({
         },
       );
     },
-    [project, setError],
+    [project, setError, startShell],
   );
   const newTerminal = useCallback(() => startTerminal(), [startTerminal]);
   /**
@@ -649,9 +660,7 @@ export function useTerminalLifecycle({
       const ticket = group?.tickets?.[row];
       const size = { cols: 80, rows: 24 };
       try {
-        const { id: fresh } = await (ticket
-          ? createTerminal(projectId, size, ticket)
-          : createTerminal(projectId, size));
+        const { id: fresh } = await startShell(projectId, size, ticket);
         if (closingIds.current.has(id) || closedIds.current.has(id)) {
           // Closed while the new shell was starting: nothing shows it.
           void closeTerminal(fresh).catch(() => {});
@@ -687,7 +696,7 @@ export function useTerminalLifecycle({
         closedIds.current.delete(id);
       }
     },
-    [setTerminals, setError, hostHolds, forgetShell],
+    [setTerminals, setError, hostHolds, forgetShell, startShell],
   );
   /** A new shell in one pane's place: its banner's _Restart Shell_. */
   const restartPane = useCallback(
@@ -1164,11 +1173,7 @@ export function useTerminalLifecycle({
       splittingIds.current.add(target);
       const ticket = group.tickets?.[target];
       const size = { cols: 80, rows: 24 };
-      void (
-        ticket
-          ? createTerminal(projectId, size, ticket)
-          : createTerminal(projectId, size)
-      )
+      void startShell(projectId, size, ticket)
         .then(
           ({ id: fresh }) => {
             let placed = false;
@@ -1201,7 +1206,7 @@ export function useTerminalLifecycle({
         )
         .finally(() => splittingIds.current.delete(target));
     },
-    [project, setTerminals, setError],
+    [project, setTerminals, setError, startShell],
   );
   /** A pane takes focus within its terminal: a click, or ⌥⌘ + an arrow. */
   const focusPane = useCallback(

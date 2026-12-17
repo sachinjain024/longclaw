@@ -169,6 +169,7 @@ fn the_bundled_command_follows_installed_commands_on_path() {
         cwd: Some(host.dir.clone()),
         cli_dir: Some("/My App.app/Contents/MacOS".into()),
         ticket: None,
+        floor: None,
     });
     let (Message::Created { id, .. }, _) = client.recv() else {
         panic!("expected a terminal")
@@ -191,6 +192,7 @@ fn the_bundled_command_is_optional_when_its_folder_cannot_go_on_path() {
         cwd: Some(host.dir.clone()),
         cli_dir: Some("/Apps:Local/LongClaw.app/Contents/MacOS".into()),
         ticket: None,
+        floor: None,
     });
     let (Message::Created { id, .. }, _) = client.recv() else {
         panic!("expected a terminal")
@@ -209,6 +211,7 @@ fn a_missing_project_root_refuses_creation_instead_of_opening_at_home() {
         cwd: Some(host.dir.join("missing")),
         cli_dir: None,
         ticket: None,
+        floor: None,
     });
     assert_eq!(client.error(), ErrorCode::SpawnFailed);
 }
@@ -708,6 +711,7 @@ fn a_refused_request_says_why_by_code_and_the_connection_lives() {
         cwd: None,
         cli_dir: None,
         ticket: None,
+        floor: None,
     });
     assert_eq!(
         client.error(),
@@ -816,6 +820,44 @@ fn a_handover_keeps_every_shell_its_screen_and_its_id() {
     other.output_until("second-42");
     let third = host.client().create();
     assert_eq!(third.0, "t3", "ids carry on after the adopted ones");
+}
+
+/// A fresh host numbers from `t1`, which after a reboot or a crash the app's
+/// rows and store may still name: the app's floor keeps every new id above
+/// them (LC-291a 5.1), and the count never goes back down.
+#[test]
+fn a_new_terminal_is_numbered_above_the_apps_floor() {
+    let host = Host::start();
+    let mut client = host.client();
+    assert_eq!(client.create_above(None, None, Some(4)).0, "t5");
+    assert_eq!(client.create().0, "t6", "no floor: the host's own count");
+    assert_eq!(
+        client.create_above(None, None, Some(2)).0,
+        "t7",
+        "a floor below the count changes nothing"
+    );
+}
+
+/// With adopted shells, a new id is above both them and the floor.
+#[test]
+fn a_floor_holds_beside_adopted_shells() {
+    let mut host = Host::start();
+    let mut client = host.client();
+    client.create();
+    client.create();
+    host.hand_over();
+
+    let mut client = host.client();
+    assert_eq!(
+        client.create_above(None, None, Some(1)).0,
+        "t3",
+        "the adopted t2 is above the floor"
+    );
+    assert_eq!(
+        client.create_above(None, None, Some(9)).0,
+        "t10",
+        "the floor is above the adopted shells"
+    );
 }
 
 #[test]

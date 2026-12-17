@@ -472,10 +472,13 @@ describe("opening a terminal (LC-291a 3.2)", () => {
         );
       } else
         fireEvent.click(within(column).getByRole("button", { name: action }));
-      expect(api.createTerminal).toHaveBeenCalledExactlyOnceWith("project-2", {
-        cols: 80,
-        rows: 24,
-      });
+      // No row names an id yet, so the floor is 0 (5.1).
+      expect(api.createTerminal).toHaveBeenCalledExactlyOnceWith(
+        "project-2",
+        { cols: 80, rows: 24 },
+        undefined,
+        0,
+      );
       expect(await screen.findByRole("alert")).toBeTruthy();
       expect(
         screen.queryByRole("dialog", { name: "Command palette" }),
@@ -622,10 +625,14 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     vi.mocked(api.createTerminal).mockResolvedValue({ id: "t10", pid: 10 });
     const column = await openAlpha();
     await waitFor(() => expect(rows(column)).toEqual(["t10"]));
-    expect(api.createTerminal).toHaveBeenCalledWith("project-1", {
-      cols: 80,
-      rows: 24,
-    });
+    // Numbered above the stale t9 it replaces (5.1): a host that adopted
+    // nothing counts from t1 again.
+    expect(api.createTerminal).toHaveBeenCalledWith(
+      "project-1",
+      { cols: 80, rows: 24 },
+      undefined,
+      9,
+    );
     // Its name, and the tab it was on, open on the new shell.
     expect(
       within(column)
@@ -649,6 +656,7 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
       "project-1",
       { cols: 80, rows: 24 },
       "LC-1",
+      9,
     );
   });
 
@@ -2162,6 +2170,7 @@ describe("starting a terminal from a ticket (LC-291a 3.7)", () => {
       "project-1",
       { cols: 80, rows: 24 },
       "LC-1",
+      0,
     );
     const column = screen.getByRole("navigation", { name: "Alpha" });
     expect(
@@ -2210,6 +2219,7 @@ describe("starting a terminal from a ticket (LC-291a 3.7)", () => {
       "project-1",
       { cols: 80, rows: 24 },
       "LC-1",
+      1,
     );
     // The header keeps the number clear of the ellipsis.
     const header = document.querySelector(".terminal-header h2")!;
@@ -2263,6 +2273,7 @@ describe("starting a terminal from a ticket (LC-291a 3.7)", () => {
       "project-1",
       { cols: 80, rows: 24 },
       "LC-2",
+      1,
     );
 
     fireEvent.click(within(column).getByRole("button", { name: "Board" }));
@@ -2542,7 +2553,12 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     // ended one is let go of.
     await waitFor(() => expect(api.closeTerminal).toHaveBeenCalledWith("t1"));
     const calls = vi.mocked(api.createTerminal).mock.calls;
-    expect(calls.at(-1)).toEqual([calls[0][0], { cols: 80, rows: 24 }]);
+    expect(calls.at(-1)).toEqual([
+      calls[0][0],
+      { cols: 80, rows: 24 },
+      undefined,
+      2,
+    ]);
     await waitFor(() =>
       expect(
         [...column.querySelectorAll(".terminal-row")].map(

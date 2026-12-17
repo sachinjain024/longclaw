@@ -430,6 +430,26 @@ export function notHeld(
 }
 
 /**
+ * The highest host id number any row or pane names, in every project
+ * (5.1), for `createTerminal`'s floor: the host numbers a new shell above
+ * it. A host that adopted none of these shells (after a reboot or a crash)
+ * counts from `t1` again, and a split row keeps its id after its panes are
+ * replaced, so without the floor a fresh shell could take an id a row
+ * already has. That merged two rows into one, and the store refused every
+ * write after. `0` when nothing is named.
+ */
+export function idFloor(terminals: Record<string, ProjectTerminals>): number {
+  let floor = 0;
+  for (const group of Object.values(terminals)) {
+    for (const id of [...group.ids, ...groupPaneIds(group)]) {
+      const number = /^t(\d+)$/.exec(id)?.[1];
+      if (number !== undefined) floor = Math.max(floor, Number(number));
+    }
+  }
+  return floor;
+}
+
+/**
  * `group` with `fresh` in `id`'s place (3.8, 4.2): its position, the tab if
  * it was on it, the name given it, and the ticket it was started for. What
  * `id` was is left to whoever closes it. In a split (5.1) the shell is one

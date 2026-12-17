@@ -439,8 +439,9 @@ impl Host {
                 cwd,
                 cli_dir,
                 ticket,
+                floor,
             } => {
-                let terminal = self.create(valid(size)?, cwd, cli_dir, ticket)?;
+                let terminal = self.create(valid(size)?, cwd, cli_dir, ticket, floor)?;
                 let created = Message::Created {
                     id: terminal.id.clone(),
                     pid: terminal.shell.pid,
@@ -530,9 +531,16 @@ impl Host {
         cwd: Option<PathBuf>,
         cli_dir: Option<PathBuf>,
         ticket: Option<String>,
+        floor: Option<u64>,
     ) -> Result<Arc<Terminal>, HostError> {
         if self.handing_off.load(Ordering::SeqCst) {
             return Err(handing_off());
+        }
+        // Above every id the app still names (5.1), as well as above every
+        // one this host has given out or adopted: the count only rises.
+        if let Some(floor) = floor {
+            self.next_id
+                .fetch_max(floor.saturating_add(1), Ordering::SeqCst);
         }
         let id = TerminalId(format!("t{}", self.next_id.fetch_add(1, Ordering::SeqCst)));
         let shell = pty::spawn(Spawn {

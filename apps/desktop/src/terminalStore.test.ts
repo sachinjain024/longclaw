@@ -4,6 +4,7 @@ import { leaves, pane } from "./terminalLayout";
 import {
   focusedPaneOf,
   fromStoreDocument,
+  idFloor,
   latestWriter,
   notHeld,
   replaceTerminal,
@@ -255,6 +256,49 @@ describe("split terminals in the TerminalStore (LC-291a 5.1)", () => {
       ids: ["b"],
       selected: "b",
     });
+  });
+
+  it("numbers a relaunch's fresh shells above every id a row names, so none collides (review round 2)", () => {
+    // Rows t1 and t3; t1 is split into (t1, t2).
+    const start = splitTerminal(
+      { ids: ["t1", "t3"] },
+      "t1",
+      "t1",
+      "t2",
+      "vertical",
+    );
+    expect(idFloor({ p: start })).toBe(3);
+    // Every id counts, in every project: a split row's own id, its panes, and
+    // the ids a row keeps after its first pane is closed out of a split.
+    expect(idFloor({ p: start, q: { ids: ["t9"] } })).toBe(9);
+    expect(idFloor({ p: withoutPane(start, "t1") })).toBe(3);
+    expect(idFloor({})).toBe(0);
+
+    // After a reboot the host adopted nothing. Without the floor it counts
+    // from t1 and the answers t3→t1, t1→t2, t2→t3 make two rows named t1.
+    // With it, the three relaunches (sent at once, so with the same floor)
+    // are numbered above t3, in whatever order they arrive.
+    let next = idFloor({ p: start }) + 1;
+    const host = () => `t${next++}`;
+    let group = start;
+    for (const stale of ["t3", "t1", "t2"]) {
+      group = replaceTerminal(group, stale, host());
+    }
+    expect(group.ids).toEqual(["t1", "t4"]);
+    expect(leaves(group.layouts!.t1)).toEqual(["t5", "t6"]);
+    expect(group.layouts?.t4).toBeUndefined();
+    const written = toStoreDocument({ p: group }).projects.p.terminals;
+    expect(written.map((one) => one.id)).toEqual(["t1", "t4"]);
+    expect(written.flatMap((one) => leaves(one.layout))).toEqual([
+      "t5",
+      "t6",
+      "t4",
+    ]);
+    // Read back, the same two rows.
+    expect(fromStoreDocument(toStoreDocument({ p: group })).p.ids).toEqual([
+      "t1",
+      "t4",
+    ]);
   });
 
   it("moves focus off a closed pane to the one beside it", () => {

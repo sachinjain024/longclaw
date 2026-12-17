@@ -47,8 +47,9 @@ use serde_json::Value;
 /// 3 adds the app's CLI directory to create. 4 adds `clear`, and each
 /// terminal's title, folder and command to `terminals`. 5 adds `close` and
 /// `stop`, and whether each terminal is running something to `terminals`.
-/// 6 adds each ended terminal's exit code to `terminals`.
-pub const PROTOCOL_VERSION: u32 = 6;
+/// 6 adds each ended terminal's exit code to `terminals`. 7 adds create's
+/// `floor`, the number a new terminal's id must be above.
+pub const PROTOCOL_VERSION: u32 = 7;
 
 /// The largest header or payload either side accepts.
 pub const MAX_FRAME: u32 = 16 * 1024 * 1024;
@@ -104,6 +105,12 @@ pub enum Request {
         cli_dir: Option<PathBuf>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ticket: Option<String>,
+        /// The new terminal's id is numbered above `t<floor>` (LC-291a 5.1):
+        /// the app names every id its rows and its store still hold, so a
+        /// host that adopted none of them (after a reboot or a crash) never
+        /// gives one of them out again. Absent, the host's own count.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        floor: Option<u64>,
     },
     Attach {
         id: TerminalId,
@@ -402,9 +409,21 @@ mod tests {
                     cwd: Some("/p".into()),
                     cli_dir: Some("/app".into()),
                     ticket: None,
+                    floor: None,
                 })
                 .unwrap(),
                 json!({ "type": "create", "cols": 80, "rows": 24, "cwd": "/p", "cliDir": "/app" }),
+            ),
+            (
+                serde_json::to_value(Request::Create {
+                    size: Size { cols: 80, rows: 24 },
+                    cwd: None,
+                    cli_dir: None,
+                    ticket: None,
+                    floor: Some(7),
+                })
+                .unwrap(),
+                json!({ "type": "create", "cols": 80, "rows": 24, "floor": 7 }),
             ),
             (
                 serde_json::to_value(Message::Snapshot {

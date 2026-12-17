@@ -403,6 +403,13 @@ checklist as a small pie.
     the `split` kind, so it renames `terminals.json` to
     `terminals.invalid.json` and starts with no stored terminals; the shells
     keep running in the host, unlisted. A store with no split reads as before.
+  - **Every new shell is numbered above the ids the app names** (5.1). A row
+    and a pane are named for host ids (`t<n>`), a split row keeps its id once
+    its panes are replaced, and a host that adopted nothing (after a logout,
+    a reboot or a crash) counts from `t1` again. So each `create` carries a
+    `floor`, the highest id number any row or pane names (protocol 7), and the
+    host numbers the new shell above it and above its own count. The store's
+    format does not change.
 - **The agent hook installer (new, in the app's Rust side).** It has one adapter
   per agent: the settings file, the key the hook goes under, and how the agent's
   events map to _working_, _done_, _needs you_ and a session id. Install, the

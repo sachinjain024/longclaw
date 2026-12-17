@@ -177,7 +177,7 @@ fn fill(host: &Host) -> Vec<String> {
          brown fox jumps over the lazy dog, %d\\n\", i%8, i, i*7}}'; echo fill-$((20+2))-done\n"
     );
     let ids: Vec<String> = (0..TERMINALS)
-        .map(|_| app.create(SIZE, None, None).expect("a terminal").id)
+        .map(|_| app.create(SIZE, None, None, None).expect("a terminal").id)
         .collect();
     for id in &ids {
         let (sink, frames) = channel();
@@ -236,7 +236,7 @@ fn reattach(host: &Host, ids: &[String]) -> (Vec<f64>, Vec<f64>, usize, Vec<u8>)
 /// key waited for the one before it to answer.
 fn typing(host: &Host) -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
     let app = Arc::new(host.app());
-    let id = app.create(SIZE, None, None).expect("a terminal").id;
+    let id = app.create(SIZE, None, None, None).expect("a terminal").id;
     let (sink, frames) = channel();
     let attachment = app.attach(&id, sink).expect("attached");
     app.input(&id, b"echo ready-$((1+1))\n").unwrap();
@@ -331,7 +331,7 @@ fn typing(host: &Host) -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
 /// A burst of output from the shell to the Channel: bytes, frames, seconds.
 fn throughput(host: &Host) -> (usize, usize, f64) {
     let app = host.app();
-    let id = app.create(SIZE, None, None).expect("a terminal").id;
+    let id = app.create(SIZE, None, None, None).expect("a terminal").id;
     let (sink, frames) = channel();
     let attachment = app.attach(&id, sink).expect("attached");
     app.input(&id, b"echo ready-$((1+1))\n").unwrap();
