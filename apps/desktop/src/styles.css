@@ -6619,7 +6619,7 @@ html.theme-transition *::after {
 .settings-panel {
   /* The last column counted from the end, not the third from the start: the
      rail adds a column to the shell (`.app-shell.has-rail`), and the third is
-     then the board's. Placed there, the panel drew in the board's cell and the
+     then the board's. Every template the shell has ends in an `auto` for it. Placed there, the panel drew in the board's cell and the
      board took every click on it (LC-291a 7.2b; `a11y:audit:terminals` A22). */
   grid-area: 1 / -2;
   display: flex;
@@ -7547,7 +7547,10 @@ html.theme-transition *::after {
 
 @media (max-width: 980px) {
   .app-shell {
-    grid-template-columns: 220px minmax(0, 1fr);
+    /* The trailing `auto` is Settings' column (`grid-area: 1 / -2`), empty
+       and so zero-wide while it is shut. Without it the last column is the
+       board's, and the board fell to a row below the panel (LC-291a 7.2b). */
+    grid-template-columns: 220px minmax(0, 1fr) auto;
   }
 
   /* Name over Key rather than beside it: the panel is 92vw here and its nav
