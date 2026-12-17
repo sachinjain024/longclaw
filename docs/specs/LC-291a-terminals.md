@@ -526,6 +526,7 @@ checklist as a small pie.
   hangs up its shells, and starts each terminal again as a new shell in its
   place on this version's host, with no note (decided in 7.1). An agent with
   a live record is resumed in it, as after a reboot.
+
 - **No loopback HTTP anywhere.** Only Unix sockets.
 
 ### The shell and its environment
@@ -596,6 +597,7 @@ Support/io.longclaw.desktop/terminal-host`. `terminals` lists each
   app was closed is resumed automatically too, and the note says only that
   the shell stopped while LongClaw was closed (`life.reboot.agent`, changed
   for review in 6.3a).
+
 - **Without a hook** (Cursor, or a switched-off hook), a known agent gets its mark
   and a still dotted circle while it runs, and nothing else. After a logout or
   reboot it comes back as a plain shell; LongClaw never picks a session id.
@@ -893,6 +895,23 @@ library, and it is checked in a real WebKit by the gates below.
 - **`probe:header`.** The terminal header stays one row at every window width.
 - **`npm run matrix`.** The terminal palette, unchanged across theme × appearance.
 - **`audit:network`.** The host adds no peer.
+
+  As built in 7.2: no release has shipped a terminal host, so `probe:terminal`
+  hands over from a pinned commit's host instead, 7.1's merge (`5ef6410`, the
+  first with the frozen `hello`), built in a temporary git worktree and never
+  downloaded. Its `handover-from-baseline` and `launchd-from-baseline` cases
+  are the handover and launchd cases with that host as the old build, and every
+  handover checks the old host answers `hello` from a version that can hand
+  over, no newer than the receiver's. The pin moves to a release tag once a
+  release ships terminals, and with each release after that changes the host.
+  `audit:network -- --terminals` audits a bundle built with terminals on
+  (`build:app:terminals`) and watches the host too, found by its two launchd
+  labels, since it is not the app's child: any inet socket of the host's is a
+  finding, loopback included, and control C8 fails a run that never saw a
+  host. `--self-test-host` loads a debug host under a label of its own, clean
+  and then with an `open-peer` sabotage, and must see the first clean and the
+  second reported. The release pass itself is a person's, on a quiet machine.
+
 - **`card-height-guard`.** It learns the new card rows. `perf:board` and
   `perf:list` are quoted when the card changes.
 - **`tab-order-guard`.** It holds for every new button.

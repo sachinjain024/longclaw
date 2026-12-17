@@ -101,6 +101,40 @@
  *   npm run audit:network -- --self-test       # inject a peer, expect the run to go red
  *   npm run audit:network -- --self-test-classify   # the classifier inversion alone,
  *                                              # which needs no bundle and no operator
+ *   npm run audit:network -- --terminals       # a bundle built with terminals on
+ *                                              # (`npm run build:app:terminals`), and
+ *                                              # its terminal host watched too
+ *   npm run audit:network -- --self-test-host  # the host half's inversion, which needs
+ *                                              # no bundle and no operator
+ *
+ * **The terminal host (LC-291a 7.2).** With `--terminals` the run also watches
+ * the terminal host, which the spec promises adds no peer: it speaks only on
+ * its Unix socket. The host is a LaunchAgent, not the app's child, so neither
+ * `descendants()` nor the launch window would ever see it, and a run that did
+ * not look for it would report its silence for free. It is found the way the
+ * app finds it, by its two launchd labels (`HOST_LABELS`), on every sample, so
+ * a host restarted after a crash or handed over to another label is followed.
+ * Any inet socket of the host's is a finding, loopback and listeners
+ * included, and so are byte counters that moved for it; its shells and their
+ * children are the person's, not the host's, and are not watched. Control C8
+ * fails the run if no host was ever seen, which is why the operator's steps
+ * gain one that opens a terminal.
+ *
+ * Three cautions, because the bundle is the real app with terminals on. The
+ * run refuses to start while either label is loaded — the app would use that
+ * host, which this run did not start, and the jobs belong to a LongClaw you
+ * are running. The host keeps its copy, plist and log in your real
+ * `~/Library/Application Support/io.longclaw.desktop/terminal-host` whatever
+ * `HOME` says, and the app installs its agent hooks where it always does.
+ * And the run boots out the jobs it saw loaded when it ends, which ends the
+ * shells opened during it.
+ *
+ * `--self-test-host` is that half's inversion, run with no app and no person:
+ * this checkout's debug host (`npm run build:host`) is loaded under a label of
+ * its own, found by that label, sampled clean, and then loaded again with the
+ * `open-peer` sabotage, which has it connect to a listener the harness owns.
+ * The first must come back clean and the second red, through the same
+ * judgement the live run uses. `--self-test --terminals` runs it first.
  *
  * **Three phases, and the release needs all three** (LC-256a, ADR 0014):
  *
@@ -121,6 +155,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -134,7 +169,9 @@ const repoRoot = resolve(here, "../../..");
 
 const BINARY = join(
   appRoot,
-  "src-tauri/target/release/bundle/macos/LongClaw.app/Contents/MacOS/longclaw-desktop",
+  process.argv.includes("--terminals")
+    ? "src-tauri/target/terminals/release/bundle/macos/LongClaw.app/Contents/MacOS/longclaw-desktop"
+    : "src-tauri/target/release/bundle/macos/LongClaw.app/Contents/MacOS/longclaw-desktop",
 );
 const OUT = join(appRoot, "dist-network-audit");
 
@@ -148,6 +185,7 @@ const INTERVAL_MS = Number(argument("interval", "500"));
 const DURATION_S = Number(argument("duration", "0"));
 const ATTACH = process.argv.includes("--attach");
 const SELF_TEST = process.argv.includes("--self-test");
+const TERMINALS = process.argv.includes("--terminals");
 const PROJECT = resolve(
   argument("project", join(repoRoot, "fixtures/representative-project")),
 );
@@ -167,6 +205,9 @@ const STEPS = [
   "archive a ticket",
   "search and filter",
   "open Settings, then Updates, and press Check now",
+  ...(process.argv.includes("--terminals")
+    ? ["open a terminal and run a command in it"]
+    : []),
   "restart the app",
 ];
 
@@ -235,6 +276,80 @@ function descendants(root, table = processTable()) {
     }
   }
   return found;
+}
+
+/* ---------- the terminal host, found by its launchd labels (7.2) ---------- */
+
+/**
+ * The host's two labels, as `agent.rs` names them. Checked against that file
+ * on every run, since a label renamed there and not here would leave this run
+ * watching a job no app loads, and C8 alone would not say why.
+ */
+const HOST_LABELS = [
+  "io.longclaw.terminal-host",
+  "io.longclaw.terminal-host.alternate",
+];
+const AGENT_RS = join(appRoot, "src-tauri/terminal-host/src/agent.rs");
+for (const label of HOST_LABELS) {
+  if (!readFileSync(AGENT_RS, "utf8").includes(`"${label}"`)) {
+    console.error(
+      `network-audit: ${AGENT_RS} no longer names the label ${label}; update HOST_LABELS.`,
+    );
+    process.exit(1);
+  }
+}
+
+const launchdDomain = () => `gui/${process.getuid()}`;
+
+/** What launchd says of the job, or null when it is not loaded. */
+function describeJob(label) {
+  try {
+    return execFileSync(
+      "/bin/launchctl",
+      ["print", `${launchdDomain()}/${label}`],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** The labels of `labels` that are loaded right now. */
+const loadedLabels = (labels) =>
+  labels.filter((label) => describeJob(label) !== null);
+
+/** The running host of each label of `labels` that has one: pid -> label. */
+function hostPids(labels) {
+  const found = new Map();
+  for (const label of labels) {
+    const pid = describeJob(label)?.match(/^\s*pid = (\d+)$/m)?.[1];
+    if (pid) found.set(Number(pid), label);
+  }
+  return found;
+}
+
+/**
+ * The host's findings, for the live run and `--self-test-host` alike: every
+ * inet socket the host was seen with, and every byte a counter moved for it.
+ * A host that was never seen yields no finding here — C8 is what refuses that
+ * run, since an absence of findings about a host no one watched is nothing.
+ */
+function hostFindings(rows, moved, hosts) {
+  const findings = [];
+  for (const row of rows.filter((entry) => entry.kind === "host")) {
+    findings.push(
+      `the terminal host (${hosts.get(row.pid) ?? "?"}, pid ${row.pid}) had ${row.name} (${row.state}) during ${row.step}; it may speak only on its Unix socket`,
+    );
+  }
+  for (const reading of moved.filter((entry) => hosts.has(entry.pid))) {
+    findings.push(
+      `byte counters moved for the terminal host (pid ${reading.pid}): in=${reading.bytesIn} out=${reading.bytesOut}`,
+    );
+  }
+  return findings;
 }
 
 /* ---------- probe 1: lsof, which names peers ---------- */
@@ -658,6 +773,18 @@ async function main() {
   }
   mkdirSync(OUT, { recursive: true });
 
+  // The app would use a host already loaded, which this run did not start
+  // and cannot vouch for, and those jobs are a LongClaw you are running.
+  const loadedAtStart = TERMINALS ? loadedLabels(HOST_LABELS) : [];
+  if (TERMINALS && !ATTACH && loadedAtStart.length > 0) {
+    console.error(
+      `network-audit: a terminal host job is loaded already (${loadedAtStart.join(", ")}).\n` +
+        `  The audited app would use that host, which this run did not start. Quit the\n` +
+        `  LongClaw that loaded it with Quit and Stop, so its terminals end, and run again.`,
+    );
+    process.exit(1);
+  }
+
   const baselineTable = processTable();
   const baselineHelpers = webkitHelpers(baselineTable);
 
@@ -729,6 +856,9 @@ async function main() {
 
   /** Everything the probes are pointed at, re-resolved as helpers come and go. */
   const attributed = new Map();
+  /** Every terminal host seen running: pid -> its label. */
+  const hostsSeen = new Map();
+  let hostsNow = new Map();
   const resolveSet = () => {
     const table = processTable();
     const own = descendants(appPid, table);
@@ -739,6 +869,11 @@ async function main() {
     const monitored = new Set([...own]);
     for (const pid of attributed.keys())
       if (helpers.has(pid)) monitored.add(pid);
+    hostsNow = TERMINALS ? hostPids(HOST_LABELS) : new Map();
+    for (const [pid, label] of hostsNow) {
+      hostsSeen.set(pid, label);
+      monitored.add(pid);
+    }
     return monitored;
   };
 
@@ -763,7 +898,10 @@ async function main() {
         if (String(row.name).includes(String(control.port))) controlSeen = true;
         continue; // the control is evidence about the probe, not about the app
       }
-      const { kind, peer } = classify(row);
+      // Any inet socket of the host's is the finding, loopback included.
+      const { kind, peer } = hostsNow.has(row.pid)
+        ? { kind: "host", peer: peerOf(row.name) ?? row.name }
+        : classify(row);
       const key = `${row.pid}|${row.name}|${row.state}`;
       if (!observed.has(key)) {
         observed.set(key, {
@@ -884,6 +1022,28 @@ async function main() {
   /* ---------- teardown, which is where C4 is decided ---------- */
 
   control.stop();
+  // The jobs this run saw the app load, booted out so the machine is left as
+  // the precondition found it: no host job loaded. Never one loaded before.
+  const bootedOut = [];
+  if (TERMINALS && !ATTACH) {
+    for (const label of loadedLabels(HOST_LABELS)) {
+      if (loadedAtStart.includes(label)) continue;
+      try {
+        execFileSync(
+          "/bin/launchctl",
+          ["bootout", `${launchdDomain()}/${label}`],
+          {
+            stdio: "ignore",
+          },
+        );
+        bootedOut.push(label);
+      } catch {
+        console.error(
+          `network-audit: could not boot out ${label}; it is still loaded`,
+        );
+      }
+    }
+  }
   const helperPids = [...attributed.keys()];
   let survivors = [];
   if (child) {
@@ -977,6 +1137,20 @@ async function main() {
         ? `phase=${PHASE}`
         : `phase=${PHASE} is not one of ${PHASES.join(", ")} — pass --phase so the record can be filed against docs/acceptance/release-candidate.md`,
     },
+    {
+      /* The host's absence of peers means something only if the host was
+         there to have them (LC-291a 7.2). It is a launchd job, not the app's
+         child, so it is found by its labels; a run that never found it
+         watched nothing, whatever it reports. */
+      id: "C8",
+      name: "the terminal host was seen running, found by its launchd label",
+      ok: !TERMINALS || hostsSeen.size > 0,
+      detail: !TERMINALS
+        ? "not applicable without --terminals; the release bundle has no terminal host"
+        : hostsSeen.size > 0
+          ? `watched ${[...hostsSeen].map(([pid, label]) => `${label} pid ${pid}`).join(", ")}`
+          : `no job under ${HOST_LABELS.join(" or ")} ran a host — open a terminal during the run, or this says nothing about the host`,
+    },
   ];
 
   /* ---------- findings ---------- */
@@ -986,6 +1160,7 @@ async function main() {
   const sanctioned = rows.filter((row) => row.kind === "sanctioned");
   const loopback = rows.filter((row) => row.kind === "loopback");
   const listening = rows.filter((row) => row.kind === "listen");
+  const hostRows = rows.filter((row) => row.kind === "host");
 
   const moved = [...counters.entries()]
     .filter(([, reading]) => reading.bytesIn + reading.bytesOut > 0)
@@ -999,7 +1174,8 @@ async function main() {
     moved.length > 0 &&
     external.length === 0 &&
     sanctioned.length === 0 &&
-    loopback.length === 0;
+    loopback.length === 0 &&
+    hostRows.length === 0;
 
   const failedControls = controls.filter((entry) => !entry.ok);
 
@@ -1021,6 +1197,9 @@ async function main() {
     sanctionedAddresses: [...sanctionedAddresses],
     counters: moved,
     controlBytes,
+    terminals: TERMINALS,
+    hosts: Object.fromEntries(hostsSeen),
+    bootedOut,
     selfTest: selfTestRow,
   };
   const file = join(OUT, `network-audit-${PHASE}.json`);
@@ -1033,6 +1212,12 @@ async function main() {
   console.log(
     `monitored: app pid ${appPid} plus ${helperPids.length} WebKit helper(s) — ${
       [...attributed.values()].join(", ") || "none"
+    }${
+      TERMINALS
+        ? `, plus ${hostsSeen.size} terminal host(s) by launchd label — ${
+            [...hostsSeen.values()].join(", ") || "none"
+          }`
+        : ""
     }\n`,
   );
 
@@ -1042,9 +1227,17 @@ async function main() {
   }
 
   console.log(
-    `\nconnections: ${external.length} external, ${sanctioned.length} sanctioned update check, ${loopback.length} loopback, ${listening.length} listening`,
+    `\nconnections: ${external.length} external, ${sanctioned.length} sanctioned update check, ${loopback.length} loopback, ${listening.length} listening${
+      TERMINALS ? `, ${hostRows.length} from the terminal host` : ""
+    }`,
   );
-  for (const row of [...external, ...sanctioned, ...loopback, ...listening]) {
+  for (const row of [
+    ...hostRows,
+    ...external,
+    ...sanctioned,
+    ...loopback,
+    ...listening,
+  ]) {
     console.log(
       `  ${row.kind.padEnd(8)} ${row.process}.${row.pid}  ${row.name} (${row.state})`,
     );
@@ -1060,6 +1253,9 @@ async function main() {
     }
   }
 
+  if (bootedOut.length > 0) {
+    console.log(`booted out the jobs the app loaded: ${bootedOut.join(", ")}`);
+  }
   console.log(`\nrecord: ${file}`);
 
   const findings = [];
@@ -1073,6 +1269,7 @@ async function main() {
   for (const row of external) {
     findings.push(`external connection: ${row.name} during ${row.step}`);
   }
+  findings.push(...hostFindings(rows, moved, hostsSeen));
   // The sanctioned peer is the one connection ADR 0014 permits, and it is
   // permitted only where it was promised. In a phase that must be silent it is
   // the whole finding: offline means no request at all, and the automatic check
@@ -1122,7 +1319,9 @@ async function main() {
         : `Exactly the update check ADR 0014 sanctions was observed (${sanctioned.length} connection(s) to ${ALLOWED_UPDATE_HOSTS.join(" or ")}), and no other peer.`;
     console.log(
       confirmed.length > 0
-        ? `\n${quiet} Controls C1-C7 passed, so the silence is` +
+        ? `\n${quiet}${
+            TERMINALS ? " The terminal host added no peer." : ""
+          } Controls C1-C8 passed, so the silence is` +
             ` evidence rather than an unread probe.\nDriven through: ${confirmed.join("; ")}.` +
             (confirmed.length < STEPS.length
               ? `\nNOT driven, and therefore not covered: ${STEPS.filter((name) => !confirmed.includes(name)).join("; ")}.`
@@ -1133,4 +1332,166 @@ async function main() {
   }
 }
 
+/* ---------- --self-test-host: the host half's inversion (7.2) ---------- */
+
+/**
+ * Load `host` under a label of the run's own, find it by that label as the
+ * live run finds the app's, and sample it for a few seconds. `peer`, when
+ * given, has a debug host connect there and keep sending (`open-peer`).
+ */
+async function sampleHostJob(host, peer) {
+  const label = `io.longclaw.terminal-host.audit-${process.pid}`;
+  const root = mkdtempSync(join(tmpdir(), "lc-audit-host-"));
+  const environment = peer
+    ? `\t<key>EnvironmentVariables</key>
+\t<dict>
+\t\t<key>LONGCLAW_TERMINAL_HOST_SABOTAGE</key>
+\t\t<string>open-peer</string>
+\t\t<key>LONGCLAW_TERMINAL_HOST_SABOTAGE_PEER</key>
+\t\t<string>${peer}</string>
+\t</dict>
+`
+    : "";
+  const plist = join(root, "job.plist");
+  writeFileSync(
+    plist,
+    `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+\t<key>Label</key>
+\t<string>${label}</string>
+\t<key>ProgramArguments</key>
+\t<array>
+\t\t<string>${host}</string>
+\t\t<string>--dir</string>
+\t\t<string>${join(root, "h")}</string>
+\t\t<string>--shell</string>
+\t\t<string>/bin/sh</string>
+\t</array>
+${environment}\t<key>RunAtLoad</key>
+\t<true/>
+\t<key>StandardErrorPath</key>
+\t<string>${join(root, "host.log")}</string>
+</dict>
+</plist>
+`,
+  );
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+  execFileSync("/bin/launchctl", ["bootstrap", launchdDomain(), plist]);
+  try {
+    const hostsSeen = new Map();
+    const observed = new Map();
+    const counters = new Map();
+    const started = Date.now();
+    while (Date.now() - started < 4_000) {
+      const hosts = hostPids([label]);
+      for (const [pid, name] of hosts) hostsSeen.set(pid, name);
+      const pids = new Set(hosts.keys());
+      for (const row of lsofSample(pids)) {
+        observed.set(`${row.pid}|${row.name}|${row.state}`, {
+          ...row,
+          kind: "host",
+          step: "--self-test-host",
+        });
+      }
+      for (const [pid, reading] of byteCounters(pids))
+        counters.set(pid, reading);
+      await sleep(250);
+    }
+    const moved = [...counters.entries()]
+      .filter(([, reading]) => reading.bytesIn + reading.bytesOut > 0)
+      .map(([pid, reading]) => ({ pid, ...reading }));
+    return {
+      label,
+      hostsSeen,
+      findings: hostFindings([...observed.values()], moved, hostsSeen),
+    };
+  } finally {
+    try {
+      execFileSync(
+        "/bin/launchctl",
+        ["bootout", `${launchdDomain()}/${label}`],
+        {
+          stdio: "ignore",
+        },
+      );
+    } catch {
+      /* not loaded any more, which is what was wanted */
+    }
+    await sleep(300);
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+/**
+ * The host half's inversion: a clean host must come back clean and found, and
+ * one that opens a peer must come back red, through `hostFindings`, the same
+ * judgement as the live run's. Neither alone proves anything: a judge that
+ * reported everything passes the second, and one that saw nothing the first.
+ */
+async function hostSelfTest() {
+  const host = resolve(
+    argument(
+      "host",
+      join(appRoot, "src-tauri/target/debug/longclaw-terminal-host"),
+    ),
+  );
+  if (!existsSync(host)) {
+    console.error(
+      `network-audit --self-test-host: no host build at ${host}.\n` +
+        `  Run npm run build:host first: a debug build, since release builds ignore the sabotage.`,
+    );
+    process.exit(1);
+  }
+  const server = createServer((socket) => {
+    socket.on("data", () => {});
+    socket.on("error", () => {});
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const peer = `127.0.0.1:${server.address().port}`;
+  try {
+    const clean = await sampleHostJob(host, null);
+    const sabotaged = await sampleHostJob(host, peer);
+    const wrong = [];
+    if (clean.hostsSeen.size === 0)
+      wrong.push(
+        `the clean host under ${clean.label} was never found by its label`,
+      );
+    if (clean.findings.length > 0)
+      wrong.push(`the clean host was reported: ${clean.findings.join("; ")}`);
+    if (sabotaged.hostsSeen.size === 0)
+      wrong.push(
+        `the sabotaged host under ${sabotaged.label} was never found by its label`,
+      );
+    if (!sabotaged.findings.some((finding) => finding.includes(peer)))
+      wrong.push(
+        `the host connected to ${peer} and no finding named it` +
+          (sabotaged.findings.length
+            ? `: ${sabotaged.findings.join("; ")}`
+            : ""),
+      );
+    console.log(
+      `network-audit --self-test-host: ${host}\n` +
+        `  clean host: found by label (${[...clean.hostsSeen.keys()].join(", ") || "never"}), ${clean.findings.length} finding(s)\n` +
+        `  open-peer host: found by label (${[...sabotaged.hostsSeen.keys()].join(", ") || "never"}), ${sabotaged.findings.length} finding(s)` +
+        sabotaged.findings.map((finding) => `\n    ${finding}`).join(""),
+    );
+    if (wrong.length > 0) {
+      console.error(`SELF-TEST FAILED:\n  ${wrong.join("\n  ")}`);
+      process.exit(1);
+    }
+    console.log(
+      "self-test: the clean host was found and clean, and the host's peer was reported, as they must be",
+    );
+  } finally {
+    server.close();
+  }
+}
+
+if (process.argv.includes("--self-test-host")) {
+  await hostSelfTest();
+  process.exit(0);
+}
+if (SELF_TEST && TERMINALS) await hostSelfTest();
 await main();

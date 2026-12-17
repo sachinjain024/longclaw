@@ -12,6 +12,7 @@
     "dev:fixture": "npm --prefix apps/desktop run dev:fixture",
     "build": "npm --prefix apps/desktop run build",
     "build:app": "npm --prefix apps/desktop run build:app",
+    "build:app:terminals": "npm --prefix apps/desktop run build:app:terminals",
     "check": "npm --prefix apps/desktop run check",
     "verify": "npm --prefix apps/desktop run verify",
     "format": "npm --prefix apps/desktop run format",
