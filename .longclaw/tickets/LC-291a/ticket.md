@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-17T06:50:56.199Z
+updated_at: 2026-12-17T07:28:26.647Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -521,7 +521,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only; the host keeps each terminal's agent status (needs you, working, done) from its events and lists it (moved from 3.8) <!-- longclaw:item=ck_269e6b8f -->
 - [x] 6.2 Agents: one hook adapter per agent (Claude Code, Codex, Grok, Gemini CLI; Antigravity status only); install automatically; verify and repair on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches; clean removal; the row and header statuses needs you (filled bell, row outlined and washed in the human accent), working (turning dotted circle) and done (check in a ring), live.needs, and the rail's needs-you badge (moved from 3.8) <!-- longclaw:item=ck_05b350be -->
 - [x] 6.3 Agents: automatic resume after logout/reboot; the crash banner's Resume {agent}, offered where the host holds a live record for the stopped terminal (moved from 4.2); probe:terminal agent-resume case <!-- longclaw:item=ck_9129f9d1 -->
-- [ ] 6.3a Terminals: copy review of life.reboot.agent (changed in 6.3 from "Your Mac restarted. {agent} was resumed where it left off.": a logout or a crash while LongClaw was closed looks the same as a restart, as with life.reboot.shell); needs the user's approval before the flag lifts <!-- longclaw:item=ck_676de3f4 -->
+- [x] 6.3a Terminals: copy review of life.reboot.agent (changed in 6.3 from "Your Mac restarted. {agent} was resumed where it left off.": a logout or a crash while LongClaw was closed looks the same as a restart, as with life.reboot.shell); needs the user's approval before the flag lifts <!-- longclaw:item=ck_676de3f4 -->
 - [ ] 7.1 Updates: frozen hello handshake; handover wired into the update flow; failed-handover message <!-- longclaw:item=ck_7ad8c2a6 -->
 - [ ] 7.2 Updates: probe:terminal handover against the previous released host; audit:network shows no host peer <!-- longclaw:item=ck_de32316a -->
 - [ ] 8.1 Launch: lift the no-terminals rule (content brief §6, README, What is not here) <!-- longclaw:item=ck_48bf65b2 -->
@@ -3129,4 +3129,22 @@ changes:
     to: "10.15 #153 Nit: the prototype's copy object still has the old life.reboot.agent, and life.reboot.shell at :933 is stale the same way since 4.2; settle both when 6.3a is reviewed (docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html:932)"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_85ab7dd4
+kind: update
+occurred_at: 2026-12-17T07:28:26.647Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_676de3f4.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+6.3a: the user approved the life.reboot.agent copy as shipped in 6.3 ("The shell here stopped while LongClaw was closed, so {agent} was resumed in a new one.").
 <!-- /longclaw:event -->
