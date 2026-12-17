@@ -6605,7 +6605,7 @@ html.theme-transition *::after {
    and one section at a time, because a single scrolling column of every section
    the project has made the gear the slowest control in the app.
 
-   The scrim is gone with LC-223: the panel sits in the shell's third grid
+   The scrim is gone with LC-223: the panel sits in the shell's last grid
    column, the prototype's arrangement, so the board compresses beside it and
    stays live — a preset can be tried against the surface it changes. The
    right edge holds one record at a time (opening settings closes the ticket
@@ -6617,7 +6617,11 @@ html.theme-transition *::after {
    asks the shell instead, which is the box this panel is actually inside, and
    there is no number here to go stale the next time the frame gains a row. */
 .settings-panel {
-  grid-area: 1 / 3;
+  /* The last column counted from the end, not the third from the start: the
+     rail adds a column to the shell (`.app-shell.has-rail`), and the third is
+     then the board's. Every template the shell has ends in an `auto` for it. Placed there, the panel drew in the board's cell and the
+     board took every click on it (LC-291a 7.2b; `a11y:audit:terminals` A22). */
+  grid-area: 1 / -2;
   display: flex;
   min-height: 0;
   flex-direction: column;
@@ -7543,7 +7547,10 @@ html.theme-transition *::after {
 
 @media (max-width: 980px) {
   .app-shell {
-    grid-template-columns: 220px minmax(0, 1fr);
+    /* The trailing `auto` is Settings' column (`grid-area: 1 / -2`), empty
+       and so zero-wide while it is shut. Without it the last column is the
+       board's, and the board fell to a row below the panel (LC-291a 7.2b). */
+    grid-template-columns: 220px minmax(0, 1fr) auto;
   }
 
   /* Name over Key rather than beside it: the panel is 92vw here and its nav

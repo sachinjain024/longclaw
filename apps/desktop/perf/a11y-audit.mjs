@@ -21,10 +21,10 @@
  * a pointer anywhere in a lifecycle step would make that step's pass meaningless.
  *
  * Usage:
- *   npm run a11y:audit                 # rows A1–A9, over the release build's sidebar
+ *   npm run a11y:audit                 # rows A1–A9 and A22, over the release build's sidebar
  *   npm run a11y:audit -- --only=A3    # one row while it is being written
  *   npm run a11y:audit -- --self-test  # break the build, expect the rows to fail
- *   npm run a11y:audit:terminals       # A10–A20, over a build with the terminals flag on
+ *   npm run a11y:audit:terminals       # A10–A22, over a build with the terminals flag on
  */
 
 import { mkdirSync } from "node:fs";
@@ -56,14 +56,14 @@ const TICKETS = Number(argument("tickets", "600"));
  * The npm script builds and runs in one environment, so the variable that
  * turned the flag on for `vite build` is the one read here. A flag-on build
  * has the rail where A2 and A8 walk the Starred and Local rows, so it runs its
- * own rows, A10 to A21, and a flag-off build runs the rest.
+ * own rows, A10 to A21, a flag-off build runs A1 to A9, and both run A22.
  */
 const TERMINALS_BUILD = process.env.LONGCLAW_TERMINALS === "1";
 const ONLY = argument(
   "only",
   TERMINALS_BUILD
-    ? "A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21"
-    : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
+    ? "A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21,A22"
+    : "A1,A2,A3,A4,A5,A6,A7,A8,A9,A22",
 ).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
 /** 1440×900 is the matrix's window; halving the CSS viewport is A5's 200%. */
@@ -4188,19 +4188,7 @@ async function auditAgents(browser) {
     );
 
     // To Board, then the gear's All settings, then the nav to Agents.
-    await page.keyboard.press("Control+Tab");
-    await settle(page);
-    const gear = await tabTo(page, (at) => at.label === "Project settings");
-    await page.keyboard.press("Enter");
-    await settle(page);
-    const all = await tabTo(
-      page,
-      (at) => at.text.startsWith("All settings"),
-      12,
-      "ArrowDown",
-    );
-    await page.keyboard.press("Enter");
-    await settle(page);
+    const { gear, all } = await openAllSettings(page);
     const nav = await tabTo(page, (at) => at.role === "tab", 12, "Shift+Tab");
     const agents = await tabTo(
       page,
@@ -4248,6 +4236,167 @@ async function auditAgents(browser) {
   }
 }
 
+/* ---------- A22: Settings beside the board (LC-291a 7.2b) ---------- */
+
+/**
+ * Whether a control the keyboard reaches is the thing drawn where it stands
+ * (WCAG 2.4.11). Settings takes the shell's last column. It was pinned to the
+ * third, which the rail turns into the board's: it drew in the board's cell
+ * and the board, later in the shell, took every click. Counted from the end
+ * instead, it then needs a last column of its own in every template the shell
+ * has, and the narrow one had two, so the board fell to a row below. No row
+ * before this one could see either, because focus and keys reach a covered
+ * control just the same; `elementFromPoint` is a question about layout, not
+ * pointer input, so asking it keeps this audit keyboard-only.
+ *
+ * Both builds run it, at the matrix's window and at the narrow template's
+ * 980px. Settings is opened as A19 opens it; then the board must sit on the
+ * same row to its left, and each control in it — the Updates section's
+ * *Check now*, the one `audit:network` has to press, focused — must be the
+ * topmost element at its own centre. The self-test puts back what broke each
+ * build: the third column with the rail, the two-column narrow template
+ * without it.
+ */
+const NOT_OBSCURED =
+  "WCAG 2.4.11 Focus Not Obscured — a focused control is not hidden by other content";
+const SETTINGS_BESIDE =
+  "screen-specs.md:341-350 — settings is the right edge; the board compresses beside it (LC-223)";
+
+/** The controls under `scope` that something else is drawn over, by name. */
+const obscured = (page, scope) =>
+  page.evaluate((css) => {
+    const controls = [
+      ...document.querySelectorAll(
+        `${css} button, ${css} input, ${css} [role="tab"]`,
+      ),
+    ].filter((control) => control.getBoundingClientRect().width > 0);
+    const covered = controls.filter((control) => {
+      const box = control.getBoundingClientRect();
+      const top = document.elementFromPoint(
+        box.x + box.width / 2,
+        box.y + box.height / 2,
+      );
+      return !top || !(top === control || control.contains(top));
+    });
+    const name = (element) =>
+      (element.getAttribute("aria-label") || element.textContent || "")
+        .trim()
+        .slice(0, 30) || element.tagName.toLowerCase();
+    return { total: controls.length, covered: covered.map(name) };
+  }, scope);
+
+/**
+ * The gear's menu, then its _All settings…_, from wherever focus is: the path
+ * A19 and A22 both open Settings by. On a terminals build ⌃Tab first, so the
+ * main area is on Board and the gear is in the header.
+ */
+async function openAllSettings(page) {
+  if (TERMINALS_BUILD) {
+    await page.keyboard.press("Control+Tab");
+    await settle(page);
+  }
+  const gear = await tabTo(page, (at) => at.label === "Project settings");
+  await page.keyboard.press("Enter");
+  await settle(page);
+  const all = await tabTo(
+    page,
+    (at) => at.text.startsWith("All settings"),
+    12,
+    "ArrowDown",
+  );
+  await page.keyboard.press("Enter");
+  await settle(page);
+  return { gear, all };
+}
+
+async function auditSettingsBeside(browser) {
+  row("A22", "Settings sits beside the board, and nothing is drawn over it");
+  for (const width of [VIEWPORT.width, 980]) {
+    const { context, page } = await board(browser, {
+      viewport: { width, height: VIEWPORT.height },
+      // `update` so the Updates section draws *Check now* (`stubs/core.ts`).
+      query: TERMINALS_BUILD
+        ? { projects: "3", terminals: "1", update: "uptodate" }
+        : { update: "uptodate" },
+      selfTest: (target) =>
+        target.addStyleTag({
+          content: TERMINALS_BUILD
+            ? ".app-shell .settings-panel { grid-area: 1 / 3 !important; }"
+            : ".app-shell { grid-template-columns: 220px minmax(0, 1fr) !important; }",
+        }),
+    });
+    try {
+      const { gear, all } = await openAllSettings(page);
+      const layout = await page.evaluate(() => {
+        const box = (css) =>
+          document.querySelector(css)?.getBoundingClientRect();
+        const main = box(".main-panel");
+        const panel = box(".settings-panel");
+        if (!main || !panel)
+          return { ok: false, detail: `main=${!!main} panel=${!!panel}` };
+        return {
+          ok:
+            // One row: the same top and bottom as Settings. Left of it, with
+            // the sidebar (or the rail's two columns) left of the board.
+            Math.abs(main.top - panel.top) < 2 &&
+            Math.abs(main.bottom - panel.bottom) < 2 &&
+            main.left >= 200 &&
+            main.right <= panel.left + 1 &&
+            main.width > 0,
+          detail: `board=${main.left | 0}–${main.right | 0}×${main.top | 0}–${main.bottom | 0} settings=${panel.left | 0}–${panel.right | 0}×${panel.top | 0}–${panel.bottom | 0}`,
+        };
+      });
+      check(
+        `${width}px: Settings opens on the board's row, to its right`,
+        gear.found && all.found && layout.ok,
+        `gear=${gear.found} all=${all.found} ${layout.detail}`,
+        SETTINGS_BESIDE,
+      );
+
+      const opened = await obscured(page, ".settings-panel");
+      check(
+        `${width}px: none of Settings' controls is drawn under the board`,
+        opened.total > 0 && opened.covered.length === 0,
+        `controls=${opened.total} covered=${opened.covered.length}` +
+          (opened.covered.length ? `: ${opened.covered.join(", ")}` : ""),
+        NOT_OBSCURED,
+      );
+
+      const nav = await tabTo(page, (at) => at.role === "tab", 12, "Shift+Tab");
+      const updates = await tabTo(
+        page,
+        (at) => at.role === "tab" && at.text === "Updates",
+        14,
+        "ArrowDown",
+      );
+      await settle(page);
+      const checkNow = await tabTo(page, (at) => at.text === "Check now", 12);
+      const where = await page.evaluate(() => {
+        const control = document.activeElement;
+        const box = control.getBoundingClientRect();
+        const top = document.elementFromPoint(
+          box.x + box.width / 2,
+          box.y + box.height / 2,
+        );
+        return {
+          ok: Boolean(top && (top === control || control.contains(top))),
+          top: top
+            ? `${top.tagName.toLowerCase()}.${top.className}`
+            : "nothing",
+        };
+      });
+      check(
+        `${width}px: Settings → Updates → Check now, focused, is the control drawn where it stands`,
+        nav.found && updates.found && checkNow.found && where.ok,
+        `nav=${nav.found} updates=${updates.found} checkNow=${checkNow.found} drawn=${where.top}`,
+        NOT_OBSCURED,
+      );
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 const AUDITS = [
   ["A1", auditLifecycle],
   ["A2", auditFocusOrder],
@@ -4270,6 +4419,7 @@ const AUDITS = [
   ["A19", auditAgents],
   ["A20", auditResume],
   ["A21", auditFailedHandover],
+  ["A22", auditSettingsBeside],
 ];
 
 async function main() {
