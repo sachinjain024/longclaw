@@ -449,6 +449,16 @@ const ALLOWED_UPDATE_HOSTS = [
  * release. The set is refreshed while the run is live, so a sample taken after
  * a rotation is still judged against what the name meant then.
  *
+ * **Ask the resolver the app asks** (LC-291a 7.2d). `dns.resolve4/6` query the
+ * DNS server directly; the app's request goes through `getaddrinfo`, which on
+ * macOS is mDNSResponder and its cache. A name behind rotating addresses can
+ * answer the two differently, and a 7.2a online run reported the app's update
+ * check to `github.com` at an address only the app had been given — as an
+ * external peer, and C6 failed for the same reason. `dns.lookup` is
+ * `getaddrinfo`, so it reads the same cache the app's request filled; both are
+ * kept, because a wider set of the named hosts' addresses cannot admit a peer
+ * no allowlisted name resolves to.
+ *
  * An address that is *not* in the set is never quietly accepted: it is reported
  * as an external connection, which is the finding. Over-reporting a legitimate
  * CDN address costs the operator one look; under-reporting an unsanctioned peer
@@ -459,17 +469,47 @@ const sanctionedAddresses = new Set();
 async function refreshSanctionedAddresses() {
   const { promises: dns } = await import("node:dns");
   for (const host of ALLOWED_UPDATE_HOSTS) {
-    for (const family of ["resolve4", "resolve6"]) {
-      try {
-        for (const address of await dns[family](host)) {
-          sanctionedAddresses.add(address);
-        }
-      } catch {
-        // A name that will not resolve is the offline phase working as
-        // intended. It is not a probe failure and must not read as one.
-      }
+    const answers = [
+      ...["resolve4", "resolve6"].map((family) => dns[family](host)),
+      dns
+        .lookup(host, { all: true })
+        .then((rows) => rows.map((row) => row.address)),
+    ];
+    for (const answer of await Promise.allSettled(answers)) {
+      // A name that will not resolve is the offline phase working as
+      // intended. It is not a probe failure and must not read as one.
+      if (answer.status !== "fulfilled") continue;
+      for (const address of answer.value) sanctionedAddresses.add(address);
     }
   }
+}
+
+/**
+ * Judge again, once the run is over, every peer first judged `external`.
+ *
+ * A row is classified when a sample first sees it, and the refresh that sample
+ * starts has not finished by then — so the app's first request, made at launch
+ * before any later refresh could read the cache it filled, was always judged
+ * against a set that could not contain its address. The last refresh is
+ * awaited and only `external` rows are looked at again, through the same
+ * `classify`: the webview, a port other than 443 and an address no allowlisted
+ * name ever resolved to during the run all stay `external`.
+ */
+function reclassifyExternal(rows) {
+  let changed = 0;
+  for (const row of rows) {
+    if (row.kind !== "external" || row.process === "self-test") continue;
+    const now = classify({
+      command: row.process,
+      name: row.name,
+      state: row.state,
+    });
+    if (now.kind === row.kind) continue;
+    row.kind = now.kind;
+    row.peer = now.peer;
+    changed += 1;
+  }
+  return changed;
 }
 
 /**
@@ -613,6 +653,35 @@ function runClassifierSelfTest() {
     );
     process.exit(1);
   }
+
+  // The late judgement (7.2d): a peer seen before its address reached the set
+  // is the update check once it has, and only from the app's process on 443.
+  const late = "198.51.100.20";
+  const seen = (command, port) => ({
+    process: command,
+    name: `1.2.3.4:50001->${late}:${port}`,
+    state: "SYN_SENT",
+    ...classify({
+      command,
+      name: `1.2.3.4:50001->${late}:${port}`,
+      state: "SYN_SENT",
+    }),
+  });
+  const early = [
+    seen("longclaw-desktop", 443),
+    seen("com.apple.WebKit.Networking", 443),
+    seen("longclaw-desktop", 80),
+  ];
+  sanctionedAddresses.add(late);
+  reclassifyExternal(early);
+  const lateKinds = early.map((row) => row.kind).join(",");
+  if (lateKinds !== "sanctioned,external,external") {
+    console.error(
+      `network-audit --self-test: the late judgement did not hold: ${lateKinds}, expected sanctioned,external,external`,
+    );
+    process.exit(1);
+  }
+
   console.log(
     `network-audit: the classifier accepts 1 sanctioned peer and refuses ${
       classifierSelfTest().filter((probe) => probe.kind === "external").length
@@ -1052,6 +1121,9 @@ async function main() {
     const alive = webkitHelpers();
     survivors = helperPids.filter((pid) => alive.has(pid));
   }
+
+  await refreshSanctionedAddresses();
+  reclassifyExternal(observed.values());
 
   /* ---------- controls ---------- */
 
