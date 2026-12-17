@@ -3667,7 +3667,8 @@ const FAILED_HANDOVER =
  * `stubs/core.ts`), from the keyboard alone. ⌘T is refused, and the notice
  * under the project column says so; Tab reaches its _Restart Terminals_ after
  * the column's own controls; Enter asks first, with focus on Cancel, and Esc
- * cancels; the confirm restarts the host, the notice goes, and ⌘T opens a
+ * cancels; the confirm restarts the host, the notice goes, focus lands on
+ * the column's Terminals section rather than the body, and ⌘T opens a
  * terminal again.
  */
 async function auditFailedHandover(browser) {
@@ -3776,6 +3777,24 @@ async function auditFailedHandover(browser) {
       again.found && toConfirm.found && restarted,
       `reached=${again.found} confirm=${toConfirm.found} restarted=${restarted}`,
       FAILED_HANDOVER,
+    );
+
+    // The notice that opened the warning is gone, so focus cannot go back
+    // to it: it lands in the column's Terminals section (12.3), on the
+    // heading's + here, as this board has no terminals to start again.
+    const landed = await waitFor(() => {
+      const at = document.activeElement;
+      return (
+        !!at?.closest(".project-column") &&
+        (at.matches(".column-add") ||
+          at.matches('.terminal-list button[tabindex="0"]'))
+      );
+    });
+    check(
+      "after the confirm, focus lands on the column's terminal list, or its + while there are none",
+      restarted && landed,
+      `focus=${where(await focused(page))}`,
+      `${FAILED_HANDOVER}; keyboard-focus-map.md § Terminals, a failed handover's notice`,
     );
 
     await page.keyboard.press("Meta+t");

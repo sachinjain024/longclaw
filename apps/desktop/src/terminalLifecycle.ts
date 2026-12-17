@@ -45,7 +45,12 @@ import {
   type TerminalLayout,
 } from "./terminalLayout";
 import { automaticName } from "./terminalNames";
-import { needsYou, terminalState, type TerminalState } from "./terminalStatus";
+import {
+  agentName,
+  needsYou,
+  terminalState,
+  type TerminalState,
+} from "./terminalStatus";
 import { needingPanes, needsByProject, newlyNeeding } from "./agentNeeds";
 import {
   focusedPaneOf,
@@ -199,6 +204,19 @@ function withoutKey<V>(
   return next;
 }
 
+/** `life.crash.resume.failed` (added in 10.11, for review in 10.11a). */
+const notResumed = (agent: string) =>
+  `${agent} couldn't be resumed, so this terminal has a new shell instead.`;
+
+/** A promise that settles once `settle` is first called (9.2). */
+function settledOnce(): { settled: Promise<void>; settle: () => void } {
+  let settle = () => {};
+  const settled = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  return { settled, settle };
+}
+
 /**
  * Closing a shell the host no longer holds (6.3): there is nothing to stop,
  * but the host may still keep its agent's record, which closing retires
@@ -269,21 +287,26 @@ export function useTerminalLifecycle({
    * Every new shell (a new terminal, a split, a restart, a relaunch) is
    * numbered above every id a row or pane names now (5.1): a host that
    * adopted none of them counts from `t1` again, and a relaunch's fresh ids
-   * would otherwise land on the stale ones they are replacing.
+   * would otherwise land on the stale ones they are replacing. So it waits
+   * for the store to have been read: before then the rows a reboot left are
+   * not yet among them, and a shell numbered without them could take an id
+   * a stored row still names and be merged into it by `withStored`.
    */
+  const [storeRead] = useState(settledOnce);
   const startShell = useCallback(
-    (
+    async (
       projectId: string,
       size: { cols: number; rows: number },
       ticket?: string,
       place?: ShellPlace,
     ) => {
+      await storeRead.settled;
       const floor = idFloor(terminalsNow.current);
       return place
         ? createTerminal(projectId, size, ticket, floor, place)
         : createTerminal(projectId, size, ticket, floor);
     },
-    [],
+    [storeRead],
   );
   /**
    * Reopening where it was left (LC-291a 4.1; ticket § Surviving restarts):
@@ -433,6 +456,7 @@ export function useTerminalLifecycle({
         const stored = fromStoreDocument(document);
         setTerminals((current) => withStored(stored, current));
         setStoreLoaded(true);
+        storeRead.settle();
         const ids = storedTerminalIds(stored);
         if (ids.length === 0) return;
         setReattaching(new Set(ids));
@@ -440,7 +464,9 @@ export function useTerminalLifecycle({
       },
       () => {
         // Nothing to put back; what this session opens is still kept.
-        if (live) setStoreLoaded(true);
+        if (!live) return;
+        setStoreLoaded(true);
+        storeRead.settle();
       },
     );
     return () => {
@@ -861,14 +887,24 @@ export function useTerminalLifecycle({
   );
   /**
    * A stopped shell's _Resume {agent}_ (6.3): a new shell in its place, with
-   * the agent the host holds a live record for resumed in it.
+   * the agent the host holds a live record for resumed in it. A record that
+   * stopped being live between the banner showing and the press gets a
+   * plain shell, and a toast says so (10.11; copy deck
+   * `life.crash.resume.failed`), since the pane alone would not.
    */
   const resumePane = useCallback(
-    (id: string): Promise<string | undefined> =>
-      project
-        ? replaceShellAs(project.id, id, true).then((created) => created?.id)
-        : Promise.resolve(undefined),
-    [project, replaceShellAs],
+    (id: string): Promise<string | undefined> => {
+      if (!project) return Promise.resolve(undefined);
+      const agent = agentName(resumable.get(id));
+      return replaceShellAs(project.id, id, true).then((created) => {
+        if (created && !created.resumed && agent)
+          useMutationStore
+            .getState()
+            .raise({ message: notResumed(agent), tone: "default" });
+        return created?.id;
+      });
+    },
+    [project, replaceShellAs, resumable],
   );
   /** A new shell in one pane's place: its banner's _Restart Shell_. */
   const restartPane = useCallback(
