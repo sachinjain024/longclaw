@@ -928,6 +928,7 @@ const COPY = {
     { id: "life.reconnecting", kind: "note", where: "Terminal pane while the app reattaches after launch", text: "Reconnecting to your terminals…", status: "new" },
     { id: "life.crash", kind: "banner", where: "Top of each pane whose shell died with the terminal host", text: "This terminal's shell stopped unexpectedly.", status: "new" },
     { id: "life.crash.resume", kind: "button", where: "Crash banner, agent terminals", text: "Resume {agent}", status: "new" },
+    { id: "life.crash.resume.failed", kind: "toast", where: "After Resume {agent}, when the host could no longer resume the agent and started a plain shell in its place (added in 10.11, not yet approved, checklist 10.11a)", text: "{agent} couldn't be resumed, so this terminal has a new shell instead.", status: "new" },
     { id: "life.crash.restart", kind: "button", where: "Crash banner", text: "Restart Shell", status: "new" },
     { id: "life.crash.log", kind: "button", where: "Crash banner", text: "Show Log", status: "new" },
     { id: "life.reboot.agent", kind: "banner", where: "A terminal after a logout or restart of the Mac, agent resumed", text: "Your Mac restarted. {agent} was resumed where it left off.", status: "new" },
