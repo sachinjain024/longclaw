@@ -20,8 +20,12 @@ import {
   createTerminal,
   listTerminals,
   readTerminalStore,
+  resumableTerminals,
   showTerminalLog,
   writeTerminalStore,
+  type CreatedTerminal,
+  type HookedAgent,
+  type ShellPlace,
   type TerminalSummary,
 } from "./api";
 import { reordered } from "./checklistOrder";
@@ -166,6 +170,28 @@ function useIdSet() {
   return [ids, handle] as const;
 }
 
+/** `map` without `key`, or `map` itself when it has none. */
+function withoutKey<V>(
+  map: ReadonlyMap<string, V>,
+  key: string,
+): ReadonlyMap<string, V> {
+  if (!map.has(key)) return map;
+  const next = new Map(map);
+  next.delete(key);
+  return next;
+}
+
+/**
+ * Closing a shell the host no longer holds (6.3): there is nothing to stop,
+ * but the host may still keep its agent's record, which closing retires
+ * (spec § Status). Whatever the host says, the app forgets it.
+ */
+function forget(id: string): Promise<void> {
+  return Promise.resolve()
+    .then(() => closeTerminal(id))
+    .catch(() => {});
+}
+
 export interface TerminalLifecycleInput {
   /** Every project the app knows, for the shells a launch relaunches. */
   projects: readonly ProjectReference[];
@@ -232,7 +258,13 @@ export function useTerminalLifecycle({
       projectId: string,
       size: { cols: number; rows: number },
       ticket?: string,
-    ) => createTerminal(projectId, size, ticket, idFloor(terminalsNow.current)),
+      place?: ShellPlace,
+    ) => {
+      const floor = idFloor(terminalsNow.current);
+      return place
+        ? createTerminal(projectId, size, ticket, floor, place)
+        : createTerminal(projectId, size, ticket, floor);
+    },
     [],
   );
   /**
@@ -282,6 +314,22 @@ export function useTerminalLifecycle({
   /** Lost shells whose new shell could not be started (4.2): stopped, but
    *  not by a crash, so the host's log has nothing to say of them. */
   const [unstartedIds, unstarted] = useIdSet();
+  /**
+   * The agent resumed in each new shell that took a lost one's place after
+   * the app was closed (6.3): its note names the agent rather than saying
+   * the shell is new. Kept until the note is dismissed.
+   */
+  const [resumedIn, setResumedIn] = useState<ReadonlyMap<string, HookedAgent>>(
+    () => new Map(),
+  );
+  /**
+   * The stopped shells whose agent the host could resume (6.3), as it said
+   * when they were found stopped: each one's crash banner offers _Resume
+   * {agent}_. After a crash a resume is offered, never automatic.
+   */
+  const [resumable, setResumable] = useState<ReadonlyMap<string, HookedAgent>>(
+    () => new Map(),
+  );
   /** How often each terminal's pane has attached again after a handover
    *  (4.2): its key, so the pane mounts afresh and takes the snapshot. */
   const [reattached, setReattached] = useState<Record<string, number>>({});
@@ -293,6 +341,8 @@ export function useTerminalLifecycle({
     (id: string) => {
       for (const set of [stopped, hostless, renewed, lost, unstarted])
         set.change([], [id]);
+      for (const set of [setResumedIn, setResumable])
+        set((current) => withoutKey(current, id));
     },
     [stopped, hostless, renewed, lost, unstarted],
   );
@@ -675,8 +725,12 @@ export function useTerminalLifecycle({
    * and a shell the host lost while the app was closed coming back. Answers
    * the new shell's id, or nothing, as the restart does.
    */
-  const replaceShell = useCallback(
-    async (projectId: string, id: string): Promise<string | undefined> => {
+  const replaceShellAs = useCallback(
+    async (
+      projectId: string,
+      id: string,
+      resume: boolean,
+    ): Promise<CreatedTerminal | undefined> => {
       if (
         !TERMINALS ||
         restartingIds.current.has(id) ||
@@ -704,7 +758,14 @@ export function useTerminalLifecycle({
       const ticket = group?.tickets?.[row];
       const size = { cols: 80, rows: 24 };
       try {
-        const { id: fresh } = await startShell(projectId, size, ticket);
+        // In `id`'s place (6.3): a shell the host no longer holds has its
+        // agent resumed when `resume` asks and the host can, and otherwise
+        // its record is forgotten.
+        const created = await startShell(projectId, size, ticket, {
+          replaces: id,
+          resume,
+        });
+        const fresh = created.id;
         if (closingIds.current.has(id) || closedIds.current.has(id)) {
           // Closed while the new shell was starting: nothing shows it.
           void closeTerminal(fresh).catch(() => {});
@@ -730,7 +791,7 @@ export function useTerminalLifecycle({
         const held = hostHolds(id);
         forgetShell(id);
         if (held) void closeTerminal(id).catch(() => {});
-        return fresh;
+        return created;
       } catch (error) {
         if (useLongClawStore.getState().activeProjectId === projectId)
           setError(normalizeError(error));
@@ -741,6 +802,23 @@ export function useTerminalLifecycle({
       }
     },
     [setTerminals, setError, hostHolds, forgetShell, startShell],
+  );
+  /** A plain new shell in `id`'s place: its id, as `replaceShellAs`. */
+  const replaceShell = useCallback(
+    (projectId: string, id: string): Promise<string | undefined> =>
+      replaceShellAs(projectId, id, false).then((created) => created?.id),
+    [replaceShellAs],
+  );
+  /**
+   * A stopped shell's _Resume {agent}_ (6.3): a new shell in its place, with
+   * the agent the host holds a live record for resumed in it.
+   */
+  const resumePane = useCallback(
+    (id: string): Promise<string | undefined> =>
+      project
+        ? replaceShellAs(project.id, id, true).then((created) => created?.id)
+        : Promise.resolve(undefined),
+    [project, replaceShellAs],
   );
   /** A new shell in one pane's place: its banner's _Restart Shell_. */
   const restartPane = useCallback(
@@ -828,8 +906,14 @@ export function useTerminalLifecycle({
       relaunching.current.add(id);
       // The host does not hold it, so nothing asks the host to close it.
       hostless.change([id]);
-      void replaceShell(projectId, id).then((fresh) => {
+      // An agent the host holds a live record for is resumed in it (6.3;
+      // ticket § Surviving restarts): automatic after a logout or reboot.
+      void replaceShellAs(projectId, id, true).then((created) => {
         relaunching.current.delete(id);
+        const fresh = created?.id;
+        const agent = created?.resumed;
+        if (fresh && agent)
+          setResumedIn((current) => new Map(current).set(fresh, agent));
         if (fresh) renewed.change([fresh]);
         else if (rowOfPane(terminalsNow.current[projectId], id) !== undefined) {
           stopped.change([id]);
@@ -841,7 +925,7 @@ export function useTerminalLifecycle({
     setRelaunch((current) =>
       current.length === waiting.length ? current : waiting,
     );
-  }, [relaunch, projects, replaceShell, setTerminals]);
+  }, [relaunch, projects, replaceShellAs, setTerminals]);
   /**
    * The host closed a pane's stream before its shell's exit (4.2): it
    * crashed, or handed its terminals to a newer host. Only a list made after
@@ -888,6 +972,22 @@ export function useTerminalLifecycle({
       // any pane mounted for it later attaches nothing (`TerminalPane`).
       stopped.change(gone);
       hostless.change(gone);
+      // Which of them the host could resume an agent on (6.3), for each
+      // one's banner to offer. A host that cannot say offers nothing, and
+      // Restart Shell is still there.
+      void resumableTerminals().then(
+        (list) => {
+          const offered = list.filter(({ id }) => gone.includes(id));
+          if (offered.length === 0) return;
+          setResumable((current) => {
+            const next = new Map(current);
+            for (const { id, agent } of offered)
+              if (stopped.has(id)) next.set(id, agent);
+            return next;
+          });
+        },
+        () => {},
+      );
       // A shell that went while its project's folder is missing is dead,
       // and stays dead once the folder is found (3.9).
       setTerminals((current) => {
@@ -1020,7 +1120,8 @@ export function useTerminalLifecycle({
    * finish; a restart still starting closes its new shell when it lands, as
    * it does after any close. Nothing of a project's terminals outlives it:
    * the `TerminalStore` (4.1) forgets them with the write this change makes,
-   * and the host's resume records (6.1) will be dropped here too.
+   * and the host forgets their agents' resume records (6.1) as each is
+   * closed, a shell it no longer holds included (6.3).
    */
   const stopProjectTerminals = useCallback(
     (projectId: string) => {
@@ -1037,7 +1138,10 @@ export function useTerminalLifecycle({
       for (const id of groupPaneIds(group)) {
         if (closingIds.current.has(id)) continue;
         if (restartingIds.current.has(id)) closedIds.current.add(id);
-        if (!hostHolds(id)) continue;
+        if (!hostHolds(id)) {
+          void forget(id);
+          continue;
+        }
         void closeTerminal(id).catch((error) =>
           setError(normalizeError(error)),
         );
@@ -1074,12 +1178,13 @@ export function useTerminalLifecycle({
           (id) => rowOfPane(terminalsNow.current[key], id) !== undefined,
         ),
       );
-      // A shell the host no longer holds (4.2) has nothing to stop there.
+      // A shell the host no longer holds (4.2) has nothing to stop there,
+      // only an agent record to forget (6.3), whatever the host answers.
       // Each pane is settled on its own (5.1): one the host refused to close
       // keeps its place, and the ones it did close leave the row, so the
       // sidebar never holds a shell the host has already dropped.
       void Promise.allSettled(
-        panes.map((id) => (hostHolds(id) ? closeTerminal(id) : undefined)),
+        panes.map((id) => (hostHolds(id) ? closeTerminal(id) : forget(id))),
       )
         .then((results) => {
           const gone = panes.filter(
@@ -1182,7 +1287,10 @@ export function useTerminalLifecycle({
   }, []);
   /** The renewed note's dismissal (4.2). */
   const dismissRenewed = useCallback(
-    (id: string) => renewed.change([], [id]),
+    (id: string) => {
+      renewed.change([], [id]);
+      setResumedIn((current) => withoutKey(current, id));
+    },
     [renewed],
   );
   /** The warning's Close: the terminal, or the pane, goes. */
@@ -1336,6 +1444,10 @@ export function useTerminalLifecycle({
       hostlessIds,
       renewedIds,
       unstartedIds,
+      /** The agent resumed in each renewed shell (6.3), for its note. */
+      resumedIn,
+      /** The agent each stopped shell's banner offers to resume (6.3). */
+      resumable,
     },
     /** Everything that changes a terminal. */
     actions: {
@@ -1347,6 +1459,7 @@ export function useTerminalLifecycle({
       dismissRenewed,
       restartTerminal,
       restartPane,
+      resumePane,
       restartLive,
       paneLost,
       showLog,

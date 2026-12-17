@@ -28,6 +28,16 @@ use serde::{Deserialize, Serialize};
 use crate::process::ProcessIdentity;
 use crate::protocol::{Agent, AgentEvent, AgentState, AgentStatus, TerminalId};
 
+/// What resuming a terminal's agent needs (LC-291a 6.3): the line to type and
+/// the folder to type it in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Resume {
+    pub agent: Agent,
+    /// The agent's resume command, its session id checked and quoted.
+    pub command: String,
+    pub cwd: Option<PathBuf>,
+}
+
 /// The records' file, in the host's state folder.
 pub const FILE: &str = "agents.json";
 
@@ -40,7 +50,7 @@ const VERSION: u32 = 1;
 
 /// The longest session id kept. Every agent's is a UUID or close to one; a
 /// longer one is not an id, and is not written into a resume command.
-pub const SESSION_ID_CHARS: usize = 256;
+pub use crate::protocol::SESSION_ID_CHARS;
 
 /// One terminal's agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +74,27 @@ pub struct AgentRecord {
 }
 
 impl AgentRecord {
+    /// How to resume this record's agent, when it is a live record (spec
+    /// § Status, 6.3): an agent that can be resumed by id, a session id fit
+    /// to type, and no trace of the shell it ran under — a resume is never
+    /// for an agent whose shell may still be running it. Whether the host
+    /// holds the terminal is the caller's to check.
+    pub fn resume(&self) -> Option<Resume> {
+        // `probe:terminal --self-test` resumes beside a live shell, and its
+        // agent-resume case must see it.
+        let alive = self.shell.is_some_and(|shell| shell.is_alive())
+            && !crate::handoff::sabotage("resume-while-alive");
+        if alive {
+            return None;
+        }
+        let command = self.agent.resume_command(self.session_id.as_deref()?)?;
+        Some(Resume {
+            agent: self.agent,
+            command,
+            cwd: self.cwd.clone(),
+        })
+    }
+
     /// The record as `terminals` lists it.
     pub fn state(&self) -> AgentState {
         AgentState {
@@ -249,6 +280,26 @@ impl Records {
         } else {
             Ok(())
         }
+    }
+
+    /// Move terminal `from`'s record to `to`, a new shell resuming its agent
+    /// there (6.3): the session is the same one, now under `shell`, and
+    /// nothing is known yet of what it is doing. A later logout can resume
+    /// it again from here.
+    pub fn carry(
+        &mut self,
+        from: &TerminalId,
+        to: &TerminalId,
+        shell: Option<ProcessIdentity>,
+    ) -> io::Result<()> {
+        let Some(mut record) = self.records.remove(from) else {
+            return Ok(());
+        };
+        record.terminal = to.clone();
+        record.status = None;
+        record.shell = shell;
+        self.records.insert(to.clone(), record);
+        self.save()
     }
 
     /// Write every record, atomically: a sibling file, synced, renamed over
@@ -483,6 +534,70 @@ mod tests {
         assert_eq!(records.all().count(), 0);
         assert!(!dir.join(FILE).exists());
         assert_eq!(fs::read(dir.join(INVALID)).unwrap(), b"{ not json");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_record_is_resumed_only_once_its_shell_is_gone() {
+        let dir = folder();
+        let mut records = Records::open(&dir);
+        let mut gone = event("t1", Agent::Claude, AgentEvent::SessionStart, Some("s-1"));
+        // No process started at this microsecond: the shell is gone.
+        gone.shell = Some(ProcessIdentity {
+            pid: std::process::id(),
+            start_time: 1,
+        });
+        records.note(gone).unwrap();
+        let resume = records.get(&id("t1")).unwrap().resume().expect("resumable");
+        assert_eq!(resume.agent, Agent::Claude);
+        assert_eq!(resume.command, "claude --resume 's-1'");
+        assert_eq!(resume.cwd.as_deref(), Some(Path::new("/p")));
+
+        // This very process stands in for a shell still running.
+        let mut alive = event("t2", Agent::Codex, AgentEvent::SessionStart, Some("c-1"));
+        alive.shell = ProcessIdentity::of(std::process::id());
+        records.note(alive).unwrap();
+        assert_eq!(records.get(&id("t2")).unwrap().resume(), None);
+
+        // No session, or one not fit to type, is nothing to resume.
+        let mut hostile = event(
+            "t3",
+            Agent::Claude,
+            AgentEvent::SessionStart,
+            Some("x'; id; '"),
+        );
+        hostile.shell = None;
+        records.note(hostile).unwrap();
+        assert_eq!(records.get(&id("t3")).unwrap().resume(), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn carrying_a_record_moves_its_session_to_the_new_shell() {
+        let dir = folder();
+        let mut records = Records::open(&dir);
+        records
+            .note(event(
+                "t1",
+                Agent::Gemini,
+                AgentEvent::NeedsYou,
+                Some("g-1"),
+            ))
+            .unwrap();
+        let shell = Some(ProcessIdentity {
+            pid: 77,
+            start_time: 8,
+        });
+        records.carry(&id("t1"), &id("t5"), shell).unwrap();
+        let reopened = Records::open(&dir);
+        assert!(reopened.get(&id("t1")).is_none());
+        let record = reopened.get(&id("t5")).expect("carried, on disk");
+        assert_eq!(record.terminal, id("t5"));
+        assert_eq!(record.session_id.as_deref(), Some("g-1"));
+        assert_eq!(record.status, None);
+        assert_eq!(record.shell, shell);
+        // Nothing to carry is no write and no error.
+        records.carry(&id("t9"), &id("t10"), None).unwrap();
         let _ = fs::remove_dir_all(&dir);
     }
 

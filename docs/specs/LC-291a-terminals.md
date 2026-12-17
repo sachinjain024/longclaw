@@ -548,6 +548,29 @@ Support/io.longclaw.desktop/terminal-host`. `terminals` lists each
   gone with a live record. It runs the agent's resume command in the saved
   working folder and sends the agent nothing. After a crash, resume is offered,
   not automatic.
+
+  As built in 6.3: a new shell taking a lost one's place names it to the host
+  (`create`'s `replaces`), asking it to `resume`. A live record is one with a
+  session id, for an agent that can be resumed by id, whose shell is no
+  longer running (its pid and start time); the host never resumes one it
+  still holds. For a live record the host starts the login shell in the
+  session's folder (the project's root if that folder is gone), types the
+  agent's resume command into it as a person would, so the profile has built
+  `PATH` first, and carries the record to the new terminal, so a second
+  reboot resumes it again. The session id is never put into a command line
+  unchecked: it must be ASCII letters, digits, `-`, `_`, `.` or `:`, start
+  with a letter or digit, and be at most 256 characters, and it is
+  single-quoted besides. Otherwise the old record is retired, unless its
+  shell is still running. The app asks to resume every stopped terminal it
+  relaunches at launch, and offers _Resume {agent}_ on a crash banner for
+  each terminal `terminals`' `resumable` names, first, before _Restart
+  Shell_. _Restart Shell_ and Return start a plain shell and retire the
+  record, and closing a terminal the host no longer holds now still asks the
+  host to close it, which retires its record. The app cannot tell a logout
+  or a crash it did not see from a restart of the Mac, so a crash while the
+  app was closed is resumed automatically too, and the note says only that
+  the shell stopped while LongClaw was closed (`life.reboot.agent`, changed
+  for review in 6.3a).
 - **Without a hook** (Cursor, or a switched-off hook), a known agent gets its mark
   and a still dotted circle while it runs, and nothing else. After a logout or
   reboot it comes back as a plain shell; LongClaw never picks a session id.

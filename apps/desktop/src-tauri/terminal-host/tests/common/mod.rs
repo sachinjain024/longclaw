@@ -2,14 +2,16 @@
 //! host's socket, and waiting on processes and sockets.
 #![allow(dead_code)] // Each test crate uses its own part of this.
 
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use longclaw_terminal_host::protocol::{
-    read_frame, write_frame, ErrorCode, Message, Request, Size, TerminalId, TerminalInfo,
+    read_frame, write_frame, Agent, AgentEvent, ErrorCode, Message, Request, Resumable, Size,
+    TerminalId, TerminalInfo,
 };
 
 pub const TIMEOUT: Duration = Duration::from_secs(10);
@@ -85,9 +87,11 @@ impl Client {
             cli_dir: None,
             ticket: ticket.map(str::to_owned),
             floor,
+            replaces: None,
+            resume: false,
         });
         match self.recv() {
-            (Message::Created { id, pid }, _) => {
+            (Message::Created { id, pid, .. }, _) => {
                 assert!(pid > 0);
                 id
             }
@@ -139,8 +143,64 @@ impl Client {
     pub fn list(&mut self) -> Vec<TerminalInfo> {
         self.send(Request::List);
         match self.recv() {
-            (Message::Terminals { terminals }, _) => terminals,
+            (Message::Terminals { terminals, .. }, _) => terminals,
             other => panic!("expected terminals, got {other:?}"),
+        }
+    }
+
+    /// The terminals the host could resume an agent on (LC-291a 6.3).
+    pub fn resumable(&mut self) -> Vec<Resumable> {
+        self.send(Request::List);
+        match self.recv() {
+            (Message::Terminals { resumable, .. }, _) => resumable,
+            other => panic!("expected terminals, got {other:?}"),
+        }
+    }
+
+    /// Start a shell in `replaces`' place, resuming its agent when asked
+    /// to (6.3): its id and the agent resumed.
+    pub fn replace(
+        &mut self,
+        cwd: Option<&Path>,
+        floor: Option<u64>,
+        replaces: &TerminalId,
+        resume: bool,
+    ) -> (TerminalId, Option<Agent>) {
+        self.send(Request::Create {
+            size: SIZE,
+            cwd: cwd.map(Path::to_path_buf),
+            cli_dir: None,
+            ticket: None,
+            floor,
+            replaces: Some(replaces.clone()),
+            resume,
+        });
+        match self.recv() {
+            (Message::Created { id, resumed, .. }, _) => (id, resumed),
+            other => panic!("expected created, got {other:?}"),
+        }
+    }
+
+    /// An agent's hook reporting on terminal `id`, as `longclaw terminal
+    /// agent-event` sends it.
+    pub fn agent_event(
+        &mut self,
+        id: &TerminalId,
+        agent: Agent,
+        event: AgentEvent,
+        session: Option<&str>,
+        cwd: Option<&Path>,
+    ) {
+        self.send(Request::AgentEvent {
+            id: id.clone(),
+            agent,
+            event,
+            session_id: session.map(str::to_owned),
+            cwd: cwd.map(Path::to_path_buf),
+        });
+        match self.recv() {
+            (Message::AgentNoted { .. }, _) => {}
+            other => panic!("expected agentNoted, got {other:?}"),
         }
     }
 
@@ -158,4 +218,36 @@ impl Client {
         stream.set_read_timeout(Some(TIMEOUT)).unwrap();
         Client { stream }
     }
+}
+
+/// A stand-in for Claude Code (LC-291a 6.3), so a resume is seen without
+/// running a real agent: a `claude` in `folder/bin` that says how it was
+/// started and where, then whether anything was typed to it in its first
+/// two seconds, and stays running. Answers the shell to give the host with
+/// `--shell`, which puts that `bin` first on `PATH` and runs `/bin/sh`
+/// without a login, so no profile puts an installed `claude` ahead of it.
+pub fn fake_agent(folder: &Path) -> PathBuf {
+    let bin = folder.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let write = |path: PathBuf, text: String| {
+        std::fs::write(&path, text).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    };
+    write(
+        bin.join("claude"),
+        "#!/bin/bash\n\
+         echo \"fake-claude $* in $(pwd -P)\"\n\
+         if read -r -t 2 line; then echo \"fake-claude heard: $line\"; \
+         else echo \"fake-claude heard nothing\"; fi\n\
+         exec sleep 600\n"
+            .to_owned(),
+    );
+    write(
+        folder.join("shell"),
+        format!(
+            "#!/bin/sh\nPATH='{}':\"$PATH\"; export PATH\nexec /bin/sh\n",
+            bin.display()
+        ),
+    )
 }
