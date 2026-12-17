@@ -583,7 +583,11 @@ Support/io.longclaw.desktop/terminal-host`. `terminals` lists each
   session's folder (the project's root if that folder is gone), types the
   agent's resume command into it as a person would, so the profile has built
   `PATH` first, and carries the record to the new terminal, so a second
-  reboot resumes it again. The session id is never put into a command line
+  reboot resumes it again. The line is typed before the shell has read its
+  profile and waits in the tty until something reads it, so a profile that
+  reads standard input itself (an update prompt, a `read`) takes the line as
+  its answer and the agent is not resumed; this is known and not guarded
+  against (`terminal-host/src/host.rs`, `replace`). The session id is never put into a command line
   unchecked: it must be ASCII letters, digits, `-`, `_`, `.` or `:`, start
   with a letter or digit, and be at most 256 characters, and it is
   single-quoted besides. Otherwise the old record is retired, unless its
@@ -596,7 +600,7 @@ Support/io.longclaw.desktop/terminal-host`. `terminals` lists each
   or a crash it did not see from a restart of the Mac, so a crash while the
   app was closed is resumed automatically too, and the note says only that
   the shell stopped while LongClaw was closed (`life.reboot.agent`, changed
-  for review in 6.3a).
+  in 6.3 and approved 2026-12-17 in 6.3a).
 
 - **Without a hook** (Cursor, or a switched-off hook), a known agent gets its mark
   and a still dotted circle while it runs, and nothing else. After a logout or
