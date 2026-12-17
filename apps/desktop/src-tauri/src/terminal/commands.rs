@@ -13,7 +13,7 @@
 use std::sync::Arc;
 
 use longclaw_terminal_host::agent::default_dir;
-use longclaw_terminal_host::protocol::Size;
+use longclaw_terminal_host::protocol::{NewTerminal, Size, TerminalId};
 use tauri::ipc::Channel;
 use tauri::State;
 
@@ -58,6 +58,9 @@ impl Terminals {
 /// `replaces` is the terminal whose place it takes (6.3), one the host may no
 /// longer hold; with `resume`, the host resumes that terminal's agent when it
 /// holds a live record for it.
+///
+/// Its parameters are the webview's `invoke` arguments, one by one, so they
+/// stay that many: the host's half takes them as one [`NewTerminal`].
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn terminal_create(
@@ -84,14 +87,15 @@ pub async fn terminal_create(
     }
     let ticket = ticket_for_shell(ticket)?;
     run_off_thread(move || {
-        client.create_in_place(
-            Size { cols, rows },
-            Some(project.root_path.into()),
+        client.create_in_place(NewTerminal {
+            size: Size { cols, rows },
+            cwd: Some(project.root_path.into()),
+            cli_dir: None,
             ticket,
             floor,
-            replaces,
-            resume.unwrap_or(false),
-        )
+            replaces: replaces.map(TerminalId),
+            resume: resume.unwrap_or(false),
+        })
     })
     .await
 }

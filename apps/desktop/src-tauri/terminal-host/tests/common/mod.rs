@@ -10,8 +10,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use longclaw_terminal_host::protocol::{
-    read_frame, write_frame, Agent, AgentEvent, ErrorCode, Message, Request, Resumable, Size,
-    TerminalId, TerminalInfo,
+    read_frame, write_frame, Agent, AgentEvent, ErrorCode, Message, NewTerminal, Request,
+    Resumable, Size, TerminalId, TerminalInfo,
 };
 
 pub const TIMEOUT: Duration = Duration::from_secs(10);
@@ -81,7 +81,7 @@ impl Client {
         ticket: Option<&str>,
         floor: Option<u64>,
     ) -> TerminalId {
-        self.send(Request::Create {
+        self.send(Request::Create(NewTerminal {
             size: SIZE,
             cwd: cwd.map(Path::to_path_buf),
             cli_dir: None,
@@ -89,7 +89,7 @@ impl Client {
             floor,
             replaces: None,
             resume: false,
-        });
+        }));
         match self.recv() {
             (Message::Created { id, pid, .. }, _) => {
                 assert!(pid > 0);
@@ -166,7 +166,7 @@ impl Client {
         replaces: &TerminalId,
         resume: bool,
     ) -> (TerminalId, Option<Agent>) {
-        self.send(Request::Create {
+        self.send(Request::Create(NewTerminal {
             size: SIZE,
             cwd: cwd.map(Path::to_path_buf),
             cli_dir: None,
@@ -174,7 +174,7 @@ impl Client {
             floor,
             replaces: Some(replaces.clone()),
             resume,
-        });
+        }));
         match self.recv() {
             (Message::Created { id, resumed, .. }, _) => (id, resumed),
             other => panic!("expected created, got {other:?}"),

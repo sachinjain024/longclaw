@@ -540,7 +540,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 8.4 Close the review, last on the PR once the spec and every slice have landed: delete docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html and move its README entry to the past prototypes, naming the last commit that holds the file <!-- longclaw:item=ck_6ac0b6f8 -->
 - [x] 9.1 #149 Nit: terminalChordsAct already requires selectedTerminal, so the guard at App.tsx:1108 checks it twice, and the inline comment at :1089-1091 repeats the helper's JSDoc <!-- longclaw:item=ck_5eda6dd8 -->
 - [x] 9.2 #149 Consider: before readTerminalStore answers, startShell (terminalLifecycle.ts:231) works out the floor without the stored rows, so a terminal started right after a reboot can get an id the store still names and be merged into a stored row by withStored (terminalStore.ts:376-402); gate new terminal, split and restart on storeLoaded, or include the stored ids in the floor <!-- longclaw:item=ck_db6d228c -->
-- [ ] 10.1 #151 Optional: agentEvent checks the terminal under the terminals lock, drops it, then takes records, so a close landing in the gap retires the record and the event writes it back for a terminal that no longer exists; ids only rise, so nothing ever removes it, and it is the shape 6.3 resumes from (record present, shell gone); hold the terminals guard while noting, or re-check the terminal under the records lock (terminal-host/src/host.rs:541) <!-- longclaw:item=ck_3603f69c -->
+- [x] 10.1 #151 Optional: agentEvent checks the terminal under the terminals lock, drops it, then takes records, so a close landing in the gap retires the record and the event writes it back for a terminal that no longer exists; ids only rise, so nothing ever removes it, and it is the shape 6.3 resumes from (record present, shell gone); hold the terminals guard while noting, or re-check the terminal under the records lock (terminal-host/src/host.rs:541) <!-- longclaw:item=ck_3603f69c -->
 - [x] 10.2 #151 Optional: any fs::read error on agents.json is treated as no records yet, not only NotFound, so a file that exists but cannot be read (EACCES, EIO) is replaced by the next save and every record is lost; match on ErrorKind::NotFound and move anything else aside (or refuse to save), as the parse-failure path does (terminal-host/src/records.rs:128) <!-- longclaw:item=ck_3a7fc768 -->
 - [x] 10.3 #151 Consider: Claude Code's Notification carries a notification_type (permission prompt, idle prompt, auth success, elicitation), and an idle reminder after Stop flips a finished turn back to needs you; filter by notification_type as for Gemini, or register the hook with a matcher in 6.2; and if an agent runs its SessionEnd hook when its shell is hung up at logout, the record is retired before the reboot it should survive; check on a real install before 6.3 relies on it (terminal-host/src/hook.rs:89) <!-- longclaw:item=ck_36e54308 -->
 - [x] 10.4 #152 Optional: npm run dev installs hooks into the developer's real home pointing at a worktree's target/debug/longclaw (apps/desktop/src-tauri/src/terminal/hooks.rs:250 for_this_app); gate installation in debug builds behind an env opt-in, or install only from an .app bundle <!-- longclaw:item=ck_df2825c0 -->
@@ -554,14 +554,14 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 10.11a Terminals: copy review of life.crash.resume.failed (new in 10.11: the toast after Resume {agent} when the host could no longer resume the agent and started a plain shell); needs the user's approval before the flag lifts <!-- longclaw:item=ck_24360905 -->
 - [ ] 10.12 #153 Consider: resumableTerminals() is asked once, right after the list that found the shells gone, and the host offers a resume only once the old shell's pid and start time are gone (records.rs:85), so a shell still exiting from its SIGHUP at that moment is never offered a resume and nothing asks again; inferred, not reproduced (apps/desktop/src/terminalLifecycle.ts:975) <!-- longclaw:item=ck_e1a59042 -->
 - [x] 10.13 #153 Nit: the resume line is typed into the PTY before the login shell has read its profile, so a profile that reads stdin (an update prompt, read) would swallow the command; worth one line in the spec's decision list (apps/desktop/src-tauri/terminal-host/src/host.rs:663) <!-- longclaw:item=ck_c9feddf9 -->
-- [ ] 10.14 #153 Nit: Request::Create's parameters are passed one by one through three signatures, two now needing #[allow(clippy::too_many_arguments)], and HostClient::resumable duplicates list's Request::List round trip; a struct, or one list call (apps/desktop/src-tauri/src/terminal/client.rs:152, terminal-host/src/host.rs:631, src-tauri/src/terminal/commands.rs:62) <!-- longclaw:item=ck_bef9c03a -->
+- [x] 10.14 #153 Nit: Request::Create's parameters are passed one by one through three signatures, two now needing #[allow(clippy::too_many_arguments)], and HostClient::resumable duplicates list's Request::List round trip; a struct, or one list call (apps/desktop/src-tauri/src/terminal/client.rs:152, terminal-host/src/host.rs:631, src-tauri/src/terminal/commands.rs:62) <!-- longclaw:item=ck_bef9c03a -->
 - [x] 10.15 #153 Nit: the prototype's copy object still has the old life.reboot.agent, and life.reboot.shell at :933 is stale the same way since 4.2; settle both when 6.3a is reviewed (docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html:932) <!-- longclaw:item=ck_a5c8bcb1 -->
 - [x] 11.1 #154 Optional: the 1 MiB MAX_INPUT cap (terminal-host/src/hook.rs:61-63, read at src/cli.rs:189) now meets tool-event payloads; an oversized one is truncated, fails to parse and is dropped, so the bell stays until Stop; fix the stale "a few hundred bytes" comment and raise the cap or read the event name from a truncated payload, with a test <!-- longclaw:item=ck_221743b0 -->
 - [x] 11.2 #154 Optional: settings.agents.switch.aria.status was added to the copy deck without updating the deck's summary count or marking it not yet approved (.longclaw/tickets/LC-291a/ticket.md:318, :456); needs the user's copy approval like 4.1a/4.2a before the flag lifts <!-- longclaw:item=ck_6ff029bc -->
 - [ ] 11.3 #154 Consider: any PostToolUse now means working, so a parallel tool finishing while another tool's permission prompt is open clears the bell while the person still has to answer; check on a real install (terminal-host/src/hook.rs:107-108) <!-- longclaw:item=ck_329bbe89 -->
 - [ ] 11.4 #154 FYI: the tool-use hooks have no matcher, so every tool call in every agent session runs the hook (exits at once outside LongClaw, waits up to 1 s inside) (apps/desktop/src-tauri/src/terminal/hooks.rs:130,150,165,183) <!-- longclaw:item=ck_7c067195 -->
 - [ ] 11.5 From 10.3, check on a real install, for Claude Code, Codex, Gemini CLI and Grok, both directions of the SessionEnd reason=other guard: (a) when the agent's shell is hung up (log out of macOS with the agent idle, and again mid-turn), does it run its SessionEnd hook, and with which reason? A reason other than other (prompt_input_exit, exit) or none still retires the record the reboot should resume; (b) which reason do /exit, Ctrl+D, Ctrl+C twice (at the prompt, mid-turn, and from a permission dialog) and closing the terminal send? A deliberate quit that sends other keeps a record a later reboot resumes. Settle the guard on what both show before the terminals flag lifts (terminal-host/src/hook.rs, the SessionEnd arm of parse) <!-- longclaw:item=ck_16430546 -->
-- [ ] 12.1 #157 Optional: a request queued behind Restart Terminals can start a receiver when no older host is left: the sidebar's poll blocks in hand_over while restart_host holds the lock, then runs try_hand_over once it is released as NotTried; if the webview's post-restart list reaches launch() first, launch() boots the receiver out, the queued call abandons, sets Failed, and the life.handover notice comes back over fresh shells on this version's host; in hand_over, after taking the lock, re-check that an older host still answers hello (else return Ok and let connect re-greet), and optionally hold launching across retire() and the wait for Gone (apps/desktop/src-tauri/src/terminal/client.rs:593-600, restart_host :508-524, launchd.rs:85-90) <!-- longclaw:item=ck_26735c89 -->
+- [x] 12.1 #157 Optional: a request queued behind Restart Terminals can start a receiver when no older host is left: the sidebar's poll blocks in hand_over while restart_host holds the lock, then runs try_hand_over once it is released as NotTried; if the webview's post-restart list reaches launch() first, launch() boots the receiver out, the queued call abandons, sets Failed, and the life.handover notice comes back over fresh shells on this version's host; in hand_over, after taking the lock, re-check that an older host still answers hello (else return Ok and let connect re-greet), and optionally hold launching across retire() and the wait for Gone (apps/desktop/src-tauri/src/terminal/client.rs:593-600, restart_host :508-524, launchd.rs:85-90) <!-- longclaw:item=ck_26735c89 -->
 - [x] 12.2 #157 Optional: the three new warning rows (life.handover.title, .body, .confirm) are in the copy deck but no scene draws the warning, so 7.1a's review reads the dialog's copy out of context; draw the confirm as a second handover state in scene H from the same COPY rows before 7.1a is reviewed (docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html:938-940) <!-- longclaw:item=ck_25106a1e -->
 - [x] 12.3 #157 Consider: after Restart Terminals' confirm the notice's button unmounts and focus falls to the body; land it on the column's terminal list or the first relaunched terminal, and give keyboard-focus-map.md a line either way so A21 can assert it (apps/desktop/src/terminalLifecycle.ts:1151, ProjectColumn.tsx) <!-- longclaw:item=ck_71f8812a -->
 - [ ] 12.4 #158 Optional: audit:network --terminals teardown boots out the host jobs before SIGTERMing the app, so the app's client can find the socket gone and launch io.longclaw.terminal-host again in the gap, leaving it loaded after the app is killed; kill the app and wait first, then boot out the labels not loaded at start (apps/desktop/perf/network-audit.mjs:1028-1050) <!-- longclaw:item=ck_4e9e803b -->
@@ -572,6 +572,10 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 12.9 #160 Consider: refreshSanctionedAddresses is fired every 500ms unawaited and dns.lookup runs on libuv's 4-thread pool, so slow DNS can queue lookups and delay the final awaited refresh; skip a refresh while one is in flight (network-audit.mjs:475, :961) <!-- longclaw:item=ck_ad69765a -->
 - [ ] 14.1 #163 Consider: the flag that lands focus after Restart Terminals clears only when every reconnecting terminal finishes or the handover fails again; a terminal whose project is gone from projects waits forever (terminalLifecycle.ts:969-972), so the flag can stay set and move focus at a later empty reconnecting set; clear it once the person moves focus after the confirm, or when the restart's own batch has started (apps/desktop/src/App.tsx:531-553) <!-- longclaw:item=ck_3332f123 -->
 - [ ] 14.2 #163 FYI: ⌘T, split or restart pressed before the terminal store is read now waits for it with nothing on screen; a local read that both paths end, so the delay is tiny (apps/desktop/src/terminalLifecycle.ts:303) <!-- longclaw:item=ck_f1690f0b -->
+- [ ] 15.1 #161 Optional: note_held holds the terminals lock while Records::note saves to disk (two sync_all fsyncs), so every Input/Resize/Attach/List in every terminal waits behind each agent status change; take the records lock under the terminals lock, release terminals, then note and save, or quote a perf:terminal typing run during agent events (terminal-host/src/host.rs:611-616) <!-- longclaw:item=ck_5c9d5120 -->
+- [ ] 15.2 #161 Consider: older_host_answers() treats one timed-out hello as "no older host", so a single stall makes connect return handover_failed while the state is NotTried and the webview offers Restart Terminals; skip the handover only when the socket is Gone or served by this version, else fall through to try_hand_over (src/terminal/client.rs:607, :667-680) <!-- longclaw:item=ck_d623b36b -->
+- [ ] 15.3 #161 Nit: create_in_place takes a public NewTerminal.cli_dir and always overwrites it, so both callers pass cli_dir: None (src/terminal/client.rs:244-251) <!-- longclaw:item=ck_7ac6a017 -->
+- [ ] 15.4 #161 FYI: replace() carries a resumed record onto the new terminal outside the terminals lock, so a Stop in that window can bring the record back, the same race as 10.1 on a narrower path; pre-existing (terminal-host/src/host.rs:681-684) <!-- longclaw:item=ck_91fcd1e7 -->
 - [ ] 16.1 #162 Optional: two code comments still call copy unapproved that this PR records as approved (apps/desktop/src/terminalClose.ts:136-138 "not yet approved (checklist 7.1a)", apps/desktop/src/TerminalBanner.tsx:13 "for review in 6.3a") <!-- longclaw:item=ck_5058b96e -->
 - [ ] 16.2 #162 Nit: docs/specs/LC-291a-terminals.md:590 runs to ~100 columns where the paragraph wraps at ~76 <!-- longclaw:item=ck_33e575f4 -->
 
@@ -3809,6 +3813,28 @@ changes:
 <!-- /longclaw:event -->
 
 <!-- longclaw:event
+id: evt_8e561e7c
+kind: update
+occurred_at: 2026-12-17T13:03:19.577Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3603f69c.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_26735c89.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_bef9c03a.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
 id: evt_ada2e1aa
 kind: update
 occurred_at: 2026-12-17T13:09:17.981Z
@@ -3885,6 +3911,27 @@ changes:
     to: "16.1 #162 Optional: two code comments still call copy unapproved that this PR records as approved (apps/desktop/src/terminalClose.ts:136-138 \"not yet approved (checklist 7.1a)\", apps/desktop/src/TerminalBanner.tsx:13 \"for review in 6.3a\")"
   - field: checklist.ck_33e575f4.added
     to: "16.2 #162 Nit: docs/specs/LC-291a-terminals.md:590 runs to ~100 columns where the paragraph wraps at ~76"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1213c5b6
+kind: update
+occurred_at: 2026-12-17T13:13:29.571Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_5c9d5120.added
+    to: "15.1 #161 Optional: note_held holds the terminals lock while Records::note saves to disk (two sync_all fsyncs), so every Input/Resize/Attach/List in every terminal waits behind each agent status change; take the records lock under the terminals lock, release terminals, then note and save, or quote a perf:terminal typing run during agent events (terminal-host/src/host.rs:611-616)"
+  - field: checklist.ck_d623b36b.added
+    to: "15.2 #161 Consider: older_host_answers() treats one timed-out hello as \"no older host\", so a single stall makes connect return handover_failed while the state is NotTried and the webview offers Restart Terminals; skip the handover only when the socket is Gone or served by this version, else fall through to try_hand_over (src/terminal/client.rs:607, :667-680)"
+  - field: checklist.ck_7ac6a017.added
+    to: "15.3 #161 Nit: create_in_place takes a public NewTerminal.cli_dir and always overwrites it, so both callers pass cli_dir: None (src/terminal/client.rs:244-251)"
+  - field: checklist.ck_91fcd1e7.added
+    to: "15.4 #161 FYI: replace() carries a resumed record onto the new terminal outside the terminals lock, so a Stop in that window can bring the record back, the same race as 10.1 on a narrower path; pre-existing (terminal-host/src/host.rs:681-684)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

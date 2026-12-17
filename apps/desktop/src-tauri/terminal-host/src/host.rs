@@ -59,8 +59,8 @@ use crate::handoff::{self, Adoption, Session, PATIENCE};
 use crate::jobs;
 use crate::process::ProcessIdentity;
 use crate::protocol::{
-    read_frame, write_frame, ErrorCode, HostError, Message, Request, Resumable, Size, TerminalId,
-    TerminalInfo, MAX_FRAME, PROTOCOL_VERSION,
+    read_frame, write_frame, ErrorCode, HostError, Message, NewTerminal, Request, Resumable, Size,
+    TerminalId, TerminalInfo, MAX_FRAME, PROTOCOL_VERSION,
 };
 use crate::pty::{self, Spawn};
 use crate::records::{self, Records};
@@ -454,18 +454,8 @@ impl Host {
                 };
                 let _ = sender.send((hello, Vec::new()));
             }
-            Request::Create {
-                size,
-                cwd,
-                cli_dir,
-                ticket,
-                floor,
-                replaces,
-                resume,
-            } => {
-                let size = valid(size)?;
-                let (terminal, resumed) =
-                    self.replace(size, cwd, cli_dir, ticket, floor, replaces, resume)?;
+            Request::Create(new) => {
+                let (terminal, resumed) = self.replace(new)?;
                 let created = Message::Created {
                     id: terminal.id.clone(),
                     pid: terminal.shell.pid,
@@ -591,19 +581,14 @@ impl Host {
                     let _ = sender.send((Message::AgentNoted { id }, Vec::new()));
                     return Ok(());
                 }
-                let noted = self.records.lock().unwrap().note(records::Event {
+                self.note_held(records::Event {
                     terminal: id.clone(),
                     agent,
                     event,
                     session_id,
                     cwd,
                     shell: Some(shell),
-                });
-                // The status is noted in memory either way; only the disk is
-                // behind, and the next event writes it again.
-                if let Err(error) = noted {
-                    eprintln!("longclaw-terminal-host: the agent records were not saved: {error}");
-                }
+                })?;
                 let _ = sender.send((Message::AgentNoted { id }, Vec::new()));
             }
             Request::Handoff | Request::Adopted { .. } | Request::Received => {
@@ -612,6 +597,27 @@ impl Host {
                     "That is only said during a handoff.",
                 ));
             }
+        }
+        Ok(())
+    }
+
+    /// Note an agent's `event` for a terminal the host still holds. The
+    /// terminals lock is held across the note, as Close holds it across its
+    /// retire, so a close never lands between the check and the note: one
+    /// that did would retire the record and the note would write it back,
+    /// for a terminal that no longer exists and, ids only rising, never will
+    /// again — the shape a resume (6.3) starts from (LC-291a 10.1).
+    fn note_held(&self, event: records::Event) -> Result<(), HostError> {
+        let terminals = self.terminals.lock().unwrap();
+        if !terminals.contains_key(&event.terminal) {
+            return Err(unknown(&event.terminal));
+        }
+        let noted = self.records.lock().unwrap().note(event);
+        drop(terminals);
+        // The status is noted in memory either way; only the disk is
+        // behind, and the next event writes it again.
+        if let Err(error) = noted {
+            eprintln!("longclaw-terminal-host: the agent records were not saved: {error}");
         }
         Ok(())
     }
@@ -627,17 +633,20 @@ impl Host {
     /// the host no longer holds (6.3): resuming its agent when asked to and
     /// its record is live, else retiring its record. Answers the agent
     /// resumed, if one was.
-    #[allow(clippy::too_many_arguments)]
     fn replace(
         &self,
-        size: Size,
-        cwd: Option<PathBuf>,
-        cli_dir: Option<PathBuf>,
-        ticket: Option<String>,
-        floor: Option<u64>,
-        replaces: Option<TerminalId>,
-        resume: bool,
+        new: NewTerminal,
     ) -> Result<(Arc<Terminal>, Option<records::Resume>), HostError> {
+        let NewTerminal {
+            size,
+            cwd,
+            cli_dir,
+            ticket,
+            floor,
+            replaces,
+            resume,
+        } = new;
+        let size = valid(size)?;
         // A shell the host still holds is not replaced here: its record is
         // its own, and closing it retires that.
         let replaces = replaces.filter(|old| !self.terminals.lock().unwrap().contains_key(old));
@@ -1234,4 +1243,127 @@ fn io_error(id: &TerminalId, action: &str, error: io::Error) -> HostError {
         format!("Could not {action} terminal {id}: {error}."),
     )
     .with("id", id.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::{Agent, AgentEvent};
+
+    /// A host serving nothing, its records in a fresh folder.
+    fn host() -> Host {
+        static COUNT: AtomicU64 = AtomicU64::new(0);
+        let state = std::env::temp_dir().join(format!(
+            "lchost-{}-{}",
+            std::process::id(),
+            COUNT.fetch_add(1, Ordering::SeqCst)
+        ));
+        let _ = std::fs::remove_dir_all(&state);
+        Host {
+            lang: String::new(),
+            records: Mutex::new(Records::open(&state)),
+            options: Options {
+                socket: state.join("socket"),
+                shell: None,
+                state,
+            },
+            terminals: Mutex::new(HashMap::new()),
+            next_id: AtomicU64::new(1),
+            next_connection: AtomicU64::new(1),
+            handing_off: AtomicBool::new(false),
+        }
+    }
+
+    /// A terminal held under `id`, with no shell and no reader: only the
+    /// record's bookkeeping is under test.
+    fn hold(host: &Host, id: &TerminalId) -> Arc<Terminal> {
+        let terminal = Terminal::new(
+            id.clone(),
+            File::open("/dev/null").unwrap(),
+            ProcessIdentity {
+                pid: 0,
+                start_time: 0,
+            },
+            Size { cols: 80, rows: 24 },
+        )
+        .unwrap();
+        host.terminals
+            .lock()
+            .unwrap()
+            .insert(id.clone(), Arc::clone(&terminal));
+        terminal
+    }
+
+    fn started(id: &TerminalId) -> records::Event {
+        records::Event {
+            terminal: id.clone(),
+            agent: Agent::Claude,
+            event: AgentEvent::SessionStart,
+            session_id: Some("s1".into()),
+            cwd: None,
+            shell: None,
+        }
+    }
+
+    /// What `Request::Close` does with the terminals lock held.
+    fn close(host: &Host, id: &TerminalId) {
+        let mut terminals = host.terminals.lock().unwrap();
+        terminals.remove(id);
+        host.retire(id);
+    }
+
+    #[test]
+    fn an_event_for_a_held_terminal_is_noted_and_its_close_retires_it() {
+        let host = host();
+        let id = TerminalId("t1".into());
+        hold(&host, &id);
+        host.note_held(started(&id)).unwrap();
+        assert!(host.records.lock().unwrap().get(&id).is_some());
+        close(&host, &id);
+        assert!(host.records.lock().unwrap().get(&id).is_none());
+    }
+
+    /// LC-291a 10.1: the event looked the terminal up, then a close landed
+    /// before it took the records. The note must not write the record back.
+    #[test]
+    fn a_close_between_the_events_lookup_and_its_note_leaves_no_record() {
+        let host = host();
+        let id = TerminalId("t1".into());
+        hold(&host, &id);
+        // `AgentEvent` has its terminal, as `self.terminal(&id)?` gave it...
+        let looked_up = host.terminal(&id).unwrap();
+        // ...and the close lands in the gap.
+        close(&host, &id);
+        let error = host.note_held(started(&looked_up.id)).unwrap_err();
+        assert_eq!(error.code, ErrorCode::UnknownTerminal);
+        assert!(
+            host.records.lock().unwrap().get(&id).is_none(),
+            "a closed terminal's record came back"
+        );
+    }
+
+    /// Closes racing events: whichever wins, no record outlives its terminal.
+    #[test]
+    fn no_record_outlives_a_terminal_closed_while_events_arrive() {
+        for round in 0..50 {
+            let host = Arc::new(host());
+            let id = TerminalId(format!("t{round}"));
+            hold(&host, &id);
+            let noting = {
+                let host = Arc::clone(&host);
+                let id = id.clone();
+                thread::spawn(move || {
+                    for _ in 0..10 {
+                        let _ = host.note_held(started(&id));
+                    }
+                })
+            };
+            close(&host, &id);
+            noting.join().unwrap();
+            assert!(
+                host.records.lock().unwrap().get(&id).is_none(),
+                "round {round}: a closed terminal's record came back"
+            );
+        }
+    }
 }

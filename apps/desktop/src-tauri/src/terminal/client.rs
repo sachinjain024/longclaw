@@ -42,7 +42,7 @@ use longclaw_terminal_host::claim::{probe, HostState, SOCKET};
 use longclaw_terminal_host::hello::{say_hello, HostHello, HANDOFF_SINCE};
 use longclaw_terminal_host::protocol::{
     read_frame, write_frame, Agent, AgentStatus, ErrorCode as HostCode, HostError, Message,
-    Request, Size, TerminalId, PROTOCOL_VERSION,
+    NewTerminal, Request, Resumable, Size, TerminalId, TerminalInfo, PROTOCOL_VERSION,
 };
 use serde::Serialize;
 
@@ -229,40 +229,30 @@ impl HostClient {
         ticket: Option<String>,
         floor: Option<u64>,
     ) -> AppResult<CreatedTerminal> {
-        self.create_in_place(size, cwd, ticket, floor, None, false)
+        self.create_in_place(NewTerminal {
+            size,
+            cwd,
+            cli_dir: None,
+            ticket,
+            floor,
+            replaces: None,
+            resume: false,
+        })
     }
 
-    /// [`create`](Self::create), in the place of terminal `replaces`, which
-    /// the host no longer holds (LC-291a 6.3): with `resume`, the host
-    /// resumes its agent when it holds a live record for it, and otherwise
-    /// forgets the record.
-    pub fn create_in_place(
-        &self,
-        size: Size,
-        cwd: Option<PathBuf>,
-        ticket: Option<String>,
-        floor: Option<u64>,
-        replaces: Option<String>,
-        resume: bool,
-    ) -> AppResult<CreatedTerminal> {
-        valid(size)?;
+    /// [`create`](Self::create), as `new` asks (LC-291a 6.3): in the place
+    /// of terminal `new.replaces`, which the host no longer holds, resuming
+    /// its agent with `new.resume` when the host holds a live record for it,
+    /// and otherwise forgetting the record. `new.cli_dir` is the client's to
+    /// fill: whatever is passed is replaced with this bundle's folder.
+    pub fn create_in_place(&self, mut new: NewTerminal) -> AppResult<CreatedTerminal> {
+        valid(new.size)?;
+        // A shell still works without the bundle on PATH.
+        new.cli_dir = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf));
         let mut stream = self.connect()?;
-        send(
-            &mut stream,
-            &Request::Create {
-                size,
-                cwd,
-                // A shell still works without the bundle on PATH.
-                cli_dir: std::env::current_exe()
-                    .ok()
-                    .and_then(|exe| exe.parent().map(Path::to_path_buf)),
-                ticket,
-                floor,
-                replaces: replaces.map(TerminalId),
-                resume,
-            },
-            b"",
-        )?;
+        send(&mut stream, &Request::Create(new), b"")?;
         match answer(&mut stream)? {
             (Message::Created { id, pid, resumed }, _) => Ok(CreatedTerminal {
                 id: id.0,
@@ -276,43 +266,51 @@ impl HostClient {
 
     /// Every terminal the host holds, with what each is running.
     pub fn list(&self) -> AppResult<Vec<TerminalSummary>> {
-        let mut stream = self.connect()?;
-        send(&mut stream, &Request::List, b"")?;
-        match answer(&mut stream)? {
-            (Message::Terminals { terminals, .. }, _) => Ok(terminals
-                .into_iter()
-                .map(|info| TerminalSummary {
-                    id: info.id.0,
-                    exited: info.exited,
-                    title: info.title,
-                    cwd: info.cwd.map(|path| path.to_string_lossy().into_owned()),
-                    command: info.command,
-                    running: info.running,
-                    exit_code: info.exit_code,
-                    agent: info.agent.map(|state| TerminalAgent {
-                        agent: state.agent,
-                        status: state.status,
-                    }),
-                })
-                .collect()),
-            (Message::Error(error), _) => Err(refused(error)),
-            (other, _) => Err(unexpected(&other)),
-        }
+        let (terminals, _) = self.terminals()?;
+        Ok(terminals
+            .into_iter()
+            .map(|info| TerminalSummary {
+                id: info.id.0,
+                exited: info.exited,
+                title: info.title,
+                cwd: info.cwd.map(|path| path.to_string_lossy().into_owned()),
+                command: info.command,
+                running: info.running,
+                exit_code: info.exit_code,
+                agent: info.agent.map(|state| TerminalAgent {
+                    agent: state.agent,
+                    status: state.status,
+                }),
+            })
+            .collect())
     }
 
     /// The terminals the host no longer holds whose agent it could resume
     /// (LC-291a 6.3).
     pub fn resumable(&self) -> AppResult<Vec<ResumableTerminal>> {
+        let (_, resumable) = self.terminals()?;
+        Ok(resumable
+            .into_iter()
+            .map(|one| ResumableTerminal {
+                id: one.id.0,
+                agent: one.agent,
+            })
+            .collect())
+    }
+
+    /// The host's `list`: the terminals it holds, and the ones it no longer
+    /// holds whose agent it could resume.
+    fn terminals(&self) -> AppResult<(Vec<TerminalInfo>, Vec<Resumable>)> {
         let mut stream = self.connect()?;
         send(&mut stream, &Request::List, b"")?;
         match answer(&mut stream)? {
-            (Message::Terminals { resumable, .. }, _) => Ok(resumable
-                .into_iter()
-                .map(|one| ResumableTerminal {
-                    id: one.id.0,
-                    agent: one.agent,
-                })
-                .collect()),
+            (
+                Message::Terminals {
+                    terminals,
+                    resumable,
+                },
+                _,
+            ) => Ok((terminals, resumable)),
             (Message::Error(error), _) => Err(refused(error)),
             (other, _) => Err(unexpected(&other)),
         }
@@ -507,6 +505,11 @@ impl HostClient {
     /// request starts this build's host. Answers once the old host is gone.
     pub fn restart_host(&self) -> AppResult<()> {
         let mut handover = self.handover.lock().unwrap();
+        // Held until the old host is gone (LC-291a 12.1): a request meanwhile
+        // that found the socket free would launch this build's host, and the
+        // wait below would never see it gone. Taken after `handover`, the
+        // order `connect` takes them in: `greet` lets go before `hand_over`.
+        let _launching = self.launching.lock().unwrap();
         self.jobs.retire().map_err(|error| {
             AppError::new(
                 ErrorCode::Io,
@@ -595,7 +598,13 @@ impl HostClient {
         if *handover == Handover::Failed {
             return Err(handover_failed(host_protocol));
         }
-        if self.serves_this_version() {
+        // What `greet` met may be gone by the time the lock is ours: another
+        // request handed over, or _Restart Terminals_ retired the older host
+        // while this one waited behind it. With no older host left there is
+        // nothing to hand over, and a receiver started now would race the
+        // `launch` of the next greeting, which boots it out (LC-291a 12.1).
+        // `connect` greets again, and starts or meets this build's host.
+        if !self.older_host_answers() {
             return Ok(());
         }
         match self.try_hand_over(host_protocol) {
@@ -646,15 +655,26 @@ impl HostClient {
 
     /// Whether this build's host is serving the socket now.
     fn serves_this_version(&self) -> bool {
-        let Ok(mut stream) = UnixStream::connect(self.dir.join(SOCKET)) else {
-            return false;
-        };
+        matches!(
+            self.hello_now(),
+            Some(HostHello { protocol_version, handoff: false }) if protocol_version == PROTOCOL_VERSION
+        )
+    }
+
+    /// Whether a host from an older build answers on the socket now.
+    fn older_host_answers(&self) -> bool {
+        matches!(
+            self.hello_now(),
+            Some(HostHello { protocol_version, .. }) if protocol_version < PROTOCOL_VERSION
+        )
+    }
+
+    /// What the host on the socket answers `hello` with now, if one does.
+    fn hello_now(&self) -> Option<HostHello> {
+        let mut stream = UnixStream::connect(self.dir.join(SOCKET)).ok()?;
         let _ = stream.set_read_timeout(Some(ANSWER_PATIENCE));
         let _ = stream.set_write_timeout(Some(ANSWER_PATIENCE));
-        matches!(
-            say_hello(&mut stream),
-            Ok(HostHello { protocol_version, handoff: false }) if protocol_version == PROTOCOL_VERSION
-        )
+        say_hello(&mut stream).ok()
     }
 }
 
@@ -1374,6 +1394,8 @@ mod tests {
         takes_over: bool,
         older: Mutex<Option<mpsc::Sender<()>>>,
         asked: Arc<Mutex<Vec<&'static str>>>,
+        /// When set, `retire` waits on it once the older host has gone.
+        retire_gate: Mutex<Option<mpsc::Receiver<()>>>,
     }
 
     impl FakeJobs {
@@ -1415,11 +1437,31 @@ mod tests {
         fn retire(&self) -> io::Result<()> {
             self.note("retire");
             self.end_older();
+            if let Some(gate) = self.retire_gate.lock().unwrap().take() {
+                let _ = gate.recv();
+            }
             Ok(())
         }
     }
 
     fn over_an_older_host(takes_over: bool) -> (HostClient, Arc<Mutex<Vec<&'static str>>>) {
+        let (client, asked) = over_an_older_host_gated(takes_over, None);
+        (client, asked)
+    }
+
+    /// Over an older host whose receiver never takes over, and whose
+    /// `retire` holds on once the host has gone, until the sender is sent.
+    fn over_an_older_host_retired_slowly(
+    ) -> (HostClient, Arc<Mutex<Vec<&'static str>>>, mpsc::Sender<()>) {
+        let (release, gate) = mpsc::channel();
+        let (client, asked) = over_an_older_host_gated(false, Some(gate));
+        (client, asked, release)
+    }
+
+    fn over_an_older_host_gated(
+        takes_over: bool,
+        retire_gate: Option<mpsc::Receiver<()>>,
+    ) -> (HostClient, Arc<Mutex<Vec<&'static str>>>) {
         let dir = folder();
         let older = older_host(&dir);
         let asked = Arc::new(Mutex::new(Vec::new()));
@@ -1428,6 +1470,7 @@ mod tests {
             takes_over,
             older: Mutex::new(Some(older)),
             asked: Arc::clone(&asked),
+            retire_gate: Mutex::new(retire_gate),
         };
         (HostClient::with_jobs(dir, Box::new(jobs)), asked)
     }
@@ -1479,6 +1522,62 @@ mod tests {
         client.restart_host().unwrap();
         let terminal = client.create(SIZE, None, None, None).unwrap();
         assert!(client.list().unwrap().iter().any(|t| t.id == terminal.id));
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["start_receiver", "abandon_receiver", "retire", "launch"]
+        );
+    }
+
+    /// LC-291a 12.1: a request that met the older host, then waited behind
+    /// _Restart Terminals_, finds no older host when it gets the lock. It
+    /// starts no receiver, fails nothing, and the next greeting launches this
+    /// build's host.
+    #[test]
+    fn a_request_queued_behind_restart_terminals_starts_no_receiver() {
+        let (client, asked) = over_an_older_host(false);
+        client.list().unwrap_err();
+        client.restart_host().unwrap();
+        // The sidebar's poll, which greeted the older host before the restart.
+        client.hand_over(PROTOCOL_VERSION - 1).unwrap();
+        assert_eq!(*client.handover.lock().unwrap(), Handover::NotTried);
+        // The webview's list after the restart.
+        client.list().unwrap();
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["start_receiver", "abandon_receiver", "retire", "launch"]
+        );
+    }
+
+    /// LC-291a 12.1: a request while _Restart Terminals_ waits for the old
+    /// host to go launches nothing until it has gone, so the wait sees it
+    /// gone, and the request then gets the one host started for it.
+    #[test]
+    fn a_request_during_restart_terminals_waits_for_the_old_host_to_go() {
+        let (client, asked, release) = over_an_older_host_retired_slowly();
+        let client = Arc::new(client);
+        client.list().unwrap_err();
+        let restart = {
+            let client = Arc::clone(&client);
+            thread::spawn(move || client.restart_host())
+        };
+        // The older host has gone, and the restart is still in `retire`.
+        let started = Instant::now();
+        while !asked.lock().unwrap().contains(&"retire") {
+            assert!(started.elapsed() < WAIT, "the restart never retired");
+            thread::sleep(Duration::from_millis(10));
+        }
+        let list = {
+            let client = Arc::clone(&client);
+            thread::spawn(move || client.list().map(drop))
+        };
+        thread::sleep(Duration::from_millis(200));
+        assert!(
+            !asked.lock().unwrap().contains(&"launch"),
+            "a host was launched while the restart waited for the old one to go"
+        );
+        release.send(()).unwrap();
+        restart.join().unwrap().unwrap();
+        list.join().unwrap().unwrap();
         assert_eq!(
             *asked.lock().unwrap(),
             ["start_receiver", "abandon_receiver", "retire", "launch"]

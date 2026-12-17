@@ -20,8 +20,8 @@ use longclaw_terminal_host::hook::{self, Outcome};
 use longclaw_terminal_host::jobs;
 use longclaw_terminal_host::process::ProcessIdentity;
 use longclaw_terminal_host::protocol::{
-    write_frame, Agent, AgentEvent, AgentState, AgentStatus, ErrorCode, Message, Request,
-    Resumable, Size, TerminalId, TerminalInfo, PROTOCOL_VERSION,
+    write_frame, Agent, AgentEvent, AgentState, AgentStatus, ErrorCode, Message, NewTerminal,
+    Request, Resumable, Size, TerminalId, TerminalInfo, PROTOCOL_VERSION,
 };
 use longclaw_terminal_host::records::Records;
 use serde_json::json;
@@ -175,7 +175,7 @@ fn the_bundled_command_follows_installed_commands_on_path() {
         command.env("PATH", "/usr/bin:/bin:/installed");
     });
     let mut client = host.client();
-    client.send(Request::Create {
+    client.send(Request::Create(NewTerminal {
         size: SIZE,
         cwd: Some(host.dir.clone()),
         cli_dir: Some("/My App.app/Contents/MacOS".into()),
@@ -183,7 +183,7 @@ fn the_bundled_command_follows_installed_commands_on_path() {
         floor: None,
         replaces: None,
         resume: false,
-    });
+    }));
     let (Message::Created { id, .. }, _) = client.recv() else {
         panic!("expected a terminal")
     };
@@ -200,7 +200,7 @@ fn the_bundled_command_follows_installed_commands_on_path() {
 fn the_bundled_command_is_optional_when_its_folder_cannot_go_on_path() {
     let host = Host::start();
     let mut client = host.client();
-    client.send(Request::Create {
+    client.send(Request::Create(NewTerminal {
         size: SIZE,
         cwd: Some(host.dir.clone()),
         cli_dir: Some("/Apps:Local/LongClaw.app/Contents/MacOS".into()),
@@ -208,7 +208,7 @@ fn the_bundled_command_is_optional_when_its_folder_cannot_go_on_path() {
         floor: None,
         replaces: None,
         resume: false,
-    });
+    }));
     let (Message::Created { id, .. }, _) = client.recv() else {
         panic!("expected a terminal")
     };
@@ -221,7 +221,7 @@ fn the_bundled_command_is_optional_when_its_folder_cannot_go_on_path() {
 fn a_missing_project_root_refuses_creation_instead_of_opening_at_home() {
     let host = Host::start();
     let mut client = host.client();
-    client.send(Request::Create {
+    client.send(Request::Create(NewTerminal {
         size: SIZE,
         cwd: Some(host.dir.join("missing")),
         cli_dir: None,
@@ -229,7 +229,7 @@ fn a_missing_project_root_refuses_creation_instead_of_opening_at_home() {
         floor: None,
         replaces: None,
         resume: false,
-    });
+    }));
     assert_eq!(client.error(), ErrorCode::SpawnFailed);
 }
 
@@ -726,7 +726,7 @@ fn a_refused_request_says_why_by_code_and_the_connection_lives() {
         id: TerminalId("t999".into()),
     });
     assert_eq!(client.error(), ErrorCode::UnknownTerminal);
-    client.send(Request::Create {
+    client.send(Request::Create(NewTerminal {
         size: Size { cols: 1, rows: 24 },
         cwd: None,
         cli_dir: None,
@@ -734,7 +734,7 @@ fn a_refused_request_says_why_by_code_and_the_connection_lives() {
         floor: None,
         replaces: None,
         resume: false,
-    });
+    }));
     assert_eq!(
         client.error(),
         ErrorCode::BadRequest,

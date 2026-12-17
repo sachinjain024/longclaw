@@ -86,6 +86,41 @@ impl Size {
     }
 }
 
+/// The shell a `create` request asks for. `cwd` is the project root;
+/// `ticket` is set on a ticket's terminal.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewTerminal {
+    #[serde(flatten)]
+    pub size: Size,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<PathBuf>,
+    /// The app bundle's MacOS folder. The host runs from Application Support.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cli_dir: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<String>,
+    /// The new terminal's id is numbered above `t<floor>` (LC-291a 5.1):
+    /// the app names every id its rows and its store still hold, so a
+    /// host that adopted none of them (after a reboot or a crash) never
+    /// gives one of them out again. Absent, the host's own count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub floor: Option<u64>,
+    /// The terminal this shell takes the place of, which the host no
+    /// longer holds (LC-291a 6.3): its shell went with a logout, a reboot
+    /// or a crash. Its agent record is retired, or carried to the new
+    /// terminal when `resume` resumes it. Ignored while the host still
+    /// holds it: a live shell's record is its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<TerminalId>,
+    /// Resume the agent `replaces` was running, when the host holds a
+    /// live record for it (spec § Status): the new shell is started in
+    /// the session's folder and the agent's resume command is typed into
+    /// it. The agent is sent nothing else.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub resume: bool,
+}
+
 /// What a client asks of the host.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
@@ -97,38 +132,10 @@ pub enum Request {
     Hello {
         protocol_version: u32,
     },
-    /// Start a shell. `cwd` is the project root; `ticket` is set on a
-    /// ticket's terminal.
-    Create {
-        #[serde(flatten)]
-        size: Size,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        cwd: Option<PathBuf>,
-        /// The app bundle's MacOS folder. The host runs from Application Support.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        cli_dir: Option<PathBuf>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        ticket: Option<String>,
-        /// The new terminal's id is numbered above `t<floor>` (LC-291a 5.1):
-        /// the app names every id its rows and its store still hold, so a
-        /// host that adopted none of them (after a reboot or a crash) never
-        /// gives one of them out again. Absent, the host's own count.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        floor: Option<u64>,
-        /// The terminal this shell takes the place of, which the host no
-        /// longer holds (LC-291a 6.3): its shell went with a logout, a reboot
-        /// or a crash. Its agent record is retired, or carried to the new
-        /// terminal when `resume` resumes it. Ignored while the host still
-        /// holds it: a live shell's record is its own.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        replaces: Option<TerminalId>,
-        /// Resume the agent `replaces` was running, when the host holds a
-        /// live record for it (spec § Status): the new shell is started in
-        /// the session's folder and the agent's resume command is typed into
-        /// it. The agent is sent nothing else.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        resume: bool,
-    },
+    /// Start a shell (`NewTerminal`). A newtype rather than a struct
+    /// variant so its fields pass as one value through the client and the
+    /// host; the frame is the same, its fields beside `type`.
+    Create(NewTerminal),
     Attach {
         id: TerminalId,
     },
@@ -692,7 +699,7 @@ mod tests {
                 json!({ "type": "hello", "protocolVersion": 1, "handoff": false }),
             ),
             (
-                serde_json::to_value(Request::Create {
+                serde_json::to_value(Request::Create(NewTerminal {
                     size: Size { cols: 80, rows: 24 },
                     cwd: Some("/p".into()),
                     cli_dir: Some("/app".into()),
@@ -700,12 +707,12 @@ mod tests {
                     floor: None,
                     replaces: None,
                     resume: false,
-                })
+                }))
                 .unwrap(),
                 json!({ "type": "create", "cols": 80, "rows": 24, "cwd": "/p", "cliDir": "/app" }),
             ),
             (
-                serde_json::to_value(Request::Create {
+                serde_json::to_value(Request::Create(NewTerminal {
                     size: Size { cols: 80, rows: 24 },
                     cwd: None,
                     cli_dir: None,
@@ -713,7 +720,7 @@ mod tests {
                     floor: Some(7),
                     replaces: Some(id("t3")),
                     resume: true,
-                })
+                }))
                 .unwrap(),
                 json!({
                     "type": "create", "cols": 80, "rows": 24, "floor": 7,
