@@ -19,6 +19,12 @@
 //! host fails, the readers carry on where they stopped and no shell notices.
 //! A shell the host adopted is not its child: its exit still follows the PTY
 //! closing, but its status belongs to launchd, so the exit carries none.
+//!
+//! Each terminal's agent record (`records.rs`, 6.1) is kept beside the
+//! terminals, in the state folder, and listed with its terminal. A new shell
+//! given an id takes none of a record left under it, and closing a terminal
+//! retires its record whether or not the host still holds the terminal: that
+//! is how the app forgets a dead one's.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -50,6 +56,7 @@ use crate::protocol::{
     TerminalInfo, MAX_FRAME, PROTOCOL_VERSION,
 };
 use crate::pty::{self, Spawn};
+use crate::records::{self, Records};
 use crate::snapshot::{self, snapshot_within};
 
 /// Lines of scrollback a model keeps, and the most a snapshot carries.
@@ -76,6 +83,9 @@ pub struct Options {
     /// Run this instead of the account's login shell. Tests use it, so they
     /// do not depend on whoever's profile is on the machine.
     pub shell: Option<PathBuf>,
+    /// The host's own folder, which outlives a reboot: its agent records
+    /// (`records.rs`).
+    pub state: PathBuf,
 }
 
 /// Serve `listener` until it fails, with the terminals another host handed
@@ -89,6 +99,7 @@ pub fn serve(listener: &UnixListener, options: Options, adopted: Vec<Adoption>) 
         + 1;
     let host = Arc::new(Host {
         lang: pty::lang(),
+        records: Mutex::new(Records::open(&options.state)),
         options,
         terminals: Mutex::new(HashMap::new()),
         next_id: AtomicU64::new(next_id),
@@ -116,6 +127,8 @@ struct Host {
     /// `LANG` for every shell, read once.
     lang: String,
     terminals: Mutex<HashMap<TerminalId, Arc<Terminal>>>,
+    /// Each terminal's agent. Taken after `terminals` when both are needed.
+    records: Mutex<Records>,
     next_id: AtomicU64,
     next_connection: AtomicU64,
     /// Set, under the `terminals` lock, while a handoff runs: no terminal is
@@ -470,13 +483,18 @@ impl Host {
                 self.terminal(&id)?.resize(valid(size)?)?;
             }
             Request::List => {
-                let terminals = self
+                let mut terminals: Vec<TerminalInfo> = self
                     .terminals
                     .lock()
                     .unwrap()
                     .values()
                     .map(|terminal| terminal.info())
                     .collect();
+                let records = self.records.lock().unwrap();
+                for info in &mut terminals {
+                    info.agent = records.get(&info.id).map(records::AgentRecord::state);
+                }
+                drop(records);
                 let _ = sender.send((Message::Terminals { terminals }, Vec::new()));
             }
             Request::Clear { id } => self.terminal(&id)?.clear(),
@@ -486,7 +504,11 @@ impl Host {
                     if self.handing_off.load(Ordering::SeqCst) {
                         return Err(handing_off());
                     }
-                    terminals.remove(&id).ok_or_else(|| unknown(&id))?
+                    let terminal = terminals.remove(&id);
+                    // A terminal the host no longer holds — its shell went
+                    // with a crash or a reboot — may still have a record.
+                    self.retire(&id);
+                    terminal.ok_or_else(|| unknown(&id))?
                 };
                 let processes = terminal.close();
                 // The answer does not wait on the grace: the terminal has
@@ -502,9 +524,35 @@ impl Host {
                     }
                     terminals.drain().map(|(_, terminal)| terminal).collect()
                 };
+                for terminal in &closing {
+                    self.retire(&terminal.id);
+                }
                 let processes: Vec<_> = closing.iter().flat_map(|t| t.close()).collect();
                 jobs::finish(&processes, jobs::GRACE);
                 let _ = sender.send((Message::Stopped, Vec::new()));
+            }
+            Request::AgentEvent {
+                id,
+                agent,
+                event,
+                session_id,
+                cwd,
+            } => {
+                let shell = self.terminal(&id)?.shell;
+                let noted = self.records.lock().unwrap().note(records::Event {
+                    terminal: id.clone(),
+                    agent,
+                    event,
+                    session_id,
+                    cwd,
+                    shell: Some(shell),
+                });
+                // The status is noted in memory either way; only the disk is
+                // behind, and the next event writes it again.
+                if let Err(error) = noted {
+                    eprintln!("longclaw-terminal-host: the agent records were not saved: {error}");
+                }
+                let _ = sender.send((Message::AgentNoted { id }, Vec::new()));
             }
             Request::Handoff | Request::Adopted { .. } | Request::Received => {
                 return Err(HostError::new(
@@ -514,6 +562,13 @@ impl Host {
             }
         }
         Ok(())
+    }
+
+    /// Forget terminal `id`'s agent record.
+    fn retire(&self, id: &TerminalId) {
+        if let Err(error) = self.records.lock().unwrap().retire(id) {
+            eprintln!("longclaw-terminal-host: the agent records were not saved: {error}");
+        }
     }
 
     fn terminal(&self, id: &TerminalId) -> Result<Arc<Terminal>, HostError> {
@@ -543,6 +598,8 @@ impl Host {
                 .fetch_max(floor.saturating_add(1), Ordering::SeqCst);
         }
         let id = TerminalId(format!("t{}", self.next_id.fetch_add(1, Ordering::SeqCst)));
+        // A record left under this id is another shell's.
+        self.retire(&id);
         let shell = pty::spawn(Spawn {
             program: self.options.shell.clone(),
             env: self.environment(&id, cwd.as_ref(), ticket),
@@ -893,6 +950,7 @@ impl Terminal {
             command,
             running,
             exit_code,
+            agent: None,
         }
     }
 

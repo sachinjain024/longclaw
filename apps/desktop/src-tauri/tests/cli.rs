@@ -1161,3 +1161,133 @@ fn reference_without_its_arguments_says_how_it_is_called() {
     assert_eq!(refuse(&root, &["ticket", "reference"]), usage);
     assert_eq!(refuse(&root, &["ticket", "reference", &key]), usage);
 }
+
+/// `longclaw terminal agent-event` (LC-291a 6.1), driven as an agent's hook
+/// drives it: the built binary, the hook's JSON on standard input, and the
+/// terminal's environment. Unlike the commands above it is run as a
+/// subprocess, because what it must never do — print on standard output, or
+/// exit non-zero — is exactly what an agent reads of it.
+#[cfg(feature = "terminals")]
+mod agent_event {
+    use std::io::Write;
+    use std::os::unix::net::UnixListener;
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Output, Stdio};
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
+
+    use longclaw_terminal_host::protocol::{
+        read_frame, write_frame, Agent, AgentEvent, Message, Request, TerminalId,
+    };
+
+    /// A stub host: every request it is sent, answered as the host answers
+    /// an agent event.
+    fn stub(dir: &Path) -> (PathBuf, mpsc::Receiver<Request>) {
+        let socket = dir.join("host.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let (sender, requests) = mpsc::channel();
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                while let Ok(Some(frame)) = read_frame(&mut stream) {
+                    let request: Request = frame.decode().unwrap();
+                    if let Request::AgentEvent { id, .. } = &request {
+                        let noted = Message::AgentNoted { id: id.clone() };
+                        write_frame(&mut stream, &noted, b"").unwrap();
+                    }
+                    let _ = sender.send(request);
+                }
+            }
+        });
+        (socket, requests)
+    }
+
+    fn hook(env: &[(&str, &Path)], input: &str) -> Output {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_longclaw"));
+        command
+            .args(["terminal", "agent-event", "--agent", "claude"])
+            .env_remove("LONGCLAW_TERMINAL_ID")
+            .env_remove("LONGCLAW_TERMINAL_SOCKET")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        for (name, value) in env {
+            command.env(name, value);
+        }
+        let mut child = command.spawn().unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    }
+
+    const NEEDS_YOU: &str = r#"{"session_id":"s-1","cwd":"/w","hook_event_name":"Notification","message":"Claude needs your permission"}"#;
+
+    #[test]
+    fn in_a_longclaw_terminal_a_hook_sends_one_event_and_prints_nothing() {
+        let temp = tempfile::Builder::new()
+            .prefix("lcae")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let (socket, requests) = stub(temp.path());
+        let output = hook(
+            &[
+                ("LONGCLAW_TERMINAL_ID", Path::new("t4")),
+                ("LONGCLAW_TERMINAL_SOCKET", &socket),
+            ],
+            NEEDS_YOU,
+        );
+        assert!(output.status.success());
+        assert!(output.stdout.is_empty(), "an agent reads a hook's output");
+        assert_eq!(
+            requests.recv_timeout(Duration::from_secs(5)).unwrap(),
+            Request::AgentEvent {
+                id: TerminalId("t4".into()),
+                agent: Agent::Claude,
+                event: AgentEvent::NeedsYou,
+                session_id: Some("s-1".into()),
+                cwd: Some("/w".into()),
+            }
+        );
+        assert!(
+            requests.recv_timeout(Duration::from_millis(200)).is_err(),
+            "one message"
+        );
+    }
+
+    #[test]
+    fn outside_a_longclaw_terminal_it_exits_0_silently() {
+        let temp = tempfile::Builder::new()
+            .prefix("lcae")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let (socket, requests) = stub(temp.path());
+        // The socket alone, as a shell started from somewhere else may carry.
+        let output = hook(&[("LONGCLAW_TERMINAL_SOCKET", &socket)], NEEDS_YOU);
+        assert!(output.status.success());
+        assert!(output.stdout.is_empty());
+        assert!(output.stderr.is_empty());
+        assert!(requests.recv_timeout(Duration::from_millis(300)).is_err());
+    }
+
+    #[test]
+    fn a_host_that_is_gone_costs_the_agent_nothing() {
+        let output = hook(
+            &[
+                ("LONGCLAW_TERMINAL_ID", Path::new("t1")),
+                (
+                    "LONGCLAW_TERMINAL_SOCKET",
+                    Path::new("/nonexistent/host.sock"),
+                ),
+            ],
+            NEEDS_YOU,
+        );
+        assert!(output.status.success());
+        assert!(output.stdout.is_empty());
+        assert!(output.stderr.is_empty());
+    }
+}

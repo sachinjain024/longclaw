@@ -24,6 +24,7 @@
 //! | `clear`  | none; each attached stream gets `cleared`          |
 //! | `close`  | `closed`; the terminal's processes are hung up and it leaves the list |
 //! | `stop`   | `stopped`, once every terminal's processes have gone |
+//! | `agentEvent` | `agentNoted`; from `longclaw terminal agent-event`, an agent's hook |
 //! | `handoff` | the handoff stream (`handoff.rs`), then the host exits |
 //!
 //! A request the host refuses is answered with an `error`, in ADR 0010's shape
@@ -48,14 +49,15 @@ use serde_json::Value;
 /// terminal's title, folder and command to `terminals`. 5 adds `close` and
 /// `stop`, and whether each terminal is running something to `terminals`.
 /// 6 adds each ended terminal's exit code to `terminals`. 7 adds create's
-/// `floor`, the number a new terminal's id must be above.
-pub const PROTOCOL_VERSION: u32 = 7;
+/// `floor`, the number a new terminal's id must be above. 8 adds
+/// `agentEvent` and `agentNoted`, and each terminal's `agent` to `terminals`.
+pub const PROTOCOL_VERSION: u32 = 8;
 
 /// The largest header or payload either side accepts.
 pub const MAX_FRAME: u32 = 16 * 1024 * 1024;
 
 /// A terminal's id, unique within one host.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct TerminalId(pub String);
 
@@ -141,6 +143,19 @@ pub enum Request {
     /// _Quit and Stop All Terminals_ (3.6): close every terminal, and answer
     /// once all of their processes have gone.
     Stop,
+    /// An agent's hook, through `longclaw terminal agent-event` (LC-291a
+    /// 6.1): what the agent running on terminal `id` just did. The host keeps
+    /// it as the terminal's agent record (`records.rs`).
+    AgentEvent {
+        id: TerminalId,
+        agent: Agent,
+        event: AgentEvent,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session_id: Option<String>,
+        /// The session's working folder, which a resume runs in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cwd: Option<PathBuf>,
+    },
     /// From a newer host in receive mode: send me your terminals
     /// (`handoff.rs`). The answer is the handoff stream, not a frame.
     Handoff,
@@ -204,6 +219,10 @@ pub enum Message {
     },
     /// Every terminal is closed, and every process that was on one has gone.
     Stopped,
+    /// The agent event is kept.
+    AgentNoted {
+        id: TerminalId,
+    },
     Error(HostError),
 }
 
@@ -237,6 +256,92 @@ pub struct TerminalInfo {
     /// host's child to collect.
     #[serde(default)]
     pub exit_code: Option<i32>,
+    /// The agent its hook last reported on it, and what that agent is doing
+    /// (LC-291a 6.1). `None` when no hook has reported, or the session ended.
+    #[serde(default)]
+    pub agent: Option<AgentState>,
+}
+
+/// An agent LongClaw has a hook for (spec § Agents): the `--agent` of
+/// `longclaw terminal agent-event`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Agent {
+    Claude,
+    Codex,
+    Grok,
+    Gemini,
+    Antigravity,
+}
+
+impl Agent {
+    pub const ALL: [Agent; 5] = [
+        Agent::Claude,
+        Agent::Codex,
+        Agent::Grok,
+        Agent::Gemini,
+        Agent::Antigravity,
+    ];
+
+    /// The name `--agent` takes.
+    pub fn name(self) -> &'static str {
+        match self {
+            Agent::Claude => "claude",
+            Agent::Codex => "codex",
+            Agent::Grok => "grok",
+            Agent::Gemini => "gemini",
+            Agent::Antigravity => "antigravity",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Agent> {
+        Agent::ALL.into_iter().find(|agent| agent.name() == name)
+    }
+
+    /// Whether a session of it can be resumed by its id. Antigravity's
+    /// `agy --continue` resumes only the most recent conversation, so it
+    /// reports status alone and its record keeps no session id.
+    pub fn resumable(self) -> bool {
+        !matches!(self, Agent::Antigravity)
+    }
+}
+
+/// What an agent's hook says happened, after its adapter has mapped the
+/// agent's own event names (spec § Status, the event map).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AgentEvent {
+    /// A session began, or was resumed or cleared: it is recorded.
+    SessionStart,
+    /// The session ended: its record is retired.
+    SessionEnd,
+    /// A prompt was submitted.
+    Working,
+    /// The agent finished its turn.
+    Done,
+    /// The agent is waiting on the person: a permission, a question.
+    NeedsYou,
+}
+
+/// What a terminal's agent is doing, as its last event said.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AgentStatus {
+    Working,
+    Done,
+    NeedsYou,
+}
+
+/// A terminal's agent, as `terminals` lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentState {
+    pub agent: Agent,
+    /// `None` between a session's start and its first prompt.
+    pub status: Option<AgentStatus>,
+    /// The session a resume would name; `None` when no event carried one, or
+    /// the agent cannot be resumed by id.
+    pub session_id: Option<String>,
 }
 
 /// A refused request, in ADR 0010's shape.
@@ -457,6 +562,37 @@ mod tests {
             (
                 serde_json::to_value(Message::Stopped).unwrap(),
                 json!({ "type": "stopped" }),
+            ),
+            (
+                serde_json::to_value(Request::AgentEvent {
+                    id: id("t1"),
+                    agent: Agent::Claude,
+                    event: AgentEvent::NeedsYou,
+                    session_id: Some("s-1".into()),
+                    cwd: Some("/p".into()),
+                })
+                .unwrap(),
+                json!({
+                    "type": "agentEvent",
+                    "id": "t1",
+                    "agent": "claude",
+                    "event": "needsYou",
+                    "sessionId": "s-1",
+                    "cwd": "/p",
+                }),
+            ),
+            (
+                serde_json::to_value(Message::AgentNoted { id: id("t1") }).unwrap(),
+                json!({ "type": "agentNoted", "id": "t1" }),
+            ),
+            (
+                serde_json::to_value(AgentState {
+                    agent: Agent::Gemini,
+                    status: Some(AgentStatus::Working),
+                    session_id: None,
+                })
+                .unwrap(),
+                json!({ "agent": "gemini", "status": "working", "sessionId": null }),
             ),
             (
                 serde_json::to_value(Message::Error(
