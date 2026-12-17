@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { AgentStatusMark } from "./AgentStatusMark";
 import { TerminalName } from "./TerminalList";
 import type { SplitDirection } from "./terminalLayout";
 import { renameTo } from "./terminalNames";
@@ -131,14 +132,18 @@ export function TerminalHeader(props: {
  * The header's status (ticket § Tabs; review of scene B): no words on screen,
  * only for a screen reader, except an ended shell's, which say that Return
  * starts a new one, or for a dead shell (3.9) only that it exited, and a
- * stopped one's (4.2), which the banner over the pane goes on from. The agent
- * statuses' marks arrive with their hooks (6.1, 6.2); a running command and an
- * idle shell have none.
+ * stopped one's (4.2), which the banner over the pane goes on from. An
+ * agent's status is its mark, the bell alone being enough here (6.2); a
+ * running command and an idle shell have none.
  */
 function HeaderStatus(props: { state: TerminalState }) {
   const words = statusWords(props.state);
   return (
-    <span className="term-state">
+    <span
+      className="term-state"
+      title={props.state.kind === "agent" ? words : undefined}
+    >
+      <AgentStatusMark state={props.state} />
       {props.state.kind === "exited" || props.state.kind === "stopped" ? (
         <span>{words}</span>
       ) : (

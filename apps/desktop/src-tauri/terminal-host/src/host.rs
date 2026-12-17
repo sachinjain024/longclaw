@@ -538,7 +538,14 @@ impl Host {
                 session_id,
                 cwd,
             } => {
-                let shell = self.terminal(&id)?.shell;
+                let terminal = self.terminal(&id)?;
+                let shell = terminal.shell;
+                // Another agent's hook firing inside this one (spec § Agents,
+                // 6.2): Grok runs Claude Code's hooks as well as its own.
+                if !agent.reports_on(terminal.foreground_command().as_deref()) {
+                    let _ = sender.send((Message::AgentNoted { id }, Vec::new()));
+                    return Ok(());
+                }
                 let noted = self.records.lock().unwrap().note(records::Event {
                     terminal: id.clone(),
                     agent,
@@ -903,6 +910,13 @@ impl Terminal {
         state.term.resize(size);
         state.size = size;
         pty::resize(&self.master, size).map_err(|error| io_error(&self.id, "resize", error))
+    }
+
+    /// The command line of the process in the foreground now, while the
+    /// shell lives.
+    fn foreground_command(&self) -> Option<String> {
+        let group = foreground::group(&self.master)?;
+        foreground::of(group).command
     }
 
     fn info(&self) -> TerminalInfo {

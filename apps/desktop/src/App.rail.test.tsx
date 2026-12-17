@@ -497,6 +497,7 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     command: "zsh",
     running: false,
     exitCode: null,
+    agent: null,
   });
   const leaf = (id: string) => ({ kind: "pane" as const, id });
   /** Alpha left on its "dev server" tab, with a ticket's terminal and one
@@ -1142,6 +1143,7 @@ describe("naming and arranging terminals (LC-291a 3.3)", () => {
         command: "zsh",
         running: false,
         exitCode: null,
+        agent: null,
       },
     ];
     const column = await openTerminals(1);
@@ -1165,6 +1167,7 @@ describe("naming and arranging terminals (LC-291a 3.3)", () => {
         command: "zsh",
         running: false,
         exitCode: null,
+        agent: null,
       },
     ];
     const column = await openTerminals(1);
@@ -1704,6 +1707,7 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
     command,
     running,
     exitCode: null,
+    agent: null,
   });
   beforeEach(() => {
     let created = 0;
@@ -2122,6 +2126,7 @@ describe("starting a terminal from a ticket (LC-291a 3.7)", () => {
         command: null,
         running: false,
         exitCode: null,
+        agent: null,
       })),
     );
     withTicketLC1();
@@ -2362,6 +2367,7 @@ describe("starting a terminal from a ticket (LC-291a 3.7)", () => {
         command: null,
         running: false,
         exitCode: null,
+        agent: null,
       })),
     );
     const panel = await openLC1();
@@ -2426,6 +2432,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     command: "zsh",
     running: false,
     exitCode: null,
+    agent: null,
     ...more,
   });
   const end = (id: string, exitCode: number | null) => {
@@ -3188,5 +3195,112 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       );
       await waitFor(() => expect(api.closeTerminal).toHaveBeenCalledWith("t1"));
     });
+  });
+});
+
+describe("an agent's status, the rail's count and live.needs (LC-291a 6.2)", () => {
+  let summaries: api.TerminalSummary[];
+  const summary = (id: string): api.TerminalSummary => ({
+    id,
+    exited: false,
+    title: null,
+    cwd: `/tmp/${id}`,
+    command: "zsh",
+    running: false,
+    exitCode: null,
+    agent: null,
+  });
+  /** What `id`'s agent's hook last told the host. */
+  const report = (id: string, agent: api.TerminalAgent | null) => {
+    summaries = summaries.map((one) =>
+      one.id === id ? { ...one, running: agent !== null, agent } : one,
+    );
+  };
+  beforeEach(() => {
+    let created = 0;
+    summaries = [];
+    vi.mocked(api.createTerminal).mockImplementation(async () => {
+      created += 1;
+      summaries = [...summaries, summary(`t${created}`)];
+      return { id: `t${created}`, pid: created };
+    });
+    vi.mocked(api.listTerminals).mockImplementation(async () => summaries);
+  });
+
+  async function openTerminals(count: number) {
+    const rail = await openApp();
+    fireEvent.click(within(rail).getByRole("button", { name: "Alpha, ⌘1" }));
+    const column = await screen.findByRole("navigation", { name: "Alpha" });
+    for (let made = 1; made <= count; made += 1) {
+      fireEvent.keyDown(document, { key: "t", metaKey: true });
+      await waitFor(() =>
+        expect(column.querySelectorAll(".terminal-row")).toHaveLength(made),
+      );
+    }
+    await within(column).findByRole(
+      "button",
+      { name: `t${count} · zsh` },
+      { timeout: 2500 },
+    );
+    return { rail, column };
+  }
+
+  it("rings the row, counts it on the rail and says so once", async () => {
+    const { rail, column } = await openTerminals(2);
+    report("t1", { agent: "claude", status: "needsYou" });
+    const row = await within(column).findByRole(
+      "button",
+      { name: "t1 · zsh, Claude Code needs your input" },
+      { timeout: 2500 },
+    );
+    expect(row.classList.contains("needs")).toBe(true);
+    expect(row.querySelector(".term-mark.needs")).not.toBeNull();
+    expect(row.getAttribute("title")).toBe("Claude Code needs your input");
+    const tile = within(rail).getByRole("button", {
+      name: "Alpha, ⌘1, 1 waiting for you",
+    });
+    expect(tile.querySelector(".rail-badge")?.textContent).toBe("1");
+    const said = await screen.findByText(
+      "t1 · zsh: Claude Code needs your input",
+    );
+    expect(said.closest("[aria-live='polite']")).not.toBeNull();
+
+    // Prompted again: it works, and the bell, the wash and the count go.
+    report("t1", { agent: "claude", status: "working" });
+    const working = await within(column).findByRole(
+      "button",
+      { name: "t1 · zsh, Claude Code is working" },
+      { timeout: 2500 },
+    );
+    expect(working.classList.contains("needs")).toBe(false);
+    expect(working.querySelector(".term-mark.working")).not.toBeNull();
+    expect(
+      within(rail)
+        .getByRole("button", { name: "Alpha, ⌘1" })
+        .querySelector(".rail-badge"),
+    ).toBeNull();
+  });
+
+  it("marks the header, and leaves no mark once the agent has quit", async () => {
+    const { column } = await openTerminals(1);
+    report("t1", { agent: "codex", status: "done" });
+    await within(column).findByRole(
+      "button",
+      { name: "t1 · zsh, Codex is done" },
+      { timeout: 2500 },
+    );
+    const header = document.querySelector(".terminal-header")!;
+    expect(header.querySelector(".term-mark.done")).not.toBeNull();
+    expect(header.querySelector(".term-state")?.textContent).toBe(
+      "Codex is done",
+    );
+    // Codex quit without a session end: the shell is back at its prompt.
+    summaries = summaries.map((one) => ({ ...one, running: false }));
+    await within(column).findByRole(
+      "button",
+      { name: "t1 · zsh" },
+      { timeout: 2500 },
+    );
+    expect(header.querySelector(".term-mark")).toBeNull();
   });
 });

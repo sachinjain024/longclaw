@@ -1146,6 +1146,21 @@ pub fn run() {
             app.manage(Arc::new(terminal::store::TerminalStore::load(
                 &app_data_dir,
             )));
+            // The agents' hooks (LC-291a 6.2): checked and repaired now, off
+            // the main thread, and again whenever an agent's settings file
+            // changes while the app runs.
+            #[cfg(feature = "terminals")]
+            {
+                let hooks = Arc::new(terminal::hooks::AgentHooks::for_this_app(&app_data_dir));
+                app.manage(hooks.clone());
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    hooks.check();
+                    terminal::hooks::watch(hooks, move |rows| {
+                        let _ = handle.emit(terminal::hooks::EVENT_NAME, rows);
+                    });
+                });
+            }
             // Tauri installs its default menu on macOS on its own; this is that
             // menu with the zoom items added to View (LC-258c).
             #[cfg(target_os = "macos")]
@@ -1232,6 +1247,10 @@ pub fn run() {
             terminal::commands::terminal_store_write,
             #[cfg(feature = "terminals")]
             terminal::commands::terminal_show_log,
+            #[cfg(feature = "terminals")]
+            terminal::commands::agent_hooks_read,
+            #[cfg(feature = "terminals")]
+            terminal::commands::agent_hooks_set,
             report_visible_ui,
             read_preferences,
             write_preferences,

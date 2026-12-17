@@ -522,7 +522,46 @@ export async function invoke<T>(
       terminalClosed?: string[];
       quitAndStop?: number;
       terminalExited?: Record<string, number | null>;
+      terminalAgent?: Record<string, { agent: string; status: string | null }>;
+      agentHooks?: { agent: string; on: boolean }[];
     };
+    // Settings → Agents (6.2): every agent installed and hooked, its switch
+    // kept here for `a11y:audit` to read.
+    if (command === "agent_hooks_read" || command === "agent_hooks_set") {
+      const files: Record<string, string> = {
+        claude: "~/.claude/settings.json",
+        codex: "~/.codex/hooks.json",
+        grok: "~/.grok/hooks/longclaw.json",
+        gemini: "~/.gemini/settings.json",
+        antigravity: "~/.gemini/config/hooks.json",
+      };
+      harness.agentHooks ??= Object.keys(files).map((agent) => ({
+        agent,
+        on: true,
+      }));
+      if (command === "agent_hooks_set")
+        harness.agentHooks = harness.agentHooks.map((one) =>
+          one.agent === args?.agent ? { ...one, on: Boolean(args?.on) } : one,
+        );
+      return [
+        ...harness.agentHooks.map(({ agent, on }) => ({
+          agent,
+          hookable: true,
+          installed: true,
+          on,
+          file: files[agent],
+          unreadable: false,
+        })),
+        {
+          agent: "cursor",
+          hookable: false,
+          installed: false,
+          on: false,
+          file: null,
+          unreadable: false,
+        },
+      ] as T;
+    }
     if (command === "terminal_close") {
       (harness.terminalClosed ??= []).push(args?.id as string);
       return undefined as T;
@@ -556,8 +595,12 @@ export async function invoke<T>(
           title: null,
           cwd: `/tmp/shell-${index + 1}`,
           command: "zsh",
-          running: (harness.terminalRunning ?? []).includes(id),
+          running:
+            (harness.terminalRunning ?? []).includes(id) ||
+            id in (harness.terminalAgent ?? {}),
           exitCode: exited[id] ?? null,
+          // What `a11y:audit` says an agent's hook reported (6.2).
+          agent: harness.terminalAgent?.[id] ?? null,
         };
       }).filter(
         (one) =>

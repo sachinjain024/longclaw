@@ -539,6 +539,24 @@ export interface TerminalSummary {
    * while it runs, and when a signal ended it or it was adopted in a handover.
    */
   exitCode: number | null;
+  /**
+   * The agent its hook last reported on it, and what that agent is doing
+   * (6.2). `null` when no hook has reported, or its session ended. `status`
+   * is `null` between a session's start and its first prompt.
+   */
+  agent: TerminalAgent | null;
+}
+
+/** An agent LongClaw has a hook for (spec § Agents). */
+export type HookedAgent =
+  "claude" | "codex" | "grok" | "gemini" | "antigravity";
+
+/** What a terminal's agent is doing, as its hook last said (6.2). */
+export type AgentStatus = "working" | "done" | "needsYou";
+
+export interface TerminalAgent {
+  agent: HookedAgent;
+  status: AgentStatus | null;
 }
 
 /** Every terminal the host holds, across projects. */
@@ -772,4 +790,45 @@ export async function openRepository(): Promise<void> {
  */
 export async function starCount(): Promise<number | null> {
   return invoke("star_count");
+}
+
+/**
+ * One row of Settings → Agents (LC-291a 6.2): an agent LongClaw has a hook
+ * for, or Cursor, which it lists without one.
+ */
+export interface AgentHookRow {
+  agent: HookedAgent | "cursor";
+  /** Whether LongClaw has a hook for it. */
+  hookable: boolean;
+  installed: boolean;
+  /** The switch: on unless the person turned it off. */
+  on: boolean;
+  /** The settings file, as `~/.claude/settings.json`. */
+  file: string | null;
+  /** The file is not valid JSON, so LongClaw left it alone. */
+  unreadable: boolean;
+}
+
+/** Every agent's hook, checked and repaired, and where each stands. */
+export async function readAgentHooks(): Promise<AgentHookRow[]> {
+  return invoke("agent_hooks_read");
+}
+
+/** Turns an agent's hook on (added) or off (LongClaw's lines removed). */
+export async function setAgentHook(
+  agent: HookedAgent,
+  on: boolean,
+): Promise<AgentHookRow[]> {
+  return invoke("agent_hooks_set", { agent, on });
+}
+
+const AGENT_HOOKS_EVENT_NAME = "longclaw://agent-hooks";
+
+/** A check after an agent's settings file changed while the app ran. */
+export async function listenForAgentHooks(
+  handler: (rows: AgentHookRow[]) => void,
+): Promise<UnlistenFn> {
+  return listen<AgentHookRow[]>(AGENT_HOOKS_EVENT_NAME, ({ payload }) =>
+    handler(payload),
+  );
 }

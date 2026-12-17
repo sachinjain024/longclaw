@@ -8425,3 +8425,150 @@ html.theme-transition *::after {
   flex: 1 1 200px;
   min-width: 0;
 }
+
+/* An agent's status after a terminal's name (LC-291a 6.2; review of scene
+   B), in the row and the header. Shapes differ as well as colours, so a
+   state survives greyscale, and its words are always in the tooltip and the
+   accessible name: needs you is a filled bell in the human accent, done a
+   check in a ring in the agent accent, working a dotted circle that turns.
+   The global reduced-motion rule stills it. */
+.term-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+
+.term-mark.needs {
+  color: var(--lc-accent-human);
+}
+
+.term-mark.done {
+  color: var(--lc-accent-agent);
+}
+
+.term-mark.working {
+  color: var(--lc-ink-3);
+}
+
+.term-mark.working svg {
+  animation: lc-term-working var(--lc-motion-pulse-duration) linear infinite;
+}
+
+@keyframes lc-term-working {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* A row whose agent needs you is drawn as a row, not only as a bell after a
+   shortened name: a hairline in the human accent and its wash, so it is found
+   by eye down a long list. The open tab keeps its own selected fill. */
+.tab-link.needs {
+  border-color: var(--lc-accent-human-soft);
+}
+
+.tab-link.needs:not(.selected) {
+  background: var(--lc-accent-human-wash);
+}
+
+.tab-link.needs .tab-name {
+  color: var(--lc-ink);
+}
+
+/* The header's mark never gives way to the name: the bell alone says it. */
+.terminal-header .term-state:has(.term-mark) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+/* The count of a project's agents that need you (LC-291a 6.2), on its tile.
+   Nothing else badges the rail. Ringed in the rail's own wash so it
+   separates from a tile of any theme. */
+.rail-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  display: grid;
+  min-width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border-radius: var(--lc-radius-full);
+  padding: 0 4px;
+  color: var(--lc-on-accent-human);
+  background: var(--lc-accent-human);
+  box-shadow: 0 0 0 2px var(--lc-wash);
+  font: 600 10px / 1 var(--lc-font-ui);
+  place-items: center;
+  pointer-events: none;
+}
+
+/* Settings → Agents (LC-291a 6.2): one row per agent, its name and what the
+   hook does on the left, its switch on the right. */
+.agent-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px var(--lc-space-4);
+  align-items: start;
+  border-top: var(--lc-border-hairline) solid var(--lc-line-soft);
+  padding: var(--lc-space-3) 0;
+}
+
+.agent-row h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.agent-row p {
+  grid-column: 1;
+  margin: 0;
+  color: var(--lc-ink-3);
+  font-size: var(--lc-type-small-size);
+  line-height: 1.5;
+}
+
+.agent-row code {
+  font: 400 11.5px var(--lc-font-mono);
+}
+
+.switch {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border: 0;
+  border-radius: var(--lc-radius-full);
+  padding: 0;
+  background: var(--lc-line-strong);
+  cursor: pointer;
+}
+
+.switch::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--lc-radius-full);
+  background: var(--lc-surface);
+  content: "";
+  transition: left var(--lc-motion-fast) var(--lc-motion-ease);
+}
+
+.switch[aria-checked="true"] {
+  background: var(--lc-accent-human);
+}
+
+.switch[aria-checked="true"]::after {
+  left: 16px;
+}
+
+.switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--lc-focus-ring);
+  outline-offset: 2px;
+}

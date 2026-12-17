@@ -13,8 +13,10 @@ import { opensContextMenu } from "./TicketContextMenu";
 import type { SplitDirection } from "./terminalLayout";
 import { renameTo } from "./terminalNames";
 import { splitNumber } from "./ticketTerminals";
+import { AgentStatusMark } from "./AgentStatusMark";
 import {
   exitedShort,
+  needsYou,
   STOPPED_SHORT,
   rowAriaLabel,
   rowTitle,
@@ -284,6 +286,7 @@ export function TerminalList(props: {
                   current && "selected",
                   state.kind === "exited" && "exited",
                   state.kind === "stopped" && "stopped",
+                  needsYou(state) && "needs",
                 )}
                 aria-current={current ? "page" : undefined}
                 aria-haspopup="menu"
@@ -299,6 +302,7 @@ export function TerminalList(props: {
                   ›_
                 </span>
                 <TerminalName name={row.name} base={row.base} />
+                <AgentStatusMark state={state} />
                 {state.kind === "exited" && (
                   <span className="tab-exit" aria-hidden="true">
                     {exitedShort(state.code)}

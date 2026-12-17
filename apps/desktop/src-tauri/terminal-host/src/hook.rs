@@ -19,15 +19,22 @@
 //!
 //! | agent        | fields      | start / end                  | working            | done              | needs you |
 //! |--------------|-------------|------------------------------|--------------------|-------------------|-----------|
-//! | claude, codex | snake_case | `SessionStart`, `SessionEnd` | `UserPromptSubmit` | `Stop`            | `Notification` |
-//! | grok         | camelCase   | the same                     | the same           | the same          | the same |
+//! | claude       | snake_case  | `SessionStart`, `SessionEnd` | `UserPromptSubmit` | `Stop`            | `Notification` |
+//! | codex        | snake_case  | the same                     | the same           | the same          | `PermissionRequest` (or `Notification`) |
+//! | grok         | camelCase   | the same                     | the same           | the same          | `Notification` |
 //! | gemini       | snake_case  | the same                     | `BeforeAgent`      | `AfterAgent`      | `Notification` of type `ToolPermission` |
-//! | antigravity  | snake_case  | the same                     | `BeforeAgent` or `UserPromptSubmit` | `AfterAgent` or `Stop` | none |
+//! | antigravity  | camelCase   | `SessionStart` only          | `PreInvocation`    | `Stop`            | none |
 //!
 //! Codex's turn-complete `notify` program is also understood: it is given its
 //! JSON as its last argument rather than on standard input, and its
-//! `agent-turn-complete` means _done_. Antigravity's names are not documented
-//! yet; both families are taken until 6.2 checks them on a real install.
+//! `agent-turn-complete` means _done_. Codex's hooks have no `Notification`:
+//! a tool waiting on the person's approval is its `PermissionRequest`.
+//!
+//! Antigravity's names were checked in 6.2 against its hooks reference
+//! (`antigravity.google/docs/hooks`): `SessionStart`, `PreInvocation` before
+//! each model call, and `Stop` when its loop ends, in a camelCase payload
+//! whose conversation is `conversationId`. It has no session end and nothing
+//! that waits on the person. Its records keep no session id anyway.
 
 use std::io;
 use std::os::unix::net::UnixStream;
@@ -69,10 +76,14 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
     }
     let (session_key, event_key) = match agent {
         Agent::Grok => ("sessionId", "hookEventName"),
+        Agent::Antigravity => ("conversationId", "hookEventName"),
         _ => ("session_id", "hook_event_name"),
     };
     let event = match (agent, text(event_key)?) {
         (_, "SessionStart") => AgentEvent::SessionStart,
+        (Agent::Antigravity, "PreInvocation") => AgentEvent::Working,
+        (Agent::Antigravity, "Stop") => AgentEvent::Done,
+        (Agent::Antigravity, _) => return None,
         (_, "SessionEnd") => AgentEvent::SessionEnd,
         (Agent::Gemini, "BeforeAgent") => AgentEvent::Working,
         (Agent::Gemini, "AfterAgent") => AgentEvent::Done,
@@ -82,8 +93,7 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
             }
             AgentEvent::NeedsYou
         }
-        (Agent::Antigravity, "BeforeAgent" | "UserPromptSubmit") => AgentEvent::Working,
-        (Agent::Antigravity, "AfterAgent" | "Stop") => AgentEvent::Done,
+        (Agent::Codex, "PermissionRequest") => AgentEvent::NeedsYou,
         (Agent::Claude | Agent::Codex | Agent::Grok, "UserPromptSubmit") => AgentEvent::Working,
         (Agent::Claude | Agent::Codex | Agent::Grok, "Stop") => AgentEvent::Done,
         (Agent::Claude | Agent::Codex | Agent::Grok, "Notification") => AgentEvent::NeedsYou,
@@ -263,13 +273,20 @@ mod tests {
         );
         assert_eq!(gemini(json!({ "hook_event_name": "Stop" })), None);
 
-        // Antigravity reports a turn, and never needs you.
+        // Antigravity reports a turn in camelCase, has no session end, and
+        // never needs you.
         let antigravity = |name: &str| {
-            parse(Agent::Antigravity, &json!({ "hook_event_name": name })).map(|hook| hook.event)
+            parse(Agent::Antigravity, &json!({ "hookEventName": name })).map(|hook| hook.event)
         };
-        assert_eq!(antigravity("BeforeAgent"), Some(AgentEvent::Working));
+        assert_eq!(antigravity("SessionStart"), Some(AgentEvent::SessionStart));
+        assert_eq!(antigravity("PreInvocation"), Some(AgentEvent::Working));
         assert_eq!(antigravity("Stop"), Some(AgentEvent::Done));
-        assert_eq!(antigravity("Notification"), None);
+        assert_eq!(antigravity("SessionEnd"), None);
+        assert_eq!(antigravity("PreToolUse"), None);
+        assert_eq!(
+            parse(Agent::Antigravity, &json!({ "hook_event_name": "Stop" })),
+            None
+        );
     }
 
     #[test]
@@ -290,6 +307,16 @@ mod tests {
             .unwrap()
             .event,
             AgentEvent::Working
+        );
+        // A tool waiting on the person's approval.
+        assert_eq!(
+            parse(
+                Agent::Codex,
+                &json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash" })
+            )
+            .unwrap()
+            .event,
+            AgentEvent::NeedsYou
         );
     }
 
