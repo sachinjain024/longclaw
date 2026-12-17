@@ -156,11 +156,28 @@ mod json_contract_tests {
         let created = super::client::CreatedTerminal {
             id: "t1".to_owned(),
             pid: 4242,
+            resumed: Some(longclaw_terminal_host::protocol::Agent::Claude),
         };
         assert_eq!(
             serde_json::to_value(created).unwrap(),
             fixture["terminalCreated"],
             "terminal_create's JSON contract changed"
+        );
+    }
+
+    #[test]
+    fn json_contract_terminal_resumable() {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../tests/fixtures/ipc-contract.json"))
+                .expect("IPC contract fixture must be valid JSON");
+        let resumable = vec![super::client::ResumableTerminal {
+            id: "t3".to_owned(),
+            agent: longclaw_terminal_host::protocol::Agent::Codex,
+        }];
+        assert_eq!(
+            serde_json::to_value(resumable).unwrap(),
+            fixture["terminalResumable"],
+            "terminal_resumable's JSON contract changed"
         );
     }
 

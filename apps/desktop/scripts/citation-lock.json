@@ -230,7 +230,9 @@
     "370": "- **A dead shell in an unreachable project** (3.9) has one control in its banner,",
     "371": "_Close Terminal_, or _Close Pane_ in a split (5.1); `Return` starts nothing and `⇧Tab` reaches it.",
     "380": "- **A stopped shell** (4.2), whose shell went with a crashed terminal host,",
-    "383": "Shell_ puts a new shell in its place and focus in its pane."
+    "383": "Shell_ puts a new shell in its place and focus in its pane.",
+    "384": "- **A stopped shell whose agent the host can resume** (6.3) has _Resume {agent}_ first in",
+    "386": "and it puts a new shell, with the agent resumed, in its place and focus in its pane."
   },
   "components.md": {
     "3": "> Phase 0, Step 1 deliverable. Everything below consumes `--lc-*` tokens from",

@@ -355,8 +355,10 @@
   },
   "terminalCreated": {
     "id": "t1",
-    "pid": 4242
+    "pid": 4242,
+    "resumed": "claude"
   },
+  "terminalResumable": [{ "id": "t3", "agent": "codex" }],
   "terminalList": [
     {
       "id": "t1",
@@ -437,7 +439,7 @@
       "code": "unsupported_version",
       "message": "The terminal host running is from another version of LongClaw, and this version cannot use it yet.",
       "recoverable": false,
-      "context": { "appProtocol": "8", "hostProtocol": "1" }
+      "context": { "appProtocol": "9", "hostProtocol": "1" }
     },
     "notAttached": {
       "code": "not_found",

@@ -48,6 +48,14 @@ export const AGENT_NAMES: Readonly<Record<HookedAgent | "cursor", string>> = {
   cursor: "Cursor",
 };
 
+/** An agent's name, or nothing for no agent: the crash banner's _Resume
+ *  {agent}_ and the note after a resume (6.3). */
+export function agentName(
+  agent: HookedAgent | null | undefined,
+): string | undefined {
+  return agent ? AGENT_NAMES[agent] : undefined;
+}
+
 /**
  * The state the host's latest word on a terminal says, idle until it speaks.
  * `dead` says the shell, once ended, is dead (3.9); a live shell is not.

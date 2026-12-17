@@ -14,14 +14,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use common::{wait_for, wait_until_listening, Client, SIZE, TIMEOUT};
+use common::{fake_agent, wait_for, wait_until_listening, Client, SIZE, TIMEOUT};
 use longclaw_terminal_host::claim::{probe, HostState, SOCKET};
 use longclaw_terminal_host::hook::{self, Outcome};
 use longclaw_terminal_host::jobs;
 use longclaw_terminal_host::process::ProcessIdentity;
 use longclaw_terminal_host::protocol::{
-    write_frame, Agent, AgentEvent, AgentState, AgentStatus, ErrorCode, Message, Request, Size,
-    TerminalId, TerminalInfo, PROTOCOL_VERSION,
+    write_frame, Agent, AgentEvent, AgentState, AgentStatus, ErrorCode, Message, Request,
+    Resumable, Size, TerminalId, TerminalInfo, PROTOCOL_VERSION,
 };
 use longclaw_terminal_host::records::Records;
 use serde_json::json;
@@ -79,7 +79,14 @@ impl Host {
 
     /// Start a host again on the same folder.
     fn restart(&mut self) {
-        self.process = host_process(&self.dir).spawn().unwrap();
+        self.restart_with(|_| {});
+    }
+
+    /// Start a host again on the same folder, with `adjust` applied first.
+    fn restart_with(&mut self, adjust: impl FnOnce(&mut Command)) {
+        let mut command = host_process(&self.dir);
+        adjust(&mut command);
+        self.process = command.spawn().unwrap();
         wait_until_listening(&self.socket);
     }
 
@@ -174,6 +181,8 @@ fn the_bundled_command_follows_installed_commands_on_path() {
         cli_dir: Some("/My App.app/Contents/MacOS".into()),
         ticket: None,
         floor: None,
+        replaces: None,
+        resume: false,
     });
     let (Message::Created { id, .. }, _) = client.recv() else {
         panic!("expected a terminal")
@@ -197,6 +206,8 @@ fn the_bundled_command_is_optional_when_its_folder_cannot_go_on_path() {
         cli_dir: Some("/Apps:Local/LongClaw.app/Contents/MacOS".into()),
         ticket: None,
         floor: None,
+        replaces: None,
+        resume: false,
     });
     let (Message::Created { id, .. }, _) = client.recv() else {
         panic!("expected a terminal")
@@ -216,6 +227,8 @@ fn a_missing_project_root_refuses_creation_instead_of_opening_at_home() {
         cli_dir: None,
         ticket: None,
         floor: None,
+        replaces: None,
+        resume: false,
     });
     assert_eq!(client.error(), ErrorCode::SpawnFailed);
 }
@@ -719,6 +732,8 @@ fn a_refused_request_says_why_by_code_and_the_connection_lives() {
         cli_dir: None,
         ticket: None,
         floor: None,
+        replaces: None,
+        resume: false,
     });
     assert_eq!(
         client.error(),
@@ -1124,4 +1139,169 @@ fn closing_a_terminal_or_a_new_shell_under_its_id_retires_its_record() {
         "a new shell has no agent yet"
     );
     assert_eq!(agent_of(&mut client, &fresh), None);
+}
+
+/// A folder of a test's own beside the host's, for a fake agent and the
+/// folders a session runs in.
+fn scratch(name: &str) -> PathBuf {
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "lcts-{name}-{}-{}",
+        std::process::id(),
+        COUNT.fetch_add(1, Ordering::SeqCst)
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.canonicalize().unwrap()
+}
+
+fn number(id: &TerminalId) -> u64 {
+    id.0.trim_start_matches('t').parse().unwrap()
+}
+
+fn close(client: &mut Client, id: &TerminalId) {
+    client.send(Request::Close { id: id.clone() });
+    assert!(matches!(client.recv(), (Message::Closed { .. }, _)));
+}
+
+#[test]
+fn a_lost_terminals_agent_is_resumed_in_its_session_folder_and_its_record_follows() {
+    let scratch = scratch("resume");
+    let shell = fake_agent(&scratch);
+    let (project, session) = (scratch.join("project"), scratch.join("session"));
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::create_dir_all(&session).unwrap();
+    let with_fake = |command: &mut Command| {
+        command.arg("--shell").arg(&shell);
+    };
+    let mut host = Host::start_with(with_fake);
+    let mut client = host.client();
+    let id = client.create_with(Some(&project), None);
+    client.agent_event(
+        &id,
+        Agent::Claude,
+        AgentEvent::SessionStart,
+        Some("s-1"),
+        Some(&session),
+    );
+    let pid = client.list().into_iter().find(|t| t.id == id).unwrap().pid;
+    let original = ProcessIdentity::of(pid).unwrap();
+
+    // Never while the host holds it: the new shell is plain, and the record
+    // stays with the shell it belongs to.
+    let (beside, resumed) = client.replace(Some(&project), None, &id, true);
+    assert_eq!(resumed, None);
+    assert!(client.resumable().is_empty());
+    assert!(Records::open(&host.dir).get(&id).is_some());
+    close(&mut client, &beside);
+
+    // The host crashes, and its shells go with it.
+    host.kill();
+    let started = Instant::now();
+    while original.is_alive() {
+        assert!(started.elapsed() < TIMEOUT, "the shell outlived its host");
+        thread::sleep(Duration::from_millis(20));
+    }
+    host.restart_with(with_fake);
+    let mut client = host.client();
+    assert_eq!(
+        client.resumable(),
+        vec![Resumable {
+            id: id.clone(),
+            agent: Agent::Claude
+        }]
+    );
+
+    let (fresh, resumed) = client.replace(Some(&project), Some(number(&id)), &id, true);
+    assert_eq!(resumed, Some(Agent::Claude));
+    let mut pane = host.client();
+    pane.attach(&fresh);
+    pane.output_until(&format!(
+        "fake-claude --resume s-1 in {}",
+        session.display()
+    ));
+    pane.output_until("fake-claude heard nothing");
+
+    let records = Records::open(&host.dir);
+    assert!(
+        records.get(&id).is_none(),
+        "the record left the old terminal"
+    );
+    let carried = records.get(&fresh).expect("and went to the new one");
+    assert_eq!(carried.session_id.as_deref(), Some("s-1"));
+    assert_eq!(carried.cwd.as_deref(), Some(session.as_path()));
+    assert!(client.resumable().is_empty(), "the new shell holds it now");
+    drop(host);
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
+#[test]
+fn a_resume_is_refused_for_a_live_shell_an_unfit_session_and_a_status_only_agent() {
+    let scratch = scratch("refuse");
+    let shell = fake_agent(&scratch);
+    let mut host = Host::start_with(|command| {
+        command.arg("--shell").arg(&shell);
+    });
+    host.kill();
+    let plant = |terminal: &str, agent: Agent, session: &str, shell: Option<ProcessIdentity>| {
+        Records::open(&host.dir)
+            .note(longclaw_terminal_host::records::Event {
+                terminal: TerminalId(terminal.into()),
+                agent,
+                event: AgentEvent::SessionStart,
+                session_id: Some(session.into()),
+                cwd: Some(scratch.clone()),
+                shell,
+            })
+            .unwrap();
+    };
+    // A session id no agent would give: it must never reach a command line.
+    plant("t1", Agent::Claude, "x'; touch pwned; '", None);
+    // A shell still running: this process stands in for it.
+    plant(
+        "t2",
+        Agent::Codex,
+        "c-2",
+        ProcessIdentity::of(std::process::id()),
+    );
+    plant("t3", Agent::Antigravity, "a-3", None);
+    host.restart_with(|command| {
+        command.arg("--shell").arg(&shell);
+    });
+    let mut client = host.client();
+    assert!(client.resumable().is_empty());
+
+    let (unfit, resumed) = client.replace(Some(&scratch), Some(3), &TerminalId("t1".into()), true);
+    assert_eq!(resumed, None);
+    let mut pane = host.client();
+    pane.attach(&unfit);
+    pane.type_line(&unfit, "echo typed-$((40+2))");
+    let seen = pane.output_until("typed-42");
+    assert!(
+        !seen.contains("pwned"),
+        "nothing was typed for it: {seen:?}"
+    );
+    assert!(!scratch.join("pwned").exists());
+
+    let (beside, resumed) = client.replace(Some(&scratch), Some(4), &TerminalId("t2".into()), true);
+    assert_eq!(resumed, None);
+    let (status_only, resumed) =
+        client.replace(Some(&scratch), Some(5), &TerminalId("t3".into()), true);
+    assert_eq!(resumed, None);
+
+    let records = Records::open(&host.dir);
+    assert!(
+        records.get(&TerminalId("t1".into())).is_none(),
+        "a plain shell took its place"
+    );
+    assert!(records.get(&TerminalId("t3".into())).is_none());
+    assert!(
+        records.get(&TerminalId("t2".into())).is_some(),
+        "kept while its shell may still be running it"
+    );
+    for id in [unfit, beside, status_only] {
+        close(&mut client, &id);
+    }
+    drop(host);
+    let _ = std::fs::remove_dir_all(&scratch);
 }

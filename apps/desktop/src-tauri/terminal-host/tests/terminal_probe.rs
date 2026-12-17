@@ -40,6 +40,19 @@
 //!   snapshot leaves the scrollback out, where the shell survives and the
 //!   screen-match row must go red.
 //!
+//! - **agent-resume** (checklist 6.3): a fake agent (`common::fake_agent`,
+//!   a `claude` that says how it was started and whether anything was typed
+//!   to it) is recorded on a terminal, and its host is killed. The shell is
+//!   made to outlive the host by a few seconds, as one ignoring the hang-up
+//!   would. While the host holds the terminal, and again while the original
+//!   shell is still running after the crash, a resume is refused: the
+//!   terminal is not offered, and asking gives a plain shell with the record
+//!   kept. Once the shell has gone, the terminal is offered, and the resume
+//!   starts the agent with its session id, in the session's folder, sending
+//!   it nothing; the record moves to the new terminal. `--self-test` runs it
+//!   against a host that skips the live-shell check, and the case must see
+//!   the resume happen beside the original.
+//!
 //! The builds come from `LONGCLAW_PROBE_OLD_HOST` and `LONGCLAW_PROBE_NEW_HOST`,
 //! both this build by default. With `LONGCLAW_PROBE_SELF_TEST=1` the old host
 //! closes each PTY before sending it, and a case passes only if it sees the
@@ -56,12 +69,13 @@ use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::{Config, Term};
 use alacritty_terminal::vte::ansi::Processor;
-use common::{wait_for, wait_until_listening, Client, SIZE, TIMEOUT};
+use common::{fake_agent, wait_for, wait_until_listening, Client, SIZE, TIMEOUT};
 use longclaw_terminal_host::agent::{self, Bootstrap, Job};
 use longclaw_terminal_host::claim::SOCKET;
 use longclaw_terminal_host::jobs;
 use longclaw_terminal_host::process::ProcessIdentity;
-use longclaw_terminal_host::protocol::{Message, Request};
+use longclaw_terminal_host::protocol::{Agent, AgentEvent, Message, Request, TerminalId};
+use longclaw_terminal_host::records::Records;
 
 fn build(variable: &str) -> PathBuf {
     std::env::var_os(variable)
@@ -652,6 +666,174 @@ fn probe_handover() {
     } else {
         assert!(findings.is_empty(), "handover failed: {findings:#?}");
     }
+}
+
+/// The agent-resume case: each check that failed, as a sentence.
+fn agent_resume(sabotage: Option<&str>) -> Vec<String> {
+    let build = build("LONGCLAW_PROBE_NEW_HOST");
+    println!(
+        "agent-resume: {}{}",
+        build.display(),
+        sabotage
+            .map(|s| format!(" (sabotage: {s})"))
+            .unwrap_or_default()
+    );
+    let dir = std::env::temp_dir().join(format!("lctpa-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let dir = dir.canonicalize().unwrap();
+    let socket = dir.join(SOCKET);
+    let shell = fake_agent(&dir);
+    let (project, session) = (dir.join("project"), dir.join("session"));
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::create_dir_all(&session).unwrap();
+    // The host's state folder is the run's own folder: no real record is
+    // read or written.
+    let start = || {
+        let mut command = Command::new(&build);
+        command.arg("--dir").arg(&dir).arg("--shell").arg(&shell);
+        if let Some(sabotage) = sabotage {
+            command.env("LONGCLAW_TERMINAL_HOST_SABOTAGE", sabotage);
+        }
+        command.spawn().unwrap()
+    };
+    let mut run = Run {
+        dir: dir.clone(),
+        hosts: vec![start()],
+    };
+    wait_until_listening(&socket);
+
+    let mut checks = Checks::default();
+    let mut check = |ok: bool, what: &str| checks.check(ok, what);
+    let record_of = |id: &TerminalId| Records::open(&dir).get(id).cloned();
+
+    // An agent on a terminal, as its hook records it.
+    let mut app = Client::connect(&socket);
+    let id = app.create_with(Some(&project), None);
+    app.agent_event(
+        &id,
+        Agent::Claude,
+        AgentEvent::SessionStart,
+        Some("s-1"),
+        Some(&session),
+    );
+    let pid = app.list().into_iter().find(|t| t.id == id).unwrap().pid;
+    let original = ProcessIdentity::of(pid).expect("the shell is running");
+    // The shell outlives its host for a few seconds, as one ignoring the
+    // hang-up does: the resume must wait for it.
+    let mut pane = Client::connect(&socket);
+    pane.attach(&id);
+    pane.type_line(&id, "trap '' HUP; sleep 4; echo slept-$((40+2))");
+    let sleeping = eventually(Duration::from_secs(5), || {
+        app.list()
+            .into_iter()
+            .any(|t| t.id == id && t.command.as_deref() == Some("sleep 4"))
+    });
+    check(
+        sleeping,
+        "the shell is running its sleep when the host goes",
+    );
+
+    let (beside, resumed) = app.replace(Some(&project), None, &id, true);
+    check(
+        resumed.is_none() && record_of(&id).is_some(),
+        "no resume while the host holds the terminal, and the record stays",
+    );
+    app.send(Request::Close { id: beside });
+    let _ = app.recv();
+
+    // The host crashes. launchd would start another; the probe does.
+    let _ = run.hosts[0].kill();
+    let _ = run.hosts[0].wait();
+    drop(pane);
+    drop(app);
+    run.hosts.push(start());
+    wait_until_listening(&socket);
+    let mut app = Client::connect(&socket);
+    let alive = original.is_alive();
+    check(alive, "the original shell is still running after the crash");
+    let offered = app.resumable();
+    check(
+        !alive || offered.is_empty(),
+        &format!("not offered while the original shell runs (offered {offered:?})"),
+    );
+    let (beside, resumed) = app.replace(Some(&project), Some(1), &id, true);
+    check(
+        !alive || (resumed.is_none() && record_of(&id).is_some()),
+        &format!(
+            "no resume while the original shell runs, and the record stays (resumed {resumed:?})"
+        ),
+    );
+    if resumed.is_some() {
+        println!("    resumed beside the original shell, pid {pid}");
+    }
+    app.send(Request::Close { id: beside });
+    let _ = app.recv();
+
+    let gone = eventually(Duration::from_secs(10), || !original.is_alive());
+    check(gone, "the original shell goes once its sleep ends");
+    let offered = app.resumable();
+    check(
+        offered
+            .iter()
+            .any(|one| one.id == id && one.agent == Agent::Claude),
+        &format!("offered once the shell has gone (offered {offered:?})"),
+    );
+    let (fresh, resumed) = app.replace(Some(&project), Some(10), &id, true);
+    check(
+        resumed == Some(Agent::Claude),
+        &format!("the resume resumes Claude Code (resumed {resumed:?})"),
+    );
+    let mut pane = Client::connect(&socket);
+    pane.attach(&fresh);
+    let (seen, _) = read_for(&mut pane, Duration::from_secs(4));
+    check(
+        seen.contains(&format!(
+            "fake-claude --resume s-1 in {}",
+            session.display()
+        )),
+        "the agent was started with its session id, in the session's folder",
+    );
+    check(
+        seen.contains("fake-claude heard nothing"),
+        "the agent was sent nothing",
+    );
+    if !seen.contains("fake-claude heard nothing") {
+        println!("    the new shell showed: {seen:?}");
+    }
+    let carried = record_of(&fresh);
+    check(
+        record_of(&id).is_none()
+            && carried
+                .as_ref()
+                .is_some_and(|record| record.session_id.as_deref() == Some("s-1")),
+        "the record moved to the new terminal",
+    );
+    check(
+        app.resumable().is_empty(),
+        "nothing is offered once it is resumed",
+    );
+    drop(run);
+    checks.0
+}
+
+#[test]
+#[ignore = "run by `npm run probe:terminal`"]
+fn probe_agent_resume() {
+    if !self_test() {
+        let findings = agent_resume(None);
+        assert!(findings.is_empty(), "agent-resume failed: {findings:#?}");
+        return;
+    }
+    let findings = agent_resume(Some("resume-while-alive"));
+    let row = |start: &str| findings.iter().any(|f| f.starts_with(start));
+    assert!(
+        row("not offered while the original shell runs")
+            && row("no resume while the original shell runs"),
+        "self-test: the host resumed beside a live shell and the probe did not catch it: \
+         {findings:#?}"
+    );
+    println!("self-test: the probe saw the resume beside the live shell, as it must");
 }
 
 #[test]

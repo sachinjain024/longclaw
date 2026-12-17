@@ -51,7 +51,9 @@ use serde_json::Value;
 /// 6 adds each ended terminal's exit code to `terminals`. 7 adds create's
 /// `floor`, the number a new terminal's id must be above. 8 adds
 /// `agentEvent` and `agentNoted`, and each terminal's `agent` to `terminals`.
-pub const PROTOCOL_VERSION: u32 = 8;
+/// 9 adds create's `replaces` and `resume`, created's `resumed`, and the
+/// `resumable` terminals to `terminals` (LC-291a 6.3).
+pub const PROTOCOL_VERSION: u32 = 9;
 
 /// The largest header or payload either side accepts.
 pub const MAX_FRAME: u32 = 16 * 1024 * 1024;
@@ -113,6 +115,19 @@ pub enum Request {
         /// gives one of them out again. Absent, the host's own count.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         floor: Option<u64>,
+        /// The terminal this shell takes the place of, which the host no
+        /// longer holds (LC-291a 6.3): its shell went with a logout, a reboot
+        /// or a crash. Its agent record is retired, or carried to the new
+        /// terminal when `resume` resumes it. Ignored while the host still
+        /// holds it: a live shell's record is its own.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        replaces: Option<TerminalId>,
+        /// Resume the agent `replaces` was running, when the host holds a
+        /// live record for it (spec § Status): the new shell is started in
+        /// the session's folder and the agent's resume command is typed into
+        /// it. The agent is sent nothing else.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        resume: bool,
     },
     Attach {
         id: TerminalId,
@@ -186,6 +201,10 @@ pub enum Message {
     Created {
         id: TerminalId,
         pid: u32,
+        /// The agent resumed in it (LC-291a 6.3), when create asked to
+        /// resume and there was one to resume.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resumed: Option<Agent>,
     },
     /// The payload repaints the terminal on a fresh one of this size.
     Snapshot {
@@ -211,6 +230,11 @@ pub enum Message {
     },
     Terminals {
         terminals: Vec<TerminalInfo>,
+        /// The terminals the host no longer holds whose agent it could
+        /// resume (LC-291a 6.3): a live record with a session id, and no
+        /// trace of the shell it ran under. Never one it holds.
+        #[serde(default)]
+        resumable: Vec<Resumable>,
     },
     /// The terminal is closed: it is no longer listed, and its processes are
     /// on their way out.
@@ -260,6 +284,15 @@ pub struct TerminalInfo {
     /// (LC-291a 6.1). `None` when no hook has reported, or the session ended.
     #[serde(default)]
     pub agent: Option<AgentState>,
+}
+
+/// A terminal whose agent can be resumed (LC-291a 6.3): `terminals`'
+/// `resumable`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Resumable {
+    pub id: TerminalId,
+    pub agent: Agent,
 }
 
 /// An agent LongClaw has a hook for (spec § Agents): the `--agent` of
@@ -340,6 +373,48 @@ impl Agent {
     pub fn resumable(self) -> bool {
         !matches!(self, Agent::Antigravity)
     }
+
+    /// The line typed into a new shell to resume session `session` (spec
+    /// § Agents, the table's last column), or `None` when this agent cannot
+    /// be resumed or `session` is not a session id.
+    ///
+    /// The id came from an agent's hook payload, so it is never trusted
+    /// into a command line: it must look like an id ([`session_id_is_safe`])
+    /// and is single-quoted besides, which every shell a login may have
+    /// (sh, bash, zsh, fish) reads as one literal word.
+    pub fn resume_command(self, session: &str) -> Option<String> {
+        if !session_id_is_safe(session) {
+            return None;
+        }
+        let quoted = format!("'{session}'");
+        match self {
+            Agent::Claude => Some(format!("claude --resume {quoted}")),
+            Agent::Codex => Some(format!("codex resume {quoted}")),
+            Agent::Grok => Some(format!("grok --resume {quoted}")),
+            Agent::Gemini => Some(format!("gemini --resume {quoted}")),
+            Agent::Antigravity => None,
+        }
+    }
+}
+
+/// The longest session id put into a resume command. Every agent's is a UUID
+/// or close to one.
+pub const SESSION_ID_CHARS: usize = 256;
+
+/// Whether `session` may be typed into a shell as a session id: ASCII
+/// letters, digits, `-`, `_`, `.` and `:`, starting with a letter or a digit
+/// (so it is never read as an option), at most [`SESSION_ID_CHARS`] long.
+/// Nothing a shell treats as special — a quote, a space, `$`, `;`, a
+/// backtick, a newline or a control byte — can pass.
+pub fn session_id_is_safe(session: &str) -> bool {
+    session.len() <= SESSION_ID_CHARS
+        && session
+            .chars()
+            .next()
+            .is_some_and(|first| first.is_ascii_alphanumeric())
+        && session
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
 }
 
 /// What an agent's hook says happened, after its adapter has mapped the
@@ -533,6 +608,52 @@ mod tests {
     }
 
     #[test]
+    fn a_resume_command_names_its_session_and_nothing_else() {
+        let id = "0b9e8c1d-4f2a-4c3e-9a1b-2d3c4e5f6a7b";
+        assert_eq!(
+            Agent::Claude.resume_command(id).unwrap(),
+            format!("claude --resume '{id}'")
+        );
+        assert_eq!(
+            Agent::Codex.resume_command(id).unwrap(),
+            format!("codex resume '{id}'")
+        );
+        assert_eq!(
+            Agent::Grok.resume_command(id).unwrap(),
+            format!("grok --resume '{id}'")
+        );
+        assert_eq!(
+            Agent::Gemini.resume_command(id).unwrap(),
+            format!("gemini --resume '{id}'")
+        );
+        assert_eq!(Agent::Antigravity.resume_command(id), None);
+        // A hook's payload is not trusted into a command line.
+        for hostile in [
+            "",
+            "s'; rm -rf ~; '",
+            "$(touch /tmp/x)",
+            "`id`",
+            "a b",
+            "a;b",
+            "a\nb",
+            "a\rb",
+            "a\u{1b}b",
+            "--dangerously-skip-permissions",
+            "-s",
+            "é",
+        ] {
+            assert_eq!(Agent::Claude.resume_command(hostile), None, "{hostile:?}");
+        }
+        assert!(Agent::Claude
+            .resume_command(&"a".repeat(SESSION_ID_CHARS))
+            .is_some());
+        assert_eq!(
+            Agent::Claude.resume_command(&"a".repeat(SESSION_ID_CHARS + 1)),
+            None
+        );
+    }
+
+    #[test]
     fn a_frame_round_trips_with_and_without_a_payload() {
         let mut wire = Vec::new();
         write_frame(&mut wire, &Request::List, b"").unwrap();
@@ -577,6 +698,8 @@ mod tests {
                     cli_dir: Some("/app".into()),
                     ticket: None,
                     floor: None,
+                    replaces: None,
+                    resume: false,
                 })
                 .unwrap(),
                 json!({ "type": "create", "cols": 80, "rows": 24, "cwd": "/p", "cliDir": "/app" }),
@@ -588,9 +711,47 @@ mod tests {
                     cli_dir: None,
                     ticket: None,
                     floor: Some(7),
+                    replaces: Some(id("t3")),
+                    resume: true,
                 })
                 .unwrap(),
-                json!({ "type": "create", "cols": 80, "rows": 24, "floor": 7 }),
+                json!({
+                    "type": "create", "cols": 80, "rows": 24, "floor": 7,
+                    "replaces": "t3", "resume": true,
+                }),
+            ),
+            (
+                serde_json::to_value(Message::Created {
+                    id: id("t4"),
+                    pid: 9,
+                    resumed: Some(Agent::Codex),
+                })
+                .unwrap(),
+                json!({ "type": "created", "id": "t4", "pid": 9, "resumed": "codex" }),
+            ),
+            (
+                serde_json::to_value(Message::Created {
+                    id: id("t4"),
+                    pid: 9,
+                    resumed: None,
+                })
+                .unwrap(),
+                json!({ "type": "created", "id": "t4", "pid": 9 }),
+            ),
+            (
+                serde_json::to_value(Message::Terminals {
+                    terminals: Vec::new(),
+                    resumable: vec![Resumable {
+                        id: id("t3"),
+                        agent: Agent::Claude,
+                    }],
+                })
+                .unwrap(),
+                json!({
+                    "type": "terminals",
+                    "terminals": [],
+                    "resumable": [{ "id": "t3", "agent": "claude" }],
+                }),
             ),
             (
                 serde_json::to_value(Message::Snapshot {

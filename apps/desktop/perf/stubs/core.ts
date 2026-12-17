@@ -446,7 +446,40 @@ export async function invoke<T>(
       command === "terminal_create" &&
       projects.some((project) => project.id === args?.projectId)
     ) {
-      return { id: `t${++terminalCount}`, pid: terminalCount } as T;
+      // In a lost shell's place, resuming its agent where `a11y:audit` set
+      // one (6.3): what was resumed is kept for it to read.
+      const resuming = window as unknown as {
+        terminalAgent?: Record<string, { agent: string }>;
+        terminalResumed?: string[];
+      };
+      const replaces = args?.replaces as string | null | undefined;
+      const agent =
+        args?.resume && replaces
+          ? resuming.terminalAgent?.[replaces]?.agent
+          : undefined;
+      if (agent && replaces) (resuming.terminalResumed ??= []).push(replaces);
+      return {
+        id: `t${++terminalCount}`,
+        pid: terminalCount,
+        resumed: agent ?? null,
+      } as T;
+    }
+    // A shell that went with a crashed host, whose agent `a11y:audit` set,
+    // is one the host could resume (6.3).
+    if (command === "terminal_resumable") {
+      const held = window as unknown as {
+        terminalAgent?: Record<string, { agent: string }>;
+        terminalLost?: string[];
+        terminalResumed?: string[];
+      };
+      return (held.terminalLost ?? [])
+        .filter(
+          (id) =>
+            held.terminalAgent?.[id] &&
+            held.terminalAgent[id].agent !== "antigravity" &&
+            !(held.terminalResumed ?? []).includes(id),
+        )
+        .map((id) => ({ id, agent: held.terminalAgent?.[id]?.agent })) as T;
     }
     if (command === "terminal_attach") {
       // A shell that went with a crashed host is unknown to the one after

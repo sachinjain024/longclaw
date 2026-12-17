@@ -58,6 +58,18 @@ pub type FrameSink = Box<dyn FnMut(TerminalFrame) -> bool + Send>;
 pub struct CreatedTerminal {
     pub id: String,
     pub pid: u32,
+    /// The agent resumed in it (LC-291a 6.3): the note after a logout or
+    /// reboot names it. `None` for a plain shell.
+    pub resumed: Option<Agent>,
+}
+
+/// A terminal the host no longer holds whose agent it could resume (LC-291a
+/// 6.3): the crash banner offers _Resume {agent}_ for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResumableTerminal {
+    pub id: String,
+    pub agent: Agent,
 }
 
 /// One terminal as the sidebar names it (LC-291a 3.3): whether its shell has
@@ -130,6 +142,22 @@ impl HostClient {
         ticket: Option<String>,
         floor: Option<u64>,
     ) -> AppResult<CreatedTerminal> {
+        self.create_in_place(size, cwd, ticket, floor, None, false)
+    }
+
+    /// [`create`](Self::create), in the place of terminal `replaces`, which
+    /// the host no longer holds (LC-291a 6.3): with `resume`, the host
+    /// resumes its agent when it holds a live record for it, and otherwise
+    /// forgets the record.
+    pub fn create_in_place(
+        &self,
+        size: Size,
+        cwd: Option<PathBuf>,
+        ticket: Option<String>,
+        floor: Option<u64>,
+        replaces: Option<String>,
+        resume: bool,
+    ) -> AppResult<CreatedTerminal> {
         valid(size)?;
         let mut stream = self.connect()?;
         send(
@@ -143,11 +171,17 @@ impl HostClient {
                     .and_then(|exe| exe.parent().map(Path::to_path_buf)),
                 ticket,
                 floor,
+                replaces: replaces.map(TerminalId),
+                resume,
             },
             b"",
         )?;
         match answer(&mut stream)? {
-            (Message::Created { id, pid }, _) => Ok(CreatedTerminal { id: id.0, pid }),
+            (Message::Created { id, pid, resumed }, _) => Ok(CreatedTerminal {
+                id: id.0,
+                pid,
+                resumed,
+            }),
             (Message::Error(error), _) => Err(refused(error)),
             (other, _) => Err(unexpected(&other)),
         }
@@ -158,7 +192,7 @@ impl HostClient {
         let mut stream = self.connect()?;
         send(&mut stream, &Request::List, b"")?;
         match answer(&mut stream)? {
-            (Message::Terminals { terminals }, _) => Ok(terminals
+            (Message::Terminals { terminals, .. }, _) => Ok(terminals
                 .into_iter()
                 .map(|info| TerminalSummary {
                     id: info.id.0,
@@ -172,6 +206,24 @@ impl HostClient {
                         agent: state.agent,
                         status: state.status,
                     }),
+                })
+                .collect()),
+            (Message::Error(error), _) => Err(refused(error)),
+            (other, _) => Err(unexpected(&other)),
+        }
+    }
+
+    /// The terminals the host no longer holds whose agent it could resume
+    /// (LC-291a 6.3).
+    pub fn resumable(&self) -> AppResult<Vec<ResumableTerminal>> {
+        let mut stream = self.connect()?;
+        send(&mut stream, &Request::List, b"")?;
+        match answer(&mut stream)? {
+            (Message::Terminals { resumable, .. }, _) => Ok(resumable
+                .into_iter()
+                .map(|one| ResumableTerminal {
+                    id: one.id.0,
+                    agent: one.agent,
                 })
                 .collect()),
             (Message::Error(error), _) => Err(refused(error)),
