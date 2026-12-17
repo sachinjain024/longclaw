@@ -227,8 +227,8 @@
     "358": "an ended shell's pane starts a new shell in its place (3.8). `Return` on a focused row,",
     "366": "- **The ticket's Terminal button** opens one menu (_New Terminal_, a rule, the",
     "369": "panel docked beside it where the window allows.",
-    "370": "- **A dead shell in an unreachable project** (3.9) has one control, _Close",
-    "371": "Terminal_, in its banner; `Return` starts nothing and `⇧Tab` reaches it.",
+    "370": "- **A dead shell in an unreachable project** (3.9) has one control in its banner,",
+    "371": "_Close Terminal_, or _Close Pane_ in a split (5.1); `Return` starts nothing and `⇧Tab` reaches it.",
     "380": "- **A stopped shell** (4.2), whose shell went with a crashed terminal host,",
     "383": "Shell_ puts a new shell in its place and focus in its pane."
   },

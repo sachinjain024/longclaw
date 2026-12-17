@@ -3303,7 +3303,7 @@ async function auditEndedShell(browser) {
 /* ---------- A16: an unreachable project's terminals (LC-291a 3.9) ---------- */
 
 const GONE =
-  "keyboard-focus-map.md:370-371 — a dead shell in an unreachable project has one control, Close Terminal, in its banner";
+  "keyboard-focus-map.md:370-371 — a dead shell in an unreachable project has one control in its banner, Close Terminal (Close Pane in a split)";
 
 /**
  * A project whose folder goes, from the keyboard alone. Its live shells stay

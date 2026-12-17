@@ -291,7 +291,8 @@ checklist as a small pie.
     unexpected.
 77. As someone in an unreachable project, I want a shell that has ended to show
     _This shell has ended, and its project's folder can't be found._ with _Close
-    Terminal_, so that a dead shell is closed rather than left waiting.
+    Terminal_ (_Close Pane_ in a split, which leaves the live panes beside it),
+    so that a dead shell is closed rather than left waiting.
 78. As someone removing a project, I want the dialog to say _Project files and
     tickets live in the directory. You can open the project anytime later._ and
     list the active terminals that will close, so that I know what removing stops.
@@ -667,7 +668,8 @@ checklist as a small pie.
   refuses new terminals. After _Locate…_, existing shells stay where they are and
   new ones use the new root. A shell that ends while the project is unreachable
   is dead: it never restarts somewhere else, and its banner offers _Close
-  Terminal_.
+  Pane_ while the terminal is split, closing that pane alone so its live
+  siblings stay (as ⌘W does), and _Close Terminal_ otherwise.
 
 ### IPC (ADR 0007)
 

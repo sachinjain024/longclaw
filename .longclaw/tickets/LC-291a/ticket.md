@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-16T17:00:55.140Z
+updated_at: 2026-12-17T02:02:02.000Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -144,7 +144,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - Live shells keep running and stay visible.
   - New terminals are disabled: _Locate the project's folder to open a terminal_.
   - After _Locate…_, existing shells stay where they are and new ones use the new root.
-  - **A shell that ends while the project is unreachable is dead** (settled in review of scene I). It never restarts somewhere else and does not wait for the folder. Its banner reads _This shell has ended, and its project's folder can't be found._ with _Close Terminal_, and its header drops _Press Return to start a new one_. The same holds after a logout or reboot.
+  - **A shell that ends while the project is unreachable is dead** (settled in review of scene I). It never restarts somewhere else and does not wait for the folder. Its banner reads _This shell has ended, and its project's folder can't be found._ with _Close Pane_ while the terminal is split (closing that pane alone, so its live siblings stay; settled in review of 5.1) and _Close Terminal_ otherwise, and its header drops _Press Return to start a new one_. The same holds after a logout or reboot.
 
 ## Shell and environment
 
@@ -304,7 +304,7 @@ The prototype review ran on PR #113 and settled on 2026-12-03 with all twelve sc
   - There is one adapter per agent: Claude Code, Codex, Grok and Gemini CLI. Antigravity gets status only, and Cursor gets no hook until its support is confirmed.
 - **H · Restart, crash, update.** Approved as proposed.
 - **I · Projects that move or go away.**
-  - A shell that ends while its project is unreachable is dead, and its banner offers _Close Terminal_ rather than waiting for Locate.
+  - A shell that ends while its project is unreachable is dead, and its banner offers _Close Pane_ in a split (that pane alone) or _Close Terminal_ otherwise, rather than waiting for Locate (the split case settled in review of 5.1).
   - Removing a project stays in Settings. The dialog reads _Project files and tickets live in the directory. You can open the project anytime later._ and, with terminals, _The following active terminals will get closed:_.
 - **J · Edges.** Approved as proposed.
 - **K · Open questions.** Variant A for both: the + on the Terminals heading, and split and close as icon buttons in the terminal header.
@@ -315,7 +315,7 @@ The prototype review ran on PR #113 and settled on 2026-12-03 with all twelve sc
 
 ## Copy deck
 
-The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (approved 2026-12-16) and one refusal added in 3.7 (approved 2026-12-16), two status rows added in 3.8 (approved 2026-12-16) and two rows added in 3.9 (approved 2026-12-16) and one toast added in 4.1 (`life.store.failed`, **not yet approved**: its copy needs the user's approval before the flag lifts, checklist 4.1a), and in 4.2 a changed `life.reboot.shell` and one new error, `life.crash.log.nohome` (**not yet approved**, checklist 4.2a), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
+The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (approved 2026-12-16) and one refusal added in 3.7 (approved 2026-12-16), two status rows added in 3.8 (approved 2026-12-16) and two rows added in 3.9 (approved 2026-12-16) and one toast added in 4.1 (`life.store.failed`, **not yet approved**: its copy needs the user's approval before the flag lifts, checklist 4.1a), and in 4.2 a changed `life.reboot.shell` and one new error, `life.crash.log.nohome` (**not yet approved**, checklist 4.2a), and one button added in 5.1's review (`gone.close.pane`, approved 2026-12-17), including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
 
 | id | kind | where | text | status |
 | --- | --- | --- | --- | --- |
@@ -468,7 +468,8 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `life.handover.action` | button | Handover banner | Restart Terminals | new |
 | `gone.newterm` | refusal | Disabled + beside Terminals, unreachable project | Locate the project's folder to open a terminal | new |
 | `gone.dead` | banner | A terminal whose shell ended while its project is unreachable | This shell has ended, and its project's folder can't be found. | new |
-| `gone.close` | button | Dead-shell banner | Close Terminal | new |
+| `gone.close` | button | Dead-shell banner, a terminal with one pane | Close Terminal | new |
+| `gone.close.pane` | button | Dead-shell banner, a pane of a split terminal: closes that pane alone (added in review of 5.1, approved 2026-12-17) | Close Pane | new |
 | `gone.locate` | button | Unreachable banner | Locate… | existing |
 | `remove.title` | dialog title | Removing a project that has terminals | Remove “{name}” from LongClaw? | existing |
 | `remove.body` | dialog body | Remove project (ConfirmDialog.tsx, RemoveProjectConfirm) | Project files and tickets live in the directory. You can open the project anytime later. | changed |
@@ -2857,4 +2858,20 @@ changes:
 ### Claude Code updated this ticket
 
 5.1 built behind the terminals flag. ⌘D splits the open terminal's focused pane side by side and ⇧⌘D stacks it, each new pane its own shell in the host (LONGCLAW_TICKET carried on a ticket terminal) taking focus; the header's Split Vertically / Split Horizontally buttons, the row menu's and the pane menu's Split rows do the same. ⌥⌘ + arrows move between panes and hold at the edge; a click or Tab into a pane focuses it. Dividers drag (pointer only; no key resizes a pane, so a divider is not a Tab stop and is hidden from screen readers). ⌘W and Close Pane close the focused pane (Close this pane? / Close Pane when it runs anything), the terminal with its last; the header's and the row's Close Terminal close every pane, asking when any runs anything, and carry ⌘W only while the terminal has one pane. Panes are placed by share in one box, so a split or a close never remounts a shell's view. A row reads as its focused pane (name, status); each pane has its own banner (reconnecting, stopped, renewed, dead). TerminalStore: a split layout kind beside 4.1's pane (direction, share, first, second), a split terminal's focused pane, and a dead pane other than the row's own on its leaf; an unsplit terminal is written exactly as 4.1 wrote it and the version stays 1, so a pre-5.1 build reads a store without splits as before and moves one holding a split aside as terminals.invalid.json (spec § Modules). Restored on launch: each pane reattaches or relaunches on its own. a11y:audit gains A18 (splits from the keyboard); keyboard-focus-map.md:341-343 and 363 replaced in place. No new copy: every string is in the settled deck.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5c1e0a27
+kind: update
+occurred_at: 2026-12-17T02:02:02.000Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+5.1, review round 1 point 2, settled by the user as option (b): while a terminal is split, a dead pane's banner offers Close Pane (new deck row gone.close.pane, a button), which closes that pane alone through ⌘W's pane close, so its live siblings stay and the split collapses as it does for ⌘W; an unsplit terminal's banner keeps Close Terminal (gone.close). § Projects, review of scene I and the deck updated to match.
 <!-- /longclaw:event -->

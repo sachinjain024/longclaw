@@ -194,8 +194,8 @@ export function TerminalView(props: {
         }
         // A dead shell (3.9) has nothing to restart and nothing to type to,
         // so the pane lets Tab and ⇧Tab move focus rather than keeping them
-        // for the shell: ⇧Tab reaches its banner's Close Terminal, the one
-        // control it has.
+        // for the shell: ⇧Tab reaches its banner's Close Terminal (Close
+        // Pane in a split), the one control it has.
         if (ended && !restart.current && event.key === "Tab") return false;
         // A stopped shell restarts on Return as an ended one does (4.2); the
         // app ignores it while it is still asking whether the host holds it.

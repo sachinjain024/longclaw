@@ -2913,6 +2913,44 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       expect(api.createTerminal).toHaveBeenCalledTimes(2);
     });
 
+    it("offers Close Pane on a split's dead pane, which leaves its live sibling (review of 5.1)", async () => {
+      const column = await openTerminals(1);
+      fireEvent.keyDown(document, { key: "d", metaKey: true });
+      const cells = () => [
+        ...document.querySelectorAll(
+          ".terminal-stage:not([hidden]) .terminal-cell",
+        ),
+      ];
+      await waitFor(() => expect(cells()).toHaveLength(2));
+      loseFolder();
+      end("t2", 3);
+      const deadBanner = await waitFor(
+        () => {
+          const found = document.querySelector(
+            ".terminal-stage:not([hidden]) .term-banner",
+          ) as HTMLElement | null;
+          expect(found).toBeTruthy();
+          return found as HTMLElement;
+        },
+        { timeout: 2500 },
+      );
+      // The banner is the dead pane's, not its live sibling's.
+      expect(cells()[1].contains(deadBanner)).toBe(true);
+      expect(cells()[0].querySelector(".term-banner")).toBeNull();
+      expect(
+        within(deadBanner).queryByRole("button", { name: "Close Terminal" }),
+      ).toBeNull();
+      fireEvent.click(
+        within(deadBanner).getByRole("button", { name: "Close Pane" }),
+      );
+      await waitFor(() => expect(cells()).toHaveLength(1));
+      expect(api.closeTerminal).toHaveBeenCalledExactlyOnceWith("t2");
+      expect(column.querySelectorAll(".terminal-row")).toHaveLength(1);
+      expect(
+        document.querySelector(".terminal-stage:not([hidden]) .term-banner"),
+      ).toBeNull();
+    });
+
     it("leaves a dead shell dead once the folder is found again", async () => {
       const column = await openTerminals(1);
       loseFolder();

@@ -3326,8 +3326,15 @@ export function App() {
                                   }
                                   stopped={state.kind === "stopped"}
                                   renewed={renewedIds.has(id)}
-                                  // _Close Terminal_, as its label says.
-                                  onClose={() => requestClose(row.id)}
+                                  // _Close Pane_ in a split, so a dead
+                                  // pane's live siblings stay (review of
+                                  // 5.1); _Close Terminal_ otherwise.
+                                  split={total > 1}
+                                  onClose={() =>
+                                    total > 1
+                                      ? requestClosePane(id)
+                                      : requestClose(row.id)
+                                  }
                                   onRestart={() => void restartPane(id)}
                                   // The host's log explains a crash, not a
                                   // shell that could not be started again (4.2).
