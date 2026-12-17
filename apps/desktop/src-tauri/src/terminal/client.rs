@@ -604,6 +604,7 @@ mod tests {
             let options = Options {
                 socket: claim.socket.clone(),
                 shell: Some(PathBuf::from("/bin/sh")),
+                state: dir.clone(),
             };
             ready.send(()).unwrap();
             let _ = serve(&claim.listener, options, Vec::new());

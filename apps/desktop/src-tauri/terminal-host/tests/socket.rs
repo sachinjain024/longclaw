@@ -16,11 +16,15 @@ use std::time::{Duration, Instant};
 
 use common::{wait_for, wait_until_listening, Client, SIZE, TIMEOUT};
 use longclaw_terminal_host::claim::{probe, HostState, SOCKET};
+use longclaw_terminal_host::hook::{self, Outcome};
 use longclaw_terminal_host::jobs;
 use longclaw_terminal_host::process::ProcessIdentity;
 use longclaw_terminal_host::protocol::{
-    write_frame, ErrorCode, Message, Request, Size, TerminalId, TerminalInfo, PROTOCOL_VERSION,
+    write_frame, Agent, AgentEvent, AgentState, AgentStatus, ErrorCode, Message, Request, Size,
+    TerminalId, TerminalInfo, PROTOCOL_VERSION,
 };
+use longclaw_terminal_host::records::Records;
+use serde_json::json;
 
 /// The host binary, serving `dir` with `/bin/sh` as the shell.
 fn host_process(dir: &Path) -> Command {
@@ -393,9 +397,12 @@ fn closing_kills_a_job_that_ignores_the_hang_up() {
     let id = client.create();
     client.attach(&id);
     client.type_line(&id, "sh -c \"trap '' HUP; exec sleep 33\" &");
-    let processes = on_terminal(&host, &id, 2);
-    // Time for the trap to be set and `sleep` to take the child's place.
+    // Time for the trap to be set and `sleep` to take the child's place,
+    // before the processes are taken: taken sooner, they can be the forks on
+    // the way to it, which are gone by the close, and the job is not among
+    // them to be seen ignoring the hang-up.
     thread::sleep(Duration::from_millis(300));
+    let processes = on_terminal(&host, &id, 2);
     client.send(Request::Close { id: id.clone() });
     // The pane's stream may carry output first; the answer is on its way.
     let started = Instant::now();
@@ -923,4 +930,164 @@ fn a_receiver_with_nothing_to_receive_just_starts() {
     let mut client = host.client();
     let id = client.create();
     assert_eq!(id.0, "t1");
+}
+
+/// An agent's hook, as `longclaw terminal agent-event` runs it inside
+/// terminal `id` (LC-291a 6.1).
+fn hook(host: &Host, id: &TerminalId, agent: &str, payload: serde_json::Value) -> Outcome {
+    let socket = host.socket.display().to_string();
+    let terminal = id.0.clone();
+    hook::run(
+        &[String::from("--agent"), agent.to_owned()],
+        |name| match name {
+            "LONGCLAW_TERMINAL_ID" => Some(terminal.clone()),
+            "LONGCLAW_TERMINAL_SOCKET" => Some(socket.clone()),
+            _ => None,
+        },
+        || Some(payload.to_string().into_bytes()),
+    )
+}
+
+fn agent_of(client: &mut Client, id: &TerminalId) -> Option<AgentState> {
+    client
+        .list()
+        .into_iter()
+        .find(|info| &info.id == id)
+        .expect("the terminal is listed")
+        .agent
+}
+
+#[test]
+fn a_terminals_agent_status_follows_its_hooks_and_is_listed() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    let other = client.create();
+    assert_eq!(agent_of(&mut client, &id), None, "no hook has reported");
+
+    let event =
+        |name: &str| json!({ "session_id": "s-1", "cwd": "/work", "hook_event_name": name });
+    assert_eq!(
+        hook(&host, &id, "claude", event("SessionStart")),
+        Outcome::Noted
+    );
+    assert_eq!(
+        agent_of(&mut client, &id),
+        Some(AgentState {
+            agent: Agent::Claude,
+            status: None,
+            session_id: Some("s-1".into()),
+        })
+    );
+    for (name, status) in [
+        ("UserPromptSubmit", AgentStatus::Working),
+        ("Notification", AgentStatus::NeedsYou),
+        ("Stop", AgentStatus::Done),
+    ] {
+        assert_eq!(hook(&host, &id, "claude", event(name)), Outcome::Noted);
+        assert_eq!(agent_of(&mut client, &id).unwrap().status, Some(status));
+    }
+    assert_eq!(
+        agent_of(&mut client, &other),
+        None,
+        "one terminal's agent only"
+    );
+
+    // The record is on disk, in the state folder, with the shell it ran under.
+    let pid = client
+        .list()
+        .into_iter()
+        .find(|info| info.id == id)
+        .unwrap()
+        .pid;
+    let records = Records::open(&host.dir);
+    let record = records.get(&id).expect("written as it changed");
+    assert_eq!(record.cwd.as_deref(), Some(Path::new("/work")));
+    assert_eq!(record.shell.map(|shell| shell.pid), Some(pid));
+
+    assert_eq!(
+        hook(&host, &id, "claude", event("SessionEnd")),
+        Outcome::Noted
+    );
+    assert_eq!(agent_of(&mut client, &id), None, "the session ended");
+    assert!(Records::open(&host.dir).get(&id).is_none());
+}
+
+#[test]
+fn an_event_for_a_terminal_the_host_does_not_hold_is_refused() {
+    let host = Host::start();
+    let outcome = hook(
+        &host,
+        &TerminalId("t99".into()),
+        "claude",
+        json!({ "hook_event_name": "Stop" }),
+    );
+    assert!(matches!(outcome, Outcome::Undelivered(_)), "{outcome:?}");
+    assert_eq!(Records::open(&host.dir).all().count(), 0);
+}
+
+#[test]
+fn agent_records_outlive_the_host_until_the_terminal_is_closed() {
+    let mut host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    let start = json!({ "session_id": "s-2", "cwd": "/w", "hook_event_name": "SessionStart" });
+    assert_eq!(hook(&host, &id, "claude", start), Outcome::Noted);
+
+    // A crash: the new host holds no terminal, but the record is still there
+    // for a resume to be decided from.
+    host.kill();
+    host.restart();
+    let mut client = host.client();
+    assert!(client.list().iter().all(|info| info.id != id));
+    assert_eq!(
+        Records::open(&host.dir)
+            .get(&id)
+            .and_then(|record| record.session_id.clone()),
+        Some("s-2".into())
+    );
+
+    // Closing the gone terminal is how the app forgets its record.
+    client.send(Request::Close { id: id.clone() });
+    assert_eq!(client.error(), ErrorCode::UnknownTerminal);
+    assert!(Records::open(&host.dir).get(&id).is_none());
+}
+
+#[test]
+fn closing_a_terminal_or_a_new_shell_under_its_id_retires_its_record() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    let stop = json!({ "session_id": "s-3", "hook_event_name": "Stop" });
+    assert_eq!(hook(&host, &id, "codex", stop.clone()), Outcome::Noted);
+    client.send(Request::Close { id: id.clone() });
+    assert!(matches!(client.recv(), (Message::Closed { .. }, _)));
+    assert!(Records::open(&host.dir).get(&id).is_none());
+
+    // A record left under the id the next shell will get, as a host that
+    // crashed leaves its terminals' records. The host reads the file when it
+    // starts, so the record is planted between a crash and a restart.
+    let mut host = host;
+    host.kill();
+    let number: u64 = id.0.trim_start_matches('t').parse().unwrap();
+    let left = TerminalId(format!("t{}", number + 1));
+    Records::open(&host.dir)
+        .note(longclaw_terminal_host::records::Event {
+            terminal: left.clone(),
+            agent: Agent::Codex,
+            event: AgentEvent::SessionStart,
+            session_id: Some("old".into()),
+            cwd: None,
+            shell: None,
+        })
+        .unwrap();
+    host.restart();
+    let mut client = host.client();
+    let fresh = client.create_above(None, None, Some(number));
+    assert_eq!(fresh, left);
+    assert!(
+        Records::open(&host.dir).get(&fresh).is_none(),
+        "a new shell has no agent yet"
+    );
+    assert_eq!(agent_of(&mut client, &fresh), None);
 }

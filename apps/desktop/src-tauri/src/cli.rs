@@ -123,9 +123,27 @@ Commands print JSON on stdout. A failure prints the typed error on stderr and
 exits non-zero. --path defaults to the current directory.
 ";
 
+/// Terminals' part of the usage (LC-291a 6.1), only in a build that has them:
+/// a release build does not, and its help does not mention them.
+#[cfg(feature = "terminals")]
+const TERMINALS_USAGE: &str = "
+TERMINALS
+  terminal agent-event --agent claude|codex|grok|gemini|antigravity [<JSON>]
+                    An agent's hook: tell the LongClaw terminal it runs in
+                    what the agent did, from the hook's JSON on standard input
+                    (or, for Codex's notify, its last argument). Outside a
+                    LongClaw terminal it does nothing. It prints nothing and
+                    always exits 0, so it never gets in an agent's way.
+";
+
 /// The entry point `src/bin/longclaw.rs` calls.
 pub fn run() -> ExitCode {
     let arguments: Vec<String> = env::args().skip(1).collect();
+    if let [terminal, event, rest @ ..] = arguments.as_slice() {
+        if terminal == "terminal" && event == "agent-event" {
+            return agent_event(rest);
+        }
+    }
     match dispatch(&arguments) {
         Ok(Some(value)) => {
             println!("{}", render(&value));
@@ -133,6 +151,8 @@ pub fn run() -> ExitCode {
         }
         Ok(None) => {
             print!("{USAGE}");
+            #[cfg(feature = "terminals")]
+            print!("{TERMINALS_USAGE}");
             ExitCode::SUCCESS
         }
         Err(error) => {
@@ -140,6 +160,43 @@ pub fn run() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// `terminal agent-event` (LC-291a 6.1), the command every agent's hook
+/// runs: never JSON on standard output and never a failing exit, since an
+/// agent reads both (`longclaw_terminal_host::hook`). Only a mistake in how it
+/// was called — the installer's to fix — is said, on standard error.
+///
+/// Without the `terminals` feature there is no LongClaw terminal for it to be
+/// in, so it does what it does outside one: nothing.
+fn agent_event(arguments: &[String]) -> ExitCode {
+    #[cfg(feature = "terminals")]
+    {
+        use std::io::{IsTerminal, Read};
+
+        use longclaw_terminal_host::hook::{self, Outcome, MAX_INPUT};
+
+        let outcome = hook::run(
+            arguments,
+            |name| env::var(name).ok(),
+            || {
+                let stdin = std::io::stdin();
+                // A person at a prompt is not a hook: do not wait on them.
+                if stdin.is_terminal() {
+                    return None;
+                }
+                let mut bytes = Vec::new();
+                stdin.lock().take(MAX_INPUT).read_to_end(&mut bytes).ok()?;
+                Some(bytes)
+            },
+        );
+        if let Outcome::Usage(message) = outcome {
+            eprintln!("longclaw terminal agent-event: {message}");
+        }
+    }
+    #[cfg(not(feature = "terminals"))]
+    let _ = arguments;
+    ExitCode::SUCCESS
 }
 
 fn render(value: &Value) -> String {

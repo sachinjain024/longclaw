@@ -1,0 +1,475 @@
+//! Agent records (LC-291a 6.1, spec § Status and § Agent session ids).
+//!
+//! An agent's hook reports to the host, through `longclaw terminal
+//! agent-event`, what the agent on a terminal just did. The host keeps one
+//! record per terminal: which agent, its session id, the folder the session
+//! started in, the shell it ran under, and its status (_working_, _done_,
+//! _needs you_). The host keeps them, not the app, because agents start and
+//! stop while the app is closed.
+//!
+//! Every change is written to `agents.json` in the host's state folder at
+//! once and atomically — a sibling file, synced, renamed over the old one —
+//! so the records outlive the host: a crash, a handover (the new host reads
+//! the file the old one wrote) and a logout or reboot. A record whose shell is
+//! gone is what a resume (6.3) is decided from, so nothing here retires a
+//! record because its shell ended; only the session's end, the terminal being
+//! closed, or a new shell taking its id does.
+//!
+//! The status lives in the record too, so it survives a handover with it.
+
+use std::collections::BTreeMap;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Write};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::process::ProcessIdentity;
+use crate::protocol::{Agent, AgentEvent, AgentState, AgentStatus, TerminalId};
+
+/// The records' file, in the host's state folder.
+pub const FILE: &str = "agents.json";
+
+/// Where an unreadable records file is moved, so it is kept for a person to
+/// look at rather than written over.
+pub const INVALID: &str = "agents.invalid.json";
+
+/// The document's version. A change to its shape raises it.
+const VERSION: u32 = 1;
+
+/// The longest session id kept. Every agent's is a UUID or close to one; a
+/// longer one is not an id, and is not written into a resume command.
+pub const SESSION_ID_CHARS: usize = 256;
+
+/// One terminal's agent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentRecord {
+    pub terminal: TerminalId,
+    pub agent: Agent,
+    /// What a resume names. `None` until an event carries one, and always
+    /// for an agent that cannot be resumed by id.
+    #[serde(default)]
+    pub session_id: Option<String>,
+    /// The session's working folder: a resume runs there.
+    #[serde(default)]
+    pub cwd: Option<PathBuf>,
+    #[serde(default)]
+    pub status: Option<AgentStatus>,
+    /// The shell the agent ran under, so a later host can tell whether it is
+    /// still there: a resume is only ever for a terminal whose shell is gone.
+    #[serde(default)]
+    pub shell: Option<ProcessIdentity>,
+}
+
+impl AgentRecord {
+    /// The record as `terminals` lists it.
+    pub fn state(&self) -> AgentState {
+        AgentState {
+            agent: self.agent,
+            status: self.status,
+            session_id: self.session_id.clone(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Document {
+    version: u32,
+    records: Vec<AgentRecord>,
+}
+
+/// One event, as the host notes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Event {
+    pub terminal: TerminalId,
+    pub agent: Agent,
+    pub event: AgentEvent,
+    pub session_id: Option<String>,
+    pub cwd: Option<PathBuf>,
+    /// The terminal's shell now.
+    pub shell: Option<ProcessIdentity>,
+}
+
+/// Every terminal's agent record, kept in memory and on disk.
+#[derive(Debug)]
+pub struct Records {
+    folder: PathBuf,
+    records: BTreeMap<TerminalId, AgentRecord>,
+}
+
+impl Records {
+    /// The records in `folder`, or none when there are none yet. A file that
+    /// cannot be read as records is moved aside to [`INVALID`] and the host
+    /// starts with none, saying so on its log.
+    pub fn open(folder: &Path) -> Records {
+        let path = folder.join(FILE);
+        let records = match fs::read(&path) {
+            Ok(bytes) => match serde_json::from_slice::<Document>(&bytes) {
+                Ok(document) if document.version == VERSION => document
+                    .records
+                    .into_iter()
+                    .map(|record| (record.terminal.clone(), record))
+                    .collect(),
+                outcome => {
+                    let why = match outcome {
+                        Ok(document) => format!("version {}", document.version),
+                        Err(error) => error.to_string(),
+                    };
+                    eprintln!(
+                        "longclaw-terminal-host: {} is not agent records ({why}); moved to {INVALID}",
+                        path.display()
+                    );
+                    let _ = fs::rename(&path, folder.join(INVALID));
+                    BTreeMap::new()
+                }
+            },
+            Err(_) => BTreeMap::new(),
+        };
+        Records {
+            folder: folder.to_path_buf(),
+            records,
+        }
+    }
+
+    pub fn get(&self, terminal: &TerminalId) -> Option<&AgentRecord> {
+        self.records.get(terminal)
+    }
+
+    pub fn all(&self) -> impl Iterator<Item = &AgentRecord> {
+        self.records.values()
+    }
+
+    /// Note what an agent's hook reported, and write the records if that
+    /// changed them.
+    ///
+    /// - `sessionStart` records the session, in place of any record before it.
+    /// - `sessionEnd` retires the record, unless it names another agent or
+    ///   another session: a session that ended is not the one recorded.
+    /// - `working`, `done` and `needsYou` set the status, recording the agent
+    ///   first if no record names it — the hook may have been added mid-session,
+    ///   and a status catches up on the next event.
+    ///
+    /// The memory is changed even when the write fails, so the status is
+    /// still listed; the error says the disk is behind.
+    pub fn note(&mut self, event: Event) -> io::Result<()> {
+        let Event {
+            terminal,
+            agent,
+            event,
+            session_id,
+            cwd,
+            shell,
+        } = event;
+        let session_id = session_id
+            .filter(|_| agent.resumable())
+            .filter(|id| !id.is_empty() && id.chars().count() <= SESSION_ID_CHARS);
+        let before = self.records.get(&terminal).cloned();
+        let current = before.as_ref().filter(|record| record.agent == agent);
+        let after = match event {
+            AgentEvent::SessionStart => Some(AgentRecord {
+                terminal: terminal.clone(),
+                agent,
+                session_id,
+                cwd,
+                status: None,
+                shell,
+            }),
+            AgentEvent::SessionEnd => {
+                let other_session = matches!(
+                    (current.and_then(|record| record.session_id.as_ref()), &session_id),
+                    (Some(recorded), Some(ended)) if recorded != ended
+                );
+                if current.is_none() || other_session {
+                    before.clone()
+                } else {
+                    None
+                }
+            }
+            AgentEvent::Working | AgentEvent::Done | AgentEvent::NeedsYou => {
+                let status = match event {
+                    AgentEvent::Working => AgentStatus::Working,
+                    AgentEvent::Done => AgentStatus::Done,
+                    _ => AgentStatus::NeedsYou,
+                };
+                let mut record = current.cloned().unwrap_or_else(|| AgentRecord {
+                    terminal: terminal.clone(),
+                    agent,
+                    session_id: None,
+                    cwd: None,
+                    status: None,
+                    shell,
+                });
+                record.status = Some(status);
+                // The latest event's session is the one running.
+                if session_id.is_some() {
+                    record.session_id = session_id;
+                }
+                if record.cwd.is_none() {
+                    record.cwd = cwd;
+                }
+                if record.shell.is_none() {
+                    record.shell = shell;
+                }
+                Some(record)
+            }
+        };
+        if after == before {
+            return Ok(());
+        }
+        match after {
+            Some(record) => self.records.insert(terminal, record),
+            None => self.records.remove(&terminal),
+        };
+        self.save()
+    }
+
+    /// Forget terminal `terminal`'s record: it was closed, or a new shell has
+    /// its id.
+    pub fn retire(&mut self, terminal: &TerminalId) -> io::Result<()> {
+        if self.records.remove(terminal).is_some() {
+            self.save()
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Write every record, atomically: a sibling file, synced, renamed over
+    /// the old one, and the folder synced so the rename is kept.
+    fn save(&self) -> io::Result<()> {
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&self.folder)?;
+        let document = Document {
+            version: VERSION,
+            records: self.records.values().cloned().collect(),
+        };
+        let bytes = serde_json::to_vec_pretty(&document)?;
+        let partial = self.folder.join(format!(".{FILE}.partial"));
+        {
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(&partial)?;
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+        }
+        fs::rename(&partial, self.folder.join(FILE))?;
+        File::open(&self.folder)?.sync_all()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn folder() -> PathBuf {
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "lcrec-{}-{}",
+            std::process::id(),
+            COUNT.fetch_add(1, Ordering::SeqCst)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        dir
+    }
+
+    fn id(id: &str) -> TerminalId {
+        TerminalId(id.into())
+    }
+
+    fn event(terminal: &str, agent: Agent, event: AgentEvent, session: Option<&str>) -> Event {
+        Event {
+            terminal: id(terminal),
+            agent,
+            event,
+            session_id: session.map(str::to_owned),
+            cwd: Some(PathBuf::from("/p")),
+            shell: Some(ProcessIdentity {
+                pid: 42,
+                start_time: 7,
+            }),
+        }
+    }
+
+    #[test]
+    fn a_session_is_recorded_kept_on_disk_and_retired_at_its_end() {
+        let dir = folder();
+        let mut records = Records::open(&dir);
+        records
+            .note(event(
+                "t1",
+                Agent::Claude,
+                AgentEvent::SessionStart,
+                Some("s1"),
+            ))
+            .unwrap();
+        records
+            .note(event("t1", Agent::Claude, AgentEvent::Working, Some("s1")))
+            .unwrap();
+
+        let reopened = Records::open(&dir);
+        let record = reopened.get(&id("t1")).expect("kept on disk");
+        assert_eq!(record.session_id.as_deref(), Some("s1"));
+        assert_eq!(record.status, Some(AgentStatus::Working));
+        assert_eq!(record.cwd.as_deref(), Some(Path::new("/p")));
+        assert_eq!(record.shell.map(|shell| shell.pid), Some(42));
+
+        records
+            .note(event(
+                "t1",
+                Agent::Claude,
+                AgentEvent::SessionEnd,
+                Some("s1"),
+            ))
+            .unwrap();
+        assert!(records.get(&id("t1")).is_none());
+        assert!(
+            Records::open(&dir).get(&id("t1")).is_none(),
+            "retired on disk too"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn statuses_follow_the_events_and_a_status_without_a_start_records_the_agent() {
+        let dir = folder();
+        let mut records = Records::open(&dir);
+        for (happened, status) in [
+            (AgentEvent::Working, AgentStatus::Working),
+            (AgentEvent::NeedsYou, AgentStatus::NeedsYou),
+            (AgentEvent::Working, AgentStatus::Working),
+            (AgentEvent::Done, AgentStatus::Done),
+        ] {
+            records
+                .note(event("t2", Agent::Codex, happened, Some("c1")))
+                .unwrap();
+            assert_eq!(records.get(&id("t2")).unwrap().status, Some(status));
+        }
+        assert_eq!(
+            records.get(&id("t2")).unwrap().session_id.as_deref(),
+            Some("c1")
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_end_of_another_session_or_agent_retires_nothing() {
+        let dir = folder();
+        let mut records = Records::open(&dir);
+        records
+            .note(event(
+                "t1",
+                Agent::Claude,
+                AgentEvent::SessionStart,
+                Some("new"),
+            ))
+            .unwrap();
+        records
+            .note(event(
+                "t1",
+                Agent::Claude,
+                AgentEvent::SessionEnd,
+                Some("old"),
+            ))
+            .unwrap();
+        records
+            .note(event(
+                "t1",
+                Agent::Grok,
+                AgentEvent::SessionEnd,
+                Some("new"),
+            ))
+            .unwrap();
+        assert_eq!(
+            records.get(&id("t1")).unwrap().session_id.as_deref(),
+            Some("new")
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_agent_that_cannot_be_resumed_keeps_no_session_id() {
+        let dir = folder();
+        let mut records = Records::open(&dir);
+        records
+            .note(event(
+                "t1",
+                Agent::Antigravity,
+                AgentEvent::SessionStart,
+                Some("a1"),
+            ))
+            .unwrap();
+        records
+            .note(event(
+                "t1",
+                Agent::Antigravity,
+                AgentEvent::Done,
+                Some("a1"),
+            ))
+            .unwrap();
+        let record = records.get(&id("t1")).unwrap();
+        assert_eq!(record.session_id, None);
+        assert_eq!(record.status, Some(AgentStatus::Done));
+
+        let long = "x".repeat(SESSION_ID_CHARS + 1);
+        records
+            .note(event(
+                "t2",
+                Agent::Claude,
+                AgentEvent::SessionStart,
+                Some(&long),
+            ))
+            .unwrap();
+        assert_eq!(records.get(&id("t2")).unwrap().session_id, None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn retiring_forgets_a_terminal_and_an_unreadable_file_is_moved_aside() {
+        let dir = folder();
+        let mut records = Records::open(&dir);
+        records
+            .note(event(
+                "t1",
+                Agent::Gemini,
+                AgentEvent::SessionStart,
+                Some("g1"),
+            ))
+            .unwrap();
+        records.retire(&id("t1")).unwrap();
+        assert!(Records::open(&dir).get(&id("t1")).is_none());
+
+        fs::write(dir.join(FILE), b"{ not json").unwrap();
+        let records = Records::open(&dir);
+        assert_eq!(records.all().count(), 0);
+        assert!(!dir.join(FILE).exists());
+        assert_eq!(fs::read(dir.join(INVALID)).unwrap(), b"{ not json");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_file_is_private_and_no_partial_is_left() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = folder();
+        let mut records = Records::open(&dir);
+        records
+            .note(event(
+                "t1",
+                Agent::Claude,
+                AgentEvent::SessionStart,
+                Some("s1"),
+            ))
+            .unwrap();
+        let mode = fs::metadata(dir.join(FILE)).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        assert!(!dir.join(format!(".{FILE}.partial")).exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

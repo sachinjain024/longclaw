@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-17T03:36:34.980Z
+updated_at: 2026-12-17T04:37:29.594Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -518,7 +518,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 4.3a Restart: attach the shown pane first and the hidden ones after its snapshot is drawn, so a relaunch with 20 terminals paints the shown one within 750 ms (alone it painted in 153 ms; beside 19 hidden panes, each parsing a 2.7 MB Channel message and its snapshot on the main thread, about 1.3 s: it tracks the pane count, not the frame rate); confirm with perf:terminal at 60 Hz, as 4.3's run was at 30 Hz in Low Power Mode <!-- longclaw:item=ck_d0b99a40 -->
 - [x] 4.4 Terminals: move the terminal lifecycle out of App.tsx into a useTerminalLifecycle hook (store read and write, reattach, relaunch, lost and stopped shells, restart and close; 3.6–4.2 code, about 376 lines from 4.2 alone), with no change in behaviour, before 5.1 adds splits (deferred from PR #146's review) <!-- longclaw:item=ck_4671a73e -->
 - [x] 5.1 Splits: ⌘D vertical, ⌘⇧D horizontal, row and pane menus, ⌘⌥ arrows between panes, resizable dividers; split layout, sizes and focused pane kept in the TerminalStore (a split layout kind beside 4.1's pane) and restored on launch (moved from 4.1); note a pre-5.1 build moves a store holding splits aside <!-- longclaw:item=ck_401f4b87 -->
-- [ ] 6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only; the host keeps each terminal's agent status (needs you, working, done) from its events and lists it (moved from 3.8) <!-- longclaw:item=ck_269e6b8f -->
+- [x] 6.1 Agents: longclaw terminal agent-event; host stores resume records on disk; Unix socket only; the host keeps each terminal's agent status (needs you, working, done) from its events and lists it (moved from 3.8) <!-- longclaw:item=ck_269e6b8f -->
 - [ ] 6.2 Agents: one hook adapter per agent (Claude Code, Codex, Grok, Gemini CLI; Antigravity status only); install automatically; verify and repair on every launch and on file change (backup, no rewrite of unparseable files, path follows the app); Settings → Agents switches; clean removal; the row and header statuses needs you (filled bell, row outlined and washed in the human accent), working (turning dotted circle) and done (check in a ring), live.needs, and the rail's needs-you badge (moved from 3.8) <!-- longclaw:item=ck_05b350be -->
 - [ ] 6.3 Agents: automatic resume after logout/reboot; the crash banner's Resume {agent}, offered where the host holds a live record for the stopped terminal (moved from 4.2); probe:terminal agent-resume case <!-- longclaw:item=ck_9129f9d1 -->
 - [ ] 7.1 Updates: frozen hello handshake; handover wired into the update flow; failed-handover message <!-- longclaw:item=ck_7ad8c2a6 -->
@@ -2906,4 +2906,22 @@ changes:
     to: "9.2 #149 Consider: before readTerminalStore answers, startShell (terminalLifecycle.ts:231) works out the floor without the stored rows, so a terminal started right after a reboot can get an id the store still names and be merged into a stored row by withStored (terminalStore.ts:376-402); gate new terminal, split and restart on storeLoaded, or include the stored ids in the floor"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1d4d603e
+kind: update
+occurred_at: 2026-12-17T04:37:29.594Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_269e6b8f.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+6.1 built: `longclaw terminal agent-event --agent claude|codex|grok|gemini|antigravity` maps each agent's hook JSON (and Codex's notify argument) into the host's event map and writes one `agentEvent` to the host's Unix socket, printing nothing and always exiting 0; outside a LongClaw terminal it does nothing. The host keeps one agent record per terminal (agent, session id, folder, shell, status) in `agents.json` in its state folder (Application Support for the launchd job), written atomically, and lists each terminal's agent and status in `terminals` (protocol 8). A record is retired by SessionEnd, by closing its terminal (even one the host no longer holds) and by a new shell taking its id, never because its shell ended, so 6.3 can decide a resume from it. The app does not show the status yet (6.2); Antigravity's event names are taken from both the Gemini and Claude families until 6.2 checks them on a real install.
 <!-- /longclaw:event -->

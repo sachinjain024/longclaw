@@ -533,6 +533,17 @@ checklist as a small pie.
   The host stores these records, written atomically, so they survive the app
   being closed and a reboot.
 
+  As built in 6.1: one record per terminal (agent, session id, the session's
+  folder, the shell it ran under, and the status), in `agents.json` in the
+  host's state folder, the job's `~/Library/Application
+  Support/io.longclaw.desktop/terminal-host`. `terminals` lists each
+  terminal's agent and status. A status event with no record before it
+  records the agent, so a hook added mid-session catches up. A record is
+  retired by its session's end, by closing its terminal (even one the host
+  no longer holds, which is how the app forgets a dead one's), and by a new
+  shell given its id; never because its shell ended, since that is what a
+  resume is decided from. Antigravity's records keep no session id.
+
 - **Resume after a reboot.** A resume happens only when the host reports the PTY
   gone with a live record. It runs the agent's resume command in the saved
   working folder and sends the agent nothing. After a crash, resume is offered,
