@@ -319,7 +319,7 @@ mod tests {
 #[tauri::command]
 pub async fn agent_hooks_read(hooks: State<'_, Arc<AgentHooks>>) -> AppResult<Vec<AgentHookRow>> {
     let hooks = hooks.inner().clone();
-    run_off_thread(move || Ok(hooks.check())).await
+    run_off_thread(move || Ok(hooks.repair())).await
 }
 
 /// An agent's switch in Settings → Agents (6.2): on adds its hook, off

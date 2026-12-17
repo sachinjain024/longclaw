@@ -58,6 +58,12 @@ impl Client {
         write_frame(&mut self.stream, &request, format!("{line}\n").as_bytes()).unwrap();
     }
 
+    /// Raw bytes to the terminal, as a key the shell reads: `\x03` is ⌃C.
+    pub fn input(&mut self, id: &TerminalId, bytes: &[u8]) {
+        let request = Request::Input { id: id.clone() };
+        write_frame(&mut self.stream, &request, bytes).unwrap();
+    }
+
     pub fn create(&mut self) -> TerminalId {
         self.create_with(None, None)
     }

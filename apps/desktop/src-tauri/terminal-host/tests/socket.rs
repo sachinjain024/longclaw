@@ -964,6 +964,14 @@ fn a_terminals_agent_status_follows_its_hooks_and_is_listed() {
     let id = client.create();
     let other = client.create();
     assert_eq!(agent_of(&mut client, &id), None, "no hook has reported");
+    // The agent, standing in: something other than the shell in front, as
+    // an agent is while it runs (6.2).
+    let mut typing = host.client();
+    typing.attach(&id);
+    typing.type_line(&id, "sleep 30");
+    listed_when(&host, &id, |info| {
+        info.command.as_deref() == Some("sleep 30")
+    });
 
     let event =
         |name: &str| json!({ "session_id": "s-1", "cwd": "/work", "hook_event_name": name });
@@ -1004,6 +1012,32 @@ fn a_terminals_agent_status_follows_its_hooks_and_is_listed() {
     let record = records.get(&id).expect("written as it changed");
     assert_eq!(record.cwd.as_deref(), Some(Path::new("/work")));
     assert_eq!(record.shell.map(|shell| shell.pid), Some(pid));
+
+    // The agent quits with no session end: once the shell is back in front,
+    // its status is over and nothing that runs next carries it (6.2). The
+    // record, and its session, stay for a resume.
+    typing.input(&id, b"\x03");
+    // Once the shell has the terminal back: listing is what notices.
+    listed_when(&host, &id, |info| {
+        !info.running
+            && info
+                .agent
+                .as_ref()
+                .is_some_and(|agent| agent.status.is_none())
+    });
+    let quiet = agent_of(&mut client, &id).expect("the record stays");
+    assert_eq!(quiet.status, None);
+    assert_eq!(quiet.session_id.as_deref(), Some("s-1"));
+    assert_eq!(Records::open(&host.dir).get(&id).unwrap().status, None);
+    typing.type_line(&id, "sleep 30");
+    listed_when(&host, &id, |info| {
+        info.command.as_deref() == Some("sleep 30")
+    });
+    assert_eq!(
+        agent_of(&mut client, &id).unwrap().status,
+        None,
+        "the next command is not the agent"
+    );
 
     assert_eq!(
         hook(&host, &id, "claude", event("SessionEnd")),

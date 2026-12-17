@@ -17,10 +17,15 @@
 //!   entry from an older copy of the app is found and moved to this one.
 //! - **Checked and repaired** on every launch and whenever the file changes
 //!   while the app runs ([`watch`]): a missing or edited hook is put back,
-//!   duplicates go, a path to an old copy of the app is rewritten. An entry
+//!   duplicates go, and at launch a path to another copy of the app is
+//!   rewritten. While the app runs, another copy's entry is left as it is
+//!   while that copy's `longclaw` is still there, so two copies open at once
+//!   do not rewrite each other's in turn ([`AgentHooks::repair`]). An entry
 //!   that is already right is not rewritten, and a file that is already
 //!   right is not written at all.
-//! - **A backup before each write**, beside the file, as `<file>.longclaw-backup`.
+//! - **A backup before LongClaw's first write**, beside the file, as
+//!   `<file>.longclaw-backup`: the file as the user had it, which a later
+//!   write never replaces with one LongClaw had already edited.
 //! - **A file that is not valid JSON is never rewritten.** It is left alone,
 //!   and Settings → Agents says so; the next check after it is fixed adds the
 //!   hook.
@@ -274,10 +279,22 @@ impl AgentHooks {
         }
     }
 
-    /// Check and repair every agent's hook, and say where each stands.
+    /// Check and repair every agent's hook at launch, and say where each
+    /// stands. A hook pointing at another copy of the app becomes this
+    /// copy's: the app that launched last is the one the path follows.
     pub fn check(&self) -> Vec<AgentHookRow> {
         let switches = self.switches.lock();
-        self.rows(&switches, None)
+        self.rows(&switches, None, Claim::Take)
+    }
+
+    /// Check and repair every agent's hook while the app runs — a settings
+    /// file changed, or the pane opened — and say where each stands. A hook
+    /// pointing at another copy of the app that is still there is left as
+    /// it is: two copies open at once would otherwise rewrite each other's
+    /// hook every time the other wrote it.
+    pub fn repair(&self) -> Vec<AgentHookRow> {
+        let switches = self.switches.lock();
+        self.rows(&switches, None, Claim::Share)
     }
 
     /// Turn `agent`'s switch on or off, add or remove its hook, and say where
@@ -301,7 +318,7 @@ impl AgentHooks {
             AppError::new(ErrorCode::Io, format!("{SWITCHES_ACTION}: {error}"), true)
         })?;
         atomic_write(SWITCHES_ACTION, &self.switches_path, &bytes)?;
-        Ok(self.rows(&switches, Some(agent)))
+        Ok(self.rows(&switches, Some(agent), Claim::Take))
     }
 
     /// The settings files a change to which is worth a check.
@@ -317,7 +334,7 @@ impl AgentHooks {
 
     /// Every row, reconciling each installed agent's file (only `only`'s,
     /// when given: a switch changes one).
-    fn rows(&self, switches: &Switches, only: Option<AgentId>) -> Vec<AgentHookRow> {
+    fn rows(&self, switches: &Switches, only: Option<AgentId>, claim: Claim) -> Vec<AgentHookRow> {
         let mut rows: Vec<AgentHookRow> = ADAPTERS
             .iter()
             .map(|adapter| {
@@ -325,7 +342,7 @@ impl AgentHooks {
                 let outcome = match &self.home {
                     None => Outcome::NotInstalled,
                     Some(home) if only.is_none_or(|agent| agent == adapter.agent) => {
-                        reconcile(adapter, home, self.command.as_deref(), on)
+                        reconcile(adapter, home, self.command.as_deref(), on, claim)
                     }
                     Some(home) => look(adapter, home),
                 };
@@ -355,6 +372,16 @@ impl AgentHooks {
 }
 
 const SWITCHES_ACTION: &str = "Saving the agents' switches";
+
+/// Whose hook a check leaves in a file that holds another copy's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Claim {
+    /// This copy's, in place of any other: at launch, and on a switch.
+    Take,
+    /// Another copy's, while its `longclaw` is still there; this copy's
+    /// otherwise.
+    Share,
+}
 
 /// Whether `adapter`'s agent is installed, and its file readable, without
 /// changing anything.
@@ -409,7 +436,13 @@ fn read(path: &Path) -> Read {
 
 /// Bring `adapter`'s file to what the switch says: LongClaw's hook in it once
 /// when `on`, nowhere in it when off.
-fn reconcile(adapter: &Adapter, home: &Path, command: Option<&str>, on: bool) -> Outcome {
+fn reconcile(
+    adapter: &Adapter,
+    home: &Path,
+    command: Option<&str>,
+    on: bool,
+    claim: Claim,
+) -> Outcome {
     if !installed(adapter, home) {
         return Outcome::NotInstalled;
     }
@@ -421,7 +454,14 @@ fn reconcile(adapter: &Adapter, home: &Path, command: Option<&str>, on: bool) ->
         Read::Document { bytes, json } => (Some(bytes), json),
     };
     let wanted = match (on, command) {
-        (true, Some(command)) => Some(handler(command, adapter.agent)),
+        (true, Some(command)) => {
+            let command = match claim {
+                Claim::Take => None,
+                Claim::Share => other_live_copy(&document, command, adapter.agent),
+            }
+            .unwrap_or_else(|| command.to_owned());
+            Some(handler(&command, adapter.agent))
+        }
         // On, with no `longclaw` to point at: leave whatever is there.
         (true, None) => return Outcome::Kept,
         (false, _) => None,
@@ -457,6 +497,42 @@ fn reconcile(adapter: &Adapter, home: &Path, command: Option<&str>, on: bool) ->
             );
             Outcome::Kept
         }
+    }
+}
+
+/// The hook command, less its `--agent`, of another copy of the app whose
+/// `longclaw` is still there, when `document` holds one for `agent` and does
+/// not hold this copy's (`command`). The first such, in the file's order.
+fn other_live_copy(document: &Json, command: &str, agent: AgentId) -> Option<String> {
+    let suffix = format!(" --agent {}", agent.name());
+    let mut found = Vec::new();
+    commands_in(document, &mut found);
+    let ours: Vec<&str> = found
+        .iter()
+        .filter(|line| is_our_command(line))
+        .filter_map(|line| line.strip_suffix(suffix.as_str()))
+        .collect();
+    if ours.contains(&command) {
+        return None;
+    }
+    ours.into_iter()
+        .find(|base| our_program(base).is_some_and(|program| program.is_file()))
+        .map(str::to_owned)
+}
+
+/// Every hook command anywhere in `document`, in order.
+fn commands_in<'a>(document: &'a Json, found: &mut Vec<&'a str>) {
+    match document {
+        Json::Object(members) => {
+            for (key, value) in members {
+                match (key.as_str(), value) {
+                    ("command", Json::String(command)) => found.push(command),
+                    _ => commands_in(value, found),
+                }
+            }
+        }
+        Json::Array(items) => items.iter().for_each(|item| commands_in(item, found)),
+        _ => {}
     }
 }
 
@@ -632,15 +708,18 @@ fn is_ours(handler: &Json) -> bool {
 /// Whether a hook's command is LongClaw's: a `longclaw` at an absolute path,
 /// from any copy of the app, running `terminal agent-event`.
 pub fn is_our_command(command: &str) -> bool {
+    our_program(command).is_some()
+}
+
+/// The `longclaw` a LongClaw hook command runs, when `command` is one.
+fn our_program(command: &str) -> Option<PathBuf> {
     let command = command.trim_start();
     let (program, rest) = if let Some(quoted) = command.strip_prefix('\'') {
         // Single-quoted as `shell_quote` writes it: `'\''` is a quote.
         let mut program = String::new();
         let mut rest = quoted;
         loop {
-            let Some(end) = rest.find('\'') else {
-                return false;
-            };
+            let end = rest.find('\'')?;
             program.push_str(&rest[..end]);
             rest = &rest[end + 1..];
             match rest.strip_prefix("\\''") {
@@ -653,21 +732,20 @@ pub fn is_our_command(command: &str) -> bool {
         }
         (program, rest)
     } else if let Some(quoted) = command.strip_prefix('"') {
-        let Some(end) = quoted.find('"') else {
-            return false;
-        };
+        let end = quoted.find('"')?;
         (quoted[..end].to_owned(), &quoted[end + 1..])
     } else {
         let end = command.find(char::is_whitespace).unwrap_or(command.len());
         (command[..end].to_owned(), &command[end..])
     };
-    let program = Path::new(&program);
-    program.is_absolute()
+    let program = PathBuf::from(program);
+    let ours = program.is_absolute()
         && program.file_name().is_some_and(|name| name == "longclaw")
         && rest
             .split_whitespace()
             .take(2)
-            .eq(["terminal", "agent-event"])
+            .eq(["terminal", "agent-event"]);
+    ours.then_some(program)
 }
 
 /// `path` as one word of a shell command: as it is when it needs no quoting,
@@ -706,6 +784,11 @@ fn indent_of(bytes: Option<&[u8]>) -> Vec<u8> {
 
 /// Write `document` over `path`: the bytes it held first to the backup,
 /// then a sibling file with the original's permissions, renamed into place.
+///
+/// The backup is the file as the user had it before LongClaw edited it, so
+/// it is written only when there is none yet, or when the file holds no
+/// LongClaw hook — the user's own, again, after a switch took LongClaw's
+/// out. A file LongClaw has already edited never replaces it.
 fn write(path: &Path, original: Option<&[u8]>, document: &Json) -> io::Result<()> {
     let parent = path
         .parent()
@@ -722,14 +805,24 @@ fn write(path: &Path, original: Option<&[u8]>, document: &Json) -> io::Result<()
         // The backup may hold what the settings hold — an API key in an
         // `env` — so it is the user's alone.
         let backup = parent.join(format!("{name}{BACKUP_SUFFIX}"));
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&backup)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
+        let users_own = match serde_json::from_slice::<Json>(bytes) {
+            Ok(json) => {
+                let mut found = Vec::new();
+                commands_in(&json, &mut found);
+                !found.iter().any(|command| is_our_command(command))
+            }
+            Err(_) => false,
+        };
+        if users_own || !backup.exists() {
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(&backup)?;
+            file.write_all(bytes)?;
+            file.sync_all()?;
+        }
     }
     let mut bytes = document.to_pretty(&indent_of(original));
     if original.is_none_or(|bytes| bytes.ends_with(b"\n")) {
@@ -792,7 +885,7 @@ pub fn watch(hooks: Arc<AgentHooks>, changed: impl Fn(Vec<AgentHookRow>) + Send 
         let _watcher = watcher;
         while receive.recv().is_ok() {
             while receive.recv_timeout(SETTLE).is_ok() {}
-            changed(hooks.check());
+            changed(hooks.repair());
         }
     });
 }
@@ -1130,6 +1223,83 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    /// Two copies of the app over one home: each launch takes the hook, and
+    /// after that neither copy's checks rewrite the other's (review #152).
+    #[test]
+    fn two_copies_open_at_once_settle_rather_than_rewrite_each_other() {
+        let f = fixture(&[".claude"]);
+        let before = "{\n  \"model\": \"opus\"\n}\n";
+        f.put(".claude/settings.json", before);
+        let apps = tempfile::tempdir().unwrap();
+        let copy = |name: &str| {
+            let path = apps.path().join(name).join("longclaw");
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "").unwrap();
+            path.to_str().unwrap().to_owned()
+        };
+        let (a, b) = (copy("A.app"), copy("B.app"));
+        let (first, second) = (f.hooks(&a), f.hooks(&b));
+        let command = || {
+            f.json(".claude/settings.json")["hooks"]["Stop"][0]["hooks"][0]["command"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        first.check();
+        second.check();
+        assert!(command().starts_with(&b), "the last launch takes it");
+        let settled = f.text(".claude/settings.json");
+        let path = f.home.join(".claude/settings.json");
+        let written = fs::metadata(&path).unwrap().modified().unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        // Each copy's watcher hears the other's write: no copy answers it.
+        for _ in 0..3 {
+            first.repair();
+            second.repair();
+        }
+        assert_eq!(f.text(".claude/settings.json"), settled);
+        assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), written);
+        // A hook taken out is put back as the copy that was there had it.
+        f.put(".claude/settings.json", before);
+        first.repair();
+        assert!(command().starts_with(&a), "no other copy's to keep");
+        // Once a copy is gone, its entry is a stale one and is replaced.
+        fs::remove_file(&a).unwrap();
+        second.repair();
+        assert!(command().starts_with(&b));
+        // Through all of it, the backup is the file as the user had it.
+        assert_eq!(
+            fs::read_to_string(f.home.join(".claude/settings.json.longclaw-backup")).unwrap(),
+            before
+        );
+    }
+
+    #[test]
+    fn the_backup_keeps_the_users_file_and_not_one_longclaw_edited() {
+        let f = fixture(&[".claude"]);
+        let backup = f.home.join(".claude/settings.json.longclaw-backup");
+        let users = "{ \"model\": \"opus\" }\n";
+        f.put(".claude/settings.json", users);
+        f.hooks(LONGCLAW).check();
+        assert_eq!(fs::read_to_string(&backup).unwrap(), users);
+        // A hook moved to another copy, and an edit of the user's beside it:
+        // each is a write over a file LongClaw had already edited.
+        f.hooks("/Applications/Other.app/Contents/MacOS/longclaw")
+            .check();
+        let mut edited = f.json(".claude/settings.json");
+        edited["hooks"]["Stop"] = json!([]);
+        f.put(".claude/settings.json", &edited.to_string());
+        f.hooks(LONGCLAW).check();
+        assert_eq!(fs::read_to_string(&backup).unwrap(), users);
+        // Switched off, the file is the user's own again; a later switch on
+        // backs that up.
+        let hooks = f.hooks(LONGCLAW);
+        hooks.set(AgentId::Claude, false).unwrap();
+        let own = f.text(".claude/settings.json");
+        hooks.set(AgentId::Claude, true).unwrap();
+        assert_eq!(fs::read_to_string(&backup).unwrap(), own);
     }
 
     #[test]

@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-17T05:25:32.948Z
+updated_at: 2026-12-17T05:37:35.218Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -532,6 +532,10 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 10.1 #151 Optional: agentEvent checks the terminal under the terminals lock, drops it, then takes records, so a close landing in the gap retires the record and the event writes it back for a terminal that no longer exists; ids only rise, so nothing ever removes it, and it is the shape 6.3 resumes from (record present, shell gone); hold the terminals guard while noting, or re-check the terminal under the records lock (terminal-host/src/host.rs:541) <!-- longclaw:item=ck_3603f69c -->
 - [ ] 10.2 #151 Optional: any fs::read error on agents.json is treated as no records yet, not only NotFound, so a file that exists but cannot be read (EACCES, EIO) is replaced by the next save and every record is lost; match on ErrorKind::NotFound and move anything else aside (or refuse to save), as the parse-failure path does (terminal-host/src/records.rs:128) <!-- longclaw:item=ck_3a7fc768 -->
 - [ ] 10.3 #151 Consider: Claude Code's Notification carries a notification_type (permission prompt, idle prompt, auth success, elicitation), and an idle reminder after Stop flips a finished turn back to needs you; filter by notification_type as for Gemini, or register the hook with a matcher in 6.2; and if an agent runs its SessionEnd hook when its shell is hung up at logout, the record is retired before the reboot it should survive; check on a real install before 6.3 relies on it (terminal-host/src/hook.rs:89) <!-- longclaw:item=ck_36e54308 -->
+- [ ] 10.4 #152 Optional: npm run dev installs hooks into the developer's real home pointing at a worktree's target/debug/longclaw (apps/desktop/src-tauri/src/terminal/hooks.rs:250 for_this_app); gate installation in debug builds behind an env opt-in, or install only from an .app bundle <!-- longclaw:item=ck_df2825c0 -->
+- [ ] 10.5 #152 Optional: whether Grok runs user-level Claude Code hooks is unverified, and reports_on refuses a Claude event when the foreground is node …/grok or bun … (docs/specs/LC-291a-terminals.md:594, terminal-host/src/protocol.rs reports_on); verify on a real install before the flag lifts <!-- longclaw:item=ck_e78d6ae6 -->
+- [ ] 10.6 #152 Consider: after a permission is approved the bell stays until Stop (apps/desktop/src-tauri/src/terminal/hooks.rs:119 event lists, terminal-host/src/hook.rs); register a tool-use event (PreToolUse/PostToolUse, Gemini BeforeTool) mapped to working <!-- longclaw:item=ck_434c4116 -->
+- [ ] 10.7 #152 Nit: settings.agents.switch.aria says "Resume Antigravity…" though Antigravity cannot be resumed (apps/desktop/src/AgentsPane.tsx:51); add a copy-deck .status variant for status-only agents <!-- longclaw:item=ck_c86d7c4b -->
 
 ## Ticket References
 
@@ -2964,4 +2968,64 @@ changes:
 ### Claude Code updated this ticket
 
 6.2 built behind the terminals flag. One hook adapter per agent (Claude Code, Codex, Grok, Gemini CLI; Antigravity status only), installed automatically into each installed agent's own settings file, checked and repaired on every launch and when the file changes (merge keeping order and indentation, backup beside the file, unparseable files left alone and said in Settings, the path follows the app, symlinks written through). Settings → Agents lists every agent with its switch; turning one off removes only LongClaw's lines and stays off. terminal_list carries each terminal's agent; the row and header show needs you (filled bell, row outlined and washed in the human accent), working (turning dotted circle) and done (check in a ring), only while something runs on the terminal; live.needs is announced politely; the rail's tile counts the project's agents that need you. The host ignores an event from one agent's hook while another agent is in the foreground (Grok running Claude Code's hooks). Codex's needs you is PermissionRequest (it has no Notification); Antigravity's events were checked against its hooks reference: SessionStart, PreInvocation, Stop, camelCase. a11y:audit A19 walks it by keyboard. Decisions in the spec's § Agents, as built in 6.2.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2663d69a
+kind: update
+occurred_at: 2026-12-17T05:37:35.136Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_df2825c0.added
+    to: "10.4 #152 Optional: npm run dev installs hooks into the developer's real home pointing at a worktree's target/debug/longclaw (apps/desktop/src-tauri/src/terminal/hooks.rs:250 for_this_app); gate installation in debug builds behind an env opt-in, or install only from an .app bundle"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f6abe921
+kind: update
+occurred_at: 2026-12-17T05:37:35.166Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_e78d6ae6.added
+    to: "10.5 #152 Optional: whether Grok runs user-level Claude Code hooks is unverified, and reports_on refuses a Claude event when the foreground is node …/grok or bun … (docs/specs/LC-291a-terminals.md:594, terminal-host/src/protocol.rs reports_on); verify on a real install before the flag lifts"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_46f2d64a
+kind: update
+occurred_at: 2026-12-17T05:37:35.192Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_434c4116.added
+    to: "10.6 #152 Consider: after a permission is approved the bell stays until Stop (apps/desktop/src-tauri/src/terminal/hooks.rs:119 event lists, terminal-host/src/hook.rs); register a tool-use event (PreToolUse/PostToolUse, Gemini BeforeTool) mapped to working"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f5380c0d
+kind: update
+occurred_at: 2026-12-17T05:37:35.218Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c86d7c4b.added
+    to: "10.7 #152 Nit: settings.agents.switch.aria says \"Resume Antigravity…\" though Antigravity cannot be resumed (apps/desktop/src/AgentsPane.tsx:51); add a copy-deck .status variant for status-only agents"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->

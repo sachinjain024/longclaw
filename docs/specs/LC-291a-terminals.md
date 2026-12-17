@@ -633,8 +633,14 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
   `~/.gemini`. Cursor is listed by `~/.cursor`. A folder that appears while the
   app runs is hooked at the next launch.
 - **The file** keeps its keys in their order and its indentation. The bytes it
-  held are saved beside it as `<file>.longclaw-backup` (mode 0600) before each
-  write, and a symlinked file is written through its link. Turning a switch off
+  held are saved beside it as `<file>.longclaw-backup` (mode 0600) before
+  LongClaw's first write; a later write replaces the backup only when the file
+  held no LongClaw hook, so it stays the user's own file. A symlinked file is
+  written through its link.
+- **Two copies of the app.** A launch points the hooks at its own `longclaw`.
+  While a copy runs, its checks (a file change, the pane opening) leave another
+  copy's hook alone while that copy's `longclaw` is still there, so two copies
+  open at once do not rewrite each other's hook in turn. Turning a switch off
   drops a group, an event or `hooks` that held only LongClaw's command; Grok's
   `longclaw.json` is deleted. A file whose `hooks` is not an object is treated
   as unreadable. Gemini CLI accepts comments in its settings, which plain JSON
@@ -644,9 +650,10 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
   foreground process is a different agent's command, so LongClaw's Claude Code
   hook firing inside Grok is not taken as Claude Code. A foreground it cannot
   name (a shell, `node`) says nothing against the hook.
-- **A status is shown only while something runs on the terminal**, so an agent
-  that quit without a session end (Codex's `exit`, Antigravity) leaves no mark
-  on the prompt after it. The record stays for 6.3. A split terminal's row
+- **A status ends when the shell is back in front.** The host drops a record's
+  status once its terminal's shell is the foreground again, so an agent that
+  quit without a session end (Codex's `exit`, Antigravity) marks neither the
+  prompt nor the next command. The record and its session stay for 6.3. A split terminal's row
   shows the bell when any of its panes needs you, and the rail counts panes.
 
 ### Layout and interaction

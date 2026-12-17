@@ -483,14 +483,26 @@ impl Host {
                 self.terminal(&id)?.resize(valid(size)?)?;
             }
             Request::List => {
-                let mut terminals: Vec<TerminalInfo> = self
-                    .terminals
-                    .lock()
-                    .unwrap()
-                    .values()
-                    .map(|terminal| terminal.info())
-                    .collect();
-                let records = self.records.lock().unwrap();
+                let (mut terminals, at_prompt): (Vec<TerminalInfo>, Vec<TerminalId>) = {
+                    let held = self.terminals.lock().unwrap();
+                    let infos = held.values().map(|terminal| terminal.info()).collect();
+                    let at_prompt = held
+                        .values()
+                        .filter(|terminal| terminal.shell_in_front())
+                        .map(|terminal| terminal.id.clone())
+                        .collect();
+                    (infos, at_prompt)
+                };
+                let mut records = self.records.lock().unwrap();
+                // A shell back in front of its agent: the agent's status is
+                // over (6.2), whatever its hook last said.
+                for id in &at_prompt {
+                    if let Err(error) = records.quiet(id) {
+                        eprintln!(
+                            "longclaw-terminal-host: the agent records were not saved: {error}"
+                        );
+                    }
+                }
                 for info in &mut terminals {
                     info.agent = records.get(&info.id).map(records::AgentRecord::state);
                 }
@@ -910,6 +922,13 @@ impl Terminal {
         state.term.resize(size);
         state.size = size;
         pty::resize(&self.master, size).map_err(|error| io_error(&self.id, "resize", error))
+    }
+
+    /// Whether the shell itself is in the foreground: at its prompt, with
+    /// any job it started finished or in the background.
+    fn shell_in_front(&self) -> bool {
+        self.state.lock().unwrap().exit.is_none()
+            && foreground::group(&self.master) == Some(self.shell.pid as libc::pid_t)
     }
 
     /// The command line of the process in the foreground now, while the
