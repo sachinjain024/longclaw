@@ -8414,6 +8414,34 @@ html.theme-transition *::after {
   font-size: var(--lc-type-small-size);
 }
 
+/* After an update whose handover failed (LC-291a 7.1; scene H): said once,
+   under the project column, from the prototype's .app-notice. The region is
+   always there, so a notice put into it is announced; empty, the negative
+   margin gives back the panel's gap, so it takes no room. */
+.handover-region {
+  display: grid;
+  margin-top: calc(-1 * var(--lc-space-5));
+}
+
+.handover-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lc-space-2) var(--lc-space-3);
+  margin-top: var(--lc-space-5);
+  border: 1px solid var(--lc-warn-border);
+  border-radius: var(--lc-radius-control);
+  padding: 8px 12px;
+  color: var(--lc-warn-ink);
+  background: var(--lc-warn-surface);
+  font-size: var(--lc-type-small-size);
+}
+
+.handover-notice-text {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
 /* A note rather than a warning: the reattach after launch (LC-291a 4.1). */
 .term-banner.info {
   border-color: var(--lc-line);

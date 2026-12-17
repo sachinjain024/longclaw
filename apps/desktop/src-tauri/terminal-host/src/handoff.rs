@@ -30,10 +30,9 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::hello::{say_hello, HANDOFF_SINCE};
 use crate::process::ProcessIdentity;
-use crate::protocol::{
-    read_frame, write_frame, Message, Request, Size, TerminalId, PROTOCOL_VERSION,
-};
+use crate::protocol::{read_frame, write_frame, Request, Size, TerminalId};
 
 /// The marker byte that carries a terminal's descriptor.
 const SESSION: u8 = b'S';
@@ -209,25 +208,12 @@ pub fn receive(socket: &Path) -> io::Result<Option<Vec<Adoption>>> {
     stream.set_read_timeout(Some(PATIENCE))?;
     stream.set_write_timeout(Some(PATIENCE))?;
 
-    write_frame(
-        &mut stream,
-        &Request::Hello {
-            protocol_version: PROTOCOL_VERSION,
-        },
-        b"",
-    )?;
-    match next_message(&mut stream)? {
-        Message::Hello {
-            protocol_version, ..
-        } if protocol_version >= 2 => {}
-        Message::Hello {
-            protocol_version, ..
-        } => {
-            return Err(io::Error::other(format!(
-                "the running host speaks protocol {protocol_version}, which has no handoff"
-            )))
-        }
-        other => return Err(unexpected(&other)),
+    let hello = say_hello(&mut stream)?;
+    if hello.protocol_version < HANDOFF_SINCE {
+        return Err(io::Error::other(format!(
+            "the running host speaks protocol {}, which has no handoff",
+            hello.protocol_version
+        )));
     }
 
     write_frame(&mut stream, &Request::Handoff, b"")?;
@@ -244,6 +230,9 @@ pub fn receive(socket: &Path) -> io::Result<Option<Vec<Adoption>>> {
         if sabotage("exit-after-first") {
             std::process::exit(1);
         }
+        if sabotage("fail-after-first") {
+            return Err(io::Error::other("the handoff was broken on purpose"));
+        }
         write_frame(
             &mut stream,
             &Request::Adopted {
@@ -259,20 +248,6 @@ pub fn receive(socket: &Path) -> io::Result<Option<Vec<Adoption>>> {
     }
     write_frame(&mut stream, &Request::Received, b"")?;
     Ok(Some(adopted))
-}
-
-fn next_message(stream: &mut UnixStream) -> io::Result<Message> {
-    read_frame(stream)?
-        .ok_or_else(closed)?
-        .decode()
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
-}
-
-fn unexpected(message: &Message) -> io::Error {
-    io::Error::new(
-        io::ErrorKind::InvalidData,
-        format!("the running host answered {message:?}"),
-    )
 }
 
 fn closed() -> io::Error {

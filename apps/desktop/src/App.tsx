@@ -73,6 +73,7 @@ import { quitStopLines, type RunningLine } from "./terminalClose";
 import {
   CloseTerminalConfirm,
   QuitAndStopConfirm,
+  RestartTerminalsConfirm,
 } from "./TerminalCloseDialogs";
 import {
   isCloseChord,
@@ -476,6 +477,8 @@ export function App() {
       closedCount,
       needsCount,
       needsSaid,
+      handoverFailed,
+      restartingHost,
     },
     shells: {
       reattaching,
@@ -500,6 +503,9 @@ export function App() {
       restartLive,
       paneLost,
       showLog,
+      requestRestartTerminals,
+      cancelRestartTerminals,
+      confirmRestartTerminals,
       removalTerminals,
       stopProjectTerminals,
       requestClose,
@@ -2879,6 +2885,9 @@ export function App() {
               onCloseTerminal={requestClose}
               onRestartTerminal={restartTerminal}
               onSplitTerminal={(id, direction) => splitTerminal(direction, id)}
+              onRestartTerminals={
+                handoverFailed ? requestRestartTerminals : undefined
+              }
               // Beside its terminal when the window can dock it; below the
               // floor the ticket opens on Board, as ⌘K opens one.
               onOpenTicket={(id, key) => {
@@ -3589,6 +3598,15 @@ export function App() {
             pane={closing.pane}
             onCancel={cancelClose}
             onConfirm={confirmClose}
+          />
+        )}
+        {/* Restart Terminals, after an update whose handover failed
+          (LC-291a 7.1). */}
+        {TERMINALS && restartingHost && (
+          <RestartTerminalsConfirm
+            restarting={restartingHost === "restarting"}
+            onCancel={cancelRestartTerminals}
+            onConfirm={confirmRestartTerminals}
           />
         )}
         {TERMINALS && quitStop && (

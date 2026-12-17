@@ -3,7 +3,8 @@
 //! host client that fills it (`client.rs`), the commands over both
 //! (`commands.rs`), the native menu's Close Window and Quit and Stop All
 //! Terminals (`menu.rs`), the per-machine layout the app reopens with
-//! (`store.rs`), the agents' hooks (`hooks.rs`, 6.2), and the rule a link
+//! (`store.rs`), the agents' hooks (`hooks.rs`, 6.2), the host's launchd jobs
+//! and an update's handover between them (`launchd.rs`, 7.1), and the rule a link
 //! must pass to be opened. The webview
 //! never opens a socket (spec § Modules, the host client).
 
@@ -11,6 +12,7 @@ pub mod client;
 pub mod commands;
 pub mod hooks;
 mod json;
+pub mod launchd;
 #[cfg(target_os = "macos")]
 pub mod menu;
 pub mod store;
@@ -224,7 +226,7 @@ mod json_contract_tests {
     fn json_contract_terminal_errors() {
         use longclaw_terminal_host::protocol::TerminalId;
 
-        use super::client::{not_attached, other_version, reconnecting};
+        use super::client::{handover_failed, not_attached, other_version, reconnecting};
 
         let fixture: Value =
             serde_json::from_str(include_str!("../tests/fixtures/ipc-contract.json"))
@@ -232,6 +234,7 @@ mod json_contract_tests {
         for (name, error) in [
             ("reconnecting", reconnecting()),
             ("otherVersion", other_version(1)),
+            ("handoverFailed", handover_failed(8)),
             ("notAttached", not_attached(&TerminalId("t1".to_owned()))),
             ("linkRefused", super::link_to_open("file:///x").unwrap_err()),
         ] {

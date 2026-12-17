@@ -10,9 +10,13 @@
 //!   on with no tick lost or repeated between the snapshot and the stream.
 //!
 //! - **launchd** (checklist 2.4): the host as the LaunchAgent the app loads,
-//!   in this user's real `gui` domain under a label of the probe's own. A host
+//!   in this user's real `gui` domain under labels of the probe's own. A host
 //!   killed with `SIGKILL` is restarted; a host that exits 0 after a handover
 //!   stays down, and the shell it handed over survives the job's host going.
+//!   The receiver is loaded as the app's update loads it (7.1): a second job,
+//!   under the other label, in receive mode. launchd then says the old job's
+//!   host has ended, and unloading the old job leaves the new one and the
+//!   shell running.
 //!   The two halves vouch for each other: "stays down" means something only
 //!   because the same run saw the job restart a crash. Logging out cannot be
 //!   driven from a test, so the case checks the job is in `gui/<uid>`, the
@@ -257,19 +261,17 @@ fn handover() -> Vec<String> {
     checks.0
 }
 
-/// The job, loaded under the probe's own label, and everything it made.
+/// The jobs, loaded under the probe's own two labels, and everything they
+/// made.
 struct Loaded {
-    label: String,
+    labels: Vec<String>,
     root: PathBuf,
-    others: Vec<Child>,
 }
 
 impl Drop for Loaded {
     fn drop(&mut self) {
-        let _ = agent::bootout(&self.label);
-        for other in &mut self.others {
-            let _ = other.kill();
-            let _ = other.wait();
+        for label in &self.labels {
+            let _ = agent::bootout(label);
         }
         let _ = std::fs::remove_dir_all(&self.root);
     }
@@ -281,14 +283,15 @@ fn launchd() -> Vec<String> {
     let root = std::env::temp_dir().join(format!("lctpa-{}", std::process::id()));
     let dir = root.join("h");
     let socket = dir.join(SOCKET);
-    let mut loaded = Loaded {
-        label: format!("{}.probe-{}", agent::LABEL, std::process::id()),
+    let label = format!("{}.probe-{}", agent::LABEL, std::process::id());
+    let alternate = format!("{label}.alternate");
+    let _loaded = Loaded {
+        labels: vec![label.clone(), alternate.clone()],
         root: root.clone(),
-        others: Vec::new(),
     };
     let program = agent::install(&build, &root.join("bin")).unwrap();
     let job = Job {
-        label: loaded.label.clone(),
+        label: label.clone(),
         dir: Some(dir.clone()),
         shell: Some(PathBuf::from("/bin/sh")),
         // Short, so the case can tell "stays down" from "not restarted yet".
@@ -305,6 +308,10 @@ fn launchd() -> Vec<String> {
     checks.check(
         description.contains(&format!("domain = {}", agent::domain())),
         "the job is in the login session's domain, which ends at logout",
+    );
+    checks.check(
+        agent::program_in(&description).as_deref() == Some(job.program.as_path()),
+        "launchd names the copy the job runs, which pruning keeps",
     );
     let first = agent::running_pid(&job.label);
     checks.check(
@@ -333,9 +340,13 @@ fn launchd() -> Vec<String> {
     let pid = client.list().into_iter().find(|t| t.id == id).unwrap().pid;
     let shell = ProcessIdentity::of(pid).expect("the shell is running");
 
-    loaded
-        .others
-        .push(host(&build, &dir).arg("--receive").spawn().unwrap());
+    // An update (7.1): this build's host is loaded under the other label, in
+    // receive mode, as the app loads it, and takes the terminal over.
+    let receiver = Job {
+        label: alternate.clone(),
+        ..job.clone()
+    };
+    agent::bootstrap(&receiver, &root.join("alternate.plist")).unwrap();
     let stopped = eventually(TIMEOUT, || agent::running_pid(&job.label).is_none());
     checks.check(stopped, "the job's host exited after handing over");
     // Three throttle intervals: long enough for a restart, had one been due.
@@ -352,7 +363,25 @@ fn launchd() -> Vec<String> {
         .list()
         .into_iter()
         .any(|t| t.id == id && t.pid == pid && !t.exited);
-    checks.check(adopted, "the new host has the terminal");
+    checks.check(adopted, "the other label's job has the terminal");
+    let description = agent::describe(&job.label).unwrap_or_default();
+    checks.check(
+        agent::has_ended(&description),
+        "launchd says the old job's host has ended, so unloading it ends nothing",
+    );
+    let receiving = agent::running_pid(&alternate);
+    agent::bootout(&job.label).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    checks.check(
+        receiving.is_some()
+            && agent::running_pid(&alternate) == receiving
+            && shell.is_alive()
+            && Client::connect(&socket)
+                .list()
+                .into_iter()
+                .any(|t| t.id == id && !t.exited),
+        "unloading the old job leaves the new one's host and the shell running",
+    );
     checks.0
 }
 
