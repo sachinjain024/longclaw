@@ -24,7 +24,7 @@
  *   npm run a11y:audit                 # rows A1–A9, over the release build's sidebar
  *   npm run a11y:audit -- --only=A3    # one row while it is being written
  *   npm run a11y:audit -- --self-test  # break the build, expect the rows to fail
- *   npm run a11y:audit:terminals       # A10–A20, over a build with the terminals flag on
+ *   npm run a11y:audit:terminals       # A10–A22, over a build with the terminals flag on
  */
 
 import { mkdirSync } from "node:fs";
@@ -56,13 +56,13 @@ const TICKETS = Number(argument("tickets", "600"));
  * The npm script builds and runs in one environment, so the variable that
  * turned the flag on for `vite build` is the one read here. A flag-on build
  * has the rail where A2 and A8 walk the Starred and Local rows, so it runs its
- * own rows, A10 to A21, and a flag-off build runs the rest.
+ * own rows, A10 to A22, and a flag-off build runs the rest.
  */
 const TERMINALS_BUILD = process.env.LONGCLAW_TERMINALS === "1";
 const ONLY = argument(
   "only",
   TERMINALS_BUILD
-    ? "A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21"
+    ? "A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21,A22"
     : "A1,A2,A3,A4,A5,A6,A7,A8,A9",
 ).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
@@ -4229,6 +4229,117 @@ async function auditAgents(browser) {
   }
 }
 
+/* ---------- A22: Settings beside the rail (LC-291a 7.2b) ---------- */
+
+/**
+ * Whether a control the keyboard reaches is the thing drawn where it stands
+ * (WCAG 2.4.11). The rail adds a column to the shell, and Settings was still
+ * placed in the third, which is the board's once the rail is there: it drew
+ * in the board's cell and the board, later in the shell, took every click. No
+ * row before this one could see it, because focus and keys reach a covered
+ * control just the same; `elementFromPoint` is a question about layout, not
+ * pointer input, so asking it keeps this audit keyboard-only.
+ *
+ * Settings is opened as A19 opens it, then each nav tab and the Updates
+ * section's *Check now* — the control `audit:network` has to press — must be
+ * the topmost element at its own centre. The self-test puts the panel back in
+ * the third column.
+ */
+const NOT_OBSCURED =
+  "WCAG 2.4.11 Focus Not Obscured — a focused control is not hidden by other content";
+
+/** The controls under `scope` that something else is drawn over, by name. */
+const obscured = (page, scope) =>
+  page.evaluate((css) => {
+    const controls = [
+      ...document.querySelectorAll(
+        `${css} button, ${css} input, ${css} [role="tab"]`,
+      ),
+    ].filter((control) => control.getBoundingClientRect().width > 0);
+    const covered = controls.filter((control) => {
+      const box = control.getBoundingClientRect();
+      const top = document.elementFromPoint(
+        box.x + box.width / 2,
+        box.y + box.height / 2,
+      );
+      return !top || !(top === control || control.contains(top));
+    });
+    const name = (element) =>
+      (element.getAttribute("aria-label") || element.textContent || "")
+        .trim()
+        .slice(0, 30) || element.tagName.toLowerCase();
+    return { total: controls.length, covered: covered.map(name) };
+  }, scope);
+
+async function auditSettingsBesideRail(browser) {
+  row("A22", "Settings beside the rail is drawn on top of what it covers");
+  const { context, page } = await board(browser, {
+    // `update` so the Updates section draws *Check now* (`stubs/core.ts`).
+    query: { projects: "3", terminals: "1", update: "uptodate" },
+    selfTest: (target) =>
+      target.addStyleTag({
+        content: ".app-shell .settings-panel { grid-area: 1 / 3 !important; }",
+      }),
+  });
+  try {
+    await page.keyboard.press("Control+Tab");
+    await settle(page);
+    const gear = await tabTo(page, (at) => at.label === "Project settings");
+    await page.keyboard.press("Enter");
+    await settle(page);
+    const all = await tabTo(
+      page,
+      (at) => at.text.startsWith("All settings"),
+      12,
+      "ArrowDown",
+    );
+    await page.keyboard.press("Enter");
+    await settle(page);
+    const opened = await obscured(page, ".settings-panel");
+    check(
+      "Settings opens beside the rail, and none of its controls is drawn under the board",
+      gear.found &&
+        all.found &&
+        (await visible(page, ".settings-panel")) &&
+        opened.total > 0 &&
+        opened.covered.length === 0,
+      `gear=${gear.found} all=${all.found} controls=${opened.total} covered=${opened.covered.length}` +
+        (opened.covered.length ? `: ${opened.covered.join(", ")}` : ""),
+      NOT_OBSCURED,
+    );
+
+    const nav = await tabTo(page, (at) => at.role === "tab", 12, "Shift+Tab");
+    const updates = await tabTo(
+      page,
+      (at) => at.role === "tab" && at.text === "Updates",
+      14,
+      "ArrowDown",
+    );
+    await settle(page);
+    const checkNow = await tabTo(page, (at) => at.text === "Check now", 12);
+    const where = await page.evaluate(() => {
+      const control = document.activeElement;
+      const box = control.getBoundingClientRect();
+      const top = document.elementFromPoint(
+        box.x + box.width / 2,
+        box.y + box.height / 2,
+      );
+      return {
+        ok: Boolean(top && (top === control || control.contains(top))),
+        top: top ? `${top.tagName.toLowerCase()}.${top.className}` : "nothing",
+      };
+    });
+    check(
+      "Settings → Updates → Check now, focused, is the control drawn where it stands",
+      nav.found && updates.found && checkNow.found && where.ok,
+      `nav=${nav.found} updates=${updates.found} checkNow=${checkNow.found} drawn=${where.top}`,
+      NOT_OBSCURED,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 const AUDITS = [
   ["A1", auditLifecycle],
   ["A2", auditFocusOrder],
@@ -4251,6 +4362,7 @@ const AUDITS = [
   ["A19", auditAgents],
   ["A20", auditResume],
   ["A21", auditFailedHandover],
+  ["A22", auditSettingsBesideRail],
 ];
 
 async function main() {
