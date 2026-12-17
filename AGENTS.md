@@ -197,6 +197,11 @@ Before creating the topic branch, agents must:
 3. Update local `main` from `origin/main`.
 4. Create a new topic branch from the updated `main`.
 
+One exception: a `/proj-ship-step` run given `base=<feature-branch>` branches
+each step from that feature branch, freshly pulled from `origin`, and targets
+its PRs there, because earlier steps of a big feature may exist only on it.
+The rest of this section still holds; nothing in that run merges into `main`.
+
 Agents may commit only on topic branches. Agents must not commit directly to `main`. Agents must not merge into `main` unless the user explicitly asks them to do so.
 
 When merging a PR, use **Squash and merge** (`gh pr merge --squash`).

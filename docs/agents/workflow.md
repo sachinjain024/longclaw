@@ -122,12 +122,18 @@ LC-291a's checklist is the model.
 ```
 
 Your session coordinates and writes no code. For each step, a new builder
-subagent branches from an up-to-date `main`, implements only that step, runs
-`npm run verify` and the probes AGENTS.md requires, and opens a PR. A new
+subagent branches from the base branch, freshly pulled (`main`, or a feature
+branch named with `base=`), implements only that step, runs `npm run verify`
+and the probes AGENTS.md requires, and opens a PR against that base. A new
 reviewer subagent runs `proj-review-pr` each round. The builder answers each
-round with `proj-address-pr-review` until a review approves the current head
-with nothing open. Then, once CI is green, the coordinator squash-merges and
-moves on. CONTRIBUTING (_Shipping ticket steps with agents_) and the skill
+round with `proj-address-pr-review`, fixing Critical and Required findings and
+recording Optional, Consider and Nit ones as ticket rows (`6.1 #147
+Optional: …`) to ship together later, until a review approves the current
+head with no Critical or Required finding open. A push after approval that
+only records those rows needs no new review. Then, once CI is green, the
+coordinator squash-merges and moves on; CI that failed only for an
+infrastructure reason does not hold the merge when the local gate passed on
+that head. CONTRIBUTING (_Shipping ticket steps with agents_) and the skill
 itself describe when it stops and asks, and how it watches for a stalled
 subagent.
 

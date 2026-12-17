@@ -143,7 +143,10 @@ context). Give it a self-contained prompt:
 - the job: **start from the base branch, freshly pulled**: `git fetch origin`,
   switch to `<base>`, `git pull --ff-only`, and confirm `HEAD` equals
   `origin/<base>` before branching. Never branch from the previous step's
-  topic branch or from a stale local copy. Create a topic branch in the
+  topic branch or from a stale local copy. When `<base>` is a feature branch,
+  this replaces the project's "branch from updated `main`" rule for this run
+  only (`AGENTS.md`, _Git workflow_, names the exception), because earlier
+  steps may exist only on that branch. Create a topic branch in the
   project's naming style, and implement only this step (use the
   project's `implement`/`tdd` approach if it has one, but skip that skill's own
   review and commit-to-current-branch ending). Then run the full gate, commit
@@ -189,7 +192,8 @@ Each round:
    the user it exists, with its URL and author.
 3. **Exit check.** If the verdict is Approve and no Critical or Required
    finding is open, and every Optional, Consider and Nit finding is recorded
-   on the ticket (see _Deferring the smaller findings_), leave the loop. If
+   (on the ticket, or in your run log when the source has no checklist; see
+   _Deferring the smaller findings_), leave the loop. If
    the approved review left smaller findings not yet recorded, have the
    builder record them first; that push is the one exception to a fresh
    review, as that section says.
@@ -198,8 +202,8 @@ Each round:
    fix every **Critical and Required** finding, unless one is wrong or
    conflicts with the spec or project rules (then Disagree, with evidence).
    Do **not** fix Optional, Consider or Nit findings now: mark each one
-   Defer in the report and record it on the ticket as _Deferring the smaller
-   findings_ says. Then re-run the gate, push, post the report comment, and
+   Defer in the report and record it as _Deferring the smaller findings_
+   says (on the ticket, or, for a source without a checklist, left to you). Then re-run the gate, push, post the report comment, and
    return the new head sha. If the builder can no longer be reached, spawn a new `general-purpose`
    subagent with the same instructions plus the source and step.
 5. **Look for a loop.** Compare this round's findings with earlier rounds'.
@@ -228,13 +232,27 @@ on polish.
   next reviewer sees it was recorded rather than ignored.
 - A finding the builder believes is wrong is still Disagree, with evidence,
   not deferred.
-- A push that does nothing but add these items to the ticket does not need a
-  new review. Before merging on it, check that `git diff <approved-sha>..<head>`
-  touches only the ticket file and only adds unchecked checklist lines. If it
-  touches anything else, it is a new head and needs a new review.
+- A push that does nothing but record these items does not need a new
+  review. Before merging on it, check that `git diff <approved-sha>..<head>`
+  touches only the source ticket's `ticket.md`, and that every changed line is
+  one of the writes the CLI makes for those items and nothing else:
+  - the added unchecked checklist lines, one per deferred finding, with the
+    text the address report names (a `--move-item` places them; it does not
+    change other lines' text or state);
+  - the frontmatter `updated_at` line;
+  - appended `longclaw:event` records under `## Activity` whose changes are
+    only `checklist.<id>.added` (or the move) for those same item ids and
+    texts.
 
-If the source is not a ticket with a checklist, list the deferred findings in
-the final report instead and ask the user where they should be tracked.
+  Any other line, in that file or another, makes it a new head that needs a
+  new review.
+
+If the source is not a ticket with a checklist (an issue, a plan, a spec),
+nothing is pushed for the smaller findings. You record each one in your own
+run log as the round's review names it (severity, finding, `file:line`, PR),
+and the builder's report marks it **Deferred to the coordinator's report**.
+That record counts as recorded for the exit check and the exit gate. The final
+report lists them and asks the user where they should be tracked.
 
 ### 3. Exit gate (coordinator), all of which must hold
 
@@ -243,7 +261,8 @@ the final report instead and ask the user where they should be tracked.
   approved sha plus a ticket-only push as _Deferring the smaller findings_
   allows), is Approve, with no open Critical or Required finding. A Disagree
   that the next review accepted counts as closed, and so does a smaller
-  finding recorded on the ticket.
+  finding recorded on the ticket, or in your run log for a source without a
+  checklist.
 - CI is green on that head. Wait for it with a bounded loop in the
   foreground, for example a Bash call with a 10-minute `timeout` running
   `gh pr checks <n>` every 60 seconds until no check is pending, repeated as
