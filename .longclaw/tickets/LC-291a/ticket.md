@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-17T12:47:05.849Z
+updated_at: 2026-12-17T13:09:26.001Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -566,6 +566,8 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 12.5 #158 Consider: the handover-from-baseline self-test (and handover's) passes on any finding, so a hello-check failure could keep the inversion green if the baseline stopped honouring close-before-send; assert the shell-lost or adoption check specifically (apps/desktop/src-tauri/terminal-host/tests/terminal_probe.rs:780) <!-- longclaw:item=ck_f9fca60d -->
 - [ ] 12.6 #158 Nit: process.argv.includes("--terminals") is repeated where the TERMINALS constant exists or could be hoisted, and the launchctl bootout try/catch is written twice and could be one helper (apps/desktop/perf/network-audit.mjs:172,208,1031-1044,1411-1421) <!-- longclaw:item=ck_f0913d69 -->
 - [ ] 12.7 #158 Nit: two blank lines inside existing lists, unrelated to 7.2 (docs/specs/LC-291a-terminals.md:529,600) <!-- longclaw:item=ck_45c9bc5d -->
+- [ ] 16.1 #162 Optional: two code comments still call copy unapproved that this PR records as approved (apps/desktop/src/terminalClose.ts:136-138 "not yet approved (checklist 7.1a)", apps/desktop/src/TerminalBanner.tsx:13 "for review in 6.3a") <!-- longclaw:item=ck_5058b96e -->
+- [ ] 16.2 #162 Nit: docs/specs/LC-291a-terminals.md:590 runs to ~100 columns where the paragraph wraps at ~76 <!-- longclaw:item=ck_33e575f4 -->
 
 ## Ticket References
 
@@ -3735,4 +3737,21 @@ changes:
 ### Claude Code updated this ticket
 
 4.1a, 4.2a, 11.2: the user approved the copy 2026-12-17 as written for life.store.failed ("Saving your terminals' layout failed for terminals.json. {why}"), life.reboot.shell ("The shell here stopped while LongClaw was closed, so this is a new one."), life.crash's second use, status.stopped.long ("The shell stopped unexpectedly", which does not mention Return) and settings.agents.switch.aria.status ("Show {agent}'s status"), and changed life.crash.log.nohome from "Terminals need a home folder, and macOS did not give one." to "Terminals need a home directory but macOS didn't give anything.", in the deck, the prototype and terminal_show_log. Every deck row once marked not yet approved is now approved; the deck's summary records 2026-12-17 and 167 rows. 10.15: the prototype's life.reboot.agent and life.reboot.shell now match the deck, and its COPY gains life.crash.log.nohome. 12.2: scene H draws Restart Terminals' warning as a second handover case from the life.handover.title, .body and .confirm rows, walked in light and dark. 10.13: the spec's 6.3 resume decision says the line is typed before the profile is read, so a profile that reads stdin takes it.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_cf51c807
+kind: update
+occurred_at: 2026-12-17T13:09:26.001Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_5058b96e.added
+    to: "16.1 #162 Optional: two code comments still call copy unapproved that this PR records as approved (apps/desktop/src/terminalClose.ts:136-138 \"not yet approved (checklist 7.1a)\", apps/desktop/src/TerminalBanner.tsx:13 \"for review in 6.3a\")"
+  - field: checklist.ck_33e575f4.added
+    to: "16.2 #162 Nit: docs/specs/LC-291a-terminals.md:590 runs to ~100 columns where the paragraph wraps at ~76"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
