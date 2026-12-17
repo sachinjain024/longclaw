@@ -49,6 +49,8 @@ export const AGENT_COPY = {
   missing: "Not installed.",
   /** `settings.agents.switch.aria` */
   switchLabel: (agent: string) => `Resume ${agent} and show its status`,
+  /** `settings.agents.switch.aria.status` (Antigravity) */
+  switchLabelStatus: (agent: string) => `Show ${agent}'s status`,
   /** `settings.agents.without` */
   without:
     "Without the hook, an agent comes back as a plain shell after a restart, and its terminal only shows that it is running.",
@@ -106,6 +108,8 @@ function AgentRow(props: {
   const agent = row.agent;
   const on = row.on && row.installed;
   const file = <code>{row.file}</code>;
+  // Antigravity reports its status but cannot be resumed.
+  const statusOnly = agent === "antigravity";
   return (
     <div className="agent-row">
       <h3>{name}</h3>
@@ -115,13 +119,17 @@ function AgentRow(props: {
         className="switch"
         role="switch"
         aria-checked={on}
-        aria-label={AGENT_COPY.switchLabel(name)}
+        aria-label={
+          statusOnly
+            ? AGENT_COPY.switchLabelStatus(name)
+            : AGENT_COPY.switchLabel(name)
+        }
         disabled={!row.installed}
         onClick={() => props.onToggle(agent, !row.on)}
       />
       {row.installed ? (
         <p>
-          {agent === "antigravity" ? AGENT_COPY.doesStatus : AGENT_COPY.does}
+          {statusOnly ? AGENT_COPY.doesStatus : AGENT_COPY.does}
           {on && (
             <>
               <br />

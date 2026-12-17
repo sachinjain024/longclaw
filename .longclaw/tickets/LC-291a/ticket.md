@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-17T06:50:56.199Z
+updated_at: 2026-12-17T07:07:50.829Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -453,6 +453,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `settings.agents.unreadable` | note | An agent whose settings file is not valid JSON | LongClaw can't read {file}, so it has left it alone. Once the file is fixed, LongClaw adds its hook again. | new |
 | `settings.agents.missing` | note | An agent that is not installed | Not installed. | new |
 | `settings.agents.switch.aria` | aria-label | Each switch | Resume {agent} and show its status | new |
+| `settings.agents.switch.aria.status` | aria-label | The switch of an agent that reports its status but cannot be resumed (Antigravity) | Show {agent}'s status | new |
 | `settings.agents.without` | note | Foot of the section | Without the hook, an agent comes back as a plain shell after a restart, and its terminal only shows that it is running. | new |
 | `life.reconnecting` | note | Terminal pane while the app reattaches after launch, and after the host's end of a pane's stream closes until the host says whether it still holds the shell (4.2) | Reconnecting to your terminals… | new |
 | `life.crash` | banner | Top of each pane whose shell died with the terminal host; also, without Show Log, a terminal the host lost while LongClaw was closed whose new shell could not be started (4.2, for review in 4.2a) | This terminal's shell stopped unexpectedly. | new |
@@ -533,18 +534,22 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 10.1 #151 Optional: agentEvent checks the terminal under the terminals lock, drops it, then takes records, so a close landing in the gap retires the record and the event writes it back for a terminal that no longer exists; ids only rise, so nothing ever removes it, and it is the shape 6.3 resumes from (record present, shell gone); hold the terminals guard while noting, or re-check the terminal under the records lock (terminal-host/src/host.rs:541) <!-- longclaw:item=ck_3603f69c -->
 - [ ] 10.2 #151 Optional: any fs::read error on agents.json is treated as no records yet, not only NotFound, so a file that exists but cannot be read (EACCES, EIO) is replaced by the next save and every record is lost; match on ErrorKind::NotFound and move anything else aside (or refuse to save), as the parse-failure path does (terminal-host/src/records.rs:128) <!-- longclaw:item=ck_3a7fc768 -->
 - [ ] 10.3 #151 Consider: Claude Code's Notification carries a notification_type (permission prompt, idle prompt, auth success, elicitation), and an idle reminder after Stop flips a finished turn back to needs you; filter by notification_type as for Gemini, or register the hook with a matcher in 6.2; and if an agent runs its SessionEnd hook when its shell is hung up at logout, the record is retired before the reboot it should survive; check on a real install before 6.3 relies on it (terminal-host/src/hook.rs:89) <!-- longclaw:item=ck_36e54308 -->
-- [ ] 10.4 #152 Optional: npm run dev installs hooks into the developer's real home pointing at a worktree's target/debug/longclaw (apps/desktop/src-tauri/src/terminal/hooks.rs:250 for_this_app); gate installation in debug builds behind an env opt-in, or install only from an .app bundle <!-- longclaw:item=ck_df2825c0 -->
+- [x] 10.4 #152 Optional: npm run dev installs hooks into the developer's real home pointing at a worktree's target/debug/longclaw (apps/desktop/src-tauri/src/terminal/hooks.rs:250 for_this_app); gate installation in debug builds behind an env opt-in, or install only from an .app bundle <!-- longclaw:item=ck_df2825c0 -->
 - [ ] 10.5 #152 Optional: whether Grok runs user-level Claude Code hooks is unverified, and reports_on refuses a Claude event when the foreground is node …/grok or bun … (docs/specs/LC-291a-terminals.md:594, terminal-host/src/protocol.rs reports_on); verify on a real install before the flag lifts <!-- longclaw:item=ck_e78d6ae6 -->
-- [ ] 10.6 #152 Consider: after a permission is approved the bell stays until Stop (apps/desktop/src-tauri/src/terminal/hooks.rs:119 event lists, terminal-host/src/hook.rs); register a tool-use event (PreToolUse/PostToolUse, Gemini BeforeTool) mapped to working <!-- longclaw:item=ck_434c4116 -->
-- [ ] 10.7 #152 Nit: settings.agents.switch.aria says "Resume Antigravity…" though Antigravity cannot be resumed (apps/desktop/src/AgentsPane.tsx:51); add a copy-deck .status variant for status-only agents <!-- longclaw:item=ck_c86d7c4b -->
+- [x] 10.6 #152 Consider: after a permission is approved the bell stays until Stop (apps/desktop/src-tauri/src/terminal/hooks.rs:119 event lists, terminal-host/src/hook.rs); register a tool-use event (PreToolUse/PostToolUse, Gemini BeforeTool) mapped to working <!-- longclaw:item=ck_434c4116 -->
+- [x] 10.7 #152 Nit: settings.agents.switch.aria says "Resume Antigravity…" though Antigravity cannot be resumed (apps/desktop/src/AgentsPane.tsx:51); add a copy-deck .status variant for status-only agents <!-- longclaw:item=ck_c86d7c4b -->
 - [ ] 10.8 #152 Optional: stale status cleared only inside List, so a chained or quickly typed next command keeps the agent's last status (needs-you bell, badge); track the foreground process group per event and drop status when it changes (terminal-host/src/host.rs:500) <!-- longclaw:item=ck_752c47b4 -->
-- [ ] 10.9 #152 Nit: the "Two copies of the app" bullet was spliced into "The file" bullet, so the switch-off sentences sit under the wrong heading (docs/specs/LC-291a-terminals.md:640) <!-- longclaw:item=ck_d180e37b -->
+- [x] 10.9 #152 Nit: the "Two copies of the app" bullet was spliced into "The file" bullet, so the switch-off sentences sit under the wrong heading (docs/specs/LC-291a-terminals.md:640) <!-- longclaw:item=ck_d180e37b -->
 - [ ] 10.10 #153 Optional: a crash the app saw, then ⌘Q without choosing, resumes the agent automatically on relaunch (the stopped terminal goes through the relaunch path with resume), against the spec's "After a crash, resume is offered, not automatic" (docs/specs/LC-291a-terminals.md:549), and life.reboot.agent then says the shell stopped while LongClaw was closed; record it in the spec and 6.3a's decision, or pass resume: false on relaunch for a terminal the store already had as stopped or host-less when the app quit (apps/desktop/src/terminalLifecycle.ts:909) <!-- longclaw:item=ck_a35564d6 -->
 - [ ] 10.11 #153 Consider: resumePane gives no word when Resume {agent} produces a plain shell (the record stopped being live between the banner showing and the press, created.resumed absent); a note, or keeping the banner up (apps/desktop/src/terminalLifecycle.ts:815) <!-- longclaw:item=ck_9a2bc65e -->
 - [ ] 10.12 #153 Consider: resumableTerminals() is asked once, right after the list that found the shells gone, and the host offers a resume only once the old shell's pid and start time are gone (records.rs:85), so a shell still exiting from its SIGHUP at that moment is never offered a resume and nothing asks again; inferred, not reproduced (apps/desktop/src/terminalLifecycle.ts:975) <!-- longclaw:item=ck_e1a59042 -->
 - [ ] 10.13 #153 Nit: the resume line is typed into the PTY before the login shell has read its profile, so a profile that reads stdin (an update prompt, read) would swallow the command; worth one line in the spec's decision list (apps/desktop/src-tauri/terminal-host/src/host.rs:663) <!-- longclaw:item=ck_c9feddf9 -->
 - [ ] 10.14 #153 Nit: Request::Create's parameters are passed one by one through three signatures, two now needing #[allow(clippy::too_many_arguments)], and HostClient::resumable duplicates list's Request::List round trip; a struct, or one list call (apps/desktop/src-tauri/src/terminal/client.rs:152, terminal-host/src/host.rs:631, src-tauri/src/terminal/commands.rs:62) <!-- longclaw:item=ck_bef9c03a -->
 - [ ] 10.15 #153 Nit: the prototype's copy object still has the old life.reboot.agent, and life.reboot.shell at :933 is stale the same way since 4.2; settle both when 6.3a is reviewed (docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html:932) <!-- longclaw:item=ck_a5c8bcb1 -->
+- [ ] 11.1 #154 Optional: the 1 MiB MAX_INPUT cap (terminal-host/src/hook.rs:61-63, read at src/cli.rs:189) now meets tool-event payloads; an oversized one is truncated, fails to parse and is dropped, so the bell stays until Stop; fix the stale "a few hundred bytes" comment and raise the cap or read the event name from a truncated payload, with a test <!-- longclaw:item=ck_221743b0 -->
+- [ ] 11.2 #154 Optional: settings.agents.switch.aria.status was added to the copy deck without updating the deck's summary count or marking it not yet approved (.longclaw/tickets/LC-291a/ticket.md:318, :456); needs the user's copy approval like 4.1a/4.2a before the flag lifts <!-- longclaw:item=ck_6ff029bc -->
+- [ ] 11.3 #154 Consider: any PostToolUse now means working, so a parallel tool finishing while another tool's permission prompt is open clears the bell while the person still has to answer; check on a real install (terminal-host/src/hook.rs:107-108) <!-- longclaw:item=ck_329bbe89 -->
+- [ ] 11.4 #154 FYI: the tool-use hooks have no matcher, so every tool call in every agent session runs the hook (exits at once outside LongClaw, waits up to 1 s inside) (apps/desktop/src-tauri/src/terminal/hooks.rs:130,150,165,183) <!-- longclaw:item=ck_7c067195 -->
 
 ## Ticket References
 
@@ -3127,6 +3132,105 @@ changes:
     to: "10.14 #153 Nit: Request::Create's parameters are passed one by one through three signatures, two now needing #[allow(clippy::too_many_arguments)], and HostClient::resumable duplicates list's Request::List round trip; a struct, or one list call (apps/desktop/src-tauri/src/terminal/client.rs:152, terminal-host/src/host.rs:631, src-tauri/src/terminal/commands.rs:62)"
   - field: checklist.ck_a5c8bcb1.added
     to: "10.15 #153 Nit: the prototype's copy object still has the old life.reboot.agent, and life.reboot.shell at :933 is stale the same way since 4.2; settle both when 6.3a is reviewed (docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html:932)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_80d62c2d
+kind: update
+occurred_at: 2026-12-17T06:56:10.907Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_41db8d4e
+kind: update
+occurred_at: 2026-12-17T06:56:17.894Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_df2825c0.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_434c4116.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_c86d7c4b.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_d180e37b.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2696b485
+kind: update
+occurred_at: 2026-12-17T07:07:50.725Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_221743b0.added
+    to: "11.1 #154 Optional: the 1 MiB MAX_INPUT cap (terminal-host/src/hook.rs:61-63, read at src/cli.rs:189) now meets tool-event payloads; an oversized one is truncated, fails to parse and is dropped, so the bell stays until Stop; fix the stale \"a few hundred bytes\" comment and raise the cap or read the event name from a truncated payload, with a test"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5536f2a6
+kind: update
+occurred_at: 2026-12-17T07:07:50.758Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6ff029bc.added
+    to: "11.2 #154 Optional: settings.agents.switch.aria.status was added to the copy deck without updating the deck's summary count or marking it not yet approved (.longclaw/tickets/LC-291a/ticket.md:318, :456); needs the user's copy approval like 4.1a/4.2a before the flag lifts"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c8542042
+kind: update
+occurred_at: 2026-12-17T07:07:50.795Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_329bbe89.added
+    to: "11.3 #154 Consider: any PostToolUse now means working, so a parallel tool finishing while another tool's permission prompt is open clears the bell while the person still has to answer; check on a real install (terminal-host/src/hook.rs:107-108)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5190f837
+kind: update
+occurred_at: 2026-12-17T07:07:50.829Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_7c067195.added
+    to: "11.4 #154 FYI: the tool-use hooks have no matcher, so every tool call in every agent session runs the hook (exits at once outside LongClaw, waits up to 1 s inside) (apps/desktop/src-tauri/src/terminal/hooks.rs:130,150,165,183)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
