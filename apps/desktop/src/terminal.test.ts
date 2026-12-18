@@ -52,6 +52,22 @@ describe("a pane's output frames (LC-291a)", () => {
     expect(written).toEqual([[27, 91, 50, 74, 36, 32]]);
   });
 
+  it("signals a drawn snapshot only after parsing and fitting it (4.3a)", () => {
+    const { target, calls, draw } = recorder();
+    const player = framePlayer(
+      target,
+      () => calls.push("fit"),
+      () => calls.push("drawn"),
+    );
+    player.fit();
+    player.play(frames.snapshot);
+    expect(calls).not.toContain("drawn");
+    draw();
+    expect(calls.slice(-2)).toEqual(["fit", "drawn"]);
+    player.fit();
+    expect(calls.filter((call) => call === "drawn")).toHaveLength(1);
+  });
+
   it("fits only once the snapshot is drawn, and holds every fit until then", () => {
     const { target, calls, draw } = recorder();
     const player = framePlayer(target, () => calls.push("fit"));

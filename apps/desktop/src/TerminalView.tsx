@@ -155,6 +155,7 @@ export function TerminalView(props: {
   useEffect(() => {
     const element = host.current;
     if (!element) return;
+    const priority = snapshotPriority(element);
     const tokens = tokenReader(element);
     let unmount: (() => void) | undefined;
     let gone = false;
@@ -223,9 +224,10 @@ export function TerminalView(props: {
 
       // Every fit goes through the player, which holds it while a snapshot
       // is drawing at the host's size and fits once it is drawn.
-      const player = framePlayer(term, () => fitAddon.fit());
+      const player = framePlayer(term, () => fitAddon.fit(), priority.drawn);
       const detach = session.attach((frame) => {
         const played = player.play(frame);
+        if (played !== "open") priority.release?.();
         if (played === "exited") {
           term.options.disableStdin = true;
           ended = true;
@@ -234,7 +236,7 @@ export function TerminalView(props: {
           lost = true;
           lostHandler.current?.();
         }
-      });
+      }, priority.after);
       // A tab that is not showing is `display: none`. Fitting it would tell
       // the host the pane is 0×0 and throw away the size it comes back to.
       const fitIfShown = () => {
@@ -270,6 +272,7 @@ export function TerminalView(props: {
 
     return () => {
       gone = true;
+      priority.release?.();
       unmount?.();
       tokens.dispose();
     };
@@ -400,4 +403,30 @@ function tokenReader(element: HTMLElement) {
     },
     dispose: () => probe.remove(),
   };
+}
+
+// All panes in the visible split get a paint before hidden tabs start
+// parsing their Channel messages. Register before waiting for fonts, then
+// read the set in a microtask so the order of sibling effects doesn't matter.
+const painting = new Set<Promise<void>>();
+function snapshotPriority(element: HTMLElement) {
+  if (element.closest("[hidden]")) {
+    return { after: Promise.resolve().then(() => Promise.all(painting)) };
+  }
+
+  let finish!: () => void;
+  const painted = new Promise<void>((done) => (finish = done));
+  painting.add(painted);
+  const release = () => {
+    clearTimeout(timeout);
+    painting.delete(painted);
+    finish();
+  };
+  // An attach can be refused without a frame, or a background window
+  // can stop receiving animation frames. Neither should strand other tabs.
+  const timeout = setTimeout(release, 2000);
+  // xterm queues its own render on an animation frame after parsing.
+  const drawn = () =>
+    requestAnimationFrame(() => requestAnimationFrame(release));
+  return { release, drawn };
 }

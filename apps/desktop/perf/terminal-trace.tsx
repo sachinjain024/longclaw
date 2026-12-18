@@ -78,8 +78,11 @@ const ipcFor = (pane: Pane): TerminalIpc => ({
   invoke(command, args) {
     if (command === "terminal_attach") {
       pane.onFrame = (args.onFrame as { onFrame: Pane["onFrame"] }).onFrame;
-      attached();
-      return attachAnswered;
+      if (pane !== panes[0] && !shownDrawn) earlyHidden++;
+      return snapshotReady.then((text) => {
+        deliver(pane.onFrame!, text);
+        return new Promise<number>((done) => setTimeout(() => done(1), 0));
+      });
     }
     if (command === "terminal_input") {
       const bytes = args.bytes as number[];
@@ -106,16 +109,11 @@ const ipcFor = (pane: Pane): TerminalIpc => ({
   },
 });
 
-/** Every pane's attach waits until all of them have asked, then answers. */
-let asked = 0;
-let answerAll: (attachment: number) => void = () => {};
-const attachAnswered = new Promise<number>((done) => (answerAll = done));
-let allAsked: () => void = () => {};
-const everyoneAsked = new Promise<void>((done) => (allAsked = done));
-const attached = () => {
-  asked += 1;
-  if (asked === PANES) allAsked();
-};
+// Each attach gets its own answer, even if no other pane has asked yet.
+let provideSnapshot!: (text: string) => void;
+const snapshotReady = new Promise<string>((done) => (provideSnapshot = done));
+let shownDrawn = false;
+let earlyHidden = 0;
 
 const sessions = panes.map((pane, index) =>
   terminalSession(
@@ -127,7 +125,6 @@ const sessions = panes.map((pane, index) =>
 
 /** Hand every pane the snapshot and time each one drawing it. */
 async function reattach() {
-  await everyoneAsked;
   const snapshot = new Uint8Array(
     await (await fetch("./terminal-snapshot.bin")).arrayBuffer(),
   );
@@ -139,18 +136,20 @@ async function reattach() {
   const drawn = panes.map(
     (pane) =>
       new Promise<number>((done) => {
-        pane.answered = () => done(performance.now() - started);
+        pane.answered = () => {
+          if (pane === panes[0]) shownDrawn = true;
+          done(performance.now() - started);
+        };
       }),
   );
   // The shown pane, painted: the first frame after it had drawn its model.
   const shown = drawn[0].then(afterPaint).then((at) => at - started);
-  for (const pane of panes) deliver(pane.onFrame!, text);
-  // As in the app, the attach answers once its snapshot is on the Channel.
-  setTimeout(() => answerAll(1), 0);
+  provideSnapshot(text);
   const each = await Promise.all(drawn);
   const shownPainted = await shown;
   for (const pane of panes) pane.answered = undefined;
   return {
+    earlyHidden,
     snapshotBytes: snapshot.length,
     snapshotJsonBytes: text.length,
     each,
