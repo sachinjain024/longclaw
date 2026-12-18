@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::hello::{say_hello, HANDOFF_SINCE};
 use crate::process::ProcessIdentity;
-use crate::protocol::{read_frame, write_frame, Request, Size, TerminalId};
+use crate::protocol::{read_frame, write_frame, Request, Size, TerminalId, PROTOCOL_VERSION};
 
 /// The marker byte that carries a terminal's descriptor.
 const SESSION: u8 = b'S';
@@ -191,7 +191,8 @@ fn received_fd(message: &libc::msghdr) -> Option<OwnedFd> {
 /// On success the old host has been told `received` and is exiting; the
 /// caller claims the endpoint next. On an error nothing was taken: the old
 /// host still holds every PTY, and the descriptors received so far are
-/// dropped.
+/// dropped. A host from a newer build is an error before anything is asked
+/// of it.
 pub fn receive(socket: &Path) -> io::Result<Option<Vec<Adoption>>> {
     let mut stream = match UnixStream::connect(socket) {
         Ok(stream) => stream,
@@ -212,6 +213,14 @@ pub fn receive(socket: &Path) -> io::Result<Option<Vec<Adoption>>> {
     if hello.protocol_version < HANDOFF_SINCE {
         return Err(io::Error::other(format!(
             "the running host speaks protocol {}, which has no handoff",
+            hello.protocol_version
+        )));
+    }
+    // A newer build's host is never handed to this older one: its terminals
+    // stay with it, asked nothing past `hello` (LC-291a 17.2).
+    if hello.protocol_version > PROTOCOL_VERSION {
+        return Err(io::Error::other(format!(
+            "the running host speaks protocol {}, newer than this host's {PROTOCOL_VERSION}",
             hello.protocol_version
         )));
     }
@@ -309,6 +318,49 @@ mod tests {
         let frame = read_frame(&mut right).unwrap().unwrap();
         assert_eq!(frame.payload, b"snapshot");
         assert!(matches!(recv_marker(&right).unwrap(), Marker::End));
+    }
+
+    /// LC-291a 17.2: a newer build's host on the socket is never handed to
+    /// this older one. The receiver says hello, hears the newer version and
+    /// leaves without asking for the handoff, so the newer host keeps every
+    /// terminal.
+    #[test]
+    fn a_newer_host_is_not_asked_for_its_terminals() {
+        use crate::protocol::Message;
+        use std::os::unix::net::UnixListener;
+        let dir = std::env::temp_dir().join(format!("lchandoff-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("socket");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let newer = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let hello = read_frame(&mut stream).unwrap().unwrap();
+            assert!(matches!(
+                hello.decode::<Request>(),
+                Ok(Request::Hello { .. })
+            ));
+            write_frame(
+                &mut stream,
+                &Message::Hello {
+                    protocol_version: PROTOCOL_VERSION + 1,
+                    handoff: false,
+                },
+                b"",
+            )
+            .unwrap();
+            // What the receiver asks next, if anything, before it goes.
+            stream.set_read_timeout(Some(PATIENCE)).unwrap();
+            read_frame(&mut stream)
+                .ok()
+                .flatten()
+                .map(|frame| frame.header)
+        });
+        let refused = receive(&socket);
+        let asked = newer.join().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(asked.is_none(), "the newer host was asked {asked:?}");
+        assert!(refused.is_err(), "a newer host's terminals were received");
     }
 
     #[test]

@@ -124,9 +124,22 @@ impl HostJobs for LaunchOnly {
 }
 
 /// Whether this session has tried to hand over from an older host.
+///
+/// - `NotTried` → a try that succeeds stays `NotTried`. One that fails is
+///   settled by asking the host on the socket its version (`settle`).
+/// - `settle`: a newer build's host → `NotTried`, another version's; this
+///   build's, not handing off → `NotTried`, handed over after all; an older
+///   one → `Failed`; no answer, or this build's still handing off →
+///   `Unsettled`, reconnecting.
+/// - `Unsettled` → the next request that meets an older host only settles
+///   again: it starts no receiver.
+/// - `Failed` → `NotTried` only by _Restart Terminals_, as is `Unsettled`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Handover {
     NotTried,
+    /// A try failed and the host there has not yet said which version it
+    /// is: asked again, never tried again (LC-291a 17.2).
+    Unsettled,
     /// It failed: the older host keeps its terminals, and is not asked again
     /// until _Restart Terminals_.
     Failed,
@@ -624,8 +637,12 @@ impl HostClient {
     /// the outcome here.
     fn hand_over(&self, host_protocol: u32) -> AppResult<()> {
         let mut handover = self.handover.lock().unwrap();
-        if *handover == Handover::Failed {
-            return Err(handover_failed(host_protocol));
+        match *handover {
+            Handover::Failed => return Err(handover_failed(host_protocol)),
+            Handover::Unsettled => {
+                return self.settle(&mut handover, host_protocol, "an earlier try");
+            }
+            Handover::NotTried => {}
         }
         // What `greet` met may be gone by the time the lock is ours: another
         // request handed over, or _Restart Terminals_ retired the older host
@@ -633,20 +650,66 @@ impl HostClient {
         // nothing to hand over, and a receiver started now would race the
         // `launch` of the next greeting, which boots it out (LC-291a 12.1).
         // `connect` greets again, and starts or meets this build's host.
-        // Only a socket proven gone or served by this build says so: a hello
-        // that stalled once proves nothing, and skipping on it would fail
-        // the next greeting with the handover never tried (LC-291a 15.2).
+        // Only a socket proven gone, or a host answering with this build's
+        // version or a newer one, says so: a hello that stalled once proves
+        // nothing, and skipping on it would fail the next greeting with the
+        // handover never tried (LC-291a 15.2).
         if self.nothing_to_hand_over() {
             return Ok(());
         }
         match self.try_hand_over(host_protocol) {
             Ok(()) => Ok(()),
-            Err(why) => {
+            Err(why) => self.settle(&mut handover, host_protocol, &why),
+        }
+    }
+
+    /// After a try that did not see this build's host take over, say what
+    /// happened by who is on the socket now (see [`Handover`]). The receiver
+    /// cannot say why it gave up: launchd's view of its job is all this side
+    /// sees, and it exits 0 whatever happened, since a non-zero exit is
+    /// relaunched (`SuccessfulExit = false`).
+    fn settle(&self, handover: &mut Handover, host_protocol: u32, why: &str) -> AppResult<()> {
+        match self.hello_now() {
+            // A newer build's host, behind a hello that stalled at the
+            // check: the receiver refuses it (`handoff::receive`), so it
+            // keeps its terminals and nothing failed. It is another
+            // version's (LC-291a 17.2).
+            Some(HostHello {
+                protocol_version, ..
+            }) if protocol_version > PROTOCOL_VERSION => {
+                eprintln!("longclaw: no terminal handover from a newer host: {why}");
+                *handover = Handover::NotTried;
+                Err(other_version(protocol_version))
+            }
+            // The receiver took over after the try stopped waiting: handed
+            // over. Failing it would offer _Restart Terminals_, which ends
+            // the shells it now holds.
+            Some(HostHello {
+                protocol_version,
+                handoff: false,
+            }) if protocol_version == PROTOCOL_VERSION => {
+                self.jobs.handed_over();
+                *handover = Handover::NotTried;
+                Ok(())
+            }
+            Some(HostHello {
+                protocol_version, ..
+            }) if protocol_version < PROTOCOL_VERSION => {
                 eprintln!(
                     "longclaw: the terminal handover failed, leaving every terminal on the previous version: {why}"
                 );
                 *handover = Handover::Failed;
                 Err(handover_failed(host_protocol))
+            }
+            // No answer, or this build's host still handing off, proves
+            // nothing: said as a failed handover, its _Restart Terminals_
+            // could end a newer build's shells. Asked again next time.
+            _ => {
+                eprintln!(
+                    "longclaw: the terminal handover did not go through, and the host there has not said which version it is: {why}"
+                );
+                *handover = Handover::Unsettled;
+                Err(reconnecting())
             }
         }
     }
@@ -695,10 +758,12 @@ impl HostClient {
 
     /// Whether the older host `greet` met is no longer there to hand over
     /// from. A host that answers is judged by its version: this build's, or
-    /// a newer one, which is never handed to an older build (see
+    /// a newer one, which is not handed to an older build (see
     /// [`other_version`]), leaves nothing to hand over, and the next
     /// greeting says which. Only a host that did not answer falls back on
-    /// the socket: proven gone, or else tried (LC-291a 15.2).
+    /// the socket: proven gone, or else tried (LC-291a 15.2). A newer host
+    /// behind that stall is tried too, and the receiver refuses it
+    /// (`handoff::receive`), leaving it every terminal (17.2).
     fn nothing_to_hand_over(&self) -> bool {
         match self.hello_now() {
             Some(HostHello {
@@ -1415,6 +1480,14 @@ mod tests {
         dir: &Path,
         answer: impl Fn(u64) -> Option<u32> + Send + Sync + 'static,
     ) -> mpsc::Sender<()> {
+        fake_host_saying(dir, move |nth| answer(nth).map(|version| (version, false)))
+    }
+
+    /// [`fake_host`], whose answer also says whether it is handing off.
+    fn fake_host_saying(
+        dir: &Path,
+        answer: impl Fn(u64) -> Option<(u32, bool)> + Send + Sync + 'static,
+    ) -> mpsc::Sender<()> {
         std::fs::create_dir_all(dir).unwrap();
         let answer = Arc::new(answer);
         let hellos = Arc::new(AtomicU64::new(0));
@@ -1434,13 +1507,13 @@ mod tests {
                         while let Ok(Some(frame)) = read_frame(&mut stream) {
                             if let Ok(Request::Hello { .. }) = frame.decode::<Request>() {
                                 let nth = hellos.fetch_add(1, Ordering::SeqCst);
-                                let Some(protocol_version) = answer(nth) else {
+                                let Some((protocol_version, handoff)) = answer(nth) else {
                                     thread::sleep(ANSWER_PATIENCE + Duration::from_secs(1));
                                     return;
                                 };
                                 let hello = Message::Hello {
                                     protocol_version,
-                                    handoff: false,
+                                    handoff,
                                 };
                                 let _ = write_frame(&mut stream, &hello, b"");
                             }
@@ -1598,6 +1671,172 @@ mod tests {
             asked.lock().unwrap()
         );
         assert_eq!(*client.handover.lock().unwrap(), Handover::NotTried);
+    }
+
+    /// LC-291a 17.2: a newer build's host took the socket and its hello
+    /// stalled once, at the check, so the handover was tried. Its receiver
+    /// refuses the newer host (`handoff::receive`) and ends; the request
+    /// says the host is another version's, as above, and nothing is marked
+    /// failed: no older host kept any terminal.
+    #[test]
+    fn a_newer_host_whose_hello_stalls_once_is_another_version_not_a_failed_handover() {
+        let dir = folder();
+        let host = fake_host(&dir, |nth| match nth {
+            0 => Some(PROTOCOL_VERSION - 1),
+            1 => None,
+            _ => Some(PROTOCOL_VERSION + 1),
+        });
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let jobs = FakeJobs {
+            dir: dir.clone(),
+            // The receiver refuses the newer host and ends.
+            takes_over: false,
+            older: Mutex::new(Some(host)),
+            asked: Arc::clone(&asked),
+            retire_gate: Mutex::new(None),
+        };
+        let client = HostClient::with_jobs(dir, Box::new(jobs));
+        let error = client.list().unwrap_err();
+        assert_eq!(error.code, ErrorCode::UnsupportedVersion);
+        assert_eq!(error.context.get("handover"), None, "{error:?}");
+        assert_eq!(
+            error.context.get("hostProtocol"),
+            Some(&(PROTOCOL_VERSION + 1).to_string())
+        );
+        assert_eq!(*client.handover.lock().unwrap(), Handover::NotTried);
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["start_receiver", "abandon_receiver"]
+        );
+    }
+
+    /// LC-291a 17.2, round 1: the try failed and the hello that asks who is
+    /// there now stalled too. That proves nothing: it is not said as a
+    /// failed handover, whose _Restart Terminals_ would end a newer build's
+    /// shells, but as reconnecting, and the next request finds the newer
+    /// host for what it is.
+    #[test]
+    fn a_failed_try_whose_recheck_stalls_is_not_a_failed_handover() {
+        let dir = folder();
+        // `greet`, the check, and the try's two looks see the older host;
+        // the recheck after it stalls; a newer build's host answers after.
+        let host = fake_host(&dir, |nth| match nth {
+            0..=3 => Some(PROTOCOL_VERSION - 1),
+            4 => None,
+            _ => Some(PROTOCOL_VERSION + 1),
+        });
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let jobs = FakeJobs {
+            dir: dir.clone(),
+            takes_over: false,
+            older: Mutex::new(Some(host)),
+            asked: Arc::clone(&asked),
+            retire_gate: Mutex::new(None),
+        };
+        let client = HostClient::with_jobs(dir, Box::new(jobs));
+        let error = client.list().unwrap_err();
+        assert_eq!(error.code, ErrorCode::Io, "{error:?}");
+        assert!(error.recoverable);
+        assert_eq!(error.context.get("handover"), None);
+        assert_eq!(*client.handover.lock().unwrap(), Handover::Unsettled);
+        let again = client.list().unwrap_err();
+        assert_eq!(again.code, ErrorCode::UnsupportedVersion);
+        assert_eq!(again.context.get("handover"), None);
+        assert_eq!(
+            again.context.get("hostProtocol"),
+            Some(&(PROTOCOL_VERSION + 1).to_string())
+        );
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["start_receiver", "abandon_receiver"]
+        );
+    }
+
+    /// Jobs over a fake host that answers its `nth` hello as `answer`
+    /// says, with a receiver that ends without taking over.
+    fn over_a_host_saying(
+        answer: impl Fn(u64) -> Option<(u32, bool)> + Send + Sync + 'static,
+    ) -> (HostClient, Arc<Mutex<Vec<&'static str>>>) {
+        let dir = folder();
+        let host = fake_host_saying(&dir, answer);
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let jobs = FakeJobs {
+            dir: dir.clone(),
+            takes_over: false,
+            older: Mutex::new(Some(host)),
+            asked: Arc::clone(&asked),
+            retire_gate: Mutex::new(None),
+        };
+        (HostClient::with_jobs(dir, Box::new(jobs)), asked)
+    }
+
+    /// LC-291a 17.2, round 2: an older host that stalls at each recheck.
+    /// The handover is tried once; later requests only ask its version
+    /// again, starting no receiver, and once it answers, older, the
+    /// handover has failed.
+    #[test]
+    fn an_unsettled_handover_is_settled_by_asking_again_not_by_trying_again() {
+        let older = (PROTOCOL_VERSION - 1, false);
+        // The first request's recheck is its 5th hello; the second's, its 7th.
+        let (client, asked) =
+            over_a_host_saying(move |nth| (nth != 4 && nth != 6).then_some(older));
+        for _ in 0..2 {
+            let error = client.list().unwrap_err();
+            assert_eq!(error.code, ErrorCode::Io, "{error:?}");
+            assert_eq!(*client.handover.lock().unwrap(), Handover::Unsettled);
+        }
+        let error = client.list().unwrap_err();
+        assert_eq!(
+            error.context.get("handover").map(String::as_str),
+            Some("failed")
+        );
+        assert_eq!(*client.handover.lock().unwrap(), Handover::Failed);
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["start_receiver", "abandon_receiver"]
+        );
+    }
+
+    /// LC-291a 17.2, round 2: the receiver took over just after the try
+    /// gave up, so the recheck meets this build's host. That is a handover,
+    /// not a failure whose _Restart Terminals_ would end its shells.
+    #[test]
+    fn a_recheck_that_meets_this_versions_host_is_a_handover() {
+        // The check and the try's two looks see the older host.
+        let (client, asked) = over_a_host_saying(|nth| {
+            Some(if nth < 3 {
+                (PROTOCOL_VERSION - 1, false)
+            } else {
+                (PROTOCOL_VERSION, false)
+            })
+        });
+        client.hand_over(PROTOCOL_VERSION - 1).unwrap();
+        assert_eq!(*client.handover.lock().unwrap(), Handover::NotTried);
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["start_receiver", "abandon_receiver", "handed_over"]
+        );
+    }
+
+    /// ...and if this build's host is itself handing off, the answer is
+    /// not in yet: reconnecting, and asked again next time.
+    #[test]
+    fn a_recheck_that_meets_this_versions_host_handing_off_is_unsettled() {
+        let (client, asked) = over_a_host_saying(|nth| {
+            Some(if nth < 3 {
+                (PROTOCOL_VERSION - 1, false)
+            } else {
+                (PROTOCOL_VERSION, true)
+            })
+        });
+        let error = client.hand_over(PROTOCOL_VERSION - 1).unwrap_err();
+        assert_eq!(error.code, ErrorCode::Io, "{error:?}");
+        assert!(error.recoverable);
+        assert_eq!(*client.handover.lock().unwrap(), Handover::Unsettled);
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["start_receiver", "abandon_receiver"]
+        );
     }
 
     #[test]

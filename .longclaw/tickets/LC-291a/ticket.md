@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T10:58:05.830Z
+updated_at: 2026-12-18T11:07:43.957Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -582,16 +582,18 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 15.4 #161 FYI: replace() carries a resumed record onto the new terminal outside the terminals lock, so a Stop in that window can bring the record back, the same race as 10.1 on a narrower path; pre-existing (terminal-host/src/host.rs:681-684) <!-- longclaw:item=ck_91fcd1e7 -->
 - [x] 16.1 #162 Optional: two code comments still call copy unapproved that this PR records as approved (apps/desktop/src/terminalClose.ts:136-138 "not yet approved (checklist 7.1a)", apps/desktop/src/TerminalBanner.tsx:13 "for review in 6.3a") <!-- longclaw:item=ck_5058b96e -->
 - [x] 16.2 #162 Nit: docs/specs/LC-291a-terminals.md:590 runs to ~100 columns where the paragraph wraps at ~76 <!-- longclaw:item=ck_33e575f4 -->
-- [ ] 17.1 #171 FYI: two simultaneous resume requests for the same old terminal both resume the agent in two shells, only one keeping the record; pre-existing, unreachable today since the crash banner offers each record once (terminal-host/src/host.rs, Host::replace) <!-- longclaw:item=ck_54bb3f93 -->
-- [ ] 17.2 #171 Optional: a newer build's host whose hello stalls once is still handed over to an older build — nothing_to_hand_over checks the version only when a hello answers and falls back to probe == Gone on a stall; refuse hello.protocol_version > PROTOCOL_VERSION in handoff::receive (terminal-host/src/handoff.rs:211-217) and soften the 'never' in the doc comment (src/terminal/client.rs:696-708) <!-- longclaw:item=ck_bbeeeeff -->
-- [ ] 17.3 #171 Nit: the comment in hand_over ('Only a socket proven gone or served by this build says so') is stale since a newer host answering also means nothing to hand over (src/terminal/client.rs:636-638) <!-- longclaw:item=ck_9db4ad59 -->
-- [ ] 17.4 #171 Optional: the 14.1 landing's ignore-focus-inside-a-dialog rule is untested (replacing it with false keeps App.rail.test.tsx green) and [role="dialog"] matches every dialog, not just the restart warning; scope it to the warning and add a test that tabs to the warning's Cancel between confirm and answer (apps/desktop/src/App.tsx:556-560) <!-- longclaw:item=ck_1eb085b6 -->
+- [x] 17.1 #171 FYI: two simultaneous resume requests for the same old terminal both resume the agent in two shells, only one keeping the record; pre-existing, unreachable today since the crash banner offers each record once (terminal-host/src/host.rs, Host::replace) <!-- longclaw:item=ck_54bb3f93 -->
+- [x] 17.2 #171 Optional: a newer build's host whose hello stalls once is still handed over to an older build — nothing_to_hand_over checks the version only when a hello answers and falls back to probe == Gone on a stall; refuse hello.protocol_version > PROTOCOL_VERSION in handoff::receive (terminal-host/src/handoff.rs:211-217) and soften the 'never' in the doc comment (src/terminal/client.rs:696-708) <!-- longclaw:item=ck_bbeeeeff -->
+- [x] 17.3 #171 Nit: the comment in hand_over ('Only a socket proven gone or served by this build says so') is stale since a newer host answering also means nothing to hand over (src/terminal/client.rs:636-638) <!-- longclaw:item=ck_9db4ad59 -->
+- [x] 17.4 #171 Optional: the 14.1 landing's ignore-focus-inside-a-dialog rule is untested (replacing it with false keeps App.rail.test.tsx green) and [role="dialog"] matches every dialog, not just the restart warning; scope it to the warning and add a test that tabs to the warning's Cancel between confirm and answer (apps/desktop/src/App.tsx:556-560) <!-- longclaw:item=ck_1eb085b6 -->
 - [ ] 18.1 #175 Consider: audit:network --terminals teardown sleeps a fixed 3s after SIGTERM and never confirms the app exited before booting out the host labels; a future graceful-quit handler slower than 3s would bring back 12.4's race unseen; wait for the child's exit event bounded by 3s and warn when it does not come (apps/desktop/perf/network-audit.mjs:1150-1153) <!-- longclaw:item=ck_87bf6840 -->
 - [ ] 18.2 #175 Nit: assert_shell_lost also passes on the adoption row alone, which fails on receiver regressions unrelated to the staged close-before-send; both quoted runs failed on the shell row, so the assert could require it alone (apps/desktop/src-tauri/terminal-host/tests/terminal_probe.rs:777-782) <!-- longclaw:item=ck_0bcaf9b4 -->
 - [ ] 18.3 #175 FYI: the 12.8 late-judgement loopback row stays loopback with or without the external-only guard, so only the host row tests it; fine as a whole-sample fixture (apps/desktop/perf/network-audit.mjs:699-702) <!-- longclaw:item=ck_97ea763f -->
 - [ ] 19.1 Agents: the running agent's own mark leads the terminal row, the terminal header and the palette's Tabs row, the terminal glyph otherwise (ticket § Agent integration, spec story 52; never built: TerminalList.tsx always draws ›_). Known from the foreground process, with no hook needed, so it shows in a ticket terminal whose name is fixed. Match past an interpreter: codex and gemini run as node …/codex.js and node …/gemini.js, so the first word of argv is node (protocol.rs Agent::of_command reads only that word, so reports_on cannot name them either). One table, easy to extend, per agent: id, display name, the command names and script names that identify it, and its mark as SVG. Start with Claude Code, Codex, Grok, Gemini CLI, Antigravity (agy), Cursor (cursor-agent), OpenCode, MiniMax, DeepSeek, GitHub Copilot CLI, Amp, Aider, Qwen Code, Goose, Crush, Factory Droid and Kiro; check each command name against a real install or its docs. Modelled on Orca, which swaps the row icon for the agent's while it runs <!-- longclaw:item=ck_6b05ecc8 -->
 - [x] 19.2 Agents: npm run dev installs the agent hooks by default, pointed at its own target/debug/longclaw, reversing 10.4's default; LONGCLAW_DEV_AGENT_HOOKS=0 opts out (hooks.rs hook_target, CONTRIBUTING.md, spec § Agents) <!-- longclaw:item=ck_3e3c1aa9 -->
 - [x] 19.3 Terminals: the automatic name is the command alone (zsh, npm run dev), not {dir} · {command}; the folder names a terminal only when there is no command (term.name.auto, terminalNames.ts) <!-- longclaw:item=ck_9df3b679 -->
+- [ ] 20.1 #178 Optional: settle marks the handover Failed when an older host answers handoff: true (still handing off), so after try_hand_over's 30 s timeout Restart Terminals is offered and its retire boots out a receiver mid-adoption; require handoff: false on the Failed arm so (older, handoff: true) is Unsettled, and optionally stay Unsettled while the timed-out receiver has not ended; pre-existing on main (src/terminal/client.rs, HostClient::settle) <!-- longclaw:item=ck_3366b908 -->
+- [ ] 20.2 #178 Nit: a_recheck_that_meets_this_versions_host_is_a_handover drives the receiver-ended-and-abandoned path, where handed_over() is a no-op since abandon_receiver cleared receiving (launchd.rs), not the try-timed-out path the this-version arm exists for; drive the timeout path instead (src/terminal/client.rs tests) <!-- longclaw:item=ck_45f98ce1 -->
 
 ## Ticket References
 
@@ -4573,6 +4575,70 @@ changes:
 <!-- /longclaw:event -->
 
 <!-- longclaw:event
+id: evt_4c854810
+kind: update
+occurred_at: 2026-12-18T10:24:59.065Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_54bb3f93.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8c64a5d7
+kind: update
+occurred_at: 2026-12-18T10:24:59.161Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_bbeeeeff.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b3c49d6d
+kind: update
+occurred_at: 2026-12-18T10:24:59.222Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_9db4ad59.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_0be1a84a
+kind: update
+occurred_at: 2026-12-18T10:24:59.273Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1eb085b6.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
 id: evt_51b8fb3a
 kind: update
 occurred_at: 2026-12-18T10:55:49.796Z
@@ -4683,4 +4749,34 @@ changes:
 ### Claude Code updated this ticket
 
 19.3 at the user's request, 2026-12-18: the 'longclaw · ' prefix takes the sidebar's width and adds nothing, since a project's terminals nearly always sit in the project's own folder. term.name.auto becomes {command}, approved by the user. The deck row, the spec's story 23, copy-guidelines.md's middle-dot example and the prototype's copy object are updated to match. A title still wins over the command, and a given or ticket name is still fixed. Two terminals running the same command now share a name; renaming one tells them apart.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1e47fed6
+kind: update
+occurred_at: 2026-12-18T11:07:43.920Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3366b908.added
+    to: "20.1 #178 Optional: settle marks the handover Failed when an older host answers handoff: true (still handing off), so after try_hand_over's 30 s timeout Restart Terminals is offered and its retire boots out a receiver mid-adoption; require handoff: false on the Failed arm so (older, handoff: true) is Unsettled, and optionally stay Unsettled while the timed-out receiver has not ended; pre-existing on main (src/terminal/client.rs, HostClient::settle)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_568e7779
+kind: update
+occurred_at: 2026-12-18T11:07:43.957Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_45f98ce1.added
+    to: "20.2 #178 Nit: a_recheck_that_meets_this_versions_host_is_a_handover drives the receiver-ended-and-abandoned path, where handed_over() is a no-op since abandon_receiver cleared receiving (launchd.rs), not the try-timed-out path the this-version arm exists for; drive the timeout path instead (src/terminal/client.rs tests)"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->

@@ -17,7 +17,7 @@
 //!
 //! The status lives in the record too, so it survives a handover with it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -150,6 +150,10 @@ pub struct Records {
     /// Why nothing may be saved: the file on disk could not be read and
     /// could not be moved aside, and a save would replace it (10.2).
     held: Option<String>,
+    /// Terminals whose record a new shell is being started in place of
+    /// (6.3), in memory only: the record is that shell's to carry or retire,
+    /// and no other may resume it meanwhile (LC-291a 17.1).
+    claimed: BTreeSet<TerminalId>,
 }
 
 impl Records {
@@ -175,6 +179,7 @@ impl Records {
                             .map(|record| (record.terminal.clone(), record))
                             .collect(),
                         held: None,
+                        claimed: BTreeSet::new(),
                     };
                 }
                 Ok(document) => format!("is not agent records (version {})", document.version),
@@ -185,6 +190,7 @@ impl Records {
                     folder: folder.to_path_buf(),
                     records: BTreeMap::new(),
                     held: None,
+                    claimed: BTreeSet::new(),
                 };
             }
             Err(error) => format!("cannot be read ({error})"),
@@ -214,7 +220,21 @@ impl Records {
             folder: folder.to_path_buf(),
             records: BTreeMap::new(),
             held,
+            claimed: BTreeSet::new(),
         }
+    }
+
+    /// Claim terminal `id`'s place for one new shell (6.3). False when
+    /// another has it already: what is resumed there is resumed once.
+    /// Carrying or retiring the record lets the claim go, as does
+    /// [`Records::release`].
+    pub fn claim(&mut self, id: &TerminalId) -> bool {
+        self.claimed.insert(id.clone())
+    }
+
+    /// Let go of a claim on `id`'s place, its record left as it is.
+    pub fn release(&mut self, id: &TerminalId) {
+        self.claimed.remove(id);
     }
 
     pub fn get(&self, terminal: &TerminalId) -> Option<&AgentRecord> {
@@ -333,6 +353,7 @@ impl Records {
     /// Forget terminal `terminal`'s record: it was closed, or a new shell has
     /// its id.
     pub fn retire(&mut self, terminal: &TerminalId) -> io::Result<()> {
+        self.claimed.remove(terminal);
         if self.records.remove(terminal).is_some() {
             self.save()
         } else {
@@ -350,6 +371,7 @@ impl Records {
         to: &TerminalId,
         shell: Option<ProcessIdentity>,
     ) -> io::Result<()> {
+        self.claimed.remove(from);
         let Some(mut record) = self.records.remove(from) else {
             return Ok(());
         };
