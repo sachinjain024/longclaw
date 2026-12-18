@@ -16,6 +16,7 @@ pub mod terminal;
 pub mod update;
 mod update_plugin;
 mod window_launch;
+mod window_record;
 mod window_state;
 mod zoom;
 
@@ -1178,6 +1179,8 @@ pub fn run() {
             window_launch::build_main(app, &app_data_dir)?;
             Ok(())
         })
+        // Where the window is, written as it moves (LC-279b, D5).
+        .on_window_event(window_record::on_window_event)
         .on_menu_event(|app, event| {
             #[cfg(all(feature = "terminals", target_os = "macos"))]
             terminal::menu::on_menu_event(app, &event);
@@ -1274,6 +1277,13 @@ pub fn run() {
             zoom_app,
             restore_zoom
         ])
-        .run(tauri::generate_context!())
-        .expect("LongClaw desktop should run");
+        .build(tauri::generate_context!())
+        .expect("LongClaw desktop should build")
+        // `Exit` is the one event every way of quitting passes through, ⌘Q
+        // included, so the window's last place is written there (D5).
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                window_record::on_exit(app);
+            }
+        });
 }

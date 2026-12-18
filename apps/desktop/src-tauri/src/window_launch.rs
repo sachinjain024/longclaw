@@ -29,8 +29,9 @@ use std::time::Duration;
 use serde_json::json;
 use tauri::{App, Manager, WebviewWindow, WebviewWindowBuilder};
 
+use crate::window_record::{self, Recording};
 use crate::window_state::{
-    display_from_physical, launch_frame, Display, Frame, Launch, WindowStateStore, MINIMUM_CONTENT,
+    launch_frame, record_for, Display, Frame, Launch, WindowStateStore, MINIMUM_CONTENT,
 };
 
 /// The window's label in `tauri.conf.json`.
@@ -50,8 +51,6 @@ pub fn build_main(app: &mut App, app_data_dir: &Path) -> tauri::Result<()> {
     let displays = displays(app);
     let launch =
         launch_frame(store.record().as_ref(), &displays, MINIMUM_CONTENT).filter(is_a_frame);
-    // The one store 1.3's writes go through.
-    app.manage(store);
 
     let config = app
         .config()
@@ -74,6 +73,11 @@ pub fn build_main(app: &mut App, app_data_dir: &Path) -> tauri::Result<()> {
         });
         match built {
             Ok(window) => {
+                // What the window was built at is what the exit write saves
+                // until it moves (D5), so even a first launch quit untouched
+                // leaves a record.
+                let launched = record_for(launch.frame, launch.title_bar, launch.zoomed, &displays);
+                app.manage(Recording::start(store, launched));
                 show_when_placed(window, launch);
                 return Ok(());
             }
@@ -84,7 +88,9 @@ pub fn build_main(app: &mut App, app_data_dir: &Path) -> tauri::Result<()> {
     }
 
     // D6's default path: the entry as it is, visible, with no position, so
-    // Tauri queues no move.
+    // Tauri queues no move. Its frame is not one this module decided, so
+    // nothing is kept until it moves.
+    app.manage(Recording::start(store, None));
     WebviewWindowBuilder::from_config(app, &config)?.build()?;
     Ok(())
 }
@@ -94,30 +100,7 @@ fn displays(app: &App) -> Vec<Display> {
     let Ok(monitors) = app.available_monitors() else {
         return Vec::new();
     };
-    let primary = app.primary_monitor().ok().flatten();
-    monitors
-        .iter()
-        .map(|monitor| {
-            let main = primary.as_ref().is_some_and(|primary| {
-                primary.name() == monitor.name() && primary.position() == monitor.position()
-            });
-            let position = monitor.position();
-            let size = monitor.size();
-            let area = monitor.work_area();
-            display_from_physical(
-                monitor.name().cloned().unwrap_or_default(),
-                monitor.scale_factor(),
-                (position.x, position.y, size.width, size.height),
-                (
-                    area.position.x,
-                    area.position.y,
-                    area.size.width,
-                    area.size.height,
-                ),
-                main,
-            )
-        })
-        .collect()
+    window_record::displays(monitors, app.primary_monitor().ok().flatten())
 }
 
 /// A decided frame the builder can be given: finite, with a positive size.

@@ -1,11 +1,13 @@
 //! Where the window comes back after a relaunch (LC-279b).
 //!
-//! Two halves, and neither touches Tauri. [`launch_frame`] decides the frame
-//! and whether to zoom from what was saved and the displays connected now (the
-//! spec's D4), and [`record_for`] turns the frame a window reports into the
-//! record that is saved (D3). [`WindowStateStore`] keeps that record in
+//! None of it touches Tauri. [`launch_frame`] decides the frame and whether to
+//! zoom from what was saved and the displays connected now (the spec's D4),
+//! and [`record_for`] turns the frame a window reports into the record that is
+//! saved (D3). [`Recorder`] decides when that record is written (D5), over a
+//! clock its caller passes in. [`WindowStateStore`] keeps the record in
 //! `window-state.json`. Building the window at the frame is the wiring in
-//! `window_launch` (LC-279b 1.2); writing the record as it moves is 1.3's.
+//! `window_launch` (LC-279b 1.2), and feeding the recorder its events and
+//! writing what it hands back is `window_record`'s (1.3).
 //!
 //! **Why a second file, and why Rust reads it.** ADR 0012 says Rust keeps the
 //! preferences document and does not read it. The window frame cannot follow
@@ -24,6 +26,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -254,8 +257,6 @@ pub fn display_from_physical(
 
 /// The record for a window whose outer frame is `outer` (D3), saved against
 /// the display that holds most of it. `None` only with no display at all.
-// Called from 1.3's move, resize and exit writes; until then only the tests.
-#[allow(dead_code)]
 pub fn record_for(
     outer: Frame,
     title_bar: f64,
@@ -329,6 +330,145 @@ fn fit(frame: Frame, area: &Frame, minimum: Size) -> Frame {
     }
 }
 
+/// D5: a move or resize is written this long after the last one, so a drag
+/// writes once and a crash loses at most this much.
+pub const DEBOUNCE: Duration = Duration::from_millis(500);
+
+/// What the window reports at a move or a resize, in logical points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Observed {
+    /// The outer frame, title bar included (D3).
+    pub outer: Frame,
+    /// Outer height minus content height, as measured at this event.
+    pub title_bar: f64,
+    /// AppKit's `isZoomed`.
+    pub zoomed: bool,
+    pub full_screen: bool,
+}
+
+/// When the record is written (D5). It holds the record in memory, updated by
+/// every event it records, and hands back the record to write when one is
+/// due; its caller writes it and says so with [`Recorder::written`]. The clock
+/// is the caller's, so the debounce is tested without sleeping.
+///
+/// - **A move or a resize** of a plain window is due [`DEBOUNCE`] after the
+///   last one.
+/// - **Zoom, un-zoom and entering full screen** are due at once. Full screen
+///   is saved as zoomed (story 4), and both keep the un-zoomed frame.
+/// - **While zoomed or in full screen nothing is recorded**, so neither the
+///   frame the green button returns to nor the title bar (9.22: a full-screen
+///   window has none) is ever taken from a zoomed window.
+/// - **A zoom keeps the frame the window had settled at**, the one a debounce
+///   last went quiet on. AppKit animates a zoom through frames it does not yet
+///   call zoomed; taken as moves, the last of them would be saved as the frame
+///   to return to. A real move less than [`DEBOUNCE`] before a zoom is lost
+///   with them, and the next un-zoom records the frame AppKit returns to.
+/// - **At exit** the record is written if the file is behind it
+///   ([`Recorder::unwritten`]), never read from the window, which may be gone.
+pub struct Recorder {
+    /// The record as of the last event recorded.
+    latest: Option<WindowRecord>,
+    /// The record as of the last time it went quiet: what a zoom keeps.
+    settled: Option<WindowRecord>,
+    /// What the file holds, as far as this process knows.
+    written: Option<WindowRecord>,
+    /// Zoomed or in full screen at the last event.
+    zoomed: bool,
+    /// When the next write is due.
+    due: Option<Instant>,
+    /// The due write is a zoom's or an un-zoom's, which later frames do not
+    /// push back.
+    at_once: bool,
+}
+
+impl Recorder {
+    /// `launched` is the record of the frame the window was built at, zoomed
+    /// if the launch zooms it, and `on_disk` the one the launch read.
+    pub fn new(launched: Option<WindowRecord>, on_disk: Option<WindowRecord>) -> Self {
+        Self {
+            // The window is built un-zoomed and zoomed after (D6), so a zoomed
+            // launch's zoom arrives as a zoom, keeping the launched frame.
+            zoomed: false,
+            settled: launched.clone(),
+            latest: launched,
+            written: on_disk,
+            due: None,
+            at_once: false,
+        }
+    }
+
+    /// A move or a resize, at `now`.
+    pub fn observe(&mut self, seen: Observed, displays: &[Display], now: Instant) {
+        let zoomed = seen.zoomed || seen.full_screen;
+        match (self.zoomed, zoomed) {
+            (false, true) => {
+                if let Some(settled) = &self.settled {
+                    let record = WindowRecord {
+                        zoomed: true,
+                        ..settled.clone()
+                    };
+                    self.settled = Some(record.clone());
+                    self.latest = Some(record);
+                    self.schedule(now, true);
+                }
+            }
+            (true, true) => {}
+            (was_zoomed, false) => {
+                let Some(record) = record_for(seen.outer, seen.title_bar, false, displays) else {
+                    return;
+                };
+                self.latest = Some(record);
+                if was_zoomed {
+                    self.schedule(now, true);
+                } else {
+                    self.schedule(now + DEBOUNCE, false);
+                }
+            }
+        }
+        self.zoomed = zoomed;
+    }
+
+    /// When the next write is due, if one is.
+    pub fn due(&self) -> Option<Instant> {
+        self.due
+    }
+
+    /// The record to write, if one is due by `now` and the file is behind it.
+    /// Taking it clears the due write whether or not the write then succeeds:
+    /// a failed write is dropped, and the exit write tries again.
+    pub fn take_due(&mut self, now: Instant) -> Option<WindowRecord> {
+        if self.due.is_none_or(|due| due > now) {
+            return None;
+        }
+        self.due = None;
+        self.at_once = false;
+        self.settled = self.latest.clone();
+        self.unwritten()
+    }
+
+    /// The record in memory, if the file is behind it: the exit write.
+    pub fn unwritten(&self) -> Option<WindowRecord> {
+        self.latest
+            .as_ref()
+            .filter(|latest| self.written.as_ref() != Some(*latest))
+            .cloned()
+    }
+
+    /// The file now holds `record`.
+    pub fn written(&mut self, record: WindowRecord) {
+        self.written = Some(record);
+    }
+
+    fn schedule(&mut self, at: Instant, at_once: bool) {
+        // A zoom's write still waiting runs first and takes the latest record.
+        if self.at_once && self.due.is_some() {
+            return;
+        }
+        self.due = Some(at);
+        self.at_once = at_once;
+    }
+}
+
 /// The one record, kept in `window-state.json` in the app data folder.
 pub struct WindowStateStore {
     path: PathBuf,
@@ -370,8 +510,6 @@ impl WindowStateStore {
     /// `PreferencesStore::write` holds it, so memory and the file never hold
     /// two different records. A failure is returned, never a panic; D5's
     /// callers drop it.
-    // 1.3's writes call this; until then only the tests.
-    #[allow(dead_code)]
     pub fn write(&self, record: WindowRecord) -> AppResult<()> {
         let mut held = self.record.lock();
         let bytes = serde_json::to_vec_pretty(&record).map_err(|error| {
@@ -846,5 +984,296 @@ mod tests {
         let error = result.unwrap_err();
         assert!(!error.message.contains("ticket"));
         assert_eq!(store.record(), None);
+    }
+
+    // --- D5: when the record is written, over a fake clock ---
+
+    const MS: Duration = Duration::from_millis(1);
+
+    /// A plain window at `outer` on the laptop, title bar measured as `TB`.
+    fn plain(outer: Frame) -> Observed {
+        Observed {
+            outer,
+            title_bar: TB,
+            zoomed: false,
+            full_screen: false,
+        }
+    }
+
+    fn zoomed(outer: Frame) -> Observed {
+        Observed {
+            zoomed: true,
+            ..plain(outer)
+        }
+    }
+
+    fn full_screen(outer: Frame) -> Observed {
+        Observed {
+            full_screen: true,
+            title_bar: 0.0,
+            ..plain(outer)
+        }
+    }
+
+    /// The recorder a launch at `launched` leaves, with `launched` on disk.
+    fn launched_at(launched: Frame, zoomed: bool) -> Recorder {
+        let saved = record(launched, zoomed, &laptop());
+        let mut recorder = Recorder::new(Some(saved.clone()), Some(saved));
+        if zoomed {
+            // The launch's own zoom (D6), which the file already holds.
+            let now = Instant::now();
+            recorder.observe(self::zoomed(laptop().work_area), &[laptop()], now);
+            assert_eq!(recorder.take_due(now), None);
+        }
+        recorder
+    }
+
+    /// What the worker would write at `now`, marked written as a good write
+    /// marks it.
+    fn write_due(recorder: &mut Recorder, now: Instant) -> Option<WindowRecord> {
+        let record = recorder.take_due(now)?;
+        recorder.written(record.clone());
+        Some(record)
+    }
+
+    #[test]
+    fn a_drag_is_written_once_500ms_after_its_last_move() {
+        let t0 = Instant::now();
+        let mut recorder = launched_at(frame(120.0, 80.0, 1100.0, 760.0), false);
+
+        for step in 0..10u32 {
+            let x = 120.0 + f64::from(step) * 10.0;
+            recorder.observe(
+                plain(frame(x, 80.0, 1100.0, 760.0)),
+                &[laptop()],
+                t0 + MS * (step * 50),
+            );
+        }
+        let last = t0 + MS * 450;
+
+        assert_eq!(recorder.due(), Some(last + DEBOUNCE));
+        assert_eq!(write_due(&mut recorder, last + MS * 499), None);
+        let written = write_due(&mut recorder, last + DEBOUNCE).unwrap();
+        assert_eq!(written.frame, frame(210.0, 80.0, 1100.0, 760.0));
+        assert!(!written.zoomed);
+        assert_eq!(recorder.due(), None);
+        assert_eq!(write_due(&mut recorder, last + DEBOUNCE * 4), None);
+    }
+
+    #[test]
+    fn a_resize_reads_the_outer_frame_and_the_measured_title_bar() {
+        let t0 = Instant::now();
+        let mut recorder = launched_at(frame(120.0, 80.0, 1100.0, 760.0), false);
+
+        recorder.observe(plain(frame(120.0, 80.0, 1300.0, 860.0)), &[laptop()], t0);
+
+        let written = write_due(&mut recorder, t0 + DEBOUNCE).unwrap();
+        assert_eq!(written.frame, frame(120.0, 80.0, 1300.0, 860.0));
+        assert_eq!(written.title_bar, TB);
+        assert_eq!(written.display.name, laptop().name);
+    }
+
+    /// A move that ends where the window already was writes nothing.
+    #[test]
+    fn a_frame_the_file_already_holds_is_not_written_again() {
+        let t0 = Instant::now();
+        let at = frame(120.0, 80.0, 1100.0, 760.0);
+        let mut recorder = launched_at(at, false);
+
+        recorder.observe(plain(at), &[laptop()], t0);
+
+        assert_eq!(write_due(&mut recorder, t0 + DEBOUNCE), None);
+        assert_eq!(recorder.unwritten(), None);
+    }
+
+    /// The zoomed skip: a zoom is written at once, with the un-zoomed frame
+    /// the green button returns to, and nothing while zoomed moves that frame.
+    #[test]
+    fn a_zoom_is_written_at_once_and_keeps_the_frame_the_green_button_returns_to() {
+        let t0 = Instant::now();
+        let before = frame(120.0, 80.0, 1100.0, 760.0);
+        let mut recorder = launched_at(before, false);
+
+        recorder.observe(zoomed(laptop().work_area), &[laptop()], t0);
+
+        assert_eq!(recorder.due(), Some(t0));
+        let written = write_due(&mut recorder, t0).unwrap();
+        assert!(written.zoomed);
+        assert_eq!(written.frame, before);
+
+        // Moves and resizes while zoomed are not recorded at all.
+        recorder.observe(zoomed(laptop().work_area), &[laptop()], t0 + MS * 100);
+        recorder.observe(
+            zoomed(frame(0.0, 25.0, 1400.0, 900.0)),
+            &[laptop()],
+            t0 + MS * 200,
+        );
+        assert_eq!(recorder.due(), None);
+        assert_eq!(recorder.unwritten(), None);
+    }
+
+    /// The zoom animates through frames AppKit does not call zoomed; the frame
+    /// kept is the one the window had settled at before them.
+    #[test]
+    fn the_zoom_animation_s_frames_are_not_kept_as_the_un_zoomed_frame() {
+        let t0 = Instant::now();
+        let before = frame(120.0, 80.0, 1100.0, 760.0);
+        let mut recorder = launched_at(before, false);
+
+        recorder.observe(plain(frame(80.0, 60.0, 1250.0, 840.0)), &[laptop()], t0);
+        recorder.observe(
+            plain(frame(40.0, 40.0, 1380.0, 900.0)),
+            &[laptop()],
+            t0 + MS * 16,
+        );
+        recorder.observe(zoomed(laptop().work_area), &[laptop()], t0 + MS * 32);
+
+        let written = write_due(&mut recorder, t0 + MS * 32).unwrap();
+        assert!(written.zoomed);
+        assert_eq!(written.frame, before);
+    }
+
+    #[test]
+    fn an_un_zoom_is_written_at_once_with_the_frame_it_returns_to() {
+        let t0 = Instant::now();
+        let before = frame(120.0, 80.0, 1100.0, 760.0);
+        let mut recorder = launched_at(before, true);
+
+        recorder.observe(plain(before), &[laptop()], t0);
+
+        assert_eq!(recorder.due(), Some(t0));
+        let written = write_due(&mut recorder, t0).unwrap();
+        assert!(!written.zoomed);
+        assert_eq!(written.frame, before);
+    }
+
+    /// An un-zoom's at-once write is not pushed back by the animation frames
+    /// that follow it; it takes the latest of them when it runs.
+    #[test]
+    fn frames_after_an_un_zoom_do_not_delay_its_write() {
+        let t0 = Instant::now();
+        let mut recorder = launched_at(frame(120.0, 80.0, 1100.0, 760.0), true);
+
+        recorder.observe(plain(frame(60.0, 50.0, 1300.0, 850.0)), &[laptop()], t0);
+        recorder.observe(
+            plain(frame(120.0, 80.0, 1100.0, 760.0)),
+            &[laptop()],
+            t0 + MS * 16,
+        );
+
+        assert_eq!(recorder.due(), Some(t0));
+        let written = write_due(&mut recorder, t0 + MS * 16).unwrap();
+        assert_eq!(written.frame, frame(120.0, 80.0, 1100.0, 760.0));
+        assert!(!written.zoomed);
+    }
+
+    /// Full screen is saved as zoomed (story 4), at once, and its frame and
+    /// title bar, which is the whole display with no title bar (9.22), are
+    /// never recorded.
+    #[test]
+    fn full_screen_is_written_at_once_as_zoomed_and_never_measured() {
+        let t0 = Instant::now();
+        let before = frame(120.0, 80.0, 1100.0, 760.0);
+        let mut recorder = launched_at(before, false);
+
+        recorder.observe(full_screen(laptop().frame), &[laptop()], t0);
+        recorder.observe(full_screen(laptop().frame), &[laptop()], t0 + MS * 700);
+
+        let written = write_due(&mut recorder, t0 + MS * 700).unwrap();
+        assert!(written.zoomed);
+        assert_eq!(written.frame, before);
+        assert_eq!(written.title_bar, TB);
+        assert_eq!(recorder.due(), None);
+    }
+
+    /// Leaving full screen back to a plain window is an un-zoom.
+    #[test]
+    fn leaving_full_screen_is_written_at_once() {
+        let t0 = Instant::now();
+        let before = frame(120.0, 80.0, 1100.0, 760.0);
+        let mut recorder = launched_at(before, false);
+        recorder.observe(full_screen(laptop().frame), &[laptop()], t0);
+        write_due(&mut recorder, t0).unwrap();
+
+        recorder.observe(plain(before), &[laptop()], t0 + MS * 900);
+
+        let written = write_due(&mut recorder, t0 + MS * 900).unwrap();
+        assert!(!written.zoomed);
+        assert_eq!(written.frame, before);
+    }
+
+    /// The exit write (D5): from the record in memory, only if the file is
+    /// behind it, so a quit inside the debounce still saves the last move.
+    #[test]
+    fn a_quit_inside_the_debounce_writes_the_last_move() {
+        let t0 = Instant::now();
+        let mut recorder = launched_at(frame(120.0, 80.0, 1100.0, 760.0), false);
+        recorder.observe(plain(frame(300.0, 90.0, 1100.0, 760.0)), &[laptop()], t0);
+
+        let at_exit = recorder.unwritten().unwrap();
+
+        assert_eq!(at_exit.frame, frame(300.0, 90.0, 1100.0, 760.0));
+        recorder.written(at_exit);
+        assert_eq!(recorder.unwritten(), None);
+    }
+
+    /// A zoomed launch's own events, the queued move to the decided frame and
+    /// then the zoom, write nothing when the file already holds that launch.
+    #[test]
+    fn a_zoomed_launch_s_own_move_and_zoom_write_nothing() {
+        let t0 = Instant::now();
+        let at = frame(120.0, 80.0, 1100.0, 760.0);
+        let saved = record(at, true, &laptop());
+        let mut recorder = Recorder::new(Some(saved.clone()), Some(saved));
+
+        recorder.observe(plain(at), &[laptop()], t0);
+        recorder.observe(zoomed(laptop().work_area), &[laptop()], t0 + MS * 20);
+
+        assert_eq!(write_due(&mut recorder, t0 + MS * 20), None);
+        assert_eq!(write_due(&mut recorder, t0 + DEBOUNCE * 2), None);
+        assert_eq!(recorder.unwritten(), None);
+    }
+
+    /// A first launch has nothing on disk; quitting it untouched writes the
+    /// frame it was launched at, zoomed.
+    #[test]
+    fn a_first_launch_quit_untouched_writes_its_launch_frame() {
+        let launch = launch(None, &[laptop()]);
+        let launched = record_for(launch.frame, launch.title_bar, launch.zoomed, &[laptop()]);
+        let recorder = Recorder::new(launched.clone(), None);
+
+        assert_eq!(recorder.unwritten(), launched);
+        assert!(recorder.unwritten().unwrap().zoomed);
+    }
+
+    /// A failed write is dropped, not retried in a loop, and the exit write
+    /// still sees the file behind.
+    #[test]
+    fn a_failed_write_leaves_the_record_unwritten_for_the_exit() {
+        let t0 = Instant::now();
+        let mut recorder = launched_at(frame(120.0, 80.0, 1100.0, 760.0), false);
+        recorder.observe(plain(frame(300.0, 90.0, 1100.0, 760.0)), &[laptop()], t0);
+
+        // The worker takes it and the write fails: `written` is not called.
+        assert!(recorder.take_due(t0 + DEBOUNCE).is_some());
+
+        assert_eq!(recorder.due(), None);
+        assert_eq!(
+            recorder.unwritten().map(|record| record.frame),
+            Some(frame(300.0, 90.0, 1100.0, 760.0))
+        );
+    }
+
+    /// With no display reported there is no record to take; the event is
+    /// dropped rather than saved against nothing.
+    #[test]
+    fn a_move_with_no_display_reported_records_nothing() {
+        let t0 = Instant::now();
+        let mut recorder = launched_at(frame(120.0, 80.0, 1100.0, 760.0), false);
+
+        recorder.observe(plain(frame(300.0, 90.0, 1100.0, 760.0)), &[], t0);
+
+        assert_eq!(recorder.due(), None);
+        assert_eq!(recorder.unwritten(), None);
     }
 }
