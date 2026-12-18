@@ -2,39 +2,48 @@
 format: longclaw.ticket/v1
 id: 2726afe0-4103-4d5f-9ed4-ea8a692a21dc
 key: LC-279b
-title: Open full-screen on first launch, then remember the window's position and size
+title: Restore the window and what was open when the app restarts
 status: todo
 priority: none
 labels:
   - frontend
   - platform
+  - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-10-16T22:54:43.305Z
+updated_at: 2026-12-18T11:46:27.410Z
 ---
 
-LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it. On a large display it starts as a small window that has to be dragged out every launch. Moving or resizing it is forgotten on quit.
+A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
 
-## What to build
+The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, recorded as this ticket's reference. It covers both halves, the acceptance criteria, the edge cases, where the state lives (Application Support, never `.longclaw/`) and the testing approach. The plan steps are added once the spec is reviewed.
 
-- **First launch:** the window fills the screen it opens on, meaning the display's usable area (inside the menu bar and Dock). This is a zoomed window, not a macOS full-screen Space.
-- **Later launches:** the window opens at the position and size it had when the app was last closed, including when that was zoomed.
+## Reported 2026-12-18: what was open is lost
 
-## Acceptance criteria
+1. Open a project and open a ticket, so the ticket panel shows, or open a terminal.
+2. Quit LongClaw and launch it again.
+3. The board shows, and the panel or terminal is closed.
 
-- [ ] With no saved state, the window opens filling the usable area of the main display, never under the menu bar or Dock.
-- [ ] Moving or resizing the window, then quitting and reopening, restores the same position and size.
-- [ ] A window that was zoomed (filling the screen) when quit reopens zoomed. A window that was in a full-screen Space reopens as a normal window filling the screen, not in a new Space. *(Confirm.)*
-- [ ] The state is saved per display. If the saved display is gone (an external monitor unplugged) or the saved frame would be off screen, the window falls back to filling the main display. It never opens off screen or where it can't be reached.
-- [ ] The restored size never goes below the minimum (760×620). A saved size larger than the current display is clamped to it.
-- [ ] The state is saved on quit and on a move or resize (debounced), so a crash or force-quit keeps the last known frame.
-- [ ] Nothing flashes at the default size before jumping to the saved frame: the window is shown only once its frame is set.
-- [ ] Window state lives in app data, not in any project's `.longclaw/` folder. It is per machine, not shared through git.
+**Expected:** the panel or terminal that was open at quit, on the board or list it was opened from. **How often:** not yet confirmed. **Environment:** macOS 15.3.1; build (installed or development, terminals flag) unknown. No screenshot or recording.
 
-## Notes
+## Checklist
 
-- Prior art: LC-238s remembers the ticket panel's width.
-- `tauri-plugin-window-state` covers most of this. Check its off-screen and missing-display handling before relying on it, and check it adds nothing that touches the network.
-- If LC-278f gives dev builds their own app ID, dev and release will remember separate window frames, which is what we want.
+- [ ] A restart reopens the ticket panel that was open at quit, on the board or list it was opened from <!-- longclaw:item=ck_a5ab80dd -->
+- [ ] A restart reopens the terminal that was open at quit <!-- longclaw:item=ck_83b4f0ba -->
+- [ ] If the ticket or terminal is gone, the restart falls back to the board or list with nothing open <!-- longclaw:item=ck_17ab4a90 -->
+
+## Ticket References
+
+<!-- longclaw:reference
+id: ref_92ab336a
+path: docs/specs/LC-279b-restore-the-window-and-what-was-open.md
+added_at: 2026-12-18T11:46:27.410Z
+added_by:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+[LC-279b-restore-the-window-and-what-was-open.md](../../../docs/specs/LC-279b-restore-the-window-and-what-was-open.md)
+<!-- /longclaw:reference -->
 
 ## Activity
 
@@ -48,4 +57,74 @@ actor:
   name: Claude Code
 -->
 ### Claude Code created this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_555ccff6
+kind: update
+occurred_at: 2026-12-18T11:36:18.294Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_a5ab80dd.added
+    to: A restart reopens the ticket panel that was open at quit, on the board or list it was opened from
+  - field: checklist.ck_83b4f0ba.added
+    to: A restart reopens the terminal that was open at quit
+  - field: checklist.ck_17ab4a90.added
+    to: If the ticket or terminal is gone, the restart falls back to the board or list with nothing open
+-->
+### Claude Code updated this ticket
+
+Reported again while testing on 2026-12-18: the window still opens at its default size and position after a restart. The same report also found that a restart always lands on the board, even when a ticket panel or a terminal was open at quit. That has been added here as the section 'Also: reopen what was open', with three checklist items, so both restart problems are tracked in one ticket.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_42ae90b6
+kind: update
+occurred_at: 2026-12-18T11:37:14.785Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: title
+    from: Open full-screen on first launch, then remember the window's position and size
+    to: Restore the window and what was open when the app restarts
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4a4ae23c
+kind: update
+occurred_at: 2026-12-18T11:46:27.386Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: labels
+    from: frontend, platform
+    to: frontend, platform, ready-for-agent
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_eb63dad6
+kind: update
+occurred_at: 2026-12-18T11:46:27.410Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: references.ref_92ab336a.added
+    to: LC-279b-restore-the-window-and-what-was-open.md
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
