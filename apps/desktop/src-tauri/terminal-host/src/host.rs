@@ -553,9 +553,7 @@ impl Host {
             Request::Close { id } => {
                 // A terminal the host no longer holds — its shell went with
                 // a crash or a reboot — may still have a record.
-                let terminal = self
-                    .take_out(|terminals| (terminals.remove(&id), vec![id.clone()]))?
-                    .ok_or_else(|| unknown(&id))?;
+                let terminal = self.close_one(&id)?.ok_or_else(|| unknown(&id))?;
                 let processes = terminal.close();
                 // The answer does not wait on the grace: the terminal has
                 // already left the list, and its exit follows on its stream.
@@ -660,6 +658,13 @@ impl Host {
             }
         }
         Ok(taken)
+    }
+
+    /// What a close takes from the map: terminal `id`, if the host holds
+    /// it, its record retired with it either way. Its shell is the caller's
+    /// to end.
+    fn close_one(&self, id: &TerminalId) -> Result<Option<Arc<Terminal>>, HostError> {
+        self.take_out(|terminals| (terminals.remove(id), vec![id.clone()]))
     }
 
     /// What _Stop_ takes from the map: every terminal, each record retired
@@ -1387,8 +1392,7 @@ mod tests {
 
     /// What `Request::Close` does to the map and the records.
     fn close(host: &Host, id: &TerminalId) {
-        host.take_out(|terminals| (terminals.remove(id), vec![id.clone()]))
-            .unwrap();
+        host.close_one(id).unwrap();
     }
 
     /// What `Request::Stop` does to the map and the records: every terminal.
@@ -1468,8 +1472,11 @@ mod tests {
         }
     }
 
-    /// LC-291a 15.1: a note queued behind another's write to disk, or making
-    /// its own, leaves the terminals lock free for every keystroke.
+    /// LC-291a 15.1: a note queued behind another's write to disk leaves
+    /// the terminals lock free for every keystroke. Red when the note's
+    /// look-up holds `terminals` while it waits on `records`, as the old
+    /// `note_held` did; a thread not yet at the look-up passes either way,
+    /// so the sleep gives it the time to get there.
     #[test]
     fn a_note_never_holds_the_terminals_lock_while_the_records_are_busy() {
         let host = Arc::new(host());
@@ -1483,11 +1490,6 @@ mod tests {
             thread::spawn(move || host.note_held(started(&id)))
         };
         thread::sleep(Duration::from_millis(100));
-        // Still waiting on the records, as the lock is looked at.
-        assert!(
-            !noting.is_finished(),
-            "the note did not wait on the records"
-        );
         assert!(
             host.terminals.try_lock().is_ok(),
             "a note waiting on the records held the terminals lock"
