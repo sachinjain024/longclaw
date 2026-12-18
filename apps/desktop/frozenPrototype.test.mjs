@@ -123,6 +123,9 @@ describe("xterm under Tauri's freezePrototype", () => {
     ["a `{`", "{o.toString=s}"],
     ["a `}`", "function g(){}o.toString=s;"],
     ["a finished `for` loop's block", "for(;;){break}o.toString=s;"],
+    ["a call to `Symbol.for`", "k=Symbol.for(n);o.toString=s;"],
+    ["a call to a method named `for`", "a.for(1);o.toString=s;"],
+    ["a call to a function named `$for`", "$for(1);o.toString=s;"],
   ])("still rewrites a statement after %s", (_, code) => {
     expect(rewriteFrozenPrototypeAssignments(code, "fixture")).toContain(
       'Object.defineProperty(o,"toString",{value:s,',

@@ -58,15 +58,17 @@ const NAMES = PROTOTYPE_NAMES.join("|");
  * and fail the build (LC-291a 13.2). Two expression positions those
  * characters also precede are excluded the same way: a `for` header's
  * condition, `for(;o.toString=s;)`, and a template's interpolation,
- * `${o.toString=s}`. The `for` test reads back to the nearest `for(` with no
- * `;` between, so it also refuses real statements with no `;` since their
- * `for(`: one after a one-line `for` body, `for(x of a)g(x);o.toString=s;`,
- * and a later one inside a `for…in` or `for…of` block body,
- * `for(k in o){g(k);o.toString=s;}`. A refusal is a red build, never a
- * changed value. xterm's two shapes follow a `}`.
+ * `${o.toString=s}`. The `for` test refuses a target when the only `;`
+ * since the nearest `for(` keyword is the one right before it, and a `for`
+ * after `.`, `$` or a word character is a name, not the keyword, so
+ * `Symbol.for(n);o.toString=s;` still rewrites. It also refuses real
+ * statements that meet that rule: one after a one-line `for` body,
+ * `for(x of a)g(x);o.toString=s;`, and a later one inside a `for…in` or
+ * `for…of` block body, `for(k in o){g(k);o.toString=s;}`. A refusal is a red
+ * build, never a changed value. xterm's two shapes follow a `}`.
  */
 const ASSIGNMENT = new RegExp(
-  `(?<=^|;|(?<!\\$)\\{|\\})(?<!\\bfor\\s*\\([^;]*;)([A-Za-z_$][\\w$]*)\\.(${NAMES})=([A-Za-z_$][\\w$]*)(?=[;}\\n])`,
+  `(?<=^|;|(?<!\\$)\\{|\\})(?<!(?<![\\w$.])for\\s*\\([^;]*;)([A-Za-z_$][\\w$]*)\\.(${NAMES})=([A-Za-z_$][\\w$]*)(?=[;}\\n])`,
   "g",
 );
 
