@@ -82,7 +82,7 @@
     on success: re-point registry, rescan, toast) and **Remove from app**
     (ghost → confirm dialog repeating the guarantee).
 - **Never:** auto-remove, auto-search the disk, or show cached tickets as
-  if they were live.
+  if they were live, or reopen over this state the ticket panel or docked ticket a launch restores (LC-279b): what was open stays recorded for a launch that finds the folder.
 
 ### Unparseable ticket file
 
