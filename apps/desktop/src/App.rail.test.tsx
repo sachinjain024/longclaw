@@ -3720,12 +3720,24 @@ describe("a restart puts back the terminal tab it was on (LC-279b 3.1, D9)", () 
       .getByRole("button", { name: "Board" })
       .getAttribute("aria-current") === "page";
 
+  /**
+   * ⌘T, done once the new row is the selected tab and the effects of that
+   * render have run. A chord pressed before then (⌘W) reaches a key handler
+   * that still has no terminal selected, and is dropped: the row can say
+   * `aria-current` a moment before the handler is re-registered (review
+   * round 1 of 3.1).
+   */
   async function newTerminal(column: HTMLElement) {
     const before = column.querySelectorAll(".terminal-row").length;
     fireEvent.keyDown(document, { key: "t", metaKey: true });
-    await waitFor(() =>
-      expect(column.querySelectorAll(".terminal-row")).toHaveLength(before + 1),
-    );
+    await waitFor(() => {
+      const made = column.querySelectorAll(".terminal-row");
+      expect(made).toHaveLength(before + 1);
+      expect(
+        made[before].querySelector(".tab-link")?.getAttribute("aria-current"),
+      ).toBe("page");
+    });
+    await act(async () => {});
   }
 
   /**

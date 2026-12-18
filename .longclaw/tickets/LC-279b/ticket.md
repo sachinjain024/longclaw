@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T16:07:15.651Z
+updated_at: 2026-12-18T16:32:53.113Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -92,6 +92,10 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.50 #198 FYI for 3.2: if the terminal store is read after the snapshot, the stored tab is selected over the just-opened panel and focus is stranded <!-- longclaw:item=ck_59579cbd -->
 - [ ] 9.51 #198 Optional (TERMINALS): personActed leaves out quitStop, restartingHost and closing, so ⌥⌘Q (or a terminal close/restart confirm) before the first snapshot lets the restored panel open and take focus under that dialog, against focus-map rule 5 and D8's 'a dialog cancels' (spec :506-508); add the three to personActed with a rail test, in 3.2 at the latest (App.tsx:1452-1457) <!-- longclaw:item=ck_9e727413 -->
 - [ ] 3.1 by hand, at a Mac (not drivable over a remote shell): on an npm run dev build, open a project, open two terminals with ⌘T, click the first one's row, ⌘Q (not ⌥⌘Q), relaunch. Expected: the first terminal's tab is showing, its shell still running with its screen, Board not selected, and typing goes to it. Then close every terminal with ⌘W, ⌘Q, relaunch: the project opens on Board. Then open one, type exit, ⌘Q, relaunch: its tab shows LC-291a's ended state (dimmed row, Return starts a new shell), not Board. If any of these fails, record it here and add 3.1a before 3.2 <!-- longclaw:item=ck_48ee947b -->
+- [ ] 9.52 #200 Consider: relaunch cases cover only the store read landing before the first snapshot; add a deferred-store-read variant of the reattach case (9.50's order), in 3.2 at the latest <!-- longclaw:item=ck_7dc30a0b -->
+- [ ] 9.53 #200 Optional: the hand-run row says add 3.1a before 3.2 but 3.2's row never says to wait for it (ticket.md:39, :94) <!-- longclaw:item=ck_158b1021 -->
+- [ ] 9.54 #200 Nit: the hand-run row is labelled '3.1 by hand' (clashes with 3.1; others are 9.35–9.39) and should say to rerun npm run dev with the tree unchanged, since a rebuilt host takes the 7.1 handover path <!-- longclaw:item=ck_06bfef08 -->
+- [ ] 9.55 #200 FYI: 9.12 is checked because its branch was not taken; if the hand run fails, 3.1a needs a case that fails the way the app does <!-- longclaw:item=ck_a4aa1df7 -->
 
 ## Ticket References
 
@@ -1302,4 +1306,25 @@ changes:
 Result: **the tab comes back** at every seam that could be driven, so 3.1 takes the "comes back" branch and adds the App cases; no 3.1a. The cases were checked against mutations: dropping the stored `selected` on read fails the reattach and ended-shell cases, and removing the store read's `TERMINALS` guard fails the release case.
 
 Not observed: the tab on screen in a real window after a real ⌘Q. That is the hand-run row added below 9.51, for a person at a Mac. The report's own build is unknown; a release build has no terminals at all, so its loss there is D9's "ignored", not a bug.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f2a4297d
+kind: update
+occurred_at: 2026-12-18T16:32:53.113Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_7dc30a0b.added
+    to: "9.52 #200 Consider: relaunch cases cover only the store read landing before the first snapshot; add a deferred-store-read variant of the reattach case (9.50's order), in 3.2 at the latest"
+  - field: checklist.ck_158b1021.added
+    to: "9.53 #200 Optional: the hand-run row says add 3.1a before 3.2 but 3.2's row never says to wait for it (ticket.md:39, :94)"
+  - field: checklist.ck_06bfef08.added
+    to: "9.54 #200 Nit: the hand-run row is labelled '3.1 by hand' (clashes with 3.1; others are 9.35–9.39) and should say to rerun npm run dev with the tree unchanged, since a rebuilt host takes the 7.1 handover path"
+  - field: checklist.ck_a4aa1df7.added
+    to: "9.55 #200 FYI: 9.12 is checked because its branch was not taken; if the hand run fails, 3.1a needs a case that fails the way the app does"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
