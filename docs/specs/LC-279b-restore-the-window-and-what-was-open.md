@@ -205,7 +205,8 @@ in the desktop crate:
   `device-preferences.json` and `project-registry.json`, written with
   `atomic_write`. Like `PreferencesStore` it never fails to load: a file that
   does not parse is moved aside and the launch is a first launch.
-- **The wiring** in `setup` and `on_window_event`.
+- **The wiring** in `setup` (which builds the window, D6) and
+  `on_window_event`.
 
 Tauri 2.11 has what it needs: `available_monitors`, `primary_monitor`,
 `Monitor::work_area` (the usable area, inside the menu bar and the Dock),
@@ -295,12 +296,60 @@ never heard of.
 
 ### D6. No flash
 
-The main window is declared `visible: false` in `tauri.conf.json`. `setup` reads
-the record, decides the frame (D4), applies it, zooms if needed, and then shows
-and focuses the window. It does not wait for the webview to paint: whatever the
-window shows before React's first render today, it shows at the restored frame. If any part of the restore fails (no monitors reported, a
-window call refused), the window is shown anyway at the configured size. Not
-showing the window is the one failure worse than a wrong frame.
+**Why the obvious order flashes.** "Apply the frame, zoom, then show" does not
+run in that order on macOS with the `tao 0.35.3` this build pins (Cargo.lock).
+`setup` runs on the main thread, and there `set_position`, `set_size` and
+`maximize` do not change the frame: tao queues each on the main dispatch queue
+(`set_frame_top_left_point_async`, `set_content_size_async`,
+`set_maximized_async`, `tao/src/platform_impl/macos/util/async.rs`), while
+`show` is synchronous (`make_key_and_order_front_sync`). The window would be
+ordered front at 1180×780 and then move, resize and animate its zoom. Every
+first launch zooms (D4.1), so every first launch would flash.
+
+**The order this spec requires**, each step settled from the crate source
+except where marked:
+
+1. **The window is built in `setup`, not declared.** The `main` entry in
+   `tauri.conf.json` gets `"create": false`, and `setup` builds it with
+   `WebviewWindowBuilder`, giving the builder the decided frame (`position`,
+   `inner_size`, the minimum) and `visible(false)`. tao turns a builder's
+   position and size into the rect `initWithContentRect:` is called with
+   (`tao/src/platform_impl/macos/window.rs`, `create_window`), so the frame is
+   the window's from construction, with nothing queued. The builder's
+   `maximized(true)` is not used: tao applies it with `set_maximized` after
+   ordering the window front (`window.rs`, `UnownedWindow::new`).
+2. **Not zoomed:** show and focus the window right after it is built. Nothing
+   is queued, so the first frame on screen is the decided one.
+3. **Zoomed** (every first launch, and a zoomed restore): call `maximize()`,
+   which queues the native `zoom:` on the main dispatch queue, then enqueue
+   the show on **the same queue** after it, through the window's `NSWindow`
+   (`ns_window()`) and `dispatch2::DispatchQueue::main().exec_async`. The
+   main queue is serial and first in, first out, so the show runs after the
+   zoom. `dispatch2` is already in the build through tao; the step declares it
+   directly. Tauri's `run_on_main_thread` is not used for this: it goes
+   through the event loop, and its order against the dispatch queue is not
+   something the source promises.
+4. **To verify on a packaged build, with a fallback.** Two things cannot be
+   settled from the source: that `zoom:` on a window not yet ordered front
+   takes the zoomed frame without an animation that shows, and that it records
+   the pre-zoom frame so the green button returns to it. If either fails, the
+   fallback for a zoomed launch is to build the window at the display's usable
+   area (step 1's frame is the zoomed frame) and show it at once. For a
+   titled, resizable window tao's `is_zoomed` asks AppKit's `isZoomed`
+   (`window.rs`), so whether that window then reads as zoomed is part of the
+   same packaged check. The un-zoomed frame stays in our record (D3), and the
+   step says in its PR what the green button does then.
+
+**It does not wait for the webview to paint.** Whatever the window shows before
+React's first render today, it shows at the restored frame.
+
+**Failure still shows a window.** If anything in the restore fails (no monitors
+reported, the decided frame refused), the window is built visible at the
+configured 1180×780 with nothing queued. If building the window fails, it is
+built again from those defaults. And a zoomed launch whose queued show has not
+run within one second of `setup` is shown then, from a timer, so a queued call
+that never runs cannot leave the app with no window. Not showing the window is
+the one failure worse than a wrong frame.
 
 ### D7. What was open: in the project's workspace record
 
@@ -393,7 +442,9 @@ The panel width (LC-238s) stays top-level and unchanged. It already comes back.
   1. the selected tab is whatever the store brought back (Board if none);
   2. Board's panel is restored by D8's rule, through `openTicket` if Board is
      showing, or without `selectTab` if a terminal is;
-  3. the dock is restored if a terminal is showing and `canDock` holds;
+  3. the dock is restored if a terminal is showing and `canDock` holds. If
+     the dock and Board's panel name the same ticket, the dock wins and
+     Board's panel stays closed, as `dockBeside` does (one ticket, one panel);
   4. focus goes to the panel if Board is showing, otherwise to the terminal
      pane, as LC-291a's reattach leaves it.
 - **A closed terminal** has no row in the store, so its tab cannot be selected,
@@ -473,7 +524,8 @@ which panel, which tab. It does not assert which Tauri calls were made.
 ### What the suite cannot see, and a probe
 
 No test in `verify` sees a real window on a real display. The setup wiring
-(`visible: false`, apply, show) and the event handling are exercised by the
+(build hidden at the frame, zoom, queued show) and the event handling are
+exercised by the
 pure function's inputs only. The implementing step closes with a packaged
 relaunch matrix, quoted in its PR, on a `build:app` bundle with a throwaway
 `HOME` as ADR 0012's check did:
@@ -484,7 +536,15 @@ relaunch matrix, quoted in its PR, on a `build:app` bundle with a throwaway
 - full screen, ⌘Q, relaunch → zoomed, not in a Space;
 - on an external display, unplug while quit, relaunch → main display, filled;
 - `kill -9` after a move → the moved frame;
-- nothing visible at 1180×780 before the frame is applied.
+- nothing visible at 1180×780 before the frame is applied. This is proved
+  two ways for each of first launch, a plain restore and a zoomed restore: a
+  screen recording of the launch (`screencapture -v`), stepped frame by frame,
+  with no frame at any other size or place; and a diagnostic line the show
+  prints (`LONGCLAW_LOCAL_DIAGNOSTIC window_shown`, as `report_visible_ui`
+  prints its own) with the window's frame read at the moment of the show,
+  which must equal the decided frame. The same rows record the two step-4
+  checks of D6: whether `zoom:` animated visibly, and where the green button
+  goes after a zoomed launch.
 
 Whether this becomes `probe:window` is open (Q4). The panel and terminal halves
 are covered by the `App` tests and need no probe. `probe:terminal` already
@@ -528,6 +588,10 @@ Taken here, with the sensible default, for the reviewer to confirm or overturn:
   by the display's origin change, clamped, and moved wholly inside its usable
   area, so there is no separate reachability test.
 - **Window writes are debounced at 500ms and are silent on failure** (D5).
+- **The window is built in `setup` at its frame, hidden, and shown after any
+  queued zoom on the same dispatch queue** (D6), because tao queues frame
+  changes and shows synchronously. Two parts are verified on a packaged build,
+  with a fallback.
 - **Board's open ticket and the dock are per project, by ticket id, restored at
   launch only** (D7, D8). This answers the report's "per project?" question.
 - **Deleted, archived, or hidden by the restored filter → nothing open,
