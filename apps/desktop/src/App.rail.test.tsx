@@ -931,6 +931,96 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     );
   });
 
+  /** Alpha's column over a failed handover, its _Restart Terminals_
+   *  warning open, with `extra` stored beside `dev server`. */
+  async function restartWarning(extra: TerminalStoreDocument["projects"] = {}) {
+    const handoverFailed = (
+      ipcContractJson as unknown as {
+        terminalErrors: { handoverFailed: AppError };
+      }
+    ).terminalErrors.handoverFailed;
+    vi.mocked(api.readTerminalStore).mockResolvedValue({
+      version: 1,
+      projects: {
+        "project-1": {
+          selected: "t1",
+          terminals: [stored.projects["project-1"].terminals[2]],
+        },
+        ...extra,
+      },
+    });
+    vi.mocked(api.listTerminals).mockRejectedValue(handoverFailed);
+    const column = await openAlpha();
+    const notice = await screen.findByRole("button", {
+      name: "Restart Terminals",
+    });
+    notice.focus();
+    fireEvent.click(notice);
+    const dialog = await screen.findByRole("dialog");
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    return { column, dialog };
+  }
+
+  it("lands focus after Restart Terminals though a terminal waits on a project no longer open (14.1)", async () => {
+    const { column, dialog } = await restartWarning({
+      "project-gone": {
+        selected: "t5",
+        terminals: [
+          {
+            id: "t5",
+            name: "elsewhere",
+            ticket: null,
+            ticketName: null,
+            dead: false,
+            layout: leaf("t5"),
+          },
+        ],
+      },
+    });
+    vi.mocked(api.createTerminal).mockResolvedValue({ id: "t6", pid: 6 });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Restart Terminals" }),
+    );
+    await waitFor(() => expect(rows(column)).toEqual(["t6"]));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(column).getByRole("button", { name: "dev server" }),
+      ),
+    );
+  });
+
+  it("lands nothing after Restart Terminals once the person has moved focus (14.1)", async () => {
+    const { column, dialog } = await restartWarning();
+    let started!: (created: { id: string; pid: number }) => void;
+    vi.mocked(api.createTerminal).mockReturnValue(
+      new Promise((resolve) => {
+        started = resolve;
+      }),
+    );
+    // The person goes somewhere, then leaves focus on nothing, the moment
+    // the warning leaves the page: before React has run the effects of the
+    // render that took it away, which is where CI's slower runner put it.
+    const board = within(column).getByRole("button", { name: "Board" });
+    const closed = new Promise<void>((resolve) => {
+      const watching = new MutationObserver(() => {
+        if (document.body.contains(dialog)) return;
+        watching.disconnect();
+        board.focus();
+        board.blur();
+        resolve();
+      });
+      watching.observe(document.body, { childList: true, subtree: true });
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Restart Terminals" }),
+    );
+    await closed;
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => started({ id: "t2", pid: 2 }));
+    await waitFor(() => expect(rows(column)).toEqual(["t2"]));
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("restarts a plain shell in a stopped one's place when Restart Shell is chosen over the resume (6.3)", async () => {
     const column = await reattachedOne();
     vi.mocked(api.listTerminals).mockResolvedValue([]);

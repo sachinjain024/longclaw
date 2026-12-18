@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T07:27:10.052Z
+updated_at: 2026-12-18T07:53:16.661Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -574,14 +574,18 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 13.1 #165 Optional: the terminal surface has no error boundary, and the follow-up is only prose (ticket.md:4046) with no item or ticket tracking it; any other failure of the lazy terminal chunk (network or parse error, the next library to hit the override mistake) still unmounts the whole tree and blanks the window; decide the missing state and copy, then contain it <!-- longclaw:item=ck_6eeb1993 -->
 - [ ] 13.2 #165 Consider: the rewrite's lookbehind (?<=^|[;{}\s]) also accepts whitespace, so 'return o.toString=s;' or 'a = o.toString=s;' would be rewritten too and silently change value, since Object.defineProperty returns the object, and LEFTOVER would not catch it; drop \s (or allow only \n) so those fall through to the refusal; latent on an xterm upgrade, not a current bug (frozenPrototype.ts:52-58) <!-- longclaw:item=ck_06332b8c -->
 - [ ] 13.3 #165 Nit: { code: rewritten, map: null } tells Rollup the code did not move, but the rewrite lengthens a line of a minified one-line module, so dev source-map columns for xterm frames are off; use this.getCombinedSourcemap() or MagicString if it ever matters (frozenPrototype.ts:101) <!-- longclaw:item=ck_831db4b8 -->
-- [ ] 14.1 #163 Consider: the flag that lands focus after Restart Terminals clears only when every reconnecting terminal finishes or the handover fails again; a terminal whose project is gone from projects waits forever (terminalLifecycle.ts:969-972), so the flag can stay set and move focus at a later empty reconnecting set; clear it once the person moves focus after the confirm, or when the restart's own batch has started (apps/desktop/src/App.tsx:531-553) <!-- longclaw:item=ck_3332f123 -->
+- [x] 14.1 #163 Consider: the flag that lands focus after Restart Terminals clears only when every reconnecting terminal finishes or the handover fails again; a terminal whose project is gone from projects waits forever (terminalLifecycle.ts:969-972), so the flag can stay set and move focus at a later empty reconnecting set; clear it once the person moves focus after the confirm, or when the restart's own batch has started (apps/desktop/src/App.tsx:531-553) <!-- longclaw:item=ck_3332f123 -->
 - [ ] 14.2 #163 FYI: ⌘T, split or restart pressed before the terminal store is read now waits for it with nothing on screen; a local read that both paths end, so the delay is tiny (apps/desktop/src/terminalLifecycle.ts:303) <!-- longclaw:item=ck_f1690f0b -->
-- [ ] 15.1 #161 Optional: note_held holds the terminals lock while Records::note saves to disk (two sync_all fsyncs), so every Input/Resize/Attach/List in every terminal waits behind each agent status change; take the records lock under the terminals lock, release terminals, then note and save, or quote a perf:terminal typing run during agent events (terminal-host/src/host.rs:611-616) <!-- longclaw:item=ck_5c9d5120 -->
-- [ ] 15.2 #161 Consider: older_host_answers() treats one timed-out hello as "no older host", so a single stall makes connect return handover_failed while the state is NotTried and the webview offers Restart Terminals; skip the handover only when the socket is Gone or served by this version, else fall through to try_hand_over (src/terminal/client.rs:607, :667-680) <!-- longclaw:item=ck_d623b36b -->
+- [x] 15.1 #161 Optional: note_held holds the terminals lock while Records::note saves to disk (two sync_all fsyncs), so every Input/Resize/Attach/List in every terminal waits behind each agent status change; take the records lock under the terminals lock, release terminals, then note and save, or quote a perf:terminal typing run during agent events (terminal-host/src/host.rs:611-616) <!-- longclaw:item=ck_5c9d5120 -->
+- [x] 15.2 #161 Consider: older_host_answers() treats one timed-out hello as "no older host", so a single stall makes connect return handover_failed while the state is NotTried and the webview offers Restart Terminals; skip the handover only when the socket is Gone or served by this version, else fall through to try_hand_over (src/terminal/client.rs:607, :667-680) <!-- longclaw:item=ck_d623b36b -->
 - [x] 15.3 #161 Nit: create_in_place takes a public NewTerminal.cli_dir and always overwrites it, so both callers pass cli_dir: None (src/terminal/client.rs:244-251) <!-- longclaw:item=ck_7ac6a017 -->
-- [ ] 15.4 #161 FYI: replace() carries a resumed record onto the new terminal outside the terminals lock, so a Stop in that window can bring the record back, the same race as 10.1 on a narrower path; pre-existing (terminal-host/src/host.rs:681-684) <!-- longclaw:item=ck_91fcd1e7 -->
+- [x] 15.4 #161 FYI: replace() carries a resumed record onto the new terminal outside the terminals lock, so a Stop in that window can bring the record back, the same race as 10.1 on a narrower path; pre-existing (terminal-host/src/host.rs:681-684) <!-- longclaw:item=ck_91fcd1e7 -->
 - [x] 16.1 #162 Optional: two code comments still call copy unapproved that this PR records as approved (apps/desktop/src/terminalClose.ts:136-138 "not yet approved (checklist 7.1a)", apps/desktop/src/TerminalBanner.tsx:13 "for review in 6.3a") <!-- longclaw:item=ck_5058b96e -->
 - [x] 16.2 #162 Nit: docs/specs/LC-291a-terminals.md:590 runs to ~100 columns where the paragraph wraps at ~76 <!-- longclaw:item=ck_33e575f4 -->
+- [ ] 17.1 #171 FYI: two simultaneous resume requests for the same old terminal both resume the agent in two shells, only one keeping the record; pre-existing, unreachable today since the crash banner offers each record once (terminal-host/src/host.rs, Host::replace) <!-- longclaw:item=ck_54bb3f93 -->
+- [ ] 17.2 #171 Optional: a newer build's host whose hello stalls once is still handed over to an older build — nothing_to_hand_over checks the version only when a hello answers and falls back to probe == Gone on a stall; refuse hello.protocol_version > PROTOCOL_VERSION in handoff::receive (terminal-host/src/handoff.rs:211-217) and soften the 'never' in the doc comment (src/terminal/client.rs:696-708) <!-- longclaw:item=ck_bbeeeeff -->
+- [ ] 17.3 #171 Nit: the comment in hand_over ('Only a socket proven gone or served by this build says so') is stale since a newer host answering also means nothing to hand over (src/terminal/client.rs:636-638) <!-- longclaw:item=ck_9db4ad59 -->
+- [ ] 17.4 #171 Optional: the 14.1 landing's ignore-focus-inside-a-dialog rule is untested (replacing it with false keeps App.rail.test.tsx green) and [role="dialog"] matches every dialog, not just the restart warning; scope it to the warning and add a test that tabs to the warning's Cancel between confirm and answer (apps/desktop/src/App.tsx:556-560) <!-- longclaw:item=ck_1eb085b6 -->
 - [ ] 18.1 #175 Consider: audit:network --terminals teardown sleeps a fixed 3s after SIGTERM and never confirms the app exited before booting out the host labels; a future graceful-quit handler slower than 3s would bring back 12.4's race unseen; wait for the child's exit event bounded by 3s and warn when it does not come (apps/desktop/perf/network-audit.mjs:1150-1153) <!-- longclaw:item=ck_87bf6840 -->
 - [ ] 18.2 #175 Nit: assert_shell_lost also passes on the adoption row alone, which fails on receiver regressions unrelated to the staged close-before-send; both quoted runs failed on the shell row, so the assert could require it alone (apps/desktop/src-tauri/terminal-host/tests/terminal_probe.rs:777-782) <!-- longclaw:item=ck_0bcaf9b4 -->
 - [ ] 18.3 #175 FYI: the 12.8 late-judgement loopback row stays loopback with or without the external-only guard, so only the host row tests it; fine as a whole-sample fixture (apps/desktop/perf/network-audit.mjs:699-702) <!-- longclaw:item=ck_97ea763f -->
@@ -4247,6 +4251,70 @@ changes:
 <!-- /longclaw:event -->
 
 <!-- longclaw:event
+id: evt_59d7386e
+kind: update
+occurred_at: 2026-12-18T06:11:01.762Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d623b36b.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_bea6c5a1
+kind: update
+occurred_at: 2026-12-18T06:11:01.871Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3332f123.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_68da9d86
+kind: update
+occurred_at: 2026-12-18T06:11:01.929Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_5c9d5120.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_42c7b805
+kind: update
+occurred_at: 2026-12-18T06:11:01.974Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_91fcd1e7.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
 id: evt_fd5c8bc5
 kind: update
 occurred_at: 2026-12-18T06:17:38.717Z
@@ -4327,21 +4395,34 @@ After, at 60 Hz, 5,000 tickets, p50 / p95 / max (floor p50 / p95). perf:board, f
 <!-- /longclaw:event -->
 
 <!-- longclaw:event
-id: evt_e9a0bbfb
+id: evt_252f6876
 kind: update
-occurred_at: 2026-12-18T07:11:32.655Z
+occurred_at: 2026-12-18T06:50:06.300Z
 actor:
   type: agent
-  id: codex
-  name: Codex
+  id: claude-code
+  name: Claude Code
 changes:
-  - field: checklist.ck_d0b99a40.checked
-    from: "false"
-    to: "true"
+  - field: checklist.ck_54bb3f93.added
+    to: "17.1 #171 FYI: two simultaneous resume requests for the same old terminal both resume the agent in two shells, only one keeping the record; pre-existing, unreachable today since the crash banner offers each record once (terminal-host/src/host.rs:716-731)"
 -->
-### Codex updated this ticket
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
 
-4.3a done. At 60 Hz (17 ms median frame), perf:terminal with 20 panes painted the shown pane in 320 ms against 1,070 ms before the change. All 20 drew in 1,102 ms. The trace now checks that no hidden pane attaches before the shown pane parses its snapshot.
+<!-- longclaw:event
+id: evt_db7d7ec6
+kind: update
+occurred_at: 2026-12-18T07:00:58.246Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_54bb3f93.text
+    from: "17.1 #171 FYI: two simultaneous resume requests for the same old terminal both resume the agent in two shells, only one keeping the record; pre-existing, unreachable today since the crash banner offers each record once (terminal-host/src/host.rs:716-731)"
+    to: "17.1 #171 FYI: two simultaneous resume requests for the same old terminal both resume the agent in two shells, only one keeping the record; pre-existing, unreachable today since the crash banner offers each record once (terminal-host/src/host.rs, Host::replace)"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
 
 <!-- longclaw:event
@@ -4360,6 +4441,24 @@ changes:
 ### Claude Code updated this ticket
 
 10.11a: the user approved the copy 2026-12-18 as written for life.crash.resume.failed ("{agent} couldn't be resumed, so this terminal has a new shell instead.").
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e9a0bbfb
+kind: update
+occurred_at: 2026-12-18T07:11:32.655Z
+actor:
+  type: agent
+  id: codex
+  name: Codex
+changes:
+  - field: checklist.ck_d0b99a40.checked
+    from: "false"
+    to: "true"
+-->
+### Codex updated this ticket
+
+4.3a done. At 60 Hz (17 ms median frame), perf:terminal with 20 panes painted the shown pane in 320 ms against 1,070 ms before the change. All 20 drew in 1,102 ms. The trace now checks that no hidden pane attaches before the shown pane parses its snapshot.
 <!-- /longclaw:event -->
 
 <!-- longclaw:event
@@ -4391,6 +4490,36 @@ changes:
 <!-- /longclaw:event -->
 
 <!-- longclaw:event
+id: evt_f6215a9e
+kind: update
+occurred_at: 2026-12-18T07:24:45.196Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_bbeeeeff.added
+    to: "17.2 #171 Optional: a newer build's host whose hello stalls once is still handed over to an older build — nothing_to_hand_over checks the version only when a hello answers and falls back to probe == Gone on a stall; refuse hello.protocol_version > PROTOCOL_VERSION in handoff::receive (terminal-host/src/handoff.rs:211-217) and soften the 'never' in the doc comment (src/terminal/client.rs:696-708)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f4b35b2e
+kind: update
+occurred_at: 2026-12-18T07:24:45.237Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_9db4ad59.added
+    to: "17.3 #171 Nit: the comment in hand_over ('Only a socket proven gone or served by this build says so') is stale since a newer host answering also means nothing to hand over (src/terminal/client.rs:636-638)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
 id: evt_5fdb70d2
 kind: update
 occurred_at: 2026-12-18T07:27:10.052Z
@@ -4405,6 +4534,21 @@ changes:
     to: "18.2 #175 Nit: assert_shell_lost also passes on the adoption row alone, which fails on receiver regressions unrelated to the staged close-before-send; both quoted runs failed on the shell row, so the assert could require it alone (apps/desktop/src-tauri/terminal-host/tests/terminal_probe.rs:777-782)"
   - field: checklist.ck_97ea763f.added
     to: "18.3 #175 FYI: the 12.8 late-judgement loopback row stays loopback with or without the external-only guard, so only the host row tests it; fine as a whole-sample fixture (apps/desktop/perf/network-audit.mjs:699-702)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_44c73415
+kind: update
+occurred_at: 2026-12-18T07:53:16.661Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1eb085b6.added
+    to: "17.4 #171 Optional: the 14.1 landing's ignore-focus-inside-a-dialog rule is untested (replacing it with false keeps App.rail.test.tsx green) and [role=\"dialog\"] matches every dialog, not just the restart warning; scope it to the warning and add a test that tabs to the warning's Cancel between confirm and answer (apps/desktop/src/App.tsx:556-560)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
