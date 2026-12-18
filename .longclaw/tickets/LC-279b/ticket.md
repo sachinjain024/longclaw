@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T11:59:51.447Z
+updated_at: 2026-12-18T12:07:58.157Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -34,6 +34,7 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.2 #181 Optional: the spec cites report questions the ticket rewrite dropped ('per project?', ended shell, archived fallback); restore them in the ticket's 2026-12-18 section or quote them in the spec (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:12, :364-365, :476-479, :486) <!-- longclaw:item=ck_cfb0d90b -->
 - [ ] 9.3 #181 Consider: say which display a window spanning two is saved against (e.g. largest overlap) and that it comes back on that one; add the case to the launch_frame table (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:225, :257-261) <!-- longclaw:item=ck_ad3ac5a0 -->
 - [ ] 9.4 #181 Nit: a 137-character line in D6 in a spec otherwise wrapped at 80 (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:282) <!-- longclaw:item=ck_ad3fe036 -->
+- [ ] 9.5 #181 Consider: D8 excludes a ticket whose card the restored filter hides, but today a panel stays open when a filter hides its card (openRow is found in the unfiltered tickets, App.tsx:657), so 'filter on, panel open, quit' does not come back, short of the criterion 'reopens the ticket panel that was open at quit'; keep the rule and say so in the decisions, or restore it anyway with Esc doing what focusCard does today for an undrawn card. Owner's call (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:340-346, :429) <!-- longclaw:item=ck_0ef2de62 -->
 
 ## Ticket References
 
@@ -150,6 +151,21 @@ changes:
     to: "9.3 #181 Consider: say which display a window spanning two is saved against (e.g. largest overlap) and that it comes back on that one; add the case to the launch_frame table (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:225, :257-261)"
   - field: checklist.ck_ad3fe036.added
     to: "9.4 #181 Nit: a 137-character line in D6 in a spec otherwise wrapped at 80 (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:282)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9177de20
+kind: update
+occurred_at: 2026-12-18T12:07:58.157Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_0ef2de62.added
+    to: "9.5 #181 Consider: D8 excludes a ticket whose card the restored filter hides, but today a panel stays open when a filter hides its card (openRow is found in the unfiltered tickets, App.tsx:657), so 'filter on, panel open, quit' does not come back, short of the criterion 'reopens the ticket panel that was open at quit'; keep the rule and say so in the decisions, or restore it anyway with Esc doing what focusCard does today for an undrawn card. Owner's call (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:340-346, :429)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

@@ -64,13 +64,14 @@ The window criteria are the ticket's as filed, with its _(Confirm.)_ answered
 - [ ] A window that was zoomed when quit reopens zoomed, and the green button
       returns it to the frame it had before zooming. A window in a full-screen
       Space when quit reopens zoomed, not in a new Space.
-- [ ] If the saved display is gone, or the saved frame's title bar would be out
-      of reach, the window opens filling the main display. It never opens off
-      screen.
+- [ ] If the saved display is gone, the window opens filling the main
+      display. It never opens off screen: a restored frame always lands wholly
+      inside its display's usable area, title bar included (D4).
 - [ ] The restored size is never below 760×620. A saved size larger than the
       display's usable area is clamped to it, and the frame is moved inside it.
       This holds when the saved display is still connected at a new resolution
-      or in a new place in the arrangement (D4).
+      or in a new place in the arrangement: the window comes back on that
+      display, moved with it and clamped to it, not on the main display (D4).
 - [ ] The state is written on a move or resize (debounced), on zoom, and on
       quit, so a crash or force-quit keeps the last known frame.
 - [ ] Nothing shows at the default size before jumping to the saved frame: the
@@ -241,8 +242,8 @@ new ADR is proposed; a paragraph in the module's header says why.
   is used only to tell apart two connected displays that share a name (two
   identical monitors): the one whose current origin is nearest the saved
   origin is taken. It is never required to match. A display that changed
-  resolution, scale or place in the arrangement is still the same display, and
-  D4 clamps the window to what it is now. "Saved per display" in the ticket
+  resolution, scale or place in the arrangement is still the same display: D4
+  moves the window with it and clamps it to what it is now. "Saved per display" in the ticket
   means this: the record says which display, and a missing display falls back
   (D4). One record per display arrangement was considered and left out: it adds
   a map and an eviction rule for a case the fallback already handles.
@@ -259,15 +260,24 @@ In order:
 2. **The saved display is gone** (no connected display has its name): as 1.
    Otherwise the saved display is that one, or the nearest of the same-named
    ones (D3), at its **current** frame and usable area.
-3. **The saved frame is unreachable:** the title bar strip (the top 28pt of the
-   frame, at least 100pt of its width) is not inside any display's usable area.
-   As 1.
-4. **Otherwise** restore the frame on the saved display, clamped against that
-   display's current usable area, which may differ from when it was saved:
-   - width and height no larger than that display's usable area;
-   - width and height no smaller than the minimum, 760×620 (`tauri.conf.json`);
-   - moved, after clamping, so the whole frame is inside the usable area.
+3. **Otherwise** restore the frame on the saved display, in this order:
+   1. **move it with the display:** translate the saved frame by the display's
+      current origin minus its saved origin (both in the record and the
+      display set), so a display moved in the arrangement carries the window
+      with it;
+   2. **clamp its size** to no larger than the display's current usable area
+      and no smaller than the minimum, 760×620 (`tauri.conf.json`);
+   3. **move it inside** the current usable area, so every edge, the title bar
+      included, is on that display. A frame that was on a part of the display
+      that no longer exists (it got narrower or shorter) is pulled back in by
+      this step.
+
    Then zoom it if `zoomed`.
+
+There is no separate reachability test. A matched display always yields a
+frame wholly inside its usable area, so the title bar is in reach by
+construction, and the only fallback to the main display is a display that is
+gone (2) or no record (1).
 
 When a display is smaller than 760×620, the minimum wins and the frame is placed
 at the usable area's top-left.
@@ -378,7 +388,8 @@ The panel width (LC-238s) stays top-level and unchanged. It already comes back.
   ticket across tab switches (LC-291a story 15), so a restart puts Board back
   as it was, under the terminal tab that is showing.
 - **The order, in a terminals build.** The restore waits for both the project's
-  first snapshot and the terminal store's read (`storeRead`), then:
+  first snapshot and the terminal store's read (`storeRead`, local to
+  `useTerminalLifecycle` today, so the terminal step exposes it), then:
   1. the selected tab is whatever the store brought back (Board if none);
   2. Board's panel is restored by D8's rule, through `openTicket` if Board is
      showing, or without `selectTab` if a terminal is;
@@ -444,10 +455,16 @@ which panel, which tab. It does not assert which Tauri calls were made.
 - **`devicePreferences.ts`**: `adopt()` keeps the two new fields when valid and
   drops them otherwise, beside the existing field tests.
 - **The window module in Rust**: `launch_frame` over a table of records and
-  display sets. No record. Missing display. Two same-named displays. The same
-  display at a new resolution (clamped, not a fallback). The same display moved
-  in the arrangement. Title bar
-  off the top, off each side. Larger than the display. Smaller than the
+  display sets, each row with its expected result. No record → main display,
+  zoomed. Missing display → main display, zoomed. Two same-named displays →
+  the nearest origin's. The same display moved in the arrangement (e.g. from
+  origin (1512, 0) to (-2560, 0)) → the same display, the frame moved by the
+  same delta. The same display at a new resolution (2560 to 1920 wide) → the
+  same display, the frame clamped to it. A frame on the part of the display
+  that disappeared (saved at x=3500 on a display now ending at x=3432) → the
+  same display, pulled back inside. A frame saved with its title bar off the
+  top or either side → the same display, moved inside. Larger than the
+  display. Smaller than the
   minimum. A display smaller than the minimum. Zoomed. Saved from full screen.
   Scale-factor change. The store as `preferences.rs` is tested: a second `load`
   is a relaunch, an unparsable file is moved aside, a failed write does not
@@ -507,8 +524,9 @@ Taken here, with the sensible default, for the reviewer to confirm or overturn:
 - **Full screen at quit reopens zoomed, not in a Space.** This answers the
   ticket's first _(Confirm.)_.
 - **One record, not one per display arrangement** (D3).
-- **Reachable means the title bar strip is in a usable area** (28pt high, at
-  least 100pt wide) (D4).
+- **A matched display always gets the window back** (D4): the frame is moved
+  by the display's origin change, clamped, and moved wholly inside its usable
+  area, so there is no separate reachability test.
 - **Window writes are debounced at 500ms and are silent on failure** (D5).
 - **Board's open ticket and the dock are per project, by ticket id, restored at
   launch only** (D7, D8). This answers the report's "per project?" question.
