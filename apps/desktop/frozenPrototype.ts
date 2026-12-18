@@ -52,13 +52,19 @@ const NAMES = PROTOTYPE_NAMES.join("|");
  * `target.name = value;` where both sides are identifiers, as a compiled
  * namespace writes it. Only a statement-position assignment is rewritten,
  * since `Object.defineProperty` returns the object rather than the value.
- * Statement position means after `;`, `{` or `}` and never after whitespace:
- * `return o.toString=s;` and `a = o.toString=s;` would return or assign the
- * object instead, so they fall through to `LEFTOVER` and fail the build
- * (LC-291a 13.2). xterm's two shapes follow a `}`.
+ * Statement position is approximated by what comes before the target: the
+ * module's start, `;`, `{` or `}`, and never whitespace, so
+ * `return o.toString=s;` and `a = o.toString=s;` fall through to `LEFTOVER`
+ * and fail the build (LC-291a 13.2). Two expression positions those
+ * characters also precede are excluded the same way: a `for` header's
+ * condition, `for(;o.toString=s;)`, and a template's interpolation,
+ * `${o.toString=s}`. The `for` test reads back to the nearest `for(` with no
+ * `;` between, so it can refuse a statement that merely follows a one-line
+ * `for` body; a refusal is a red build, never a changed value. xterm's two
+ * shapes follow a `}`.
  */
 const ASSIGNMENT = new RegExp(
-  `(?<=^|[;{}])([A-Za-z_$][\\w$]*)\\.(${NAMES})=([A-Za-z_$][\\w$]*)(?=[;}\\n])`,
+  `(?<=^|;|(?<!\\$)\\{|\\})(?<!\\bfor\\s*\\([^;]*;)([A-Za-z_$][\\w$]*)\\.(${NAMES})=([A-Za-z_$][\\w$]*)(?=[;}\\n])`,
   "g",
 );
 

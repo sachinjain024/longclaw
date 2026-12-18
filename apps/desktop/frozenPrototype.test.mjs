@@ -88,7 +88,17 @@ describe("xterm under Tauri's freezePrototype", () => {
   it.each([
     ["a return", "function f(o,s){return o.toString=s;}"],
     ["an assignment's value", "function f(o,s){let a;a = o.toString=s;}"],
-    ["an argument", "g(o, o.toString=s);"],
+    ["a `for` header's condition", "for(;o.toString=s;)x();"],
+    [
+      "a `for` header's condition after its init",
+      "for(i=f(0);o.toString=s;)x();",
+    ],
+    ["a template's interpolation", "const t=`${o.toString=s}`;"],
+    // Not the lookbehind: the lookahead already refused this before 13.2.
+    [
+      "an argument (a neighbour, refused by the lookahead)",
+      "g(o, o.toString=s);",
+    ],
   ])("refuses %s rather than change its value to the object", (_, code) => {
     expect(() => rewriteFrozenPrototypeAssignments(code, "fixture")).toThrow(
       /fixture: .*throws under Tauri's freezePrototype/,
@@ -99,6 +109,8 @@ describe("xterm under Tauri's freezePrototype", () => {
     ["the start of the module", "o.toString=s;"],
     ["a `;`", "x();o.toString=s;"],
     ["a `{`", "{o.toString=s}"],
+    ["a `}`", "function g(){}o.toString=s;"],
+    ["a finished `for` loop's block", "for(;;){break}o.toString=s;"],
   ])("still rewrites a statement after %s", (_, code) => {
     expect(rewriteFrozenPrototypeAssignments(code, "fixture")).toContain(
       'Object.defineProperty(o,"toString",{value:s,',
