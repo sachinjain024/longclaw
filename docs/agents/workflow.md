@@ -127,19 +127,17 @@ branch named with `base=`), implements only that step, runs `npm run verify`
 and the probes AGENTS.md requires, and opens a PR against that base. A new
 reviewer subagent runs `proj-review-pr` each round. The builder answers each
 round with `proj-address-pr-review`, fixing Critical and Required findings.
-It fixes Optional, Consider and Nit findings too for the first
-`polish-rounds` rounds (three by default); after that it records them as
-ticket rows (`6.1 #147 Optional: …`) to ship together later instead (one
-outside the step's scope, or raised again after a Disagree, is recorded at
-once). The loop ends when a review approves the current head with no
-Critical or Required finding open, and, within those first rounds, no
+In the first three rounds it fixes Optional, Consider and Nit findings too;
+from round 4 it records them as ticket rows (`6.1 #147 Optional: …`) to ship
+together later instead (one outside the step's scope, or one that comes back,
+is recorded at once). The loop ends when a review approves the current head
+with no Critical or Required finding open, and, in the first three rounds, no
 smaller one either. A push after approval that only records those rows needs
-no new review. Then, once CI is green, the
-coordinator squash-merges and moves on; CI that failed only for an
-infrastructure reason does not hold the merge when the local gate passed on
-that head. CONTRIBUTING (_Shipping ticket steps with agents_) and the skill
-itself describe when it stops and asks, and how it watches for a stalled
-subagent.
+no new review. Then, once CI is green, the coordinator squash-merges and
+moves on; CI that failed only for an infrastructure reason does not hold the
+merge when the local gate passed on that head. CONTRIBUTING (_Shipping
+ticket steps with agents_) and the skill itself describe when it stops and
+asks, and how it watches for a stalled subagent.
 
 ### The same thing by hand
 
