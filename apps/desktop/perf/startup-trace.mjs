@@ -43,6 +43,7 @@
  *   sudo purge && npm run perf:startup -- --cold   # the cold budget
  */
 
+import { measureStartup } from "./startup.mjs";
 import { spawn } from "node:child_process";
 import {
   cpSync,
@@ -112,7 +113,7 @@ function stage() {
     join(appData, "project-registry.json"),
     `${JSON.stringify([{ ...identity, rootPath: project, starred: false, reachable: true, labels: {} }])}\n`,
   );
-  return home;
+  return { home, projectId: identity.id };
 }
 
 /**
@@ -132,60 +133,12 @@ function stage() {
  * and the `startup_to_rendered_ms` that follows *that* probe is the sample.
  * First interactive paint means paint with the project on it.
  */
-function launch(home) {
-  return new Promise((done, fail) => {
-    const child = spawn(BINARY, {
-      env: { ...process.env, HOME: home },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let pending = null;
-    let rest = "";
-    let settled = false;
-
-    const finish = (outcome, value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      child.kill("SIGTERM");
-      outcome(value);
-    };
-    const timer = setTimeout(
-      () =>
-        finish(
-          fail,
-          new Error("no probe reporting rows within 60s of launching the app"),
-        ),
-      60_000,
-    );
-
-    const read = (chunk) => {
-      const lines = (rest + chunk).split("\n");
-      rest = lines.pop() ?? "";
-      for (const line of lines) {
-        const probe = line.match(/visible_ui_probe=(\{.*\})/);
-        if (probe) {
-          const rows = JSON.parse(probe[1]).rowCount ?? 0;
-          if (rows > 0 && pending === null) pending = rows;
-          continue;
-        }
-        const elapsed = line.match(/startup_to_rendered_ms=([\d.]+)/);
-        if (elapsed && pending !== null) {
-          finish(done, { ms: Number(elapsed[1]), rows: pending });
-          return;
-        }
-      }
-    };
-
-    child.stdout.on("data", read);
-    child.stderr.on("data", read);
-    child.on("error", (error) => finish(fail, error));
-    child.on("close", () =>
-      finish(
-        fail,
-        new Error("the app exited before reporting a frame with rows on it"),
-      ),
-    );
+function launch(home, projectId) {
+  const child = spawn(BINARY, {
+    env: { ...process.env, HOME: home },
+    stdio: ["ignore", "pipe", "pipe"],
   });
+  return measureStartup(child, projectId);
 }
 
 const percentile = (sorted, fraction) =>
@@ -199,11 +152,19 @@ async function main() {
     process.exit(1);
   }
 
-  const home = stage();
+  const { home, projectId } = stage();
   const runs = [];
   try {
     for (let index = 0; index < LAUNCHES; index += 1) {
-      runs.push(await launch(home));
+      try {
+        runs.push(await launch(home, projectId));
+      } catch (error) {
+        console.error(
+          `startup-trace: launch ${index + 1}/${LAUNCHES}: ${error.message}`,
+        );
+        process.exitCode = 1;
+        return;
+      }
     }
   } finally {
     rmSync(home, { recursive: true, force: true });
