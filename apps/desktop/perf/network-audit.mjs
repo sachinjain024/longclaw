@@ -162,6 +162,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
+import { waitForExit } from "./childExit.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appRoot = resolve(here, "..");
@@ -1146,9 +1147,29 @@ async function main() {
   control.stop();
   const helperPids = [...attributed.keys()];
   let survivors = [];
+  /** Whether the app exited within 3s of SIGTERM; null when none was launched. */
+  let appExited = null;
   if (child) {
     child.kill("SIGTERM");
-    await new Promise((done) => setTimeout(done, 3_000));
+    // Wait for the app's own exit as well as the helpers' grace (LC-291a
+    // 18.1). The bootout below must not run while the app is alive, or its
+    // client can relaunch the host in the gap (12.4). The app ends on SIGTERM
+    // at once today; a graceful-quit handler slower than this bound would
+    // bring the race back, so say so rather than let it pass unseen.
+    [appExited] = await Promise.all([
+      waitForExit(child, 3_000),
+      new Promise((done) => setTimeout(done, 3_000)),
+    ]);
+    if (!appExited)
+      console.error(
+        `network-audit: the app (pid ${appPid}) had not exited 3s after SIGTERM,\n` +
+          `  so its WebKit helpers may still be alive and fail C4.` +
+          (TERMINALS
+            ? `\n  Booting out the host jobs anyway. The app's client may launch the host\n` +
+              `  again, so a host left loaded afterwards is that relaunch, not a host\n` +
+              `  that ignored the bootout.`
+            : ""),
+      );
     const alive = webkitHelpers();
     survivors = helperPids.filter((pid) => alive.has(pid));
   }
@@ -1210,7 +1231,10 @@ async function main() {
       ok: ATTACH ? true : helperPids.length > 0 && survivors.length === 0,
       detail: ATTACH
         ? "not applicable in --attach mode; helpers were not attributed by launch window"
-        : `${survivors.length} of ${helperPids.length} survived`,
+        : `${survivors.length} of ${helperPids.length} survived` +
+          (appExited === false
+            ? "; the app itself had not exited 3s after SIGTERM"
+            : ""),
     },
     {
       // The counterpart of the startup harness's refusal to certify a throttled
@@ -1319,6 +1343,9 @@ async function main() {
     controlBytes,
     terminals: TERMINALS,
     hosts: Object.fromEntries(hostsSeen),
+    // false: the app was still alive when C4 sampled its helpers and any host
+    // bootout ran (LC-291a 18.1); null in --attach mode.
+    appExitedAfterSigterm: appExited,
     bootedOut,
     selfTest: selfTestRow,
   };
