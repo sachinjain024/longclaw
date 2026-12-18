@@ -308,7 +308,10 @@ export function knownAgent(id: AgentId): KnownAgent {
 /**
  * The interpreters an agent may run under, so the foreground's first word is
  * theirs and the agent is the script after it: `node …/codex.js`,
- * `bun …/opencode`, `python3.12 …/bin/aider`.
+ * `bun …/opencode`, `python3.12 …/bin/aider`. Exactly `node`, `nodejs`, `bun`,
+ * `python`, `pythonN` and `pythonN.M`, the names the terminal host's
+ * `is_interpreter` (protocol.rs) accepts; both test suites read one table of
+ * them, `src-tauri/tests/fixtures/interpreters.json`, so they cannot drift (21.3).
  */
 const INTERPRETER = /^(node|nodejs|bun|python(\d+(\.\d+)?)?)$/;
 

@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T13:19:18.782Z
+updated_at: 2026-12-18T13:30:18.727Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -596,7 +596,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 20.2 #178 Nit: a_recheck_that_meets_this_versions_host_is_a_handover drives the receiver-ended-and-abandoned path, where handed_over() is a no-op since abandon_receiver cleared receiving (launchd.rs), not the try-timed-out path the this-version arm exists for; drive the timeout path instead (src/terminal/client.rs tests) <!-- longclaw:item=ck_45f98ce1 -->
 - [x] 21.1 #179 Optional: goose (pressly/goose migrations), copilot (AWS Copilot CLI) and amp (Amp editor) are also common non-agent commands, so running them shows the agent's mark; keep, narrow or drop each and record why (apps/desktop/src/agents.tsx:145,159,189) <!-- longclaw:item=ck_eb643e77 -->
 - [x] 21.2 #179 Nit: the scripts field repeats commands on every row but Crush, since agentOf already matches script names against commands; keep only the extra names like run-crush (agents.tsx:33,276) <!-- longclaw:item=ck_d441caa9 -->
-- [ ] 21.3 #179 Nit: Rust and TS accept slightly different python interpreter names although the doc comment says they read argv the same way (protocol.rs:435, agents.tsx:249) <!-- longclaw:item=ck_4525eb06 -->
+- [x] 21.3 #179 Nit: Rust and TS accept slightly different python interpreter names although the doc comment says they read argv the same way (protocol.rs:435, agents.tsx:249) <!-- longclaw:item=ck_4525eb06 -->
 - [ ] 21.4 #179 FYI: DeepSeek is left out of the agent table because it has no first-party CLI; add it only once one exists <!-- longclaw:item=ck_1cb08c42 -->
 - [ ] 21.5 #179 FYI: only the first non-flag argument is checked, so python -W ignore -m aider or node -r dotenv/config …/codex.js fall back to the hook's agent or the terminal glyph (agents.tsx agentOf) <!-- longclaw:item=ck_44c8ec50 -->
 - [ ] 22.1 #183 Consider: Amp's takes tests a flag for /, . or ~ too, so amp --settings-file=~/x loses the mark; count a first word starting with - as Amp's, and note that a dot-less path (amp Makefile) keeps it (apps/desktop/src/agents.tsx:184) <!-- longclaw:item=ck_9d3c76cc -->
@@ -4937,6 +4937,22 @@ actor:
   name: Claude Code
 changes:
   - field: checklist.ck_d441caa9.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6d1d1be6
+kind: update
+occurred_at: 2026-12-18T13:30:18.727Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_4525eb06.checked
     from: "false"
     to: "true"
 -->

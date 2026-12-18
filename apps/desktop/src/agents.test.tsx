@@ -2,6 +2,7 @@
 
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import interpreterTable from "../src-tauri/tests/fixtures/interpreters.json";
 import { AGENTS, agentOf, runningAgent, TerminalGlyph } from "./agents";
 
 afterEach(cleanup);
@@ -43,6 +44,16 @@ describe("the agents a foreground names (LC-291a 19.1)", () => {
     expect(id("bun /x/grok.ts")).toBe("grok");
     expect(id("python3.12 /Users/me/.local/bin/aider")).toBe("aider");
     expect(id("python -m aider")).toBe("aider");
+  });
+
+  it("looks past the interpreters the terminal host does, and no others", () => {
+    // The same table protocol.rs's tests read (21.3).
+    for (const name of interpreterTable.interpreters) {
+      expect(id(`${name} /x/bin/claude`), name).toBe("claude");
+    }
+    for (const name of interpreterTable.notInterpreters) {
+      expect(id(`${name} /x/bin/claude`), name).toBeUndefined();
+    }
   });
 
   it("names nothing else", () => {
