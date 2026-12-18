@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T06:17:38.717Z
+updated_at: 2026-12-18T06:41:26.331Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -511,8 +511,9 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 3.6 Terminals: ⌘W pane/terminal close with running warning; Board not closable; Close Window loses ⌘W; ⌘⌥Q Quit and Stop All Terminals <!-- longclaw:item=ck_00d0318c -->
 - [x] 3.6a Terminals: manual check of the native menu in a running app with the terminals flag on — ⌘W beeps on Board, Close Window has no shortcut (and with no key window), ⌥⌘Q Quit and Stop All Terminals <!-- longclaw:item=ck_d77a6222 -->
 - [x] 3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (type icon, points, checklist pie) and labels row <!-- longclaw:item=ck_03c4e070 -->
-- [ ] 3.7a Terminals: re-run perf:board and perf:list with the terminals flag on at 60 Hz and quote the numbers (3.7's runs were at 30 Hz, so not comparable) <!-- longclaw:item=ck_ac936b7e -->
+- [x] 3.7a Terminals: re-run perf:board and perf:list with the terminals flag on at 60 Hz and quote the numbers (3.7's runs were at 30 Hz, so not comparable) <!-- longclaw:item=ck_ac936b7e -->
 - [x] 3.7b Terminals: browser check of the card's type icon and points (3.7's test data had neither); ticket.term.refused copy approved 2026-12-16 <!-- longclaw:item=ck_7f42bd68 -->
+- [x] 3.7c Terminals: bring perf:board back within budget with the terminals flag on — at 5,000 tickets scroll's median is 23 ms against the floor's 18 + 4, and scroll's and ArrowDown's p95 are 36–38 and 30–31 ms against 18–19 and 15 with the flag off; the list and the 600-ticket floor are unaffected, so look for work that grows with the ticket count <!-- longclaw:item=ck_791ddfe4 -->
 - [x] 3.8 Terminals: row statuses for an ended shell (dims, exited N or plain exited when there is no code; Return in its pane or Restart Shell starts a new one) and a running command, and the exit code in the ticket's terminal menu (narrowed: the agent statuses and the rail's badge moved to 6.1 and 6.2) <!-- longclaw:item=ck_6497018b -->
 - [x] 3.9 Terminals: removing a project stops its terminals; unreachable project keeps live shells, blocks new ones <!-- longclaw:item=ck_6d4b7394 -->
 - [x] 4.1 Restart: reattach on launch, restore project, tab, focused terminal, scrollback (host snapshot); TerminalStore with each terminal's one-pane layout (narrowed: split layout and sizes moved to 5.1, as splits do not exist yet) <!-- longclaw:item=ck_1912329a -->
@@ -4258,4 +4259,66 @@ changes:
 ### Claude Code updated this ticket
 
 3.7b checked by hand in the dev app (terminals on), 2026-12-18, on this repo's own board. Bug 1pt (LC-268q): a bug glyph in its label colour, then 1pt. Chore 3pt (LC-269s): a wrench, then 3pt. Points with no type (LC-261h): the row starts at 1pt with no gap, then 0/6 and an empty pie; its labels row sits below. Feature 3pt, done (LC-256a): a star, 3pt and 38/38 with no pie, then three labels shortened to fit. A card with a status row and labels is taller only by the extra row, and nothing clips. Changing a type to docs, or to a type the project names itself, draws the page glyph and the diamond. The type name's tooltip (title) did not show on hover; the user accepted this and skipped it, since the icon carries the name in its aria-label (card.type.aria). Passes.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_dff5a2e0
+kind: update
+occurred_at: 2026-12-18T06:41:26.240Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_ac936b7e.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_791ddfe4.added
+    to: "3.7c Terminals: bring perf:board back within budget with the terminals flag on — at 5,000 tickets scroll's median is 23 ms against the floor's 18 + 4, and scroll's and ArrowDown's p95 are 36–38 and 30–31 ms against 18–19 and 15 with the flag off; the list and the 600-ticket floor are unaffected, so look for work that grows with the ticket count"
+-->
+### Claude Code updated this ticket
+
+3.7a re-run at 60 Hz with Low Power Mode off (frame_ms=17 on every run), 2026-12-18, WebKit 26.5, LONGCLAW_TERMINALS=1, 5,000 tickets; the floor is the 600-ticket run. p50 / p95 / max in ms, floor p50 / p95 after.
+
+perf:list, flag on, within budget: ArrowDown 14 / 16 / 27 (14 / 24); scroll 17 / 18 / 20 (17 / 19); filter 16 / 24 / 26 (16 / 24); external write → paint 15 / 16 / 20 (15 / 16).
+
+perf:board, flag on, OVER BUDGET on scroll, three runs alike: ArrowDown 14 / 30–31 / 33–46 (13 / 14–15); scroll 23 / 36–38 / 45–46 (18 / 19–20); filter 15–16 / 26–27 / 29–31 (16 / 25); external write → paint 14–15 / 15–16 / 23–27 (15 / 16–18). Scroll's median is 23 against the floor's 18 + 4.
+
+perf:board, flag off, same machine and build, two runs, within budget: ArrowDown 14 / 15 / 16–17; scroll 18 / 18–19 / 19–20; filter 15 / 30–33 / 34–35; external write → paint 15–16 / 16–17 / 22–23. So the flag costs the board about 5 ms on scroll's median and doubles scroll's and ArrowDown's p95; the list is untouched. The 600-ticket floor is the same with the flag on or off (scroll 18 / 19), so the cost grows with the ticket count rather than with the card's markup. 3.7c follows it up.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_bd17cf5a
+kind: update
+occurred_at: 2026-12-18T06:41:26.293Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_791ddfe4.moved
+    from: "92"
+    to: "24"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1087350a
+kind: update
+occurred_at: 2026-12-18T06:41:26.331Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_791ddfe4.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+3.7c done, 2026-12-18. The cost was the project rail's scroller, not the card rows and not the ticket count. Bisected over perf:board's scroll with the flag on: the card rows forced off (CARD_ROWS false) still 22 / 41; the board's terminalMenu prop removed 22 / 38; the rail swapped for an empty .project-rail 18 / 19; the rail with no projects 18 / 19. The rail never re-rendered or mutated during a scroll (5 renders at load, none after; a MutationObserver saw nothing under it), so the cost was WebKit's alone: a run with CSS injected at load showed .rail-list's overflow-y: auto is what costs, and overflow: visible, contain: paint or will-change: transform each took scroll back to 17 / 19. The fix is contain: paint on .rail-list (styles.css), which keeps the rail scrolling and changes nothing drawn, since a scroller already clips at the same edge. Correction to 3.7a: the 600-ticket floor looked unaffected because its first column runs out after 35 scroll frames, not because the cost grows with the ticket count.
+
+After, at 60 Hz, 5,000 tickets, p50 / p95 / max (floor p50 / p95). perf:board, flag on, two runs, within budget: ArrowDown 14 / 16 / 17–19 (13–14 / 15–16); scroll 18 / 20 / 20–28 (18 / 19); filter 15 / 29–31 / 34–37 (16 / 27–29); external write → paint 14 / 16 / 23–25 (15 / 17–18). perf:list, flag on, within budget: ArrowDown 14 / 18 / 25 (14 / 19); scroll 17 / 20 / 23 (17 / 19); filter 15 / 25 / 28 (16 / 25); external write → paint 14 / 16 / 20 (14 / 17). perf:board, flag off, unchanged: ArrowDown 14 / 16 / 20; scroll 17 / 20 / 20; filter 15 / 31 / 32; external write → paint 16 / 17 / 25.
 <!-- /longclaw:event -->

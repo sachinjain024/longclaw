@@ -7886,8 +7886,15 @@ html.theme-transition *::after {
 }
 
 /* The tiles scroll inside the rail, so fourteen projects never push the window
-   taller than the screen (the side panel's LC-73 lesson, one column over). */
+   taller than the screen (the side panel's LC-73 lesson, one column over).
+
+   `contain: paint` is for the board, not the rail (LC-291a 3.7c). Without it,
+   this scroller cost every frame of a board column's scroll about 5ms in
+   WebKit, though nothing in the rail changed: perf:board's scroll median went
+   from 18 to 23ms and its p95 from 19 to 37 with the flag on. A scroller
+   already clips to its box, so nothing drawn here moves. */
 .rail-list {
+  contain: paint;
   display: flex;
   width: 100%;
   min-height: 0;
