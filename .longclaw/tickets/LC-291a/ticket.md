@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T11:07:43.957Z
+updated_at: 2026-12-18T11:48:40.674Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -592,7 +592,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 19.1 Agents: the running agent's own mark leads the terminal row, the terminal header and the palette's Tabs row, the terminal glyph otherwise (ticket § Agent integration, spec story 52; never built: TerminalList.tsx always draws ›_). Known from the foreground process, with no hook needed, so it shows in a ticket terminal whose name is fixed. Match past an interpreter: codex and gemini run as node …/codex.js and node …/gemini.js, so the first word of argv is node (protocol.rs Agent::of_command reads only that word, so reports_on cannot name them either). One table, easy to extend, per agent: id, display name, the command names and script names that identify it, and its mark as SVG. Start with Claude Code, Codex, Grok, Gemini CLI, Antigravity (agy), Cursor (cursor-agent), OpenCode, MiniMax, DeepSeek, GitHub Copilot CLI, Amp, Aider, Qwen Code, Goose, Crush, Factory Droid and Kiro; check each command name against a real install or its docs. Modelled on Orca, which swaps the row icon for the agent's while it runs <!-- longclaw:item=ck_6b05ecc8 -->
 - [x] 19.2 Agents: npm run dev installs the agent hooks by default, pointed at its own target/debug/longclaw, reversing 10.4's default; LONGCLAW_DEV_AGENT_HOOKS=0 opts out (hooks.rs hook_target, CONTRIBUTING.md, spec § Agents) <!-- longclaw:item=ck_3e3c1aa9 -->
 - [x] 19.3 Terminals: the automatic name is the command alone (zsh, npm run dev), not {dir} · {command}; the folder names a terminal only when there is no command (term.name.auto, terminalNames.ts) <!-- longclaw:item=ck_9df3b679 -->
-- [ ] 20.1 #178 Optional: settle marks the handover Failed when an older host answers handoff: true (still handing off), so after try_hand_over's 30 s timeout Restart Terminals is offered and its retire boots out a receiver mid-adoption; require handoff: false on the Failed arm so (older, handoff: true) is Unsettled, and optionally stay Unsettled while the timed-out receiver has not ended; pre-existing on main (src/terminal/client.rs, HostClient::settle) <!-- longclaw:item=ck_3366b908 -->
+- [x] 20.1 #178 Optional: settle marks the handover Failed when an older host answers handoff: true (still handing off), so after try_hand_over's 30 s timeout Restart Terminals is offered and its retire boots out a receiver mid-adoption; require handoff: false on the Failed arm so (older, handoff: true) is Unsettled, and optionally stay Unsettled while the timed-out receiver has not ended; pre-existing on main (src/terminal/client.rs, HostClient::settle) <!-- longclaw:item=ck_3366b908 -->
 - [ ] 20.2 #178 Nit: a_recheck_that_meets_this_versions_host_is_a_handover drives the receiver-ended-and-abandoned path, where handed_over() is a no-op since abandon_receiver cleared receiving (launchd.rs), not the try-timed-out path the this-version arm exists for; drive the timeout path instead (src/terminal/client.rs tests) <!-- longclaw:item=ck_45f98ce1 -->
 
 ## Ticket References
@@ -4779,4 +4779,20 @@ changes:
     to: "20.2 #178 Nit: a_recheck_that_meets_this_versions_host_is_a_handover drives the receiver-ended-and-abandoned path, where handed_over() is a no-op since abandon_receiver cleared receiving (launchd.rs), not the try-timed-out path the this-version arm exists for; drive the timeout path instead (src/terminal/client.rs tests)"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b5063d94
+kind: update
+occurred_at: 2026-12-18T11:48:40.674Z
+actor:
+  type: agent
+  id: codex
+  name: Codex
+changes:
+  - field: checklist.ck_3366b908.checked
+    from: "false"
+    to: "true"
+-->
+### Codex updated this ticket
 <!-- /longclaw:event -->

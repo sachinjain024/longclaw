@@ -129,7 +129,7 @@ impl HostJobs for LaunchOnly {
 ///   settled by asking the host on the socket its version (`settle`).
 /// - `settle`: a newer build's host → `NotTried`, another version's; this
 ///   build's, not handing off → `NotTried`, handed over after all; an older
-///   one → `Failed`; no answer, or this build's still handing off →
+///   one not handing off → `Failed`; no answer or either still handing off →
 ///   `Unsettled`, reconnecting.
 /// - `Unsettled` → the next request that meets an older host only settles
 ///   again: it starts no receiver.
@@ -693,7 +693,8 @@ impl HostClient {
                 Ok(())
             }
             Some(HostHello {
-                protocol_version, ..
+                protocol_version,
+                handoff: false,
             }) if protocol_version < PROTOCOL_VERSION => {
                 eprintln!(
                     "longclaw: the terminal handover failed, leaving every terminal on the previous version: {why}"
@@ -701,13 +702,11 @@ impl HostClient {
                 *handover = Handover::Failed;
                 Err(handover_failed(host_protocol))
             }
-            // No answer, or this build's host still handing off, proves
-            // nothing: said as a failed handover, its _Restart Terminals_
-            // could end a newer build's shells. Asked again next time.
+            // No answer or still handing off. The receiver may yet take
+            // over after the timeout, and _Restart Terminals_ would end
+            // it mid-adoption. Ask again next time.
             _ => {
-                eprintln!(
-                    "longclaw: the terminal handover did not go through, and the host there has not said which version it is: {why}"
-                );
+                eprintln!("longclaw: the terminal handover is still unsettled: {why}");
                 *handover = Handover::Unsettled;
                 Err(reconnecting())
             }
@@ -1791,6 +1790,26 @@ mod tests {
             Some("failed")
         );
         assert_eq!(*client.handover.lock().unwrap(), Handover::Failed);
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["start_receiver", "abandon_receiver"]
+        );
+    }
+
+    #[test]
+    fn an_older_host_still_handing_off_is_unsettled_until_it_stops() {
+        // The first request's recheck sees the older host still handing off.
+        let (client, asked) = over_a_host_saying(|nth| Some((PROTOCOL_VERSION - 1, nth == 4)));
+        let error = client.list().unwrap_err();
+        assert_eq!(error.code, ErrorCode::Io, "{error:?}");
+        assert!(error.recoverable);
+        assert_eq!(error.context.get("handover"), None);
+
+        let again = client.list().unwrap_err();
+        assert_eq!(
+            again.context.get("handover").map(String::as_str),
+            Some("failed")
+        );
         assert_eq!(
             *asked.lock().unwrap(),
             ["start_receiver", "abandon_receiver"]
