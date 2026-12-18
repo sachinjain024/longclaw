@@ -354,7 +354,7 @@ impl Agent {
     /// the agents' commands: `claude --resume s1` is Claude Code. An
     /// interpreter is looked past to its script (19.1): Codex and Gemini CLI
     /// run as `node …/bin/codex` and `node …/gemini.js`, so the first word
-    /// is `node`. The interpreters are the names [`is_interpreter`] accepts.
+    /// is `node`. The interpreters are the names `is_interpreter` accepts.
     /// Anything else — a shell, `npm run dev`, a script that is not an
     /// agent's — names no agent. The app's table of agents (`agents.tsx`)
     /// reads a command line the same way, with the same interpreters.

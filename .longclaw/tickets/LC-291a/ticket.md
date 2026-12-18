@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T14:06:09.388Z
+updated_at: 2026-12-18T14:40:14.204Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -597,13 +597,13 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 21.1 #179 Optional: goose (pressly/goose migrations), copilot (AWS Copilot CLI) and amp (Amp editor) are also common non-agent commands, so running them shows the agent's mark; keep, narrow or drop each and record why (apps/desktop/src/agents.tsx:145,159,189) <!-- longclaw:item=ck_eb643e77 -->
 - [x] 21.2 #179 Nit: the scripts field repeats commands on every row but Crush, since agentOf already matches script names against commands; keep only the extra names like run-crush (agents.tsx:33,276) <!-- longclaw:item=ck_d441caa9 -->
 - [x] 21.3 #179 Nit: Rust and TS accept slightly different python interpreter names although the doc comment says they read argv the same way (protocol.rs:435, agents.tsx:249) <!-- longclaw:item=ck_4525eb06 -->
-- [x] 21.4 #179 FYI: DeepSeek is left out of the agent table because it has no first-party CLI; add it only once one exists <!-- longclaw:item=ck_1cb08c42 -->
+- [x] 21.4 #179 FYI: DeepSeek is left out of the agent table because dsh, its CLI, has no interactive terminal mode yet; add it once it has one <!-- longclaw:item=ck_1cb08c42 -->
 - [x] 21.5 #179 FYI: only the first non-flag argument is checked, so python -W ignore -m aider or node -r dotenv/config …/codex.js fall back to the hook's agent or the terminal glyph (agents.tsx agentOf) <!-- longclaw:item=ck_44c8ec50 -->
-- [ ] 22.1 #183 Consider: Amp's takes tests a flag for /, . or ~ too, so amp --settings-file=~/x loses the mark; count a first word starting with - as Amp's, and note that a dot-less path (amp Makefile) keeps it (apps/desktop/src/agents.tsx:184) <!-- longclaw:item=ck_9d3c76cc -->
-- [ ] 22.2 #183 FYI: GOOSE is an allowlist that follows block/goose's cli.rs, so a new Goose subcommand loses the mark without a failing test; say so in the row's comment and update the list when Goose adds one (apps/desktop/src/agents.tsx:287) <!-- longclaw:item=ck_210de00b -->
-- [ ] 22.3 #188 Nit: of_command's doc comment links to the private is_interpreter, which cargo doc warns on (rustdoc::private_intra_doc_links); drop the link brackets (terminal-host/src/protocol.rs:357) <!-- longclaw:item=ck_2cd612a2 -->
-- [ ] 22.4 #189 Nit: the ticked 21.4 still says DeepSeek is out because it has no first-party CLI, which #189 showed is no longer true; reword it to the real reason, that dsh has no interactive terminal mode yet (ticket.md, item 21.4) <!-- longclaw:item=ck_145add85 -->
-- [ ] 22.5 #191 Nit: agentOf's doc comment calls the Rust side is_interpreter's caller in protocol.rs; name Agent::of_command, as the Rust comment names agentOf (apps/desktop/src/agents.tsx:342) <!-- longclaw:item=ck_e4889022 -->
+- [x] 22.1 #183 Consider: Amp's takes tests a flag for /, . or ~ too, so amp --settings-file=~/x loses the mark; count a first word starting with - as Amp's, and note that a dot-less path (amp Makefile) keeps it (apps/desktop/src/agents.tsx:184) <!-- longclaw:item=ck_9d3c76cc -->
+- [x] 22.2 #183 FYI: GOOSE is an allowlist that follows block/goose's cli.rs, so a new Goose subcommand loses the mark without a failing test; say so in the row's comment and update the list when Goose adds one (apps/desktop/src/agents.tsx:287) <!-- longclaw:item=ck_210de00b -->
+- [x] 22.3 #188 Nit: of_command's doc comment links to the private is_interpreter, which cargo doc warns on (rustdoc::private_intra_doc_links); drop the link brackets (terminal-host/src/protocol.rs:357) <!-- longclaw:item=ck_2cd612a2 -->
+- [x] 22.4 #189 Nit: the ticked 21.4 still says DeepSeek is out because it has no first-party CLI, which #189 showed is no longer true; reword it to the real reason, that dsh has no interactive terminal mode yet (ticket.md, item 21.4) <!-- longclaw:item=ck_145add85 -->
+- [x] 22.5 #191 Nit: agentOf's doc comment calls the Rust side is_interpreter's caller in protocol.rs; name Agent::of_command, as the Rust comment names agentOf (apps/desktop/src/agents.tsx:342) <!-- longclaw:item=ck_e4889022 -->
 
 ## Ticket References
 
@@ -5071,6 +5071,102 @@ actor:
 changes:
   - field: checklist.ck_e4889022.added
     to: "22.5 #191 Nit: agentOf's doc comment calls the Rust side is_interpreter's caller in protocol.rs; name Agent::of_command, as the Rust comment names agentOf (apps/desktop/src/agents.tsx:342)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3d8a2848
+kind: update
+occurred_at: 2026-12-18T14:40:14.010Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1cb08c42.text
+    from: "21.4 #179 FYI: DeepSeek is left out of the agent table because it has no first-party CLI; add it only once one exists"
+    to: "21.4 #179 FYI: DeepSeek is left out of the agent table because dsh, its CLI, has no interactive terminal mode yet; add it once it has one"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ae75451f
+kind: update
+occurred_at: 2026-12-18T14:40:14.053Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_9d3c76cc.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_50047220
+kind: update
+occurred_at: 2026-12-18T14:40:14.094Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_210de00b.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_065f431b
+kind: update
+occurred_at: 2026-12-18T14:40:14.132Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_2cd612a2.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2183c0a1
+kind: update
+occurred_at: 2026-12-18T14:40:14.168Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_145add85.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1404691a
+kind: update
+occurred_at: 2026-12-18T14:40:14.204Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_e4889022.checked
+    from: "false"
+    to: "true"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
