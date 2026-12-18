@@ -135,9 +135,8 @@ export const QUIT_STOP_COPY = {
  * Copy deck `life.handover*` (LC-291a 7.1): the project column's notice
  * after an update whose handover failed, and _Restart Terminals_' warning.
  * The notice and its button were approved with scene H; the warning's three
- * rows are new in 7.1 and were approved in 7.1a. The warning
- * names nothing: this version cannot ask the previous version's host what
- * is running.
+ * rows are new in 7.1 and were approved in 7.1a. The warning names nothing:
+ * this version cannot ask the previous version's host what is running.
  */
 export const HANDOVER_COPY = {
   notice: "Your terminals are still running on the previous version.",
