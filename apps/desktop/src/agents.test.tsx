@@ -56,6 +56,20 @@ describe("the agents a foreground names (LC-291a 19.1)", () => {
     }
   });
 
+  it("does not skip a flag's separate value, as the terminal host does not (21.5)", () => {
+    // The same lines protocol.rs's tests read: each names an agent without
+    // its flag, and none with it.
+    for (const command of interpreterTable.flagValuesNotSkipped) {
+      const words = command.split(" ");
+      const bare = `${words[0]} ${words[words.length - 1]}`;
+      expect(id(bare), bare).toBeDefined();
+      expect(id(command), command).toBeUndefined();
+    }
+    expect(id("python -W ignore -m aider")).toBeUndefined();
+    // A flag and its value in one word is skipped.
+    expect(id("node --require=dotenv/config /x/bin/codex.js")).toBe("codex");
+  });
+
   it("names nothing else", () => {
     expect(id("zsh")).toBeUndefined();
     expect(id("npm run dev")).toBeUndefined();
