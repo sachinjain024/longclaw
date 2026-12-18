@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T12:58:26.618Z
+updated_at: 2026-12-18T13:02:16.062Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -34,10 +34,10 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 1.2 Window: launch from the record (D4, D6). main gets create:false and is built in setup by from_config (0.3, 9.9) hidden at the decided frame, maximize() if zoomed, then shown and focused from one block queued on the main dispatch queue; D6's failure paths (no monitors or a refused frame -> visible 1180x780 with no position, a failed build rebuilt from defaults, a show not run within 1s shown by a timer); the LONGCLAW_LOCAL_DIAGNOSTIC window_shown line. Done when the packaged relaunch matrix (build:app, throwaway HOME, seeded window-state.json) is quoted for first launch filling the main display zoomed, a seeded plain and zoomed restore, a missing display falling back, and no flash (screencapture -v stepped frame by frame, window_shown frame equal to the decided one), with D6 step 4's two zoom checks and its fallback if needed; probe:drag and perf:startup quoted <!-- longclaw:item=ck_599aaa77 -->
 - [ ] 1.3 Window: write the record (D5). Debounced 500ms on move and resize, never while zoomed or full screen; at once on zoom, un-zoom and entering full screen (saved as zoomed); on quit through the run-event path 0.3 names (9.1); a failed write logged and dropped, never in the UI. Done when unit tests cover the debounce (fake clock if it is more than a timer) and the zoomed skip, and the packaged matrix is quoted for move and resize -> same frame, zoom -> zoomed with the green button returning to the saved frame, full screen -> zoomed and not in a Space, external display unplugged while quit -> main display filled, and kill -9 after a move -> the moved frame <!-- longclaw:item=ck_984f6d9c -->
 - [ ] 2.1 What was open: the record (D7). ProjectWorkspace gains openTicketId and dockedTicketId, adopt() keeping each only as a non-empty string; Board's panel opening and closing writes and clears openTicketId through updateWorkspace (never for a degraded row). Done when devicePreferences.test.ts covers the two fields kept and dropped, and an App case sees opening and closing a panel write and clear openTicketId in the document handed to writePreferences <!-- longclaw:item=ck_73d95c31 -->
-- [ ] 2.2 What was open: a restart reopens Board's panel that was open at quit, over the board or list it was on (D8 as 0.3 settles it). Once, for the project the launch opens, when its first snapshot arrives, through openTicket; the id resolves a renumbered ticket under its new key; a ticket the restored filter hides still reopens (9.5, decided 2026-12-18); a deleted, archived or degraded one opens nothing, says nothing and clears the field; an unreachable project opens nothing and keeps the record. The launch goes through loadProject, which calls closeTicket(): that is not the person's first action, so it must neither cancel the restore nor clear openTicketId at launch; only the person's own actions (a panel, a create surface, the palette, a dialog, a project or tab change) cancel it. Done when the spec's App.test.tsx cases pass through the real launch path (launch with openTicketId set -> panel open and focused, Esc to its card; list view; deleted; archived; filter hides the card; renumbered; degraded; the person acts first) and a11y:audit is quoted <!-- longclaw:item=ck_a5ab80dd -->
+- [ ] 2.2 What was open: a restart reopens Board's panel that was open at quit, over the board or list it was on (D8 as 0.3 settles it). Once, for the project the launch opens, when its first snapshot arrives, through openTicket; the id resolves a renumbered ticket under its new key; a ticket the restored filter hides still reopens (9.5, decided 2026-12-18); a deleted, archived or degraded one opens nothing, says nothing and clears the field; an unreachable project opens nothing and keeps the record. The launch goes through loadProject, which calls closeTicket(): that is not the person's first action, so it must neither cancel the restore nor clear openTicketId at launch; only the person's own actions (a panel, a create surface, the palette, a dialog, a project or tab change) cancel it. Done when the spec's App.test.tsx cases pass through the real launch path (launch with openTicketId set -> panel open and focused, Esc to its card; list view; deleted; archived; filter hides the card; renumbered; degraded; the person acts first; an unreachable project with openTicketId set -> no panel over its unreachable state, and the id still in the next document handed to writePreferences) and a11y:audit is quoted <!-- longclaw:item=ck_a5ab80dd -->
 - [ ] 3.1 Terminals: reproduce first (D9). On an npm run dev build, open a terminal tab, Cmd-Q, relaunch, and record whether the tab comes back (the 2026-12-18 report's loss; LC-291a's store already keeps it). If it comes back, add App cases with features mocked on that hold it: the selected tab showing after reattach, a closed terminal leaving Board, an ended shell showing LC-291a's ended state, and TERMINALS off opening on Board. If it does not, record the diagnosis on this ticket and add the fix as 3.1a before it is planned <!-- longclaw:item=ck_83b4f0ba -->
-- [ ] 3.2 Terminals: Board's panel behind a restored terminal tab (D8, D9). useTerminalLifecycle exposes storeRead (or a derived store-read flag); in a terminals build the restore waits for the first snapshot and the store read, sets Board's panel with setSelectedKey and reviewTicket and no selectTab, and leaves focus with the terminal pane; the store's tab restore landing before the snapshot does not cancel it. Done when App cases with features mocked on show the terminal tab showing and focused, selectTab not called, and Board showing the panel once switched to <!-- longclaw:item=ck_b23394d4 -->
-- [ ] 3.3 Terminals: the dock (D7, D9). dockedTicketId written as a ticket is docked and undocked; restored after the tab when a terminal is showing and canDock holds, dropped below that width; if it names the same ticket as Board's panel the dock wins and Board's panel stays closed; a build without terminals never consults it. Done when App cases cover a wide window, a narrow one, the same-ticket clash and TERMINALS off <!-- longclaw:item=ck_72703806 -->
+- [ ] 3.2 Terminals: Board's panel behind a restored terminal tab (D8, D9). useTerminalLifecycle exposes storeRead (or a derived store-read flag); in a terminals build the restore waits for the first snapshot and the store read, sets Board's panel with setSelectedKey and reviewTicket and no selectTab, and leaves focus with the terminal pane; the store's tab restore landing before the snapshot does not cancel it. Done when App cases with features mocked on show the terminal tab showing and focused, selectTab not called, and Board showing the panel once switched to; a11y:audit and a11y:audit:terminals quoted <!-- longclaw:item=ck_b23394d4 -->
+- [ ] 3.3 Terminals: the dock (D7, D9). dockedTicketId written as a ticket is docked and undocked; restored after the tab when a terminal is showing and canDock holds, dropped below that width; if it names the same ticket as Board's panel the dock wins and Board's panel stays closed; a build without terminals never consults it. Done when App cases cover a wide window, a narrow one, the same-ticket clash and TERMINALS off; a11y:audit and a11y:audit:terminals quoted <!-- longclaw:item=ck_72703806 -->
 - [ ] 4.1 Design docs (D10): keyboard-focus-map.md says a panel restored at launch takes focus as if opened from its card, Esc returns to the card (or where 0.3 settles for a card the filter hides), and behind a restored terminal tab focus is the terminal's; states.md says nothing is restored over an unreachable project. Lines replaced in place, citations re-pointed, then citations:update; done when citations:check is clean and verify passes <!-- longclaw:item=ck_b53f1144 -->
 - [ ] Covered by 2.2 (a deleted, archived or unreadable ticket opens nothing), 3.1 (a closed terminal leaves Board; an ended shell is not gone) and 3.3 (a dock below canDock is dropped): If the ticket or terminal is gone, the restart falls back to the board or list with nothing open <!-- longclaw:item=ck_17ab4a90 -->
 - [ ] 9.1 #181 Optional: D5's exit write needs a run-event callback; lib.rs:1272 uses .run(generate_context!()) with none, and the window may be gone by RunEvent::Exit; write from CloseRequested/ExitRequested or the last recorded frame and name the run callback in the wiring (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:203, :271) <!-- longclaw:item=ck_3dd46304 -->
@@ -51,6 +51,13 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.9 #181 Optional: building main with create:false and a hand-made WebviewWindowBuilder drops dragDropEnabled:false (tauri.conf.json:27), the title and the minimum; name WebviewWindowBuilder::from_config(app, &app.config().app.windows[0]) overriding only position, inner_size and visible(false), and quote probe:drag with the relaunch matrix (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:312-316) <!-- longclaw:item=ck_43380daa -->
 - [ ] 9.10 #181 Consider: D4.1's first-launch 1180×780 frame is never clamped, since D4.3's clamp only applies to a restored frame; on a small main display (e.g. 1280×800 with the Dock, ~705pt usable height) the un-zoomed frame the green button returns to and D5 records does not fit the usable area; put it through D4.3 steps 2-3 (clamp, move inside) before zooming and add a launch_frame row 'no record, small main display → clamped, zoomed' (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:256-260, :68-69) <!-- longclaw:item=ck_78e89308 -->
 - [ ] 9.11 #181 Nit: a 111-character line and two mid-sentence breaks left by the round 3 and 4 edits; fold into 9.7's re-wrap (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:611, :367-369, :545-547) <!-- longclaw:item=ck_7cbbc1e0 -->
+- [ ] 9.12 #184 Optional: 3.1's not-reproduced branch ends with a diagnosis and a 3.1a fix row, but never adds the App cases the other branch requires (a closed terminal leaves Board, an ended shell shows LC-291a's ended state, TERMINALS off opens on Board), the only proof of spec :96-99; say 3.1a carries the same cases and 3.2 and 3.3 wait for it (.longclaw/tickets/LC-279b/ticket.md:38) <!-- longclaw:item=ck_84892334 -->
+- [ ] 9.13 #184 Optional: nothing on a real window checks 9.8's failure, a window that grows by a title bar per relaunch; 1.1's round-trip row covers only the pure function and store; change 1.3's matrix row to 'move and resize, relaunch twice -> same frame both times', and have 1.2 say the builder is given the size 0.3 settles for 9.8, not only 9.9's from_config (.longclaw/tickets/LC-279b/ticket.md:34-35) <!-- longclaw:item=ck_564fe8ed -->
+- [ ] 9.14 #184 Optional: 3.3 does not say what happens when dockedTicketId names a deleted, archived or degraded ticket (D9 restores the dock by Board's panel's rule), and its done list has no such case; add 'a deleted or archived docked ticket is not docked and the field is cleared' with an App case (.longclaw/tickets/LC-279b/ticket.md:40) <!-- longclaw:item=ck_de3d0ddb -->
+- [ ] 9.15 #184 Consider: D10 puts the doc lines in the implementing steps, but 4.1 ships them last, so keyboard-focus-map.md trails 2.2's and 3.2's behaviour by four PRs; either say in 4.1 that it is one citations:update pass on purpose, or fold the focus-map line into 2.2/3.2 and the states.md line into 2.2 (.longclaw/tickets/LC-279b/ticket.md:41) <!-- longclaw:item=ck_56b1ac50 -->
+- [ ] 9.16 #184 Consider: the superseded ck_17ab4a90 row is unnumbered and unchecked and no step checks it off, so the ticket can never be fully checked; add 'checked when 2.2, 3.1 and 3.3 are' to its text, or make it 3.3's last act (.longclaw/tickets/LC-279b/ticket.md:42) <!-- longclaw:item=ck_a2b5e581 -->
+- [ ] 9.17 #184 Nit: '0.2 Plan: numbered steps (this PR)' will be ambiguous after the merge; name PR #184 as 0.1 names #181 (.longclaw/tickets/LC-279b/ticket.md:31) <!-- longclaw:item=ck_abc4b9fe -->
+- [ ] 9.18 #184 Nit: the description's 'The plan steps are added once the spec is reviewed.' is out of date now they are; e.g. 'The plan is the numbered checklist below.' (.longclaw/tickets/LC-279b/ticket.md:18) <!-- longclaw:item=ck_2d2fe926 -->
 
 ## Ticket References
 
@@ -637,6 +644,159 @@ changes:
   - field: checklist.ck_b53f1144.moved
     from: "24"
     to: "12"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_327c1530
+kind: update
+occurred_at: 2026-12-18T13:02:03.889Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_a5ab80dd.text
+    from: "2.2 What was open: a restart reopens Board's panel that was open at quit, over the board or list it was on (D8 as 0.3 settles it). Once, for the project the launch opens, when its first snapshot arrives, through openTicket; the id resolves a renumbered ticket under its new key; a ticket the restored filter hides still reopens (9.5, decided 2026-12-18); a deleted, archived or degraded one opens nothing, says nothing and clears the field; an unreachable project opens nothing and keeps the record. The launch goes through loadProject, which calls closeTicket(): that is not the person's first action, so it must neither cancel the restore nor clear openTicketId at launch; only the person's own actions (a panel, a create surface, the palette, a dialog, a project or tab change) cancel it. Done when the spec's App.test.tsx cases pass through the real launch path (launch with openTicketId set -> panel open and focused, Esc to its card; list view; deleted; archived; filter hides the card; renumbered; degraded; the person acts first) and a11y:audit is quoted"
+    to: "2.2 What was open: a restart reopens Board's panel that was open at quit, over the board or list it was on (D8 as 0.3 settles it). Once, for the project the launch opens, when its first snapshot arrives, through openTicket; the id resolves a renumbered ticket under its new key; a ticket the restored filter hides still reopens (9.5, decided 2026-12-18); a deleted, archived or degraded one opens nothing, says nothing and clears the field; an unreachable project opens nothing and keeps the record. The launch goes through loadProject, which calls closeTicket(): that is not the person's first action, so it must neither cancel the restore nor clear openTicketId at launch; only the person's own actions (a panel, a create surface, the palette, a dialog, a project or tab change) cancel it. Done when the spec's App.test.tsx cases pass through the real launch path (launch with openTicketId set -> panel open and focused, Esc to its card; list view; deleted; archived; filter hides the card; renumbered; degraded; the person acts first; an unreachable project with openTicketId set -> no panel over its unreachable state, and the id still in the next document handed to writePreferences) and a11y:audit is quoted"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d137fc1d
+kind: update
+occurred_at: 2026-12-18T13:02:03.926Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b23394d4.text
+    from: "3.2 Terminals: Board's panel behind a restored terminal tab (D8, D9). useTerminalLifecycle exposes storeRead (or a derived store-read flag); in a terminals build the restore waits for the first snapshot and the store read, sets Board's panel with setSelectedKey and reviewTicket and no selectTab, and leaves focus with the terminal pane; the store's tab restore landing before the snapshot does not cancel it. Done when App cases with features mocked on show the terminal tab showing and focused, selectTab not called, and Board showing the panel once switched to"
+    to: "3.2 Terminals: Board's panel behind a restored terminal tab (D8, D9). useTerminalLifecycle exposes storeRead (or a derived store-read flag); in a terminals build the restore waits for the first snapshot and the store read, sets Board's panel with setSelectedKey and reviewTicket and no selectTab, and leaves focus with the terminal pane; the store's tab restore landing before the snapshot does not cancel it. Done when App cases with features mocked on show the terminal tab showing and focused, selectTab not called, and Board showing the panel once switched to; a11y:audit and a11y:audit:terminals quoted"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_db674932
+kind: update
+occurred_at: 2026-12-18T13:02:03.960Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_72703806.text
+    from: "3.3 Terminals: the dock (D7, D9). dockedTicketId written as a ticket is docked and undocked; restored after the tab when a terminal is showing and canDock holds, dropped below that width; if it names the same ticket as Board's panel the dock wins and Board's panel stays closed; a build without terminals never consults it. Done when App cases cover a wide window, a narrow one, the same-ticket clash and TERMINALS off"
+    to: "3.3 Terminals: the dock (D7, D9). dockedTicketId written as a ticket is docked and undocked; restored after the tab when a terminal is showing and canDock holds, dropped below that width; if it names the same ticket as Board's panel the dock wins and Board's panel stays closed; a build without terminals never consults it. Done when App cases cover a wide window, a narrow one, the same-ticket clash and TERMINALS off; a11y:audit and a11y:audit:terminals quoted"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_40b0f3af
+kind: update
+occurred_at: 2026-12-18T13:02:15.660Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_84892334.added
+    to: "9.12 #184 Optional: 3.1's not-reproduced branch ends with a diagnosis and a 3.1a fix row, but never adds the App cases the other branch requires (a closed terminal leaves Board, an ended shell shows LC-291a's ended state, TERMINALS off opens on Board), the only proof of spec :96-99; say 3.1a carries the same cases and 3.2 and 3.3 wait for it (.longclaw/tickets/LC-279b/ticket.md:38)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d68d5760
+kind: update
+occurred_at: 2026-12-18T13:02:15.734Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_564fe8ed.added
+    to: "9.13 #184 Optional: nothing on a real window checks 9.8's failure, a window that grows by a title bar per relaunch; 1.1's round-trip row covers only the pure function and store; change 1.3's matrix row to 'move and resize, relaunch twice -> same frame both times', and have 1.2 say the builder is given the size 0.3 settles for 9.8, not only 9.9's from_config (.longclaw/tickets/LC-279b/ticket.md:34-35)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5343475c
+kind: update
+occurred_at: 2026-12-18T13:02:15.802Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_de3d0ddb.added
+    to: "9.14 #184 Optional: 3.3 does not say what happens when dockedTicketId names a deleted, archived or degraded ticket (D9 restores the dock by Board's panel's rule), and its done list has no such case; add 'a deleted or archived docked ticket is not docked and the field is cleared' with an App case (.longclaw/tickets/LC-279b/ticket.md:40)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_13ef2917
+kind: update
+occurred_at: 2026-12-18T13:02:15.868Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_56b1ac50.added
+    to: "9.15 #184 Consider: D10 puts the doc lines in the implementing steps, but 4.1 ships them last, so keyboard-focus-map.md trails 2.2's and 3.2's behaviour by four PRs; either say in 4.1 that it is one citations:update pass on purpose, or fold the focus-map line into 2.2/3.2 and the states.md line into 2.2 (.longclaw/tickets/LC-279b/ticket.md:41)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_0d05a21f
+kind: update
+occurred_at: 2026-12-18T13:02:15.934Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_a2b5e581.added
+    to: "9.16 #184 Consider: the superseded ck_17ab4a90 row is unnumbered and unchecked and no step checks it off, so the ticket can never be fully checked; add 'checked when 2.2, 3.1 and 3.3 are' to its text, or make it 3.3's last act (.longclaw/tickets/LC-279b/ticket.md:42)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_20d3e180
+kind: update
+occurred_at: 2026-12-18T13:02:15.998Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_abc4b9fe.added
+    to: "9.17 #184 Nit: '0.2 Plan: numbered steps (this PR)' will be ambiguous after the merge; name PR #184 as 0.1 names #181 (.longclaw/tickets/LC-279b/ticket.md:31)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4812d0ec
+kind: update
+occurred_at: 2026-12-18T13:02:16.062Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_2d2fe926.added
+    to: "9.18 #184 Nit: the description's 'The plan steps are added once the spec is reviewed.' is out of date now they are; e.g. 'The plan is the numbered checklist below.' (.longclaw/tickets/LC-279b/ticket.md:18)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
