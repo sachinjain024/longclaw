@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T15:33:31.007Z
+updated_at: 2026-12-18T15:44:18.453Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -86,6 +86,10 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.44 #196 Optional: openDockedTicket and dockBeside close Board's panel without clearing openTicketId, so (TERMINALS on) docking X then closing the dock, or relaunching too narrow to dock, makes 3.2 reopen X though nothing was open at quit; clear it there or add the clause and a test to 3.3 (App.tsx:893, :909) <!-- longclaw:item=ck_31fcc6e5 -->
 - [x] 9.45 #196 Nit: a provisional row (still being created) is indexed with id "" and its card is clickable, so openTicketId "" can be written against D7's non-empty rule; require a non-empty id or reuse isTicketId (App.tsx:981) <!-- longclaw:item=ck_90ecc297 -->
 - [x] 9.46 #196 FYI for 2.2: closeTicket clears the record even with no panel open; with no reachable project, projects[0] becomes active without loadProject and ⌘, or a settings section then clears its record — 2.2 decides whether that is the person acting first <!-- longclaw:item=ck_69a66ddf -->
+- [ ] 9.47 #198 Optional: typing in the filter when the snapshot arrives has the restore take focus mid-word; the cancel list doesn't cover it — owner may decide <!-- longclaw:item=ck_155754ee -->
+- [ ] 9.48 #198 Optional (TERMINALS): starting a new terminal before the snapshot switches tabs without cancelling the restore; it then stops at the terminal guard and keeps openTicketId, so the next launch reopens a panel not open this session (terminalLifecycle.ts:779/757) <!-- longclaw:item=ck_ca0b4a16 -->
+- [ ] 9.49 #198 Consider: a project that fails to open for a reason other than unreachable leaves the restore armed to fire on a much later snapshot (App.tsx:1170) <!-- longclaw:item=ck_15b31e67 -->
+- [ ] 9.50 #198 FYI for 3.2: if the terminal store is read after the snapshot, the stored tab is selected over the just-opened panel and focus is stranded <!-- longclaw:item=ck_59579cbd -->
 
 ## Ticket References
 
@@ -1190,4 +1194,64 @@ changes:
 ### Claude Code updated this ticket
 
 2.2 (reopen Board's panel at launch). Decision on 9.46: closeTicket clears openTicketId only when a panel was open to close. With no reachable project nothing is armed, so ⌘, or a settings section over the unreachable state is not the person acting first: there is no restore to cancel, and the record is kept for a launch that finds the folder. The restore is armed only by the launch, for the project it opens, and the person's own actions before its first snapshot (a panel, a create surface, the palette, a menu or dialog, a project switch, a tab they pick) cancel it and clear the record, since nothing was open when they took over. 9.45: a provisional row's id "" is recorded as nothing open. In a TERMINALS build with a terminal tab showing at restore time, the restore leaves the record for 3.2 and opens nothing.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1019abe4
+kind: update
+occurred_at: 2026-12-18T15:44:14.260Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_155754ee.added
+    to: "9.47 #198 Optional: typing in the filter when the snapshot arrives has the restore take focus mid-word; the cancel list doesn't cover it — owner may decide"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a2a2a5b2
+kind: update
+occurred_at: 2026-12-18T15:44:18.401Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_ca0b4a16.added
+    to: "9.48 #198 Optional (TERMINALS): starting a new terminal before the snapshot switches tabs without cancelling the restore; it then stops at the terminal guard and keeps openTicketId, so the next launch reopens a panel not open this session (terminalLifecycle.ts:779/757)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_fd795e7e
+kind: update
+occurred_at: 2026-12-18T15:44:18.426Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_15b31e67.added
+    to: "9.49 #198 Consider: a project that fails to open for a reason other than unreachable leaves the restore armed to fire on a much later snapshot (App.tsx:1170)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ab2ebf4f
+kind: update
+occurred_at: 2026-12-18T15:44:18.453Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_59579cbd.added
+    to: "9.50 #198 FYI for 3.2: if the terminal store is read after the snapshot, the stored tab is selected over the just-opened panel and focus is stranded"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->

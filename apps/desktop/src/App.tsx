@@ -1456,6 +1456,15 @@ export function App() {
     removingProject !== undefined ||
     pendingCreate !== undefined;
   /**
+   * A modal the app raised on its own, with nobody having asked. The one that
+   * can be up at launch is the command-line offer (LC-233); the other modals
+   * are the person's and cancel the restore through `personActed`. A modal
+   * holds focus until dismissed (`keyboard-focus-map.md` rule 5), so the
+   * restore waits under it rather than opening a panel that would take focus
+   * out of it, and runs once it is answered (review round 1 of LC-279b 2.2).
+   */
+  const appModalUp = offeringCommandLine && commandLine !== undefined;
+  /**
    * Drops the launch's restore. What the record names was not open when the
    * person took over, so it is cleared too, unless they opened a panel in it,
    * which wrote its own id.
@@ -1496,7 +1505,7 @@ export function App() {
       cancelRestore();
       return;
     }
-    if (activeProjectId !== pending || !boardLoaded) return;
+    if (activeProjectId !== pending || !boardLoaded || appModalUp) return;
     restorePending.current = undefined;
     const id = projectWorkspaces[pending]?.openTicketId;
     if (id === undefined) return;
@@ -1515,6 +1524,7 @@ export function App() {
     personActed,
     activeProjectId,
     boardLoaded,
+    appModalUp,
     tickets,
     projectWorkspaces,
     selectedTerminal,

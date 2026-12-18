@@ -5121,6 +5121,36 @@ describe("what was open: the restore (LC-279b D8)", () => {
     expect(recorded()).toBe("id-LC-1");
   });
 
+  // Review round 1: the app's own offer is a modal, and modals hold focus
+  // until dismissed (keyboard-focus-map.md rule 5). The restore waits under
+  // it, without cancelling, and opens once it is answered.
+  it("waits under the command-line offer, and reopens once it is answered", async () => {
+    vi.mocked(api.commandLineStatus).mockResolvedValue({
+      state: "absent",
+      sourcePath: "/Applications/LongClaw.app/Contents/MacOS/longclaw",
+      linkPath: "/usr/local/bin/longclaw",
+      currentTarget: null,
+      manualCommand: null,
+    });
+    await quitWith({ openTicketId: "id-LC-2" });
+    await launch([row("LC-1"), row("LC-2")]);
+    const offer = await screen.findByRole("dialog");
+    await settle();
+
+    expect(anyPanel()).toBeNull();
+    expect(offer.contains(document.activeElement)).toBe(true);
+    expect(recorded()).toBe("id-LC-2");
+
+    fireEvent.click(
+      within(offer).getByRole("button", { name: "Skip for now" }),
+    );
+
+    const open = await screen.findByRole("complementary", {
+      name: "Ticket LC-2",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(open));
+  });
+
   it("restores once: closing the restored panel and switching views reopens nothing", async () => {
     await quitWith({ openTicketId: "id-LC-1" });
     await launch([row("LC-1"), row("LC-2")]);
