@@ -15,6 +15,7 @@ mod registry;
 pub mod terminal;
 pub mod update;
 mod update_plugin;
+mod window_state;
 mod zoom;
 
 use std::path::{Path, PathBuf};
