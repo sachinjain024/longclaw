@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T13:13:20.282Z
+updated_at: 2026-12-18T13:22:58.965Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -61,6 +61,8 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.19 #184 Optional: no row owns 9.12–9.18; 0.3 settles 9.1–9.11 by name only, yet 9.12 (3.1's not-reproduced App cases) and 9.14 (a deleted or archived docked ticket) change what a step must prove; 0.3 should settle them too, before 1.1 (.longclaw/tickets/LC-279b/ticket.md:32) <!-- longclaw:item=ck_bff68fbb -->
 - [ ] 9.20 #184 Optional: 3.2 changes useTerminalLifecycle in terminalLifecycle.ts, which also holds the client's reattach path; 3.2 (and 3.1a if added) should quote perf:terminal if the change reaches that reattach path (.longclaw/tickets/LC-279b/ticket.md:39) <!-- longclaw:item=ck_2ae84257 -->
 - [ ] 9.21 #184 Nit: the PR description's row list predates round 1 (2.2's unreachable-project case, a11y:audit:terminals on 3.2 and 3.3, rows 9.12–9.18), and the squash merge takes it as its message <!-- longclaw:item=ck_a6d23d94 -->
+- [ ] 9.22 #185 Optional: title_bar is read whenever a record is taken, including on entering full screen, where outer−inner height is likely 0, so the next launch grows by one title bar; measure title_bar only with a normal-window frame, or print it in the packaged full-screen row; 1.3 carries it (spec :274-275, :354) <!-- longclaw:item=ck_1b88f301 -->
+- [ ] 9.23 #185 Nit: story 11 still says Esc returns to its card without the filter case (spec :156-158) <!-- longclaw:item=ck_53193e83 -->
 
 ## Ticket References
 
@@ -894,6 +896,23 @@ changes:
   - field: checklist.ck_c205c1bc.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_eff8cc01
+kind: update
+occurred_at: 2026-12-18T13:22:58.965Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1b88f301.added
+    to: "9.22 #185 Optional: title_bar is read whenever a record is taken, including on entering full screen, where outer−inner height is likely 0, so the next launch grows by one title bar; measure title_bar only with a normal-window frame, or print it in the packaged full-screen row; 1.3 carries it (spec :274-275, :354)"
+  - field: checklist.ck_53193e83.added
+    to: "9.23 #185 Nit: story 11 still says Esc returns to its card without the filter case (spec :156-158)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
