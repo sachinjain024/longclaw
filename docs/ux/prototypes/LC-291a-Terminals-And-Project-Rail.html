@@ -823,7 +823,7 @@ const COPY = {
     { id: "live.exited", kind: "live region", where: "Polite announcement when a shell exits", text: "{name}: the shell exited with code {code}", status: "new" },
 
     /* ---- the terminal tab */
-    { id: "term.name.auto", kind: "name pattern", where: "A terminal's automatic name", text: "{dir} · {command}", status: "new", note: "From the shell's title; e.g. longclaw · npm run dev. A name you give it sticks." },
+    { id: "term.name.auto", kind: "name pattern", where: "A terminal's automatic name", text: "{command}", status: "new", note: "From the shell's title; e.g. npm run dev, or zsh at a prompt. The folder was dropped in 19.3: it took the sidebar's width and said the project's own. A name you give it sticks." },
     { id: "term.name.ticket", kind: "name pattern", where: "A terminal started from a ticket", text: "{key} · {title}", status: "new" },
     { id: "term.name.ticket.n", kind: "name pattern", where: "A ticket's second and later terminals", text: "{key} · {title} {n}", status: "new", note: "Added in review: the next free number, so names stay apart. Rename it as any other." },
     { id: "term.header.name.title", kind: "title", where: "The terminal's name in its header", text: "Double-click to rename", status: "new" },
@@ -974,7 +974,7 @@ const DATA = {
   ],
   terminals: [
     { id: "t1", name: "LC-291a · Terminals: Slack-style two-column sidenav", ticket: "LC-291a", state: "needs", agent: "claude", out: "claude" },
-    { id: "t2", name: "longclaw · npm run dev", state: "running", command: "npm run dev", out: "vite" },
+    { id: "t2", name: "npm run dev", state: "running", command: "npm run dev", out: "vite" },
     { id: "t3", name: "LC-288d · Website copy for 0.4.0", ticket: "LC-288d", state: "done", agent: "codex", out: "codex" },
     { id: "t4", name: "release notes", state: "idle", out: "shell" },
     { id: "t5", name: "longclaw · cargo test", state: "exited", code: 1, out: "cargo" },

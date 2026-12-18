@@ -84,8 +84,9 @@ export function removalLines(
 }
 
 /**
- * The command, unless the name already ends with it: an automatic name is
- * `{dir} · {command}`, and saying it twice reads as two things running.
+ * The command, unless the name already says it: an automatic name is the
+ * command itself (19.3), and saying it twice reads as two things running. A
+ * name ending in ` · {command}` is one given before 19.3 or by hand.
  */
 function unsaid(name: string, summary: TerminalSummary): string | null {
   const command = summary.command?.trim();

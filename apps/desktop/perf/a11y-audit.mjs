@@ -2555,8 +2555,8 @@ async function auditColumn(browser) {
       if (name === "New terminal") await page.keyboard.press("Tab");
     }
     await page.keyboard.press("Enter");
-    for (const name of ["shell-1 · zsh", "shell-2 · zsh"]) {
-      if (name === "shell-2 · zsh") await page.keyboard.press("Meta+t");
+    for (const name of ["shell-1 zsh", "shell-2 zsh"]) {
+      if (name === "shell-2 zsh") await page.keyboard.press("Meta+t");
       const focusedPane = await page
         .waitForFunction(
           (label) =>
@@ -2629,15 +2629,15 @@ async function auditTerminalList(page) {
   const first = await rowName();
   check(
     "Tab after the + reaches the terminal list, on its first row",
-    first === "shell-1 · zsh",
+    first === "shell-1 zsh",
     `focus=${where(await focused(page))}`,
     COLUMN,
   );
-  if (first !== "shell-1 · zsh") return;
+  if (first !== "shell-1 zsh") return;
   await page.keyboard.press("ArrowDown");
   check(
     "↓ moves to the next terminal row",
-    (await rowName()) === "shell-2 · zsh",
+    (await rowName()) === "shell-2 zsh",
     `focus=${where(await focused(page))}`,
     COLUMN,
   );
@@ -2653,7 +2653,7 @@ async function auditTerminalList(page) {
   // with Board open that is the first.
   check(
     "Shift+Tab comes back to the list's stop, the first row while Board is open",
-    (await rowName()) === "shell-1 · zsh",
+    (await rowName()) === "shell-1 zsh",
     `focus=${where(await focused(page))}`,
     COLUMN,
   );
@@ -3228,7 +3228,7 @@ async function auditEndedShell(browser) {
     const edge = await textOf(page, ".terminal-row .tab-exit");
     check(
       "an ended shell's header says what Return does, and its row says the code",
-      said && label === `shell-1 · zsh, ${LONG_3}` && edge === "exited 3",
+      said && label === `shell-1 zsh, ${LONG_3}` && edge === "exited 3",
       `header=${JSON.stringify(await textOf(page, ".terminal-header .term-state"))} row=${JSON.stringify(label)} edge=${JSON.stringify(edge)}`,
       ENDED_SHELL,
     );
@@ -3469,7 +3469,7 @@ async function auditUnreachableTerminals(browser) {
     await page.keyboard.press("Enter");
     const listed = await waitFor(() =>
       [...document.querySelectorAll('[role="dialog"] .running-list li')].some(
-        (one) => one.textContent === "shell-1 · zsh",
+        (one) => one.textContent === "shell-1 zsh",
       ),
     );
     const lead = await page.evaluate(
@@ -4121,8 +4121,8 @@ async function auditAgents(browser) {
           document
             .querySelectorAll(".terminal-row .tab-link")
             .forEach((link) => {
-              if (link.getAttribute("aria-label") !== "shell-1 · zsh")
-                link.setAttribute("aria-label", "shell-1 · zsh");
+              if (link.getAttribute("aria-label") !== "shell-1 zsh")
+                link.setAttribute("aria-label", "shell-1 zsh");
             });
         new globalThis.MutationObserver(strip).observe(document.body, {
           attributes: true,
@@ -4157,7 +4157,7 @@ async function auditAgents(browser) {
         document
           .querySelector(".terminal-row .tab-link")
           ?.getAttribute("aria-label") === label,
-      `shell-1 · zsh, ${NEEDS}`,
+      `shell-1 zsh, ${NEEDS}`,
     );
     const header = await textOf(page, ".terminal-header .term-state");
     const bell = await page.evaluate(

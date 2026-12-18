@@ -4,12 +4,14 @@
  * A terminal is named automatically until someone names it. The automatic
  * name follows a title while the program that set it is still in front — the
  * host drops one its program left behind, so vim's goes when vim exits and a
- * prompt's gives way to the job it starts — and is otherwise
- * `{dir} · {command}` (copy deck `term.name.auto`): the folder and command
- * line of whatever is in the foreground, which the host reads from the
- * process itself, so `longclaw · zsh` at a prompt and `longclaw · npm run dev`
- * while that runs. A name someone gives it sticks, and the title never
- * overwrites it. Emptying the name in a rename gives the automatic one back.
+ * prompt's gives way to the job it starts — and is otherwise `{command}`
+ * (copy deck `term.name.auto`, 19.3): the command line of whatever is in the
+ * foreground, which the host reads from the process itself, so `zsh` at a
+ * prompt and `npm run dev` while that runs. The folder is left out, because
+ * in a project's own list it is nearly always the project's and only takes
+ * the sidebar's width; it names a terminal only when there is no command. A
+ * name someone gives it sticks, and the title never overwrites it. Emptying
+ * the name in a rename gives the automatic one back.
  */
 
 import type { TerminalSummary } from "./api";
@@ -23,10 +25,10 @@ type Described = Pick<TerminalSummary, "title" | "cwd" | "command">;
 export function automaticName(summary: Described | undefined): string {
   const title = summary?.title?.trim();
   if (title) return title;
-  const dir = summary?.cwd ? lastPart(summary.cwd) : undefined;
   const command = summary?.command?.trim() || undefined;
-  if (dir && command) return `${dir} · ${command}`;
-  return dir ?? command ?? UNNAMED;
+  if (command) return command;
+  const dir = summary?.cwd ? lastPart(summary.cwd) : undefined;
+  return dir ?? UNNAMED;
 }
 
 /** The name a terminal goes by: the one given it, or the automatic one. */
