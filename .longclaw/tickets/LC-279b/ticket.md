@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T13:27:05.922Z
+updated_at: 2026-12-18T13:36:59.855Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -63,6 +63,8 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.21 #184 Nit: the PR description's row list predates round 1 (2.2's unreachable-project case, a11y:audit:terminals on 3.2 and 3.3, rows 9.12–9.18), and the squash merge takes it as its message <!-- longclaw:item=ck_a6d23d94 -->
 - [ ] 9.22 #185 Optional: title_bar is read whenever a record is taken, including on entering full screen, where outer−inner height is likely 0, so the next launch grows by one title bar; measure title_bar only with a normal-window frame, or print it in the packaged full-screen row; 1.3 carries it (spec :274-275, :354) <!-- longclaw:item=ck_1b88f301 -->
 - [ ] 9.23 #185 Nit: story 11 still says Esc returns to its card without the filter case (spec :156-158) <!-- longclaw:item=ck_53193e83 -->
+- [ ] 9.24 #187 Optional: with no display connected launch_frame returns a frame at (0,0), so position() hands 1.2 a position where D6 builds from defaults with no position; return Option<Launch> or have 1.2 take D6's default path (window_state.rs:201-211) <!-- longclaw:item=ck_e5acbe33 -->
+- [ ] 9.25 #187 Nit: a saved title_bar is floored at 0 but never capped, so a corrupt/hand-edited file can make the minimum frame taller than the display (window_state.rs:170-172) <!-- longclaw:item=ck_ee71a4ef -->
 
 ## Ticket References
 
@@ -929,6 +931,36 @@ changes:
   - field: checklist.ck_030d7443.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3bdd857f
+kind: update
+occurred_at: 2026-12-18T13:36:59.830Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_e5acbe33.added
+    to: "9.24 #187 Optional: with no display connected launch_frame returns a frame at (0,0), so position() hands 1.2 a position where D6 builds from defaults with no position; return Option<Launch> or have 1.2 take D6's default path (window_state.rs:201-211)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_81686b2c
+kind: update
+occurred_at: 2026-12-18T13:36:59.855Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_ee71a4ef.added
+    to: "9.25 #187 Nit: a saved title_bar is floored at 0 but never capped, so a corrupt/hand-edited file can make the minimum frame taller than the display (window_state.rs:170-172)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
