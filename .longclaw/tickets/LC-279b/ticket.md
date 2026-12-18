@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T13:02:16.062Z
+updated_at: 2026-12-18T13:05:16.184Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -58,6 +58,9 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.16 #184 Consider: the superseded ck_17ab4a90 row is unnumbered and unchecked and no step checks it off, so the ticket can never be fully checked; add 'checked when 2.2, 3.1 and 3.3 are' to its text, or make it 3.3's last act (.longclaw/tickets/LC-279b/ticket.md:42) <!-- longclaw:item=ck_a2b5e581 -->
 - [ ] 9.17 #184 Nit: '0.2 Plan: numbered steps (this PR)' will be ambiguous after the merge; name PR #184 as 0.1 names #181 (.longclaw/tickets/LC-279b/ticket.md:31) <!-- longclaw:item=ck_abc4b9fe -->
 - [ ] 9.18 #184 Nit: the description's 'The plan steps are added once the spec is reviewed.' is out of date now they are; e.g. 'The plan is the numbered checklist below.' (.longclaw/tickets/LC-279b/ticket.md:18) <!-- longclaw:item=ck_2d2fe926 -->
+- [ ] 9.19 #184 Optional: no row owns 9.12–9.18; 0.3 settles 9.1–9.11 by name only, yet 9.12 (3.1's not-reproduced App cases) and 9.14 (a deleted or archived docked ticket) change what a step must prove; 0.3 should settle them too, before 1.1 (.longclaw/tickets/LC-279b/ticket.md:32) <!-- longclaw:item=ck_bff68fbb -->
+- [ ] 9.20 #184 Optional: 3.2 changes useTerminalLifecycle in terminalLifecycle.ts, which also holds the client's reattach path; 3.2 (and 3.1a if added) should quote perf:terminal if the change reaches that reattach path (.longclaw/tickets/LC-279b/ticket.md:39) <!-- longclaw:item=ck_2ae84257 -->
+- [ ] 9.21 #184 Nit: the PR description's row list predates round 1 (2.2's unreachable-project case, a11y:audit:terminals on 3.2 and 3.3, rows 9.12–9.18), and the squash merge takes it as its message <!-- longclaw:item=ck_a6d23d94 -->
 
 ## Ticket References
 
@@ -797,6 +800,51 @@ actor:
 changes:
   - field: checklist.ck_2d2fe926.added
     to: "9.18 #184 Nit: the description's 'The plan steps are added once the spec is reviewed.' is out of date now they are; e.g. 'The plan is the numbered checklist below.' (.longclaw/tickets/LC-279b/ticket.md:18)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_16165fd8
+kind: update
+occurred_at: 2026-12-18T13:05:16.041Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_bff68fbb.added
+    to: "9.19 #184 Optional: no row owns 9.12–9.18; 0.3 settles 9.1–9.11 by name only, yet 9.12 (3.1's not-reproduced App cases) and 9.14 (a deleted or archived docked ticket) change what a step must prove; 0.3 should settle them too, before 1.1 (.longclaw/tickets/LC-279b/ticket.md:32)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d485e4a1
+kind: update
+occurred_at: 2026-12-18T13:05:16.113Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_2ae84257.added
+    to: "9.20 #184 Optional: 3.2 changes useTerminalLifecycle in terminalLifecycle.ts, which also holds the client's reattach path; 3.2 (and 3.1a if added) should quote perf:terminal if the change reaches that reattach path (.longclaw/tickets/LC-279b/ticket.md:39)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_324ad352
+kind: update
+occurred_at: 2026-12-18T13:05:16.184Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_a6d23d94.added
+    to: "9.21 #184 Nit: the PR description's row list predates round 1 (2.2's unreachable-project case, a11y:audit:terminals on 3.2 and 3.3, rows 9.12–9.18), and the squash merge takes it as its message"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
