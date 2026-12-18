@@ -173,12 +173,14 @@ export const AGENTS: readonly KnownAgent[] = [
     // @ampcode/cli: bin `amp`, a native executable (@sourcegraph/amp's was
     // dist/main.js, run by node, until mid-2026). The amp text editor
     // (amp.rs, brew `amp`) is `amp` too, run as `amp [path]`; Amp's first
-    // argument is a flag or a subcommand (`-x`, `login`, `threads`), which
-    // never holds a `/`, `.` or `~`, so one that does is the editor's. A bare
-    // `amp` cannot be told apart and stays Amp's, the far commoner of the
-    // two: brew counts ~560 editor installs a year.
+    // argument is a flag or a subcommand (`-x`, `login`, `threads`). A flag
+    // is Amp's whatever it holds (`--settings-file=~/x`, 22.1); any other
+    // word holding a `/`, `.` or `~` is a path, so the editor's. A path with
+    // none (`amp Makefile`) cannot be told from a subcommand and keeps the
+    // mark, as a bare `amp` does: Amp is the far commoner of the two, and
+    // brew counts ~560 editor installs a year.
     commands: ["amp"],
-    takes: (first) => !first || !/[./~]/.test(first),
+    takes: (first) => !first || first.startsWith("-") || !/[./~]/.test(first),
     mark: <path d="M9.2 1.8L4 9h4l-1.2 5.2L12 7H8z" />,
   },
   {
@@ -209,7 +211,9 @@ export const AGENTS: readonly KnownAgent[] = [
     // install`), and its runs (`goose up`, `goose -dir db postgres … up`)
     // would show this mark. Goose takes no flag before its subcommand, and
     // the migration tool's commands and drivers are none of Goose's, so only
-    // a bare `goose` or one of Goose's own subcommands counts.
+    // a bare `goose` or one of Goose's own subcommands counts. GOOSE is an
+    // allowlist that follows block/goose's cli.rs, so it must be updated
+    // when Goose adds a subcommand, or that subcommand loses the mark.
     commands: ["goose"],
     takes: (first) => first === undefined || GOOSE.has(first),
     mark: (
@@ -275,7 +279,12 @@ const AWS_COPILOT = new Set([
   "deploy",
 ]);
 
-/** Goose's subcommands and their aliases (block/goose, goose-cli's cli.rs). */
+/**
+ * Goose's subcommands and their aliases, an allowlist copied from block/goose
+ * (goose-cli's cli.rs). A subcommand Goose adds later is not in it, so
+ * `goose <new>` loses the mark and no test fails: update this list when Goose
+ * adds one (22.2).
+ */
 const GOOSE = new Set([
   "configure",
   "info",
@@ -339,7 +348,7 @@ function scriptName(word: string): string {
  * terminal glyph (21.5). `--require=dotenv/config` is one word and is
  * skipped. That is deliberate: which flags take a value differs per
  * interpreter and version, and a missed agent only falls back, where a wrong
- * one would be shown. `is_interpreter`'s caller in protocol.rs has the same
+ * one would be shown. `Agent::of_command` in protocol.rs has the same
  * limit, and both suites pin it from `interpreters.json`.
  */
 export function agentOf(

@@ -112,7 +112,13 @@ describe("the agents a foreground names (LC-291a 19.1)", () => {
     expect(id("amp -x summarize this repo")).toBe("amp");
     expect(id("amp --executor runner:mac-mini")).toBe("amp");
     expect(id("amp login")).toBe("amp");
+    // A flag is Amp's even when it holds a path (22.1), and a dot-less path
+    // cannot be told from a subcommand, so it keeps the mark.
+    expect(id("amp --settings-file=~/x")).toBe("amp");
+    expect(id("amp --settings-file=./amp.json")).toBe("amp");
+    expect(id("amp Makefile")).toBe("amp");
     expect(id("node /Users/me/.nvm/versions/node/v22/bin/amp")).toBe("amp");
+    expect(id("node /x/bin/amp --settings-file=./a")).toBe("amp");
     expect(id("amp .")).toBeUndefined();
     expect(id("amp src/main.rs")).toBeUndefined();
     expect(id("amp README.md")).toBeUndefined();
