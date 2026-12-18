@@ -61,14 +61,13 @@ impl StarSource for HttpStars {
     }
 }
 
-/// The request itself.
-///
-/// Nothing is sent but the method, the address and the two headers GitHub needs
-/// to answer: no cookie jar, no redirect chain to a host that is not the one
-/// named, and no body. `User-Agent` is the product and its version, because an
-/// unauthenticated request without one is refused.
-async fn request() -> Option<u64> {
-    let response = reqwest::Client::builder()
+fn star_client() -> reqwest::Result<reqwest::Client> {
+    // The updater installs ring only when it checks. Stars can run first
+    // or alone. A concurrent install keeps the process's existing provider.
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    reqwest::Client::builder()
         .user_agent(USER_AGENT)
         // A public endpoint that answers on the address it was asked at. A
         // redirect would mean the repository moved, and following one silently
@@ -76,6 +75,16 @@ async fn request() -> Option<u64> {
         .redirect(reqwest::redirect::Policy::none())
         .timeout(FETCH_BUDGET)
         .build()
+}
+
+/// The request itself.
+///
+/// Nothing is sent but the method, the address and the two headers GitHub needs
+/// to answer: no cookie jar, no redirect chain to a host that is not the one
+/// named, and no body. `User-Agent` is the product and its version, because an
+/// unauthenticated request without one is refused.
+async fn request() -> Option<u64> {
+    let response = star_client()
         .ok()?
         .get(API_URL)
         .header("Accept", "application/vnd.github+json")
@@ -103,6 +112,11 @@ fn parse_stars(body: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::parse_stars;
+
+    #[test]
+    fn star_client_can_start_before_the_updater() {
+        super::star_client().expect("the star count can be the first HTTPS client");
+    }
 
     #[test]
     fn reads_the_count_and_nothing_else() {
