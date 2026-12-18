@@ -592,7 +592,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 19.1 Agents: the running agent's own mark leads the terminal row, the terminal header and the palette's Tabs row, the terminal glyph otherwise (ticket § Agent integration, spec story 52; never built: TerminalList.tsx always draws ›_). Known from the foreground process, with no hook needed, so it shows in a ticket terminal whose name is fixed. Match past an interpreter: codex and gemini run as node …/codex.js and node …/gemini.js, so the first word of argv is node (protocol.rs Agent::of_command reads only that word, so reports_on cannot name them either). One table, easy to extend, per agent: id, display name, the command names and script names that identify it, and its mark as SVG. Start with Claude Code, Codex, Grok, Gemini CLI, Antigravity (agy), Cursor (cursor-agent), OpenCode, MiniMax, DeepSeek, GitHub Copilot CLI, Amp, Aider, Qwen Code, Goose, Crush, Factory Droid and Kiro; check each command name against a real install or its docs. Modelled on Orca, which swaps the row icon for the agent's while it runs <!-- longclaw:item=ck_6b05ecc8 -->
 - [x] 19.2 Agents: npm run dev installs the agent hooks by default, pointed at its own target/debug/longclaw, reversing 10.4's default; LONGCLAW_DEV_AGENT_HOOKS=0 opts out (hooks.rs hook_target, CONTRIBUTING.md, spec § Agents) <!-- longclaw:item=ck_3e3c1aa9 -->
 - [x] 19.3 Terminals: the automatic name is the command alone (zsh, npm run dev), not {dir} · {command}; the folder names a terminal only when there is no command (term.name.auto, terminalNames.ts) <!-- longclaw:item=ck_9df3b679 -->
-- [ ] 20.1 #178 Optional: settle marks the handover Failed when an older host answers handoff: true (still handing off), so after try_hand_over's 30 s timeout Restart Terminals is offered and its retire boots out a receiver mid-adoption; require handoff: false on the Failed arm so (older, handoff: true) is Unsettled, and optionally stay Unsettled while the timed-out receiver has not ended; pre-existing on main (src/terminal/client.rs, HostClient::settle) <!-- longclaw:item=ck_3366b908 -->
+- [x] 20.1 #178 Optional: settle marks the handover Failed when an older host answers handoff: true (still handing off), so after try_hand_over's 30 s timeout Restart Terminals is offered and its retire boots out a receiver mid-adoption; require handoff: false on the Failed arm so (older, handoff: true) is Unsettled, and optionally stay Unsettled while the timed-out receiver has not ended; pre-existing on main (src/terminal/client.rs, HostClient::settle) <!-- longclaw:item=ck_3366b908 -->
 - [ ] 20.2 #178 Nit: a_recheck_that_meets_this_versions_host_is_a_handover drives the receiver-ended-and-abandoned path, where handed_over() is a no-op since abandon_receiver cleared receiving (launchd.rs), not the try-timed-out path the this-version arm exists for; drive the timeout path instead (src/terminal/client.rs tests) <!-- longclaw:item=ck_45f98ce1 -->
 - [x] 21.1 #179 Optional: goose (pressly/goose migrations), copilot (AWS Copilot CLI) and amp (Amp editor) are also common non-agent commands, so running them shows the agent's mark; keep, narrow or drop each and record why (apps/desktop/src/agents.tsx:145,159,189) <!-- longclaw:item=ck_eb643e77 -->
 - [x] 21.2 #179 Nit: the scripts field repeats commands on every row but Crush, since agentOf already matches script names against commands; keep only the extra names like run-crush (agents.tsx:33,276) <!-- longclaw:item=ck_d441caa9 -->
@@ -4804,6 +4804,22 @@ changes:
 ### Claude Code updated this ticket
 
 19.1 done, 2026-12-18. One table, apps/desktop/src/agents.tsx: per agent an id, display name, command names, script names and a mark. agentOf matches the foreground's program by name, and past node, nodejs, bun or python[N.N] to the first non-flag argument, by its file name without .js/.mjs/.cjs/.ts/.py, so node …/bin/codex, node …/gemini.js and python3.12 …/bin/aider are named. The mark leads the terminal row, the header and the palette's Tabs row while something runs; the hook's agent is the fallback when the foreground names none; ›_ otherwise. Agent::of_command (terminal-host protocol.rs) looks past the same interpreters, so reports_on now names Codex and Gemini CLI under node. Marks are LongClaw's own line drawings in currentColor, the prototype's six stand-ins plus ten new, not vendor logos. Commands confirmed on this Mac (which): claude, codex (node script), grok, gemini (node script), agy. From the npm registry's bin field: opencode (opencode-ai), mcode (@minimax-ai/code), copilot (@github/copilot), amp (@ampcode/cli), qwen (@qwen-code/qwen-code), crush (@charmland/crush), droid (@factory/cli). From docs or install scripts: cursor-agent (cursor.com/install, which also links agent, left out as too common a word), aider (aider-chat pyproject scripts), goose (block/goose download_cli.sh), kiro-cli (kiro.dev/docs/cli). DeepSeek left out: it has no first-party CLI, only community ones.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b5063d94
+kind: update
+occurred_at: 2026-12-18T11:48:40.674Z
+actor:
+  type: agent
+  id: codex
+  name: Codex
+changes:
+  - field: checklist.ck_3366b908.checked
+    from: "false"
+    to: "true"
+-->
+### Codex updated this ticket
 <!-- /longclaw:event -->
 
 <!-- longclaw:event
