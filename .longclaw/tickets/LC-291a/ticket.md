@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T10:55:49.832Z
+updated_at: 2026-12-18T10:56:22.900Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -590,6 +590,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 18.2 #175 Nit: assert_shell_lost also passes on the adoption row alone, which fails on receiver regressions unrelated to the staged close-before-send; both quoted runs failed on the shell row, so the assert could require it alone (apps/desktop/src-tauri/terminal-host/tests/terminal_probe.rs:777-782) <!-- longclaw:item=ck_0bcaf9b4 -->
 - [ ] 18.3 #175 FYI: the 12.8 late-judgement loopback row stays loopback with or without the external-only guard, so only the host row tests it; fine as a whole-sample fixture (apps/desktop/perf/network-audit.mjs:699-702) <!-- longclaw:item=ck_97ea763f -->
 - [ ] 19.1 Agents: the running agent's own mark leads the terminal row, the terminal header and the palette's Tabs row, the terminal glyph otherwise (ticket § Agent integration, spec story 52; never built: TerminalList.tsx always draws ›_). Known from the foreground process, with no hook needed, so it shows in a ticket terminal whose name is fixed. Match past an interpreter: codex and gemini run as node …/codex.js and node …/gemini.js, so the first word of argv is node (protocol.rs Agent::of_command reads only that word, so reports_on cannot name them either). One table, easy to extend, per agent: id, display name, the command names and script names that identify it, and its mark as SVG. Start with Claude Code, Codex, Grok, Gemini CLI, Antigravity (agy), Cursor (cursor-agent), OpenCode, MiniMax, DeepSeek, GitHub Copilot CLI, Amp, Aider, Qwen Code, Goose, Crush, Factory Droid and Kiro; check each command name against a real install or its docs. Modelled on Orca, which swaps the row icon for the agent's while it runs <!-- longclaw:item=ck_6b05ecc8 -->
+- [x] 19.2 Agents: npm run dev installs the agent hooks by default, pointed at its own target/debug/longclaw, reversing 10.4's default; LONGCLAW_DEV_AGENT_HOOKS=0 opts out (hooks.rs hook_target, CONTRIBUTING.md, spec § Agents) <!-- longclaw:item=ck_3e3c1aa9 -->
 
 ## Ticket References
 
@@ -4599,4 +4600,37 @@ actor:
 ### Claude Code commented
 
 19.1 added at the user's request, 2026-12-18, after Grok in a ticket terminal showed no sign of running. Three causes, none of them Grok's own. First, the agent mark was never built. Second, the dev app installed no hooks without LONGCLAW_DEV_AGENT_HOOKS=1 (10.4; reversed by 19.2), so no agent got a status. Third, a ticket terminal's name is fixed as KEY · title and never takes an agent's title. Grok does set one (OSC 0 'grok'), as Claude Code sets '✳ Claude Code'.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_cd118b8a
+kind: update
+occurred_at: 2026-12-18T10:56:22.839Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3e3c1aa9.added
+    to: "19.2 Agents: npm run dev installs the agent hooks by default, pointed at its own target/debug/longclaw, reversing 10.4's default; LONGCLAW_DEV_AGENT_HOOKS=0 opts out (hooks.rs hook_target, CONTRIBUTING.md, spec § Agents)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_81cb64a9
+kind: update
+occurred_at: 2026-12-18T10:56:22.900Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3e3c1aa9.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+19.2 at the user's request, 2026-12-18: a dev build should show the agents' statuses, as the installed app does. The trade-off 10.4 avoided is accepted. Hooks from a worktree point at its target/debug/longclaw, so they are stale once the worktree is deleted, until the next launch of any copy (the installed app, or another npm run dev) points them at its own.
 <!-- /longclaw:event -->
