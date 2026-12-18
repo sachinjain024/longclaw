@@ -4,8 +4,8 @@
 //! and whether to zoom from what was saved and the displays connected now (the
 //! spec's D4), and [`record_for`] turns the frame a window reports into the
 //! record that is saved (D3). [`WindowStateStore`] keeps that record in
-//! `window-state.json`. Building the window at the frame, and writing the
-//! record as it moves, is the wiring in `setup` (LC-279b 1.2 and 1.3).
+//! `window-state.json`. Building the window at the frame is the wiring in
+//! `window_launch` (LC-279b 1.2); writing the record as it moves is 1.3's.
 //!
 //! **Why a second file, and why Rust reads it.** ADR 0012 says Rust keeps the
 //! preferences document and does not read it. The window frame cannot follow
@@ -21,10 +21,6 @@
 //! `outer_size` report; the builder is given the content size, which is the
 //! frame's height less the title bar. Keeping the two apart is what stops a
 //! relaunch from growing or shrinking the window by a title bar each time.
-
-// Nothing calls this until `setup` is wired to it in LC-279b 1.2. Remove this
-// then, so a part that stays unused is reported again.
-#![allow(dead_code)]
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -57,10 +53,13 @@ pub const MINIMUM_CONTENT: Size = Size {
     height: 620.0,
 };
 
-/// The title bar of a titled macOS window without a toolbar, used only when
-/// nothing has been measured yet (D3). The packaged matrix prints the measured
-/// value; change this if they differ.
-pub const FIRST_LAUNCH_TITLE_BAR: f64 = 28.0;
+/// Outer height minus content height, used only when nothing has been
+/// measured yet (D3). It is 0, not a title bar's 28 points: Tauri builds every
+/// `Visible` title bar with a full-size content view (`tauri-runtime-wry`'s
+/// `title_bar_style`, `with_fullsize_content_view(true)`), so the content is
+/// the whole frame and the builder's `inner_size` is the frame's size. The
+/// packaged matrix's `window_shown` line measured 0 (LC-279b 1.2).
+pub const FIRST_LAUNCH_TITLE_BAR: f64 = 0.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Size {
@@ -140,6 +139,9 @@ pub struct Launch {
     pub frame: Frame,
     pub title_bar: f64,
     pub zoomed: bool,
+    /// The usable area of the display it opens on: the frame a zoom fills,
+    /// which is what a zoomed launch must be showing (D6).
+    pub area: Frame,
 }
 
 impl Launch {
@@ -164,9 +166,14 @@ impl Launch {
 ///
 /// A matched display always gets the window back wholly inside its usable
 /// area, so the only fallback to the main display is no record or a display
-/// that is gone. With no display at all, which Tauri should never report, the
-/// configured size is placed at the origin rather than refused.
-pub fn launch_frame(saved: Option<&WindowRecord>, displays: &[Display], minimum: Size) -> Launch {
+/// that is gone. With no display at all, which Tauri should never report,
+/// nothing is decided: `None` sends the wiring down D6's default path, the
+/// configured size with no position (9.24).
+pub fn launch_frame(
+    saved: Option<&WindowRecord>,
+    displays: &[Display],
+    minimum: Size,
+) -> Option<Launch> {
     let title_bar = saved
         .map(|record| record.title_bar.max(0.0))
         .unwrap_or(FIRST_LAUNCH_TITLE_BAR);
@@ -187,10 +194,11 @@ pub fn launch_frame(saved: Option<&WindowRecord>, displays: &[Display], minimum:
             frame: fit(frame, &display.work_area, minimum_frame),
             title_bar,
             zoomed: record.zoomed,
+            area: display.work_area,
         })
     });
-    if let Some(launch) = restored {
-        return launch;
+    if restored.is_some() {
+        return restored;
     }
 
     // D4.1 and D4.2: the main display, the configured size centred, then zoomed.
@@ -198,18 +206,7 @@ pub fn launch_frame(saved: Option<&WindowRecord>, displays: &[Display], minimum:
         width: CONFIGURED_CONTENT.width,
         height: CONFIGURED_CONTENT.height + title_bar,
     };
-    let Some(main) = displays.iter().find(|d| d.main).or(displays.first()) else {
-        return Launch {
-            frame: Frame {
-                x: 0.0,
-                y: 0.0,
-                width: configured.width,
-                height: configured.height,
-            },
-            title_bar,
-            zoomed: false,
-        };
-    };
+    let main = displays.iter().find(|d| d.main).or(displays.first())?;
     let area = &main.work_area;
     let centred = Frame {
         x: area.x + (area.width - configured.width) / 2.0,
@@ -217,15 +214,48 @@ pub fn launch_frame(saved: Option<&WindowRecord>, displays: &[Display], minimum:
         width: configured.width,
         height: configured.height,
     };
-    Launch {
+    Some(Launch {
         frame: fit(centred, area, minimum_frame),
         title_bar,
         zoomed: true,
+        area: *area,
+    })
+}
+
+/// A display as Tauri reports a monitor: its whole frame and its usable area as
+/// `(x, y, width, height)` in physical pixels at the monitor's own scale. Tao
+/// makes both by scaling AppKit's points by that factor, so dividing by it
+/// gives back the points the arrangement is laid out in.
+pub fn display_from_physical(
+    name: String,
+    scale: f64,
+    frame: (i32, i32, u32, u32),
+    work_area: (i32, i32, u32, u32),
+    main: bool,
+) -> Display {
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let logical = |(x, y, width, height): (i32, i32, u32, u32)| Frame {
+        x: f64::from(x) / scale,
+        y: f64::from(y) / scale,
+        width: f64::from(width) / scale,
+        height: f64::from(height) / scale,
+    };
+    Display {
+        name,
+        frame: logical(frame),
+        work_area: logical(work_area),
+        main,
     }
 }
 
 /// The record for a window whose outer frame is `outer` (D3), saved against
 /// the display that holds most of it. `None` only with no display at all.
+// Called from 1.3's move, resize and exit writes; until then only the tests.
+#[allow(dead_code)]
 pub fn record_for(
     outer: Frame,
     title_bar: f64,
@@ -340,6 +370,8 @@ impl WindowStateStore {
     /// `PreferencesStore::write` holds it, so memory and the file never hold
     /// two different records. A failure is returned, never a panic; D5's
     /// callers drop it.
+    // 1.3's writes call this; until then only the tests.
+    #[allow(dead_code)]
     pub fn write(&self, record: WindowRecord) -> AppResult<()> {
         let mut held = self.record.lock();
         let bytes = serde_json::to_vec_pretty(&record).map_err(|error| {
@@ -404,7 +436,7 @@ mod tests {
     }
 
     fn launch(saved: Option<&WindowRecord>, displays: &[Display]) -> Launch {
-        launch_frame(saved, displays, MINIMUM_CONTENT)
+        launch_frame(saved, displays, MINIMUM_CONTENT).expect("a display is connected")
     }
 
     fn inside(outer: &Frame, area: &Frame) -> bool {
@@ -443,8 +475,8 @@ mod tests {
 
         assert!(launch.zoomed);
         assert_eq!(launch.title_bar, FIRST_LAUNCH_TITLE_BAR);
-        // 1180 × (780 + 28), centred in the laptop's 1512 × 957 usable area.
-        assert_eq!(launch.frame, frame(166.0, 25.0 + 74.5, 1180.0, 808.0));
+        // 1180 × (780 + 0), centred in the laptop's 1512 × 957 usable area.
+        assert_eq!(launch.frame, frame(166.0, 25.0 + 88.5, 1180.0, 780.0));
         assert_eq!(launch.inner_size(), CONFIGURED_CONTENT);
     }
 
@@ -489,6 +521,7 @@ mod tests {
                 frame: frame(120.0, 80.0, 1100.0, 760.0),
                 title_bar: TB,
                 zoomed: false,
+                area: laptop().work_area,
             }
         );
     }
@@ -699,12 +732,41 @@ mod tests {
         );
     }
 
+    /// 9.24: with no display there is no frame to decide, so the wiring takes
+    /// D6's default path (no position) rather than a frame at the origin.
     #[test]
-    fn a_first_launch_with_no_displays_still_has_a_frame() {
-        let launch = launch(None, &[]);
+    fn with_no_display_connected_nothing_is_decided() {
+        let saved = record(frame(120.0, 80.0, 1100.0, 760.0), true, &laptop());
 
-        assert_eq!(launch.inner_size(), CONFIGURED_CONTENT);
-        assert!(!launch.zoomed);
+        assert_eq!(launch_frame(None, &[], MINIMUM_CONTENT), None);
+        assert_eq!(launch_frame(Some(&saved), &[], MINIMUM_CONTENT), None);
+    }
+
+    #[test]
+    fn the_launch_carries_the_usable_area_a_zoom_fills() {
+        let external = display("DELL U2723QE", 1512.0, -400.0, 2560.0, 1440.0, false);
+        let saved = record(frame(1700.0, 200.0, 1400.0, 900.0), true, &external);
+
+        let restored = launch(Some(&saved), &[laptop(), external.clone()]);
+        let first = launch(None, &[external.clone(), laptop()]);
+
+        assert_eq!(restored.area, external.work_area);
+        assert_eq!(first.area, laptop().work_area);
+    }
+
+    #[test]
+    fn a_monitor_in_physical_pixels_is_read_back_in_logical_points() {
+        // An external display at 2x, right of a 1512-point laptop.
+        let read = display_from_physical(
+            "Monitor #1".to_owned(),
+            2.0,
+            (3024, -800, 5120, 2880),
+            (3024, -750, 5120, 2830),
+            false,
+        );
+
+        assert_eq!(read.frame, frame(1512.0, -400.0, 2560.0, 1440.0));
+        assert_eq!(read.work_area, frame(1512.0, -375.0, 2560.0, 1415.0));
     }
 
     // --- the store, as `preferences.rs` is tested ---

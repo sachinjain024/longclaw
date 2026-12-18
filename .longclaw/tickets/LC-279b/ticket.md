@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T13:36:59.855Z
+updated_at: 2026-12-18T14:23:48.565Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -31,7 +31,7 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [x] 0.2 Plan: numbered steps (this PR) <!-- longclaw:item=ck_0391376c -->
 - [x] 0.3 Spec cleanup, before any code: settle the review follow-ups in the spec and check them off. 9.1 the exit write (name the run-event callback; write from CloseRequested/ExitRequested or the last recorded frame, since the window may be gone by RunEvent::Exit); 9.2 the report's questions the spec cites; 9.3 which display a window spanning two is saved against; 9.5 the user's decision of 2026-12-18 (a restart reopens Board's panel even when the restored filter hides its card; archived still does not): D8, the criteria, the stories, the decisions list and the App cases drop the filter exclusion, and say where Esc puts focus when the card is not drawn; 9.6 the Solution's fallback sentence; 9.8 whether the stored frame is the outer frame or the content size, and what the builder is given, with a launch_frame/store row that round-trips twice without drift; 9.9 WebviewWindowBuilder::from_config(app, &app.config().app.windows[0]) overriding only position, inner_size and visible(false), so dragDropEnabled:false, the title and the minimum survive; 9.10 the first-launch 1180x780 frame goes through D4.3's clamp and move-inside before zooming, with its launch_frame row; 9.4, 9.7 and 9.11 re-wrapped at 80. Spec and ticket only; citations:check <!-- longclaw:item=ck_c205c1bc -->
 - [x] 1.1 Window: the pure decision and the store, no wiring. launch_frame(saved, displays, minimum) -> Launch and the window-state.json store (app data folder, atomic_write, an unparsable file moved aside, never fails to load) in a desktop-crate module whose header carries D2's paragraph; done when cargo test passes the spec's launch_frame table as 0.3 leaves it (including 9.3's spanning row, 9.8's two-round-trip row and 9.10's small-main-display row) and the store cases preferences.rs has (second load is a relaunch, moved aside, a failed write does not panic) <!-- longclaw:item=ck_030d7443 -->
-- [ ] 1.2 Window: launch from the record (D4, D6). main gets create:false and is built in setup by from_config (0.3, 9.9) hidden at the decided frame, maximize() if zoomed, then shown and focused from one block queued on the main dispatch queue; D6's failure paths (no monitors or a refused frame -> visible 1180x780 with no position, a failed build rebuilt from defaults, a show not run within 1s shown by a timer); the LONGCLAW_LOCAL_DIAGNOSTIC window_shown line. Done when the packaged relaunch matrix (build:app, throwaway HOME, seeded window-state.json) is quoted for first launch filling the main display zoomed, a seeded plain and zoomed restore, a missing display falling back, and no flash (screencapture -v stepped frame by frame, window_shown frame equal to the decided one), with D6 step 4's two zoom checks and its fallback if needed; probe:drag and perf:startup quoted <!-- longclaw:item=ck_599aaa77 -->
+- [x] 1.2 Window: launch from the record (D4, D6). main gets create:false and is built in setup by from_config (0.3, 9.9) hidden at the decided frame, maximize() if zoomed, then shown and focused from one block queued on the main dispatch queue; D6's failure paths (no monitors or a refused frame -> visible 1180x780 with no position, a failed build rebuilt from defaults, a show not run within 1s shown by a timer); the LONGCLAW_LOCAL_DIAGNOSTIC window_shown line. Done when the packaged relaunch matrix (build:app, throwaway HOME, seeded window-state.json) is quoted for first launch filling the main display zoomed, a seeded plain and zoomed restore, a missing display falling back, and no flash (screencapture -v stepped frame by frame, window_shown frame equal to the decided one), with D6 step 4's two zoom checks and its fallback if needed; probe:drag and perf:startup quoted <!-- longclaw:item=ck_599aaa77 -->
 - [ ] 1.3 Window: write the record (D5). Debounced 500ms on move and resize, never while zoomed or full screen; at once on zoom, un-zoom and entering full screen (saved as zoomed); on quit through the run-event path 0.3 names (9.1); a failed write logged and dropped, never in the UI. Done when unit tests cover the debounce (fake clock if it is more than a timer) and the zoomed skip, and the packaged matrix is quoted for move and resize -> same frame, zoom -> zoomed with the green button returning to the saved frame, full screen -> zoomed and not in a Space, external display unplugged while quit -> main display filled, and kill -9 after a move -> the moved frame <!-- longclaw:item=ck_984f6d9c -->
 - [ ] 2.1 What was open: the record (D7). ProjectWorkspace gains openTicketId and dockedTicketId, adopt() keeping each only as a non-empty string; Board's panel opening and closing writes and clears openTicketId through updateWorkspace (never for a degraded row). Done when devicePreferences.test.ts covers the two fields kept and dropped, and an App case sees opening and closing a panel write and clear openTicketId in the document handed to writePreferences <!-- longclaw:item=ck_73d95c31 -->
 - [ ] 2.2 What was open: a restart reopens Board's panel that was open at quit, over the board or list it was on (D8 as 0.3 settles it). Once, for the project the launch opens, when its first snapshot arrives, through openTicket; the id resolves a renumbered ticket under its new key; a ticket the restored filter hides still reopens (9.5, decided 2026-12-18); a deleted, archived or degraded one opens nothing, says nothing and clears the field; an unreachable project opens nothing and keeps the record. The launch goes through loadProject, which calls closeTicket(): that is not the person's first action, so it must neither cancel the restore nor clear openTicketId at launch; only the person's own actions (a panel, a create surface, the palette, a dialog, a project or tab change) cancel it. Done when the spec's App.test.tsx cases pass through the real launch path (launch with openTicketId set -> panel open and focused, Esc to its card; list view; deleted; archived; filter hides the card; renumbered; degraded; the person acts first; an unreachable project with openTicketId set -> no panel over its unreachable state, and the id still in the next document handed to writePreferences) and a11y:audit is quoted <!-- longclaw:item=ck_a5ab80dd -->
@@ -63,8 +63,17 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.21 #184 Nit: the PR description's row list predates round 1 (2.2's unreachable-project case, a11y:audit:terminals on 3.2 and 3.3, rows 9.12–9.18), and the squash merge takes it as its message <!-- longclaw:item=ck_a6d23d94 -->
 - [ ] 9.22 #185 Optional: title_bar is read whenever a record is taken, including on entering full screen, where outer−inner height is likely 0, so the next launch grows by one title bar; measure title_bar only with a normal-window frame, or print it in the packaged full-screen row; 1.3 carries it (spec :274-275, :354) <!-- longclaw:item=ck_1b88f301 -->
 - [ ] 9.23 #185 Nit: story 11 still says Esc returns to its card without the filter case (spec :156-158) <!-- longclaw:item=ck_53193e83 -->
-- [ ] 9.24 #187 Optional: with no display connected launch_frame returns a frame at (0,0), so position() hands 1.2 a position where D6 builds from defaults with no position; return Option<Launch> or have 1.2 take D6's default path (window_state.rs:201-211) <!-- longclaw:item=ck_e5acbe33 -->
+- [x] 9.24 #187 Optional: with no display connected launch_frame returns a frame at (0,0), so position() hands 1.2 a position where D6 builds from defaults with no position; return Option<Launch> or have 1.2 take D6's default path (window_state.rs:201-211) <!-- longclaw:item=ck_e5acbe33 -->
 - [ ] 9.25 #187 Nit: a saved title_bar is floored at 0 but never capped, so a corrupt/hand-edited file can make the minimum frame taller than the display (window_state.rs:170-172) <!-- longclaw:item=ck_ee71a4ef -->
+- [ ] 9.26 #192 Required: 1.2's screencapture -v no-flash recording not run (Screen Recording not granted); rerun when granted <!-- longclaw:item=ck_e8433a31 -->
+- [ ] 9.27 #192 Required: 1.2's D6 step 4 check 2 (green button after a zoomed launch) not run (Accessibility refused); needs a person to press it once <!-- longclaw:item=ck_c366f60b -->
+- [ ] 9.28 #192 Required: 1.2's perf:startup figures not quoted; perf:startup is broken on main — blocked by LC-298t <!-- longclaw:item=ck_4a3f4b80 -->
+- [ ] 9.29 #192 Optional: D3 still says a first launch's title_bar is 28 points, but FIRST_LAUNCH_TITLE_BAR is 0 (full-size content view); correct the sentence in place and re-read 9.22, whose premise (a full-screen read of ~0 grows the next launch) looks moot when title_bar is 0 in both (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:276, apps/desktop/src-tauri/src/window_state.rs:62) <!-- longclaw:item=ck_4a94cffb -->
+- [ ] 9.30 #192 Optional: D6's refused-frame path has no test; is_a_frame is pure, so add unit rows for a NaN position, a zero width and a negative content height (title_bar larger than the frame, cf. 9.25) (apps/desktop/src-tauri/src/window_launch.rs:124) <!-- longclaw:item=ck_0d33134c -->
+- [ ] 9.31 #192 Nit: 9.13's 1.2 half asked the 1.2 row to say the builder gets 9.8's size, not only from_config; the row text is unchanged though the code does it (window_launch.rs:67, Launch::inner_size); note on 9.13 that its 1.2 half is settled in code (.longclaw/tickets/LC-279b/ticket.md:55) <!-- longclaw:item=ck_a15cc3a4 -->
+- [ ] 9.32 #192 Optional: LC-298t exists only on the unpushed local branch lc-perf-startup-bug; push it and merge its PR so the key 9.28 names resolves on main <!-- longclaw:item=ck_b186f2ec -->
+- [ ] 9.33 #192 Nit: the PR body predated rows 9.26–9.31 and said 9.13 stays open for its 1.2 half <!-- longclaw:item=ck_a63c5be3 -->
+- [ ] 9.34 #192 Nit: no row names D6 step 4's first zoom check (does zoom: animate visibly); the 9.26 recording should close it too <!-- longclaw:item=ck_b8ddfa4d -->
 
 ## Ticket References
 
@@ -961,6 +970,69 @@ actor:
 changes:
   - field: checklist.ck_ee71a4ef.added
     to: "9.25 #187 Nit: a saved title_bar is floored at 0 but never capped, so a corrupt/hand-edited file can make the minimum frame taller than the display (window_state.rs:170-172)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a1e805bf
+kind: update
+occurred_at: 2026-12-18T14:04:45.351Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_599aaa77.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_e5acbe33.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a801d1b3
+kind: update
+occurred_at: 2026-12-18T14:20:51.658Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_e8433a31.added
+    to: "9.26 #192 Required: 1.2's screencapture -v no-flash recording not run (Screen Recording not granted); rerun when granted"
+  - field: checklist.ck_c366f60b.added
+    to: "9.27 #192 Required: 1.2's D6 step 4 check 2 (green button after a zoomed launch) not run (Accessibility refused); needs a person to press it once"
+  - field: checklist.ck_4a3f4b80.added
+    to: "9.28 #192 Required: 1.2's perf:startup figures not quoted; perf:startup is broken on main — blocked by LC-298t"
+  - field: checklist.ck_4a94cffb.added
+    to: "9.29 #192 Optional: D3 still says a first launch's title_bar is 28 points, but FIRST_LAUNCH_TITLE_BAR is 0 (full-size content view); correct the sentence in place and re-read 9.22, whose premise (a full-screen read of ~0 grows the next launch) looks moot when title_bar is 0 in both (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:276, apps/desktop/src-tauri/src/window_state.rs:62)"
+  - field: checklist.ck_0d33134c.added
+    to: "9.30 #192 Optional: D6's refused-frame path has no test; is_a_frame is pure, so add unit rows for a NaN position, a zero width and a negative content height (title_bar larger than the frame, cf. 9.25) (apps/desktop/src-tauri/src/window_launch.rs:124)"
+  - field: checklist.ck_a15cc3a4.added
+    to: "9.31 #192 Nit: 9.13's 1.2 half asked the 1.2 row to say the builder gets 9.8's size, not only from_config; the row text is unchanged though the code does it (window_launch.rs:67, Launch::inner_size); note on 9.13 that its 1.2 half is settled in code (.longclaw/tickets/LC-279b/ticket.md:55)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e78af26f
+kind: update
+occurred_at: 2026-12-18T14:23:48.565Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b186f2ec.added
+    to: "9.32 #192 Optional: LC-298t exists only on the unpushed local branch lc-perf-startup-bug; push it and merge its PR so the key 9.28 names resolves on main"
+  - field: checklist.ck_a63c5be3.added
+    to: "9.33 #192 Nit: the PR body predated rows 9.26–9.31 and said 9.13 stays open for its 1.2 half"
+  - field: checklist.ck_b8ddfa4d.added
+    to: "9.34 #192 Nit: no row names D6 step 4's first zoom check (does zoom: animate visibly); the 9.26 recording should close it too"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

@@ -15,6 +15,7 @@ mod registry;
 pub mod terminal;
 pub mod update;
 mod update_plugin;
+mod window_launch;
 mod window_state;
 mod zoom;
 
@@ -1172,6 +1173,9 @@ pub fn run() {
                 let menu = terminal::menu::with_terminals(app.handle(), menu)?;
                 app.set_menu(menu)?;
             }
+            // `main` is `create: false`: built last, once everything its
+            // webview calls is managed, at the frame it was left at (LC-279b).
+            window_launch::build_main(app, &app_data_dir)?;
             Ok(())
         })
         .on_menu_event(|app, event| {
