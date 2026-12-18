@@ -153,7 +153,7 @@ export const AGENTS: readonly KnownAgent[] = [
     // @github/copilot: bin `copilot` → npm-loader.js, run by node; brew's
     // copilot-cli cask installs a native `copilot`. AWS Copilot CLI's binary
     // is `copilot` too, and its long runs (`copilot deploy`, `svc logs`,
-    // `run-local`) would show this mark, so its own subcommands are refused.
+    // `run local`) would show this mark, so its own subcommands are refused.
     // GitHub's flags take values (`--model gpt-5`), so only a refusal can
     // work here. What both name (`app`, `init`, `version`, `completion`)
     // stays GitHub's: the mark is decoration, and the row still names the
@@ -267,7 +267,8 @@ export const AGENTS: readonly KnownAgent[] = [
 /**
  * AWS Copilot CLI's subcommands that GitHub Copilot CLI has no command of its
  * own for (aws/copilot-cli cmd/copilot/main.go; docs.github.com, Copilot CLI
- * command reference).
+ * command reference). Its local run is `copilot run local`, two words, and
+ * GitHub's only `run` is `copilot workflow run`, so `run` alone is AWS's.
  */
 const AWS_COPILOT = new Set([
   "docs",
@@ -275,7 +276,7 @@ const AWS_COPILOT = new Set([
   "svc",
   "job",
   "task",
-  "run-local",
+  "run",
   "storage",
   "secret",
   "pipeline",

@@ -76,7 +76,8 @@ describe("the agents a foreground names (LC-291a 19.1)", () => {
     expect(id("copilot init")).toBe("copilot");
     expect(id("copilot deploy")).toBeUndefined();
     expect(id("copilot svc logs --follow")).toBeUndefined();
-    expect(id("copilot run-local")).toBeUndefined();
+    expect(id("copilot run local")).toBeUndefined();
+    expect(id("copilot workflow run nightly")).toBe("copilot");
     expect(id("/usr/local/bin/copilot pipeline deploy")).toBeUndefined();
     // Amp, by flag or subcommand, against the amp editor opening a path; a
     // bare `amp` stays Amp's.

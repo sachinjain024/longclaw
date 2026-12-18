@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T12:43:17.262Z
+updated_at: 2026-12-18T12:54:14.314Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -599,6 +599,8 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 21.3 #179 Nit: Rust and TS accept slightly different python interpreter names although the doc comment says they read argv the same way (protocol.rs:435, agents.tsx:249) <!-- longclaw:item=ck_4525eb06 -->
 - [ ] 21.4 #179 FYI: DeepSeek is left out of the agent table because it has no first-party CLI; add it only once one exists <!-- longclaw:item=ck_1cb08c42 -->
 - [ ] 21.5 #179 FYI: only the first non-flag argument is checked, so python -W ignore -m aider or node -r dotenv/config …/codex.js fall back to the hook's agent or the terminal glyph (agents.tsx agentOf) <!-- longclaw:item=ck_44c8ec50 -->
+- [ ] 22.1 #183 Consider: Amp's takes tests a flag for /, . or ~ too, so amp --settings-file=~/x loses the mark; count a first word starting with - as Amp's, and note that a dot-less path (amp Makefile) keeps it (apps/desktop/src/agents.tsx:184) <!-- longclaw:item=ck_9d3c76cc -->
+- [ ] 22.2 #183 FYI: GOOSE is an allowlist that follows block/goose's cli.rs, so a new Goose subcommand loses the mark without a failing test; say so in the row's comment and update the list when Goose adds one (apps/desktop/src/agents.tsx:287) <!-- longclaw:item=ck_210de00b -->
 
 ## Ticket References
 
@@ -4891,6 +4893,36 @@ changes:
   - field: checklist.ck_eb643e77.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b4757793
+kind: update
+occurred_at: 2026-12-18T12:54:14.271Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_9d3c76cc.added
+    to: "22.1 #183 Consider: Amp's takes tests a flag for /, . or ~ too, so amp --settings-file=~/x loses the mark; count a first word starting with - as Amp's, and note that a dot-less path (amp Makefile) keeps it (apps/desktop/src/agents.tsx:184)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_99a030dc
+kind: update
+occurred_at: 2026-12-18T12:54:14.314Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_210de00b.added
+    to: "22.2 #183 FYI: GOOSE is an allowlist that follows block/goose's cli.rs, so a new Goose subcommand loses the mark without a failing test; say so in the row's comment and update the list when Goose adds one (apps/desktop/src/agents.tsx:287)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
