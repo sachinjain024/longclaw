@@ -1475,6 +1475,47 @@ describe("naming and arranging terminals (LC-291a 3.3)", () => {
     });
   });
 
+  it("leads a terminal with the running agent's mark, from its foreground alone (19.1)", async () => {
+    summaries = [
+      {
+        id: "t1",
+        exited: false,
+        title: null,
+        cwd: "/tmp/Bravo",
+        command: "zsh",
+        running: false,
+        exitCode: null,
+        agent: null,
+      },
+    ];
+    const column = await openTerminals(1);
+    const rowGlyph = () => column.querySelector(".terminal-row .tab-glyph");
+    const headerGlyph = () =>
+      document.querySelector(".terminal-header .tab-glyph");
+    await waitFor(() => expect(rowGlyph()?.textContent).toBe("›_"));
+
+    // Codex runs under node, with no hook reporting.
+    summaries = [
+      {
+        ...summaries[0],
+        command: "node /Users/me/.nvm/versions/node/v22/bin/codex",
+        running: true,
+      },
+    ];
+    await waitFor(
+      () => expect(rowGlyph()?.getAttribute("data-agent")).toBe("codex"),
+      { timeout: 2500 },
+    );
+    expect(headerGlyph()?.getAttribute("data-agent")).toBe("codex");
+
+    // Back at the prompt: the terminal glyph again.
+    summaries = [{ ...summaries[0], command: "zsh", running: false }];
+    await waitFor(() => expect(rowGlyph()?.textContent).toBe("›_"), {
+      timeout: 2500,
+    });
+    expect(headerGlyph()?.textContent).toBe("›_");
+  });
+
   it("keeps a name given it, whatever the shell does next", async () => {
     summaries = [
       {

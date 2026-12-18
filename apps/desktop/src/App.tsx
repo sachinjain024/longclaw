@@ -3394,6 +3394,7 @@ export function App() {
                         name={selectedRow?.name ?? UNNAMED}
                         automatic={selectedRow?.automatic ?? UNNAMED}
                         state={selectedRow?.state ?? terminalState(undefined)}
+                        agent={selectedRow?.agent}
                         ticketKey={selectedRow?.ticket}
                         nameBase={selectedRow?.base}
                         showTicketChip={canDock}
@@ -3847,6 +3848,7 @@ export function App() {
                       name: row.name,
                       current: row.id === selectedTerminal,
                       kind: "terminal" as const,
+                      agent: row.agent,
                     })),
                   ]
                 : undefined

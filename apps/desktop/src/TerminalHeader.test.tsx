@@ -43,6 +43,17 @@ describe("the terminal header (LC-291a 3.4)", () => {
     expect(screen.getByText("Idle").className).toBe("visually-hidden");
   });
 
+  it("leads with the running agent's mark, and the terminal glyph otherwise (19.1)", () => {
+    header();
+    const glyph = () => document.querySelector(".terminal-header .tab-glyph")!;
+    expect(glyph().textContent).toBe("›_");
+    cleanup();
+    header({ agent: "gemini" });
+    expect(glyph().getAttribute("data-agent")).toBe("gemini");
+    expect(glyph().querySelector("svg")).not.toBeNull();
+    expect(glyph().getAttribute("aria-hidden")).toBe("true");
+  });
+
   it("closes the terminal as ⌘W does, and says so (3.6)", () => {
     const { onClose } = header();
     const close = screen.getByRole("button", { name: "Close terminal" });
