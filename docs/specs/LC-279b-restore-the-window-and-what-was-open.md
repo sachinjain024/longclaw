@@ -9,11 +9,24 @@ ticket: LC-279b
 
 The spec for [LC-279b](../../.longclaw/tickets/LC-279b/ticket.md). Written on
 2026-12-18 from the ticket as filed and as extended by the same day's report
-(_Also: reopen what was open_), the window setup in `tauri.conf.json` and
-`lib.rs`, the device preferences LC-49 and ADR 0012 put in a file, LC-238s's
-remembered panel width, the ticket panel and dock in `App.tsx`, and the
-terminal store LC-291a 4.1 added. It is a product brief with the decisions an
-implementer needs. It has no new screens, so there is no prototype step.
+(the ticket's _Reported 2026-12-18_ section), the window setup in
+`tauri.conf.json` and `lib.rs`, the device preferences LC-49 and ADR 0012 put
+in a file, LC-238s's remembered panel width, the ticket panel and dock in
+`App.tsx`, and the terminal store LC-291a 4.1 added. It is a product brief with
+the decisions an implementer needs. It has no new screens, so there is no
+prototype step.
+
+The report was first filed as a section headed _Also: reopen what was open_,
+and its open questions did not survive the rewrite into the ticket's present
+section. They were, word for word:
+
+> **Open questions:** if the ticket has since been deleted or archived, or the
+> terminal's shell has ended, the restart should fall back to the board or list
+> with nothing open, and say nothing. _(Confirm.)_ Should this be remembered per
+> project, like LC-49's state?
+
+D7 answers the second question (per project). D8 confirms the first for a
+deleted or archived ticket, and D9 refines it for an ended shell.
 
 ## Problem Statement
 
@@ -39,13 +52,15 @@ A restart puts back the window and what was open in it.
 
 - **The window** opens where it was left: same display, same frame, zoomed if it
   was zoomed. The first launch, with nothing saved, opens zoomed to fill the
-  main display's usable area (inside the menu bar and the Dock). A saved frame
-  that can no longer be reached falls back to the first-launch frame. The window
-  is shown only after its frame is set, so it never flashes at the default size.
+  main display's usable area (inside the menu bar and the Dock). A saved display
+  that is gone falls back to the first-launch frame. The window is shown only
+  after its frame is set, so it never flashes at the default size.
 - **What was open** comes back once the project's tickets have loaded: the
-  ticket panel on the board or list it was over, and in a terminals build the
-  terminal tab and the ticket docked beside it. If the ticket or terminal is
-  gone, the project opens with nothing on top, and nothing is said about it.
+  ticket panel on the board or list it was over, even when the restored filter
+  hides its card, and in a terminals build the terminal tab and the ticket
+  docked beside it. If the ticket or terminal is gone, or the ticket is
+  archived, the project opens with nothing on top, and nothing is said about
+  it.
 
 Neither half writes to a project. Both are device-local and live in Application
 Support, never in `.longclaw/`.
@@ -60,7 +75,10 @@ The window criteria are the ticket's as filed, with its _(Confirm.)_ answered
 - [ ] With no saved state, the window opens zoomed to fill the usable area of
       the main display, never under the menu bar or the Dock (D4.1).
 - [ ] Moving or resizing the window, then quitting and reopening, restores the
-      same position and size on the same display.
+      same position and size on the same display. A window spanning two
+      displays comes back wholly on the one that held most of it (D3).
+- [ ] Relaunching twice without touching the window gives the same frame both
+      times: it never grows or shrinks by a title bar per launch (D3).
 - [ ] A window that was zoomed when quit reopens zoomed, and the green button
       returns it to the frame it had before zooming. A window in a full-screen
       Space when quit reopens zoomed, not in a new Space.
@@ -85,9 +103,12 @@ The window criteria are the ticket's as filed, with its _(Confirm.)_ answered
 - [ ] A restart reopens the ticket panel that was open at quit, over the board
       or list it was on. When Board is the tab showing, focus is in the panel
       and `Esc` returns focus to its card.
+- [ ] A ticket whose card the restored filter hides reopens too, as its panel
+      stayed open under that filter before the quit. `Esc` then focuses the
+      surface's first drawn card, or the filter field when no card is drawn
+      (D8).
 - [ ] A ticket renumbered while the app was closed reopens under its new key.
-- [ ] A deleted, archived or unreadable ticket, or one whose card the restored
-      filter hides, opens nothing, and says nothing.
+- [ ] A deleted, archived or unreadable ticket opens nothing, and says nothing.
 - [ ] Anything the person does before the tickets load wins over the restore.
 - [ ] In a terminals build, a restart reopens the terminal tab each project was
       on, with the ticket docked beside it if one was and the window is wide
@@ -130,7 +151,8 @@ The window criteria are the ticket's as filed, with its _(Confirm.)_ answered
 ### What was open
 
 10. As someone reading a ticket, I want a restart to reopen its panel over the
-    board or list I was on, so that I carry on where I stopped.
+    board or list I was on, even when the filter I had typed hides its card, so
+    that I carry on where I stopped.
 11. As a keyboard user, I want focus to land in the reopened panel as if I had
     opened it, and `Esc` to close it back to its card, so that a restored panel
     behaves like any other. (When a terminal tab is showing, focus is the
@@ -139,8 +161,8 @@ The window criteria are the ticket's as filed, with its _(Confirm.)_ answered
     project to open with nothing on top and no message, so that I am not told
     about a ticket I may have deleted myself.
 13. As someone whose ticket was archived while the app was closed, I want the
-    board or list to open with nothing on top, so that a restored panel is only
-    ever over a surface that draws its ticket.
+    board or list to open with nothing on top, so that a ticket I put away does
+    not come back on its own.
 14. As someone whose ticket was renumbered (`longclaw ticket renumber`), I want
     the panel to reopen on the same ticket under its new key, so that a key
     change does not lose my place.
@@ -205,8 +227,8 @@ in the desktop crate:
   `device-preferences.json` and `project-registry.json`, written with
   `atomic_write`. Like `PreferencesStore` it never fails to load: a file that
   does not parse is moved aside and the launch is a first launch.
-- **The wiring** in `setup` (which builds the window, D6) and
-  `on_window_event`.
+- **The wiring** in `setup` (which builds the window, D6), `on_window_event`,
+  and a run-event callback for the exit write (D5).
 
 Tauri 2.11 has what it needs: `available_monitors`, `primary_monitor`,
 `Monitor::work_area` (the usable area, inside the menu bar and the Dock),
@@ -226,13 +248,41 @@ new ADR is proposed; a paragraph in the module's header says why.
 
 ```text
 { version: 1,
-  frame:   { x, y, width, height },          // logical points, the un-zoomed frame
-  zoomed:  bool,
-  display: { name, x, y, width, height } }   // the display the frame was on, logical
+  frame:     { x, y, width, height },      // the un-zoomed outer frame
+  title_bar: number,                       // outer height minus content height
+  zoomed:    bool,
+  display:   { name, x, y, width, height } // the display it is saved against
+}                                          // all in logical points
 ```
 
 - **Logical points**, not physical pixels, so a display whose scale changes
   does not double or halve the window.
+- **`frame` is the outer frame, title bar included**, not the content size.
+  `x, y` is its top-left, as tao's `Moved` event and `outer_position` report it
+  (`NSWindow::frame`); `width, height` are `outer_size`. Tao's `Resized` event
+  carries the content view's size (`emit_resize_event` reads `NSView::frame`),
+  so the handler reads `outer_size()` rather than the event's size. D4's "wholly
+  inside the usable area, title bar included" is then a test on this frame
+  as stored, with no correction.
+- **What the builder is given** (D6 step 1). `position` is the frame's
+  top-left: `tauri-runtime-wry` moves the built window there with
+  `set_outer_position`, which places the frame, not the content. `inner_size`
+  is the frame's width and its height minus `title_bar`, because the builder's
+  size is the content's. The minimum, 760×620, is a content minimum
+  (`minWidth`/`minHeight`, applied through `inner_size_constraints`), so as a
+  frame it is 760 × (620 + `title_bar`).
+- **`title_bar` is measured, not assumed:** `outer_size` height minus
+  `inner_size` height, read each time the record is taken. With no record (a
+  first launch) it is 28 points, the title bar of a titled macOS window without
+  a toolbar. That figure is not in the crates' source, so the packaged matrix's
+  `window_shown` line prints the measured value, and the constant is changed to
+  it if they differ. A wrong constant costs only the first launch's un-zoomed
+  frame that difference in height, and the first write replaces it.
+- **It round-trips.** A window built from a record reports the same outer frame
+  back, so the record it writes is the one it was built from, and a second
+  relaunch is the same again. A frame stored as the content size, or a builder
+  given the outer height, would grow or shrink the window by a title bar per
+  relaunch; the table in _Testing_ holds this for two relaunches.
 - **`frame` is always the un-zoomed frame.** While the window is zoomed or in
   full screen, move and resize events are not recorded, so zooming does not
   overwrite the frame the green button returns to. This is the plugin's
@@ -244,20 +294,33 @@ new ADR is proposed; a paragraph in the module's header says why.
   identical monitors): the one whose current origin is nearest the saved
   origin is taken. It is never required to match. A display that changed
   resolution, scale or place in the arrangement is still the same display: D4
-  moves the window with it and clamps it to what it is now. "Saved per display" in the ticket
-  means this: the record says which display, and a missing display falls back
-  (D4). One record per display arrangement was considered and left out: it adds
-  a map and an eviction rule for a case the fallback already handles.
+  moves the window with it and clamps it to what it is now. "Saved per
+  display" in the ticket means this: the record says which display, and a
+  missing display falls back (D4). One record per display arrangement was
+  considered and left out: it adds a map and an eviction rule for a case the
+  fallback already handles.
+- **A window spanning two displays is saved against the one holding the
+  larger part of its frame**: the display whose frame overlaps the window's
+  outer frame by the most area. The module decides this from the display set
+  itself rather than asking AppKit (`NSWindow.screen`, which is what tao's
+  `current_monitor` reads), so the rule is a unit test. A tie goes to the
+  display holding the frame's top-left corner, and failing that to the first
+  in the display set. The window comes back wholly on that display: D4.3 moves
+  it inside its usable area, so it no longer spans.
 
 ### D4. The launch rule
 
 In order:
 
 1. **No record, or one that did not parse:** fill the **main display** (the one
-   with the menu bar, `primary_monitor`). Set the window to the configured
-   1180×780 centred in that display's usable area, then zoom it. The window
-   fills the usable area, and the green button returns it to a sensible size.
-   It is a zoomed window, not a full-screen Space.
+   with the menu bar, `primary_monitor`). Take the configured 1180×780 content
+   size, whose frame is 1180 × (780 + `title_bar`), centred in that display's
+   usable area; put it through steps 3.2 and 3.3 below (clamp its size, move
+   it inside), as a restored frame is; then zoom it. The window fills the
+   usable area, and the green button returns it to a frame that fits. Without
+   the clamp, a small main display (1280×800 with the Dock, about 705 points of
+   usable height) would get an un-zoomed frame taller than its usable area,
+   and D5 would record it. It is a zoomed window, not a full-screen Space.
 2. **The saved display is gone** (no connected display has its name): as 1.
    Otherwise the saved display is that one, or the nearest of the same-named
    ones (D3), at its **current** frame and usable area.
@@ -267,7 +330,8 @@ In order:
       display set), so a display moved in the arrangement carries the window
       with it;
    2. **clamp its size** to no larger than the display's current usable area
-      and no smaller than the minimum, 760×620 (`tauri.conf.json`);
+      and no smaller than the minimum, 760×620 of content (`tauri.conf.json`),
+      which as a frame is 760 × (620 + `title_bar`) (D3);
    3. **move it inside** the current usable area, so every edge, the title bar
       included, is on that display. A frame that was on a part of the display
       that no longer exists (it got narrower or shorter) is pulled back in by
@@ -280,15 +344,38 @@ frame wholly inside its usable area, so the title bar is in reach by
 construction, and the only fallback to the main display is a display that is
 gone (2) or no record (1).
 
-When a display is smaller than 760×620, the minimum wins and the frame is placed
-at the usable area's top-left.
+When a display's usable area is smaller than the minimum frame, the minimum
+wins and the frame is placed at the usable area's top-left.
 
 ### D5. When the record is written
 
 - **On move and resize, debounced**: 500ms after the last event, so a drag
   writes once. A crash loses at most that half second (story 8).
 - **On zoom and un-zoom, and on entering full screen**, at once.
-- **On exit** (`RunEvent::Exit`), from the window's state at that moment.
+- **On exit**, from the last recorded state, not by reading the window. The
+  handlers keep the record in memory and update it on every event they record
+  (the debounce delays only the disk write), and on exit it is written if the
+  file is behind it.
+
+**The run callback.** `lib.rs` ends today with
+`.run(tauri::generate_context!())`, which takes no callback. It becomes
+`.build(tauri::generate_context!())` followed by `App::run(|app, event| …)`, and
+the exit write is the `RunEvent::Exit` arm. `Exit` is the one event every way of
+quitting passes through, and the window cannot be relied on there
+(`tauri-runtime-wry 2.11.4`, `tao 0.35.3`):
+
+- **⌘Q**, the app menu's _Quit_, is AppKit's `terminate:` (`muda 0.19.3`'s
+  predefined Quit item). Tao, which has no `applicationShouldTerminate:`, gets
+  `applicationWillTerminate` and emits `LoopDestroyed`, which
+  `tauri-runtime-wry` turns into `RunEvent::Exit` (`app_delegate.rs`,
+  `lib.rs`). No `CloseRequested` and no `ExitRequested` come before it.
+- **The red button and _Close Window_** close the last window: `Destroyed`,
+  then `ExitRequested`, then `Exit`. By `Exit` the window is gone.
+- **_Quit and Stop All Terminals_** calls `app.exit(0)`: `ExitRequested`, then
+  `Exit`.
+
+So `CloseRequested` and `ExitRequested` are not used for the write: ⌘Q sends
+neither. The record in memory is current by `Exit` in every case.
 
 A write that fails is logged and dropped. It never surfaces in the UI: a
 forgotten frame is a smaller fault than a toast about a file the person has
@@ -313,20 +400,28 @@ from the pinned source (`tauri-runtime-wry 2.11.4`, `tao 0.35.3`,
 
 1. **The window is built in `setup`, hidden.** The `main` entry in
    `tauri.conf.json` gets `"create": false`, and `setup` builds it with
-   `WebviewWindowBuilder`, giving the builder the decided frame (`position`,
-   `inner_size`, the minimum) and `visible(false)`. The size is the window's
-   from construction: tao passes the builder's size, and its position as the
-   content origin, to `initWithContentRect:` (`tao/.../macos/window.rs`,
-   `create_window`). **The position is not final at construction.** Because
-   that origin is the content's and the title bar is added above it,
-   `tauri-runtime-wry`'s `create_window` calls `set_outer_position` with the
-   builder's position right after building (`tauri-runtime-wry/src/lib.rs`,
-   "On macOS, `with_position` uses the content origin"), and tao queues that
-   move on the main dispatch queue (`set_frame_top_left_point_async`,
-   `util/async.rs`). Until it runs, the window sits about one title bar
-   higher than decided. The builder's `maximized(true)` is not used either:
-   tao applies it with `set_maximized` after ordering the window front
-   (`window.rs`, `UnownedWindow::new`).
+   `WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])`, the
+   same call Tauri's own `setup` makes for each entry with `create` set
+   (`tauri/src/app.rs`). Only three things are overridden: `position` and
+   `inner_size` (the decided frame, given as D3 says) and `visible(false)`.
+   Everything else comes from the entry as it does today: `from_config` sets the
+   title, the 760×620 minimum (`inner_size_constraints`) and `resizable`
+   (`tauri-runtime-wry`'s `with_config`), and the webview's
+   `dragDropEnabled: false` (`tauri-runtime`'s `webview.rs`), which a builder
+   made by hand would drop, and with it LC-60's fix (with drag-drop on, the page
+   never sees a `dragover`). `probe:drag` is quoted with the relaunch matrix to
+   show it survived. The size is the window's from construction: tao passes the
+   builder's size, and its position as the content origin, to
+   `initWithContentRect:` (`tao/.../macos/window.rs`, `create_window`). **The
+   position is not final at construction.** Because that origin is the content's
+   and the title bar is added above it, `tauri-runtime-wry`'s `create_window`
+   calls `set_outer_position` with the builder's position right after building
+   (`tauri-runtime-wry/src/lib.rs`, "On macOS, `with_position` uses the content
+   origin"), and tao queues that move on the main dispatch queue
+   (`set_frame_top_left_point_async`, `util/async.rs`). Until it runs, the
+   window sits about one title bar higher than decided. The builder's
+   `maximized(true)` is not used either: tao applies it with `set_maximized`
+   after ordering the window front (`window.rs`, `UnownedWindow::new`).
 2. **Zoomed** (every first launch, and a zoomed restore): call `maximize()`.
    tao queues the native `zoom:` on the same main dispatch queue
    (`set_maximized_async`), behind the move.
@@ -361,13 +456,13 @@ from the pinned source (`tauri-runtime-wry 2.11.4`, `tao 0.35.3`,
 React's first render today, it shows at the restored frame.
 
 **Failure still shows a window.** If anything in the restore fails (no monitors
-reported, the decided frame refused), the window is built visible at the
-configured 1180×780 with no position, so `tauri-runtime-wry` queues no move.
-If building the window fails, it is built again from those defaults. And a
-launch whose queued show has not run within one second of `setup` is shown
-then, from a timer, so a queued call
-that never runs cannot leave the app with no window. Not showing the window is
-the one failure worse than a wrong frame.
+reported, the decided frame refused), the window is built by `from_config` with
+nothing overridden: visible, at the configured 1180×780, with no position, so
+`tauri-runtime-wry` queues no move. If building the window fails, it is built
+again from those defaults. And a launch whose queued show has not run within one
+second of `setup` is shown then, from a timer, so a queued call that never runs
+cannot leave the app with no window. Not showing the window is the one failure
+worse than a wrong frame.
 
 ### D7. What was open: in the project's workspace record
 
@@ -414,16 +509,29 @@ The panel width (LC-238s) stays top-level and unchanged. It already comes back.
   restores are not the person's action: LC-49 bringing back the view and
   filter, and in a terminals build the terminal store bringing back the
   selected tab (D9), do not cancel it.
-- **The rule for Board's panel:** reopen only over a surface that draws the
-  row, so `Esc` always has a card to return to. The id must resolve to an
-  indexed row that is **not archived** and that the **restored filter
-  matches**. Otherwise nothing opens, the field is cleared, and nothing is
-  said. Archived is excluded on the list too: its archived group is collapsed
-  by default and its open state is not remembered (`IssueList.tsx`
+- **The rule for Board's panel:** the id must resolve to an indexed row that
+  is **not archived**. Otherwise nothing opens, the field is cleared, and
+  nothing is said. Archived is excluded on the list too: its archived group is
+  collapsed by default and its open state is not remembered (`IssueList.tsx`
   `archiveOpen`, `screen-specs.md:219-221`), so after a restart the list does
   not draw an archived row either. Expanding the group on restore was
   considered and left out: it would mean lifting and persisting `archiveOpen`
   for one case.
+- **A ticket the restored filter hides still reopens** (decided by the owner on
+  2026-12-18). Today a panel stays open when a filter hides its card, because
+  the panel's row is found among the unfiltered tickets (`App.tsx`, `openRow`),
+  so "filter on, panel open, quit" is a state the person saw, and the restart
+  puts it back. The restored filter stays as it was.
+- **Where `Esc` goes when the card is not drawn.** `Esc` closes the panel and
+  asks for its card, as it does today (`closeTicket` → `focusCard`). A card
+  the filter hides holds no seat, so the surface's roving focus answers with
+  its roving stop, the first drawn card (`rovingFocus.ts`, `rovingKey` falls
+  back to `firstKey`), which is what `Esc` already does for a panel left open
+  under a filter. When the filter leaves no card drawn at all, focus goes to
+  the filter field: the filter is why the card is not there, it is the next
+  layer in the focus map's `Esc` order (_ticket panel → active filter_), and
+  closing a layer never drops focus on the floor. The implementing step adds
+  this last case if the app does not already do it.
 - **How it opens depends on the tab showing.** With Board showing (always, in a
   build without terminals), the restore calls the ordinary `openTicket`: focus
   goes where opening from the card puts it, `Esc` returns focus to the card,
@@ -470,8 +578,8 @@ The panel width (LC-238s) stays top-level and unchanged. It already comes back.
 - **An ended shell is not "gone".** A terminal whose shell ended, or whose host
   crashed, keeps its row and shows LC-291a's ended or crashed state with
   _Resume_ / _Restart Shell_. A restart reopens that tab in that state rather
-  than falling back to Board (story 18). This refines the ticket's open
-  question, which suggested falling back.
+  than falling back to Board (story 18). This refines the report's open
+  question (quoted at the top), which suggested falling back.
 - **A release build** (`TERMINALS` false) never reads the terminal store, so a
   remembered tab is ignored and `dockedTicketId` is not consulted (story 19).
 
@@ -479,9 +587,10 @@ The panel width (LC-238s) stays top-level and unchanged. It already comes back.
 
 - `keyboard-focus-map.md`: one line under _Ticket panel_ (or _First launch_),
   saying that a panel restored at launch takes focus as if it had been opened
-  from its card, and `Esc` returns focus to that card; behind a restored
-  terminal tab, focus is the terminal's. The line is replaced in
-  place where possible, under `citation-guard`'s rules.
+  from its card, and `Esc` returns focus to that card, or, when the filter
+  hides the card, to the first drawn card or the filter field (D8); behind a
+  restored terminal tab, focus is the terminal's. The line is replaced in place
+  where possible, under `citation-guard`'s rules.
 - `states.md`: under the unreachable-project state, that nothing is restored
   over it.
 - `screen-specs.md`: nothing. The window's minimum is already cited at line 81
@@ -506,7 +615,9 @@ which panel, which tab. It does not assert which Tauri calls were made.
   - Deleted (no row) → no panel, no toast, and the field is cleared on the next
     write.
   - Archived, board or list → no panel.
-  - A restored filter that hides the card → no panel.
+  - A restored filter that hides the card → the panel is open on it, and
+    `Esc` focuses the first drawn card. A filter that hides every card → the
+    panel is open, and `Esc` focuses the filter field.
   - Renumbered: the id resolves to a row under a new key → the panel is open on
     the new key.
   - Degraded row → no panel.
@@ -525,28 +636,36 @@ which panel, which tab. It does not assert which Tauri calls were made.
   drops them otherwise, beside the existing field tests.
 - **The window module in Rust**: `launch_frame` over a table of records and
   display sets, each row with its expected result. No record → main display,
-  zoomed. Missing display → main display, zoomed. Two same-named displays →
-  the nearest origin's. The same display moved in the arrangement (e.g. from
+  zoomed. No record on a small main display (1280×800 with the Dock, about 705
+  points of usable height) → the 1180×780 frame clamped to the usable area and
+  moved inside it, then zoomed (D4.1). Missing display → main display, zoomed.
+  Two same-named displays → the nearest origin's. A frame spanning two
+  displays, most of it on the second → saved against the second, and restored
+  wholly inside it (D3). The same display moved in the arrangement (e.g. from
   origin (1512, 0) to (-2560, 0)) → the same display, the frame moved by the
   same delta. The same display at a new resolution (2560 to 1920 wide) → the
   same display, the frame clamped to it. A frame on the part of the display
   that disappeared (saved at x=3500 on a display now ending at x=3432) → the
   same display, pulled back inside. A frame saved with its title bar off the
   top or either side → the same display, moved inside. Larger than the
-  display. Smaller than the
-  minimum. A display smaller than the minimum. Zoomed. Saved from full screen.
-  Scale-factor change. The store as `preferences.rs` is tested: a second `load`
-  is a relaunch, an unparsable file is moved aside, a failed write does not
-  panic. The debounce, if it is more than a timer, with a fake clock.
+  display. Smaller than the minimum frame, 760 × (620 + `title_bar`). A
+  display smaller than the minimum. Zoomed. Saved from full screen.
+  Scale-factor change. **Two round trips without drift** (D3): a record,
+  through `launch_frame` to the builder's `position` and `inner_size`, then
+  back to a record from the outer frame a window built so reports (content
+  size plus `title_bar`), saved through the store and loaded again, gives the
+  same record; done twice, the second launch's frame equals the first's. The
+  store as `preferences.rs` is tested: a second `load` is a relaunch, an
+  unparsable file is moved aside, a failed write does not panic. The debounce,
+  if it is more than a timer, with a fake clock.
 
 ### What the suite cannot see, and a probe
 
 No test in `verify` sees a real window on a real display. The setup wiring
 (build hidden at the frame, zoom, queued show) and the event handling are
-exercised by the
-pure function's inputs only. The implementing step closes with a packaged
-relaunch matrix, quoted in its PR, on a `build:app` bundle with a throwaway
-`HOME` as ADR 0012's check did:
+exercised by the pure function's inputs only. The implementing step closes with
+a packaged relaunch matrix, quoted in its PR, on a `build:app` bundle with a
+throwaway `HOME` as ADR 0012's check did:
 
 - first launch fills the main display's usable area, zoomed;
 - move and resize, ⌘Q, relaunch → same frame;
@@ -554,15 +673,15 @@ relaunch matrix, quoted in its PR, on a `build:app` bundle with a throwaway
 - full screen, ⌘Q, relaunch → zoomed, not in a Space;
 - on an external display, unplug while quit, relaunch → main display, filled;
 - `kill -9` after a move → the moved frame;
-- nothing visible at 1180×780 before the frame is applied. This is proved
-  two ways for each of first launch, a plain restore and a zoomed restore: a
-  screen recording of the launch (`screencapture -v`), stepped frame by frame,
-  with no frame at any other size or place; and a diagnostic line the show
-  prints (`LONGCLAW_LOCAL_DIAGNOSTIC window_shown`, as `report_visible_ui`
-  prints its own) with the window's frame read at the moment of the show,
-  which must equal the decided frame. The same rows record the two step-4
-  checks of D6: whether `zoom:` animated visibly, and where the green button
-  goes after a zoomed launch.
+- nothing visible at 1180×780 before the frame is applied. This is proved two
+  ways for each of first launch, a plain restore and a zoomed restore: a screen
+  recording of the launch (`screencapture -v`), stepped frame by frame, with no
+  frame at any other size or place; and a diagnostic line the show prints
+  (`LONGCLAW_LOCAL_DIAGNOSTIC window_shown`, as `report_visible_ui` prints its
+  own) with the window's outer frame read at the moment of the show, which must
+  equal the decided frame, and the measured `title_bar` (D3). The same rows
+  record the two step-4 checks of D6: whether `zoom:` animated visibly, and
+  where the green button goes after a zoomed launch.
 
 Whether this becomes `probe:window` is open (Q4). The panel and terminal halves
 are covered by the `App` tests and need no probe. `probe:terminal` already
@@ -608,15 +727,26 @@ Taken here, with the sensible default, for the reviewer to confirm or overturn:
 - **Window writes are debounced at 500ms and are silent on failure** (D5).
 - **The window is built in `setup` at its frame, hidden, and always shown from
   the main dispatch queue, behind Tauri's queued move and any zoom** (D6),
-  because Tauri and tao queue frame changes and show synchronously. Two parts are verified on a packaged build,
-  with a fallback.
+  because Tauri and tao queue frame changes and show synchronously. Two parts
+  are verified on a packaged build, with a fallback.
+- **The record stores the outer frame and the title bar's height; the builder
+  is given the content size** (D3), so a relaunch never drifts by a title bar.
+  It is built by `from_config` from the `main` entry (D6), so nothing the
+  entry sets is lost.
+- **The exit write is the run callback's `RunEvent::Exit` arm, from the record
+  in memory** (D5), because ⌘Q sends no `CloseRequested` or `ExitRequested`
+  and the red button's window is gone by `Exit`.
+- **A window spanning two displays is saved against the one holding most of
+  it** (D3), and comes back wholly on that one.
 - **Board's open ticket and the dock are per project, by ticket id, restored at
   launch only** (D7, D8). This answers the report's "per project?" question.
-- **Deleted, archived, or hidden by the restored filter → nothing open,
-  silently** (D8). This is what the ticket suggested for archived. The rule is
-  "only over a surface that draws the row", so `Esc` always has a card to
-  return to. After a restart neither surface draws an archived row: the board
-  never does, and the list's archived group starts collapsed.
+- **Deleted or archived → nothing open, silently** (D8). This is what the
+  report suggested for both. After a restart neither surface draws an archived
+  row: the board never does, and the list's archived group starts collapsed.
+- **Hidden by the restored filter → reopened anyway** (D8), the owner's
+  decision of 2026-12-18. A panel stays open under a filter today, so the
+  restart puts back what was on screen. `Esc` then focuses the first drawn
+  card, or the filter field when no card is drawn.
 - **A Board panel restored behind a terminal tab does not change the tab** (D8,
   D9): it is set without `selectTab`, and focus stays with the terminal.
 - **The display is matched by name; its saved frame only breaks a tie** between

@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T13:05:16.184Z
+updated_at: 2026-12-18T13:22:58.965Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -29,7 +29,7 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 
 - [x] 0.1 Spec: docs/specs/LC-279b-restore-the-window-and-what-was-open.md, reviewed over five rounds and recorded as this ticket's reference (PR #181) <!-- longclaw:item=ck_0f7b2b6d -->
 - [x] 0.2 Plan: numbered steps (this PR) <!-- longclaw:item=ck_0391376c -->
-- [ ] 0.3 Spec cleanup, before any code: settle the review follow-ups in the spec and check them off. 9.1 the exit write (name the run-event callback; write from CloseRequested/ExitRequested or the last recorded frame, since the window may be gone by RunEvent::Exit); 9.2 the report's questions the spec cites; 9.3 which display a window spanning two is saved against; 9.5 the user's decision of 2026-12-18 (a restart reopens Board's panel even when the restored filter hides its card; archived still does not): D8, the criteria, the stories, the decisions list and the App cases drop the filter exclusion, and say where Esc puts focus when the card is not drawn; 9.6 the Solution's fallback sentence; 9.8 whether the stored frame is the outer frame or the content size, and what the builder is given, with a launch_frame/store row that round-trips twice without drift; 9.9 WebviewWindowBuilder::from_config(app, &app.config().app.windows[0]) overriding only position, inner_size and visible(false), so dragDropEnabled:false, the title and the minimum survive; 9.10 the first-launch 1180x780 frame goes through D4.3's clamp and move-inside before zooming, with its launch_frame row; 9.4, 9.7 and 9.11 re-wrapped at 80. Spec and ticket only; citations:check <!-- longclaw:item=ck_c205c1bc -->
+- [x] 0.3 Spec cleanup, before any code: settle the review follow-ups in the spec and check them off. 9.1 the exit write (name the run-event callback; write from CloseRequested/ExitRequested or the last recorded frame, since the window may be gone by RunEvent::Exit); 9.2 the report's questions the spec cites; 9.3 which display a window spanning two is saved against; 9.5 the user's decision of 2026-12-18 (a restart reopens Board's panel even when the restored filter hides its card; archived still does not): D8, the criteria, the stories, the decisions list and the App cases drop the filter exclusion, and say where Esc puts focus when the card is not drawn; 9.6 the Solution's fallback sentence; 9.8 whether the stored frame is the outer frame or the content size, and what the builder is given, with a launch_frame/store row that round-trips twice without drift; 9.9 WebviewWindowBuilder::from_config(app, &app.config().app.windows[0]) overriding only position, inner_size and visible(false), so dragDropEnabled:false, the title and the minimum survive; 9.10 the first-launch 1180x780 frame goes through D4.3's clamp and move-inside before zooming, with its launch_frame row; 9.4, 9.7 and 9.11 re-wrapped at 80. Spec and ticket only; citations:check <!-- longclaw:item=ck_c205c1bc -->
 - [ ] 1.1 Window: the pure decision and the store, no wiring. launch_frame(saved, displays, minimum) -> Launch and the window-state.json store (app data folder, atomic_write, an unparsable file moved aside, never fails to load) in a desktop-crate module whose header carries D2's paragraph; done when cargo test passes the spec's launch_frame table as 0.3 leaves it (including 9.3's spanning row, 9.8's two-round-trip row and 9.10's small-main-display row) and the store cases preferences.rs has (second load is a relaunch, moved aside, a failed write does not panic) <!-- longclaw:item=ck_030d7443 -->
 - [ ] 1.2 Window: launch from the record (D4, D6). main gets create:false and is built in setup by from_config (0.3, 9.9) hidden at the decided frame, maximize() if zoomed, then shown and focused from one block queued on the main dispatch queue; D6's failure paths (no monitors or a refused frame -> visible 1180x780 with no position, a failed build rebuilt from defaults, a show not run within 1s shown by a timer); the LONGCLAW_LOCAL_DIAGNOSTIC window_shown line. Done when the packaged relaunch matrix (build:app, throwaway HOME, seeded window-state.json) is quoted for first launch filling the main display zoomed, a seeded plain and zoomed restore, a missing display falling back, and no flash (screencapture -v stepped frame by frame, window_shown frame equal to the decided one), with D6 step 4's two zoom checks and its fallback if needed; probe:drag and perf:startup quoted <!-- longclaw:item=ck_599aaa77 -->
 - [ ] 1.3 Window: write the record (D5). Debounced 500ms on move and resize, never while zoomed or full screen; at once on zoom, un-zoom and entering full screen (saved as zoomed); on quit through the run-event path 0.3 names (9.1); a failed write logged and dropped, never in the UI. Done when unit tests cover the debounce (fake clock if it is more than a timer) and the zoomed skip, and the packaged matrix is quoted for move and resize -> same frame, zoom -> zoomed with the green button returning to the saved frame, full screen -> zoomed and not in a Space, external display unplugged while quit -> main display filled, and kill -9 after a move -> the moved frame <!-- longclaw:item=ck_984f6d9c -->
@@ -40,17 +40,17 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 3.3 Terminals: the dock (D7, D9). dockedTicketId written as a ticket is docked and undocked; restored after the tab when a terminal is showing and canDock holds, dropped below that width; if it names the same ticket as Board's panel the dock wins and Board's panel stays closed; a build without terminals never consults it. Done when App cases cover a wide window, a narrow one, the same-ticket clash and TERMINALS off; a11y:audit and a11y:audit:terminals quoted <!-- longclaw:item=ck_72703806 -->
 - [ ] 4.1 Design docs (D10): keyboard-focus-map.md says a panel restored at launch takes focus as if opened from its card, Esc returns to the card (or where 0.3 settles for a card the filter hides), and behind a restored terminal tab focus is the terminal's; states.md says nothing is restored over an unreachable project. Lines replaced in place, citations re-pointed, then citations:update; done when citations:check is clean and verify passes <!-- longclaw:item=ck_b53f1144 -->
 - [ ] Covered by 2.2 (a deleted, archived or unreadable ticket opens nothing), 3.1 (a closed terminal leaves Board; an ended shell is not gone) and 3.3 (a dock below canDock is dropped): If the ticket or terminal is gone, the restart falls back to the board or list with nothing open <!-- longclaw:item=ck_17ab4a90 -->
-- [ ] 9.1 #181 Optional: D5's exit write needs a run-event callback; lib.rs:1272 uses .run(generate_context!()) with none, and the window may be gone by RunEvent::Exit; write from CloseRequested/ExitRequested or the last recorded frame and name the run callback in the wiring (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:203, :271) <!-- longclaw:item=ck_3dd46304 -->
-- [ ] 9.2 #181 Optional: the spec cites report questions the ticket rewrite dropped ('per project?', ended shell, archived fallback); restore them in the ticket's 2026-12-18 section or quote them in the spec (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:12, :364-365, :476-479, :486) <!-- longclaw:item=ck_cfb0d90b -->
-- [ ] 9.3 #181 Consider: say which display a window spanning two is saved against (e.g. largest overlap) and that it comes back on that one; add the case to the launch_frame table (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:225, :257-261) <!-- longclaw:item=ck_ad3ac5a0 -->
-- [ ] 9.4 #181 Nit: a 137-character line in D6 in a spec otherwise wrapped at 80 (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:282) <!-- longclaw:item=ck_ad3fe036 -->
-- [ ] 9.5 #181 Consider: D8 excludes a ticket whose card the restored filter hides, but today a panel stays open when a filter hides its card (openRow is found in the unfiltered tickets, App.tsx:657), so 'filter on, panel open, quit' does not come back, short of the criterion 'reopens the ticket panel that was open at quit'; keep the rule and say so in the decisions, or restore it anyway with Esc doing what focusCard does today for an undrawn card. Owner's call (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:340-346, :429) <!-- longclaw:item=ck_0ef2de62 -->
-- [ ] 9.6 #181 Optional: the Solution's 'A saved frame that can no longer be reached falls back to the first-launch frame' contradicts D4 since c77fb35 (only a missing display or record falls back); reword to 'A saved display that is gone falls back to the first-launch frame' (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:42-43) <!-- longclaw:item=ck_392ece14 -->
-- [ ] 9.7 #181 Nit: a 93-character line left in D3 by the round 1 fix, and the launch_frame paragraph breaks mid-sentence ('Larger than the / display. Smaller than the / minimum.'); re-wrap both at 80 with 9.4 (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:246, :466-468) <!-- longclaw:item=ck_e905de43 -->
-- [ ] 9.8 #181 Optional: D3's frame does not say whether width/height are the outer frame or the content size; the builder's inner_size is content size while D4's 'title bar included' needs the outer height, so a mix-up grows the window by a title bar per relaunch or overflows the usable area; say which (e.g. outer frame stored, builder given outer minus the title bar) and add a launch_frame/store row that round-trips twice without drift (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:229, :271-272, :314-315) <!-- longclaw:item=ck_6a10b181 -->
-- [ ] 9.9 #181 Optional: building main with create:false and a hand-made WebviewWindowBuilder drops dragDropEnabled:false (tauri.conf.json:27), the title and the minimum; name WebviewWindowBuilder::from_config(app, &app.config().app.windows[0]) overriding only position, inner_size and visible(false), and quote probe:drag with the relaunch matrix (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:312-316) <!-- longclaw:item=ck_43380daa -->
-- [ ] 9.10 #181 Consider: D4.1's first-launch 1180×780 frame is never clamped, since D4.3's clamp only applies to a restored frame; on a small main display (e.g. 1280×800 with the Dock, ~705pt usable height) the un-zoomed frame the green button returns to and D5 records does not fit the usable area; put it through D4.3 steps 2-3 (clamp, move inside) before zooming and add a launch_frame row 'no record, small main display → clamped, zoomed' (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:256-260, :68-69) <!-- longclaw:item=ck_78e89308 -->
-- [ ] 9.11 #181 Nit: a 111-character line and two mid-sentence breaks left by the round 3 and 4 edits; fold into 9.7's re-wrap (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:611, :367-369, :545-547) <!-- longclaw:item=ck_7cbbc1e0 -->
+- [x] 9.1 #181 Optional: D5's exit write needs a run-event callback; lib.rs:1272 uses .run(generate_context!()) with none, and the window may be gone by RunEvent::Exit; write from CloseRequested/ExitRequested or the last recorded frame and name the run callback in the wiring (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:203, :271) <!-- longclaw:item=ck_3dd46304 -->
+- [x] 9.2 #181 Optional: the spec cites report questions the ticket rewrite dropped ('per project?', ended shell, archived fallback); restore them in the ticket's 2026-12-18 section or quote them in the spec (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:12, :364-365, :476-479, :486) <!-- longclaw:item=ck_cfb0d90b -->
+- [x] 9.3 #181 Consider: say which display a window spanning two is saved against (e.g. largest overlap) and that it comes back on that one; add the case to the launch_frame table (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:225, :257-261) <!-- longclaw:item=ck_ad3ac5a0 -->
+- [x] 9.4 #181 Nit: a 137-character line in D6 in a spec otherwise wrapped at 80 (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:282) <!-- longclaw:item=ck_ad3fe036 -->
+- [x] 9.5 #181 Consider: D8 excludes a ticket whose card the restored filter hides, but today a panel stays open when a filter hides its card (openRow is found in the unfiltered tickets, App.tsx:657), so 'filter on, panel open, quit' does not come back, short of the criterion 'reopens the ticket panel that was open at quit'; keep the rule and say so in the decisions, or restore it anyway with Esc doing what focusCard does today for an undrawn card. Owner's call (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:340-346, :429) <!-- longclaw:item=ck_0ef2de62 -->
+- [x] 9.6 #181 Optional: the Solution's 'A saved frame that can no longer be reached falls back to the first-launch frame' contradicts D4 since c77fb35 (only a missing display or record falls back); reword to 'A saved display that is gone falls back to the first-launch frame' (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:42-43) <!-- longclaw:item=ck_392ece14 -->
+- [x] 9.7 #181 Nit: a 93-character line left in D3 by the round 1 fix, and the launch_frame paragraph breaks mid-sentence ('Larger than the / display. Smaller than the / minimum.'); re-wrap both at 80 with 9.4 (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:246, :466-468) <!-- longclaw:item=ck_e905de43 -->
+- [x] 9.8 #181 Optional: D3's frame does not say whether width/height are the outer frame or the content size; the builder's inner_size is content size while D4's 'title bar included' needs the outer height, so a mix-up grows the window by a title bar per relaunch or overflows the usable area; say which (e.g. outer frame stored, builder given outer minus the title bar) and add a launch_frame/store row that round-trips twice without drift (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:229, :271-272, :314-315) <!-- longclaw:item=ck_6a10b181 -->
+- [x] 9.9 #181 Optional: building main with create:false and a hand-made WebviewWindowBuilder drops dragDropEnabled:false (tauri.conf.json:27), the title and the minimum; name WebviewWindowBuilder::from_config(app, &app.config().app.windows[0]) overriding only position, inner_size and visible(false), and quote probe:drag with the relaunch matrix (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:312-316) <!-- longclaw:item=ck_43380daa -->
+- [x] 9.10 #181 Consider: D4.1's first-launch 1180×780 frame is never clamped, since D4.3's clamp only applies to a restored frame; on a small main display (e.g. 1280×800 with the Dock, ~705pt usable height) the un-zoomed frame the green button returns to and D5 records does not fit the usable area; put it through D4.3 steps 2-3 (clamp, move inside) before zooming and add a launch_frame row 'no record, small main display → clamped, zoomed' (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:256-260, :68-69) <!-- longclaw:item=ck_78e89308 -->
+- [x] 9.11 #181 Nit: a 111-character line and two mid-sentence breaks left by the round 3 and 4 edits; fold into 9.7's re-wrap (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:611, :367-369, :545-547) <!-- longclaw:item=ck_7cbbc1e0 -->
 - [ ] 9.12 #184 Optional: 3.1's not-reproduced branch ends with a diagnosis and a 3.1a fix row, but never adds the App cases the other branch requires (a closed terminal leaves Board, an ended shell shows LC-291a's ended state, TERMINALS off opens on Board), the only proof of spec :96-99; say 3.1a carries the same cases and 3.2 and 3.3 wait for it (.longclaw/tickets/LC-279b/ticket.md:38) <!-- longclaw:item=ck_84892334 -->
 - [ ] 9.13 #184 Optional: nothing on a real window checks 9.8's failure, a window that grows by a title bar per relaunch; 1.1's round-trip row covers only the pure function and store; change 1.3's matrix row to 'move and resize, relaunch twice -> same frame both times', and have 1.2 say the builder is given the size 0.3 settles for 9.8, not only 9.9's from_config (.longclaw/tickets/LC-279b/ticket.md:34-35) <!-- longclaw:item=ck_564fe8ed -->
 - [ ] 9.14 #184 Optional: 3.3 does not say what happens when dockedTicketId names a deleted, archived or degraded ticket (D9 restores the dock by Board's panel's rule), and its done list has no such case; add 'a deleted or archived docked ticket is not docked and the field is cleared' with an App case (.longclaw/tickets/LC-279b/ticket.md:40) <!-- longclaw:item=ck_de3d0ddb -->
@@ -61,6 +61,8 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.19 #184 Optional: no row owns 9.12–9.18; 0.3 settles 9.1–9.11 by name only, yet 9.12 (3.1's not-reproduced App cases) and 9.14 (a deleted or archived docked ticket) change what a step must prove; 0.3 should settle them too, before 1.1 (.longclaw/tickets/LC-279b/ticket.md:32) <!-- longclaw:item=ck_bff68fbb -->
 - [ ] 9.20 #184 Optional: 3.2 changes useTerminalLifecycle in terminalLifecycle.ts, which also holds the client's reattach path; 3.2 (and 3.1a if added) should quote perf:terminal if the change reaches that reattach path (.longclaw/tickets/LC-279b/ticket.md:39) <!-- longclaw:item=ck_2ae84257 -->
 - [ ] 9.21 #184 Nit: the PR description's row list predates round 1 (2.2's unreachable-project case, a11y:audit:terminals on 3.2 and 3.3, rows 9.12–9.18), and the squash merge takes it as its message <!-- longclaw:item=ck_a6d23d94 -->
+- [ ] 9.22 #185 Optional: title_bar is read whenever a record is taken, including on entering full screen, where outer−inner height is likely 0, so the next launch grows by one title bar; measure title_bar only with a normal-window frame, or print it in the packaged full-screen row; 1.3 carries it (spec :274-275, :354) <!-- longclaw:item=ck_1b88f301 -->
+- [ ] 9.23 #185 Nit: story 11 still says Esc returns to its card without the filter case (spec :156-158) <!-- longclaw:item=ck_53193e83 -->
 
 ## Ticket References
 
@@ -845,6 +847,72 @@ actor:
 changes:
   - field: checklist.ck_a6d23d94.added
     to: "9.21 #184 Nit: the PR description's row list predates round 1 (2.2's unreachable-project case, a11y:audit:terminals on 3.2 and 3.3, rows 9.12–9.18), and the squash merge takes it as its message"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3ae48864
+kind: update
+occurred_at: 2026-12-18T13:13:20.282Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3dd46304.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_cfb0d90b.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_ad3ac5a0.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_ad3fe036.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_0ef2de62.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_392ece14.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_e905de43.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_6a10b181.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_43380daa.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_78e89308.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_7cbbc1e0.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_c205c1bc.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_eff8cc01
+kind: update
+occurred_at: 2026-12-18T13:22:58.965Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1b88f301.added
+    to: "9.22 #185 Optional: title_bar is read whenever a record is taken, including on entering full screen, where outer−inner height is likely 0, so the next launch grows by one title bar; measure title_bar only with a normal-window frame, or print it in the packaged full-screen row; 1.3 carries it (spec :274-275, :354)"
+  - field: checklist.ck_53193e83.added
+    to: "9.23 #185 Nit: story 11 still says Esc returns to its card without the filter case (spec :156-158)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
