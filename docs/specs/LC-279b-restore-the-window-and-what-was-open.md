@@ -69,6 +69,8 @@ The window criteria are the ticket's as filed, with its _(Confirm.)_ answered
       screen.
 - [ ] The restored size is never below 760×620. A saved size larger than the
       display's usable area is clamped to it, and the frame is moved inside it.
+      This holds when the saved display is still connected at a new resolution
+      or in a new place in the arrangement (D4).
 - [ ] The state is written on a move or resize (debounced), on zoom, and on
       quit, so a crash or force-quit keeps the last known frame.
 - [ ] Nothing shows at the default size before jumping to the saved frame: the
@@ -80,15 +82,16 @@ The window criteria are the ticket's as filed, with its _(Confirm.)_ answered
 ### What was open
 
 - [ ] A restart reopens the ticket panel that was open at quit, over the board
-      or list it was on, with focus in the panel; `Esc` returns focus to its
-      card.
+      or list it was on. When Board is the tab showing, focus is in the panel
+      and `Esc` returns focus to its card.
 - [ ] A ticket renumbered while the app was closed reopens under its new key.
-- [ ] A deleted ticket, an archived ticket on the board, or an unreadable
-      ticket opens nothing, and says nothing.
+- [ ] A deleted, archived or unreadable ticket, or one whose card the restored
+      filter hides, opens nothing, and says nothing.
 - [ ] Anything the person does before the tickets load wins over the restore.
 - [ ] In a terminals build, a restart reopens the terminal tab each project was
       on, with the ticket docked beside it if one was and the window is wide
-      enough. Board's panel behind it is restored too.
+      enough. Board's panel behind it is restored too, without leaving the
+      terminal tab, and focus is the terminal's.
 - [ ] A closed terminal leaves the project on Board. A terminal whose shell
       ended reopens in LC-291a's ended state, not on Board.
 - [ ] A release build without terminals ignores any remembered terminal or
@@ -129,13 +132,14 @@ The window criteria are the ticket's as filed, with its _(Confirm.)_ answered
     board or list I was on, so that I carry on where I stopped.
 11. As a keyboard user, I want focus to land in the reopened panel as if I had
     opened it, and `Esc` to close it back to its card, so that a restored panel
-    behaves like any other.
+    behaves like any other. (When a terminal tab is showing, focus is the
+    terminal's, as story 16 needs.)
 12. As someone whose ticket was deleted while the app was closed, I want the
     project to open with nothing on top and no message, so that I am not told
     about a ticket I may have deleted myself.
 13. As someone whose ticket was archived while the app was closed, I want the
-    board to open with nothing on top, and the list to reopen it, so that a
-    restored panel is only ever over a surface that draws its ticket.
+    board or list to open with nothing on top, so that a restored panel is only
+    ever over a surface that draws its ticket.
 14. As someone whose ticket was renumbered (`longclaw ticket renumber`), I want
     the panel to reopen on the same ticket under its new key, so that a key
     change does not lose my place.
@@ -233,12 +237,15 @@ new ADR is proposed; a paragraph in the module's header says why.
   `prev_x` idea, kept.
 - **Full screen is saved as `zoomed: true`** (story 4). The app never restores
   a full-screen Space.
-- **The display is identified** by its name and its frame in the global
-  arrangement. Two identical monitors share a name, and the frame tells them
-  apart. "Saved per display" in the ticket means this: the record says which
-  display, and a missing display falls back (D4). One record per display
-  arrangement was considered and left out: it adds a map and an eviction rule
-  for a case the fallback already handles.
+- **The display is identified by its name.** The saved frame of the display
+  is used only to tell apart two connected displays that share a name (two
+  identical monitors): the one whose current origin is nearest the saved
+  origin is taken. It is never required to match. A display that changed
+  resolution, scale or place in the arrangement is still the same display, and
+  D4 clamps the window to what it is now. "Saved per display" in the ticket
+  means this: the record says which display, and a missing display falls back
+  (D4). One record per display arrangement was considered and left out: it adds
+  a map and an eviction rule for a case the fallback already handles.
 
 ### D4. The launch rule
 
@@ -249,12 +256,14 @@ In order:
    1180×780 centred in that display's usable area, then zoom it. The window
    fills the usable area, and the green button returns it to a sensible size.
    It is a zoomed window, not a full-screen Space.
-2. **The saved display is gone** (no connected display matches its name and
-   frame): as 1.
+2. **The saved display is gone** (no connected display has its name): as 1.
+   Otherwise the saved display is that one, or the nearest of the same-named
+   ones (D3), at its **current** frame and usable area.
 3. **The saved frame is unreachable:** the title bar strip (the top 28pt of the
    frame, at least 100pt of its width) is not inside any display's usable area.
    As 1.
-4. **Otherwise** restore the frame on its display, clamped:
+4. **Otherwise** restore the frame on the saved display, clamped against that
+   display's current usable area, which may differ from when it was saved:
    - width and height no larger than that display's usable area;
    - width and height no smaller than the minimum, 760×620 (`tauri.conf.json`);
    - moved, after clamping, so the whole frame is inside the usable area.
@@ -322,19 +331,31 @@ The panel width (LC-238s) stays top-level and unchanged. It already comes back.
 - **After the snapshot, not before.** The restore needs the ticket rows to
   resolve the id and to decide what is still there. Until they arrive nothing
   is opened, so no panel is ever drawn empty.
-- **The person's first action cancels it.** If anything opens a panel, a create
-  surface, the palette or a dialog, or changes project or tab, before the
-  snapshot arrives, the restore is dropped (story 15).
-- **The rule for Board's panel:** reopen if the id resolves to an indexed row,
-  and the restored view draws that row: the board for a row that is not
-  archived, the list for any row (it has its own archived group). Otherwise
-  nothing opens, the field is cleared, and nothing is said. The restored filter
-  is not consulted. A panel may already be open over a filter that hides its
-  card today, and the panel is about the ticket, not the query.
-- **Opening is the ordinary `openTicket`.** Focus goes where opening from the
-  card puts it, `Esc` returns focus to the card, and the open counts as a review
-  of the ticket's acknowledgement, as any opening does. A restored panel cannot
-  be told from one opened by hand.
+- **The person's first action cancels it.** If the person opens a panel, a
+  create surface, the palette or a dialog, or changes project or tab, before
+  the snapshot arrives, the restore is dropped (story 15). The app's own
+  restores are not the person's action: LC-49 bringing back the view and
+  filter, and in a terminals build the terminal store bringing back the
+  selected tab (D9), do not cancel it.
+- **The rule for Board's panel:** reopen only over a surface that draws the
+  row, so `Esc` always has a card to return to. The id must resolve to an
+  indexed row that is **not archived** and that the **restored filter
+  matches**. Otherwise nothing opens, the field is cleared, and nothing is
+  said. Archived is excluded on the list too: its archived group is collapsed
+  by default and its open state is not remembered (`IssueList.tsx`
+  `archiveOpen`, `screen-specs.md:219-221`), so after a restart the list does
+  not draw an archived row either. Expanding the group on restore was
+  considered and left out: it would mean lifting and persisting `archiveOpen`
+  for one case.
+- **How it opens depends on the tab showing.** With Board showing (always, in a
+  build without terminals), the restore calls the ordinary `openTicket`: focus
+  goes where opening from the card puts it, `Esc` returns focus to the card,
+  and the open counts as a review of the ticket's acknowledgement. A restored
+  panel cannot be told from one opened by hand. With a terminal tab showing,
+  `openTicket` must not be used, because in a terminals build it calls
+  `selectTab()` and would take the person off the terminal. The restore sets
+  Board's open ticket directly (`setSelectedKey` and `reviewTicket`, no
+  `selectTab`) and leaves focus with the terminal (D9).
 - **An unreachable project** (`states.md`, _project path unreachable at
   launch_) opens nothing and keeps the record. Once the folder is found, the
   next launch can restore it.
@@ -356,6 +377,14 @@ The panel width (LC-238s) stays top-level and unchanged. It already comes back.
 - **Board's panel behind a terminal tab** is restored too. Board keeps its open
   ticket across tab switches (LC-291a story 15), so a restart puts Board back
   as it was, under the terminal tab that is showing.
+- **The order, in a terminals build.** The restore waits for both the project's
+  first snapshot and the terminal store's read (`storeRead`), then:
+  1. the selected tab is whatever the store brought back (Board if none);
+  2. Board's panel is restored by D8's rule, through `openTicket` if Board is
+     showing, or without `selectTab` if a terminal is;
+  3. the dock is restored if a terminal is showing and `canDock` holds;
+  4. focus goes to the panel if Board is showing, otherwise to the terminal
+     pane, as LC-291a's reattach leaves it.
 - **A closed terminal** has no row in the store, so its tab cannot be selected,
   and the project opens on Board (story 17).
 - **An ended shell is not "gone".** A terminal whose shell ended, or whose host
@@ -370,7 +399,8 @@ The panel width (LC-238s) stays top-level and unchanged. It already comes back.
 
 - `keyboard-focus-map.md`: one line under _Ticket panel_ (or _First launch_),
   saying that a panel restored at launch takes focus as if it had been opened
-  from its card, and `Esc` returns focus to that card. The line is replaced in
+  from its card, and `Esc` returns focus to that card; behind a restored
+  terminal tab, focus is the terminal's. The line is replaced in
   place where possible, under `citation-guard`'s rules.
 - `states.md`: under the unreachable-project state, that nothing is restored
   over it.
@@ -395,7 +425,8 @@ which panel, which tab. It does not assert which Tauri calls were made.
   - The same, list view → the panel is open over the list.
   - Deleted (no row) → no panel, no toast, and the field is cleared on the next
     write.
-  - Archived, board → no panel. Archived, list → the panel opens.
+  - Archived, board or list → no panel.
+  - A restored filter that hides the card → no panel.
   - Renumbered: the id resolves to a row under a new key → the panel is open on
     the new key.
   - Degraded row → no panel.
@@ -405,11 +436,17 @@ which panel, which tab. It does not assert which Tauri calls were made.
 - **`App` with `features` mocked on** (as the terminal tests already do) and a
   stored terminal document: the selected tab is showing after reattach. The
   dock is restored at a wide window and dropped at a narrow one. A closed
-  terminal leaves Board. An ended one shows its ended state.
+  terminal leaves Board. An ended one shows its ended state. A terminal tab
+  and Board's panel both restored → the terminal tab is showing and focused,
+  `selectTab` was not called, and switching to Board shows the panel open. The
+  store's tab restore landing before the snapshot does not cancel the panel
+  restore.
 - **`devicePreferences.ts`**: `adopt()` keeps the two new fields when valid and
   drops them otherwise, beside the existing field tests.
 - **The window module in Rust**: `launch_frame` over a table of records and
-  display sets. No record. Missing display. Two same-named displays. Title bar
+  display sets. No record. Missing display. Two same-named displays. The same
+  display at a new resolution (clamped, not a fallback). The same display moved
+  in the arrangement. Title bar
   off the top, off each side. Larger than the display. Smaller than the
   minimum. A display smaller than the minimum. Zoomed. Saved from full screen.
   Scale-factor change. The store as `preferences.rs` is tested: a second `load`
@@ -475,13 +512,16 @@ Taken here, with the sensible default, for the reviewer to confirm or overturn:
 - **Window writes are debounced at 500ms and are silent on failure** (D5).
 - **Board's open ticket and the dock are per project, by ticket id, restored at
   launch only** (D7, D8). This answers the report's "per project?" question.
-- **Deleted → nothing open, silently. Archived → nothing on the board, reopened
-  on the list** (D8). The ticket suggested falling back for archived too. The
-  rule here is "only over a surface that draws the row": the list draws an
-  archived ticket and can open it, the board cannot. Archiving the ticket a
-  panel is open on closes that panel on either surface today, so this case only
-  arises when the ticket was opened from the list's archived group, or was
-  archived from outside the app.
+- **Deleted, archived, or hidden by the restored filter → nothing open,
+  silently** (D8). This is what the ticket suggested for archived. The rule is
+  "only over a surface that draws the row", so `Esc` always has a card to
+  return to. After a restart neither surface draws an archived row: the board
+  never does, and the list's archived group starts collapsed.
+- **A Board panel restored behind a terminal tab does not change the tab** (D8,
+  D9): it is set without `selectTab`, and focus stays with the terminal.
+- **The display is matched by name; its saved frame only breaks a tie** between
+  same-named displays (D3), so a display at a new resolution is clamped against,
+  not treated as gone.
 - **An ended shell reopens its tab in LC-291a's ended state, not Board** (D9).
   This refines the report's open question about an ended shell.
 - **The terminal half starts with a reproduction** (D9). LC-291a's store already
