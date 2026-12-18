@@ -3662,3 +3662,179 @@ describe("an agent's status, the rail's count and live.needs (LC-291a 6.2)", () 
     expect(header.querySelector(".term-mark")).toBeNull();
   });
 });
+
+/**
+ * LC-279b 3.1 (spec D9, :96-99): open a terminal tab, ⌘Q, relaunch. ⌘Q is the
+ * platform's quit, which leaves the shells with the host, so a quit here is
+ * the app going and the host staying: the page is unmounted, and the next
+ * launch is a fresh `App` reading back the store document the last one wrote
+ * and asking a host that still holds every shell it had. Nothing is seeded by
+ * hand: each case opens, selects, closes or ends through the app, and the
+ * relaunch reads only what that run left on disk.
+ */
+describe("a restart puts back the terminal tab it was on (LC-279b 3.1, D9)", () => {
+  /** The host, which outlives every launch in a case. */
+  let held: api.TerminalSummary[];
+  const shell = (id: string): api.TerminalSummary => ({
+    id,
+    exited: false,
+    title: null,
+    cwd: "/tmp/Alpha",
+    command: `${id} zsh`,
+    running: false,
+    exitCode: null,
+    agent: null,
+  });
+
+  beforeEach(() => {
+    held = [];
+    let made = 0;
+    pane.restart.clear();
+    vi.mocked(api.readTerminalStore).mockResolvedValue({
+      version: 1,
+      projects: {},
+    });
+    vi.mocked(api.createTerminal).mockImplementation(async () => {
+      made += 1;
+      held = [...held, shell(`t${made}`)];
+      return { id: `t${made}`, pid: made };
+    });
+    vi.mocked(api.listTerminals).mockImplementation(async () => held);
+    vi.mocked(api.closeTerminal).mockImplementation(async (id) => {
+      held = held.filter((one) => one.id !== id);
+    });
+  });
+
+  /** A launch: Alpha, the first reachable project, opens with no click. */
+  async function launch() {
+    render(<App />);
+    return screen.findByRole("navigation", { name: "Alpha" });
+  }
+
+  const rows = (column: HTMLElement) =>
+    [...column.querySelectorAll<HTMLElement>(".terminal-row")].map(
+      (row) => row.dataset.terminalId,
+    );
+  const boardShowing = (column: HTMLElement) =>
+    within(column)
+      .getByRole("button", { name: "Board" })
+      .getAttribute("aria-current") === "page";
+
+  async function newTerminal(column: HTMLElement) {
+    const before = column.querySelectorAll(".terminal-row").length;
+    fireEvent.keyDown(document, { key: "t", metaKey: true });
+    await waitFor(() =>
+      expect(column.querySelectorAll(".terminal-row")).toHaveLength(before + 1),
+    );
+  }
+
+  /**
+   * ⌘Q and a launch: the store document this run wrote last is all the next
+   * one reads. Only this process's state is dropped; the host's `held`
+   * carries over.
+   */
+  async function quitAndRelaunch() {
+    // Every write the run owed has been handed over.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    const last = vi.mocked(api.writeTerminalStore).mock.lastCall?.[0];
+    expect(last).toBeDefined();
+    cleanup();
+    useLongClawStore.setState(useLongClawStore.getInitialState(), true);
+    resetMutations();
+    resetDevicePreferences();
+    vi.mocked(api.writeTerminalStore).mockClear();
+    vi.mocked(api.createTerminal).mockClear();
+    vi.mocked(api.readTerminalStore).mockResolvedValue(last!);
+    return { written: last!, column: await launch() };
+  }
+
+  it("reattaches the tab it was on and shows it, not Board", async () => {
+    const before = await launch();
+    await newTerminal(before);
+    await newTerminal(before);
+    // Back to the first, so the tab is the one picked, not the newest.
+    fireEvent.click(within(before).getByRole("button", { name: "t1 zsh" }));
+    await waitFor(() =>
+      expect(
+        within(before)
+          .getByRole("button", { name: "t1 zsh" })
+          .getAttribute("aria-current"),
+      ).toBe("page"),
+    );
+
+    const { written, column } = await quitAndRelaunch();
+
+    expect(written.projects["project-1"]?.selected).toBe("t1");
+    await waitFor(() => expect(rows(column)).toEqual(["t1", "t2"]));
+    const tab = await within(column).findByRole(
+      "button",
+      { name: "t1 zsh" },
+      { timeout: 2500 },
+    );
+    await waitFor(() => expect(tab.getAttribute("aria-current")).toBe("page"));
+    expect(boardShowing(column)).toBe(false);
+    // Its pane is the one mounted active, which is what has the real pane
+    // focus itself on open; the other is mounted behind it.
+    await waitFor(() =>
+      expect(screen.getByRole("group", { name: "t1 zsh" }).dataset.active).toBe(
+        "true",
+      ),
+    );
+    expect(
+      screen.getByRole("group", { name: "t2 zsh", hidden: true }).dataset
+        .active,
+    ).toBe("false");
+    // Reattached, not started again: the host still held both.
+    expect(api.createTerminal).not.toHaveBeenCalled();
+  });
+
+  it("opens on Board when the terminal was closed before the quit", async () => {
+    const before = await launch();
+    await newTerminal(before);
+    fireEvent.keyDown(document, { key: "w", metaKey: true });
+    await waitFor(() => expect(rows(before)).toEqual([]));
+
+    const { written, column } = await quitAndRelaunch();
+
+    expect(written.projects["project-1"]?.terminals ?? []).toEqual([]);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(rows(column)).toEqual([]);
+    expect(boardShowing(column)).toBe(true);
+    expect(screen.queryByRole("group", { name: "t1 zsh" })).toBeNull();
+    expect(api.createTerminal).not.toHaveBeenCalled();
+  });
+
+  it("reopens a tab whose shell ended in its ended state, not on Board", async () => {
+    const before = await launch();
+    await newTerminal(before);
+    held = held.map((one) =>
+      one.id === "t1" ? { ...one, exited: true, exitCode: 3 } : one,
+    );
+    const ENDED =
+      "The shell exited with code 3. Press Return to start a new one.";
+    await within(before).findByRole(
+      "button",
+      { name: `t1 zsh, ${ENDED}` },
+      { timeout: 2500 },
+    );
+
+    const { written, column } = await quitAndRelaunch();
+
+    expect(written.projects["project-1"]?.selected).toBe("t1");
+    const tab = await within(column).findByRole(
+      "button",
+      { name: `t1 zsh, ${ENDED}` },
+      { timeout: 2500 },
+    );
+    expect(tab.getAttribute("aria-current")).toBe("page");
+    expect(tab.classList.contains("exited")).toBe(true);
+    expect(boardShowing(column)).toBe(false);
+    await waitFor(() =>
+      expect(document.querySelector(".term-state")?.textContent).toBe(ENDED),
+    );
+    // Its Return still offers the new shell LC-291a's ended state does.
+    expect(pane.restart.get("t1 zsh")).toBeDefined();
+    // Kept as it ended: nothing started in its place on the way back.
+    expect(api.createTerminal).not.toHaveBeenCalled();
+  });
+});
