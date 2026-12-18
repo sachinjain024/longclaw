@@ -169,6 +169,7 @@ vi.mock("./TicketPanel", async (importOriginal) => ({
     reloadSignal: number;
     removedSignal: number;
     onArchive: (archived: boolean) => void;
+    onClose: () => void;
     terminalMenu?: TicketTerminalMenu;
     focusOnOpen?: boolean;
   }) => (
@@ -184,6 +185,9 @@ vi.mock("./TicketPanel", async (importOriginal) => ({
       <textarea aria-label="Description" />
       <button type="button" onClick={() => props.onArchive(true)}>
         Archive
+      </button>
+      <button type="button" onClick={props.onClose}>
+        Close panel
       </button>
       {props.terminalMenu && (
         <TicketTerminalButton
@@ -4147,5 +4151,363 @@ describe("Board's panel behind a restored terminal tab (LC-279b 3.2, D8, D9)", (
     expect(panel()).toBeNull();
     expect(dialog.isConnected).toBe(true);
     await waitFor(() => expect(recorded()).toBeUndefined());
+  });
+});
+
+/**
+ * LC-279b 3.3 (spec D7, D9): the dock is recorded as `dockedTicketId` while a
+ * ticket is docked, and a restart docks it again beside the restored terminal
+ * tab when the window is wide enough to dock, by Board's panel's rule. Below
+ * that width, with Board showing, or for a ticket that is gone, archived or
+ * unreadable (9.14) it is not docked and the field is cleared. When it names
+ * the ticket Board's panel names, the dock wins and Board's panel stays
+ * closed. A release build never consults it (`App.test.tsx`).
+ */
+describe("the dock beside a restored terminal tab (LC-279b 3.3, D7, D9)", () => {
+  let held: api.TerminalSummary[];
+  let preferences: Record<string, unknown>;
+  let width: PropertyDescriptor | undefined;
+  const shell = (id: string): api.TerminalSummary => ({
+    id,
+    exited: false,
+    title: null,
+    cwd: "/tmp/Alpha",
+    command: `${id} zsh`,
+    running: false,
+    exitCode: null,
+    agent: null,
+  });
+  /** What the last launch left: Alpha on t1's tab. */
+  const onTerminal: TerminalStoreDocument = {
+    version: 1,
+    projects: {
+      "project-1": {
+        selected: "t1",
+        terminals: [
+          {
+            id: "t1",
+            name: null,
+            ticket: null,
+            ticketName: null,
+            dead: false,
+            layout: { kind: "pane", id: "t1" },
+          },
+        ],
+      },
+    },
+  };
+  /** The same terminal, with Board the tab that was showing. */
+  const onBoard: TerminalStoreDocument = {
+    version: 1,
+    projects: {
+      "project-1": { ...onTerminal.projects["project-1"]!, selected: null },
+    },
+  };
+  function deferred<T>() {
+    let resolve: (value: T) => void = () => {};
+    const promise = new Promise<T>((settle) => (resolve = settle));
+    return { promise, resolve };
+  }
+  const setWidth = (value: number) =>
+    Object.defineProperty(window, "innerWidth", { configurable: true, value });
+
+  /** The document a quit left, read back as `src/main.tsx` reads it. */
+  async function quitWith(
+    workspace: Record<string, unknown>,
+    store = onTerminal,
+  ) {
+    preferences = {
+      activeProjectId: "project-1",
+      projectWorkspaces: { "project-1": workspace },
+    };
+    resetDevicePreferences();
+    await restoreDevicePreferences();
+    vi.mocked(api.readTerminalStore).mockResolvedValue(store);
+  }
+
+  beforeEach(() => {
+    useLongClawStore.setState(useLongClawStore.getInitialState(), true);
+    width = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    setWidth(1440);
+    held = [shell("t1")];
+    pane.focus.mockClear();
+    preferences = {};
+    vi.mocked(api.readPreferences).mockImplementation(async () => ({
+      ...preferences,
+    }));
+    vi.mocked(api.writePreferences).mockImplementation(async (document) => {
+      preferences = document as Record<string, unknown>;
+    });
+    withTicketLC1();
+    vi.mocked(api.listTerminals).mockImplementation(async () => held);
+    vi.mocked(api.closeTerminal).mockImplementation(async (id) => {
+      held = held.filter((one) => one.id !== id);
+    });
+  });
+  afterEach(() => {
+    if (width) Object.defineProperty(window, "innerWidth", width);
+  });
+
+  const column = () => screen.getByRole("navigation", { name: "Alpha" });
+  const boardShowing = () =>
+    within(column())
+      .getByRole("button", { name: "Board" })
+      .getAttribute("aria-current") === "page";
+  const panels = (key: string) => [
+    ...document.querySelectorAll<HTMLElement>(
+      `aside[aria-label="Ticket ${key}"]`,
+    ),
+  ];
+  const workspace = () =>
+    (
+      preferences.projectWorkspaces as
+        Record<string, Record<string, unknown>> | undefined
+    )?.["project-1"] ?? {};
+  /** Long enough for `App`'s 150ms coalescing to hand a write over. */
+  const settle = () =>
+    act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+
+  /** A launch, done once t1's tab is back and the snapshot is in hand. */
+  async function launchOnTerminal() {
+    render(<App />);
+    const tab = await within(
+      await screen.findByRole("navigation", { name: "Alpha" }),
+    ).findByRole("button", { name: "t1 zsh" }, { timeout: 2500 });
+    await waitFor(() => expect(tab.getAttribute("aria-current")).toBe("page"));
+    await waitFor(() => expect(useLongClawStore.getState().generation).toBe(1));
+    await settle();
+    return tab;
+  }
+
+  it("records the docked ticket as it is docked and undocked, and docking Board's ticket clears Board's record (9.44)", async () => {
+    await quitWith({});
+    await launchOnTerminal();
+    // Board's panel on LC-1, then back to the terminal and dock LC-1.
+    fireEvent.click(within(column()).getByRole("button", { name: "Board" }));
+    await waitFor(() => expect(boardShowing()).toBe(true));
+    fireEvent.click(document.querySelector("[data-ticket-key='LC-1']")!);
+    await screen.findByRole("complementary", { name: "Ticket LC-1" });
+    await settle();
+    expect(workspace().openTicketId).toBe("id-LC-1");
+
+    fireEvent.click(within(column()).getByRole("button", { name: "t1 zsh" }));
+    await waitFor(() => expect(boardShowing()).toBe(false));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Dock LC-1" }));
+    const docked = await screen.findByRole("complementary", {
+      name: "Ticket LC-1",
+    });
+    expect(docked.dataset.docked).toBe("true");
+    await settle();
+    // One ticket, one panel: Board's went, and so did what it would reopen.
+    expect(panels("LC-1")).toHaveLength(1);
+    expect(workspace().dockedTicketId).toBe("id-LC-1");
+    expect(workspace().openTicketId).toBeUndefined();
+
+    fireEvent.click(
+      within(docked).getByRole("button", { name: "Close panel" }),
+    );
+    await waitFor(() => expect(panels("LC-1")).toHaveLength(0));
+    await settle();
+    expect(workspace().dockedTicketId).toBeUndefined();
+    expect(workspace().openTicketId).toBeUndefined();
+  });
+
+  it("drops what a narrowing window undocks", async () => {
+    await quitWith({});
+    await launchOnTerminal();
+    fireEvent.click(screen.getByRole("button", { name: "Dock LC-1" }));
+    await screen.findByRole("complementary", { name: "Ticket LC-1" });
+    await settle();
+    expect(workspace().dockedTicketId).toBe("id-LC-1");
+
+    setWidth(760);
+    fireEvent(window, new Event("resize"));
+    await waitFor(() => expect(panels("LC-1")).toHaveLength(0));
+    await settle();
+    expect(workspace().dockedTicketId).toBeUndefined();
+  });
+
+  it("docks it again beside the restored tab on a wide window, which keeps focus", async () => {
+    await quitWith({ openTicketId: "id-LC-1", dockedTicketId: "id-LC-2" });
+    await launchOnTerminal();
+
+    const dock = await screen.findByRole("complementary", {
+      name: "Ticket LC-2",
+    });
+    expect(dock.dataset.docked).toBe("true");
+    expect(dock.hidden).toBe(false);
+    // Beside the terminal, which keeps focus: the dock does not take it.
+    expect(dock.dataset.focusOnOpen).toBe("false");
+    expect(dock.contains(document.activeElement)).toBe(false);
+    expect(boardShowing()).toBe(false);
+    expect(screen.getByRole("group", { name: "t1 zsh" }).dataset.active).toBe(
+      "true",
+    );
+    expect(lifecycle.selectTab).not.toHaveBeenCalled();
+    // Board's panel is back behind the tab, as 3.2 restores it.
+    const board = panels("LC-1");
+    expect(board).toHaveLength(1);
+    expect(board[0].hidden).toBe(true);
+    expect(board[0].dataset.docked).toBe("false");
+    // Both records stay: both are still what is open.
+    expect(workspace().dockedTicketId).toBe("id-LC-2");
+    expect(workspace().openTicketId).toBe("id-LC-1");
+  });
+
+  it("waits for the snapshot to dock, which arrives after the store read", async () => {
+    await quitWith({ dockedTicketId: "id-LC-2" });
+    const answer = vi.mocked(api.openProject).getMockImplementation()!;
+    const gate = deferred<void>();
+    vi.mocked(api.openProject).mockImplementation(async (projectId) => {
+      await gate.promise;
+      return answer(projectId);
+    });
+    render(<App />);
+    const tab = await within(
+      await screen.findByRole("navigation", { name: "Alpha" }),
+    ).findByRole("button", { name: "t1 zsh" }, { timeout: 2500 });
+    await waitFor(() => expect(tab.getAttribute("aria-current")).toBe("page"));
+    await settle();
+    expect(panels("LC-2")).toHaveLength(0);
+
+    await act(async () => gate.resolve());
+    const dock = await screen.findByRole("complementary", {
+      name: "Ticket LC-2",
+    });
+    expect(dock.dataset.docked).toBe("true");
+  });
+
+  it.each([
+    ["a narrow window", 760, onTerminal],
+    ["Board showing", 1440, onBoard],
+  ])(
+    "does not dock with %s, and clears the field",
+    async (_name, wide, store) => {
+      setWidth(wide);
+      await quitWith({ dockedTicketId: "id-LC-2" }, store);
+      render(<App />);
+      await screen.findByRole("navigation", { name: "Alpha" });
+      await waitFor(() =>
+        expect(useLongClawStore.getState().generation).toBe(1),
+      );
+      await waitFor(() =>
+        expect(
+          document.querySelectorAll(".terminal-row").length,
+        ).toBeGreaterThan(0),
+      );
+      await settle();
+
+      expect(panels("LC-2")).toHaveLength(0);
+      expect(document.querySelector(".has-docked-ticket")).toBeNull();
+      await waitFor(() => expect(workspace().dockedTicketId).toBeUndefined());
+    },
+  );
+
+  it("restores Board's panel behind the tab on a narrow window, but not the dock", async () => {
+    setWidth(760);
+    await quitWith({ openTicketId: "id-LC-1", dockedTicketId: "id-LC-2" });
+    await launchOnTerminal();
+
+    await waitFor(() => expect(panels("LC-1")).toHaveLength(1));
+    expect(panels("LC-1")[0].hidden).toBe(true);
+    expect(panels("LC-2")).toHaveLength(0);
+    await waitFor(() => expect(workspace().dockedTicketId).toBeUndefined());
+    expect(workspace().openTicketId).toBe("id-LC-1");
+  });
+
+  it("docks the ticket when Board's panel names the same one, and Board's panel stays closed", async () => {
+    await quitWith({ openTicketId: "id-LC-1", dockedTicketId: "id-LC-1" });
+    await launchOnTerminal();
+
+    const dock = await screen.findByRole("complementary", {
+      name: "Ticket LC-1",
+    });
+    expect(dock.dataset.docked).toBe("true");
+    await settle();
+    // One ticket, one panel.
+    expect(panels("LC-1")).toHaveLength(1);
+    expect(workspace().dockedTicketId).toBe("id-LC-1");
+    expect(workspace().openTicketId).toBeUndefined();
+
+    fireEvent.click(within(column()).getByRole("button", { name: "Board" }));
+    await waitFor(() => expect(boardShowing()).toBe(true));
+    expect(document.querySelector(".ticket-panel:not([hidden])")).toBeNull();
+    expect(
+      panels("LC-1").filter((one) => one.dataset.docked === "false"),
+    ).toHaveLength(0);
+  });
+
+  it.each([
+    ["deleted", "id-LC-9"],
+    ["archived", "id-LC-3"],
+    ["unreadable", "id-LC-4"],
+  ])(
+    "does not dock a %s ticket, and clears the field (9.14)",
+    async (_kind, id) => {
+      const row = withTicketLC1();
+      vi.mocked(api.openProject).mockImplementation(async (projectId) => ({
+        project: registry.find((candidate) => candidate.id === projectId)!,
+        tickets:
+          projectId === "project-1"
+            ? [
+                row,
+                {
+                  ...row,
+                  key: "LC-3",
+                  id: "id-LC-3",
+                  status: "done",
+                  archivedAt: "2026-08-02T09:00:00Z",
+                },
+                {
+                  state: "degraded",
+                  key: "LC-4",
+                  contentHash: "hash-LC-4",
+                  relativePath: ".longclaw/tickets/LC-4/ticket.md",
+                  byteLength: 12,
+                  readOnly: false,
+                  diagnostic: { code: "parse_failed", message: "bad" },
+                },
+              ]
+            : [],
+        generation: 1,
+        rebuiltInMs: 1,
+        sequence: 1,
+      }));
+      await quitWith({ dockedTicketId: id });
+      await launchOnTerminal();
+
+      expect(document.querySelector(".ticket-panel")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+      await waitFor(() => expect(workspace()).toEqual({}));
+    },
+  );
+
+  it("is cancelled by closing an idle shell before the snapshot, and clears the record (9.56)", async () => {
+    await quitWith({ openTicketId: "id-LC-1", dockedTicketId: "id-LC-2" });
+    const answer = vi.mocked(api.openProject).getMockImplementation()!;
+    const gate = deferred<void>();
+    vi.mocked(api.openProject).mockImplementation(async (projectId) => {
+      await gate.promise;
+      return answer(projectId);
+    });
+    render(<App />);
+    const tab = await within(
+      await screen.findByRole("navigation", { name: "Alpha" }),
+    ).findByRole("button", { name: "t1 zsh" }, { timeout: 2500 });
+    await waitFor(() => expect(tab.getAttribute("aria-current")).toBe("page"));
+    await waitFor(() => expect(api.listTerminals).toHaveBeenCalled());
+    await act(async () => {});
+
+    // Idle, so it closes with no warning, and the tab falls to Board.
+    fireEvent.keyDown(document, { key: "w", metaKey: true });
+    await waitFor(() => expect(boardShowing()).toBe(true));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => gate.resolve());
+    await waitFor(() => expect(useLongClawStore.getState().generation).toBe(1));
+    await settle();
+
+    expect(document.querySelector(".ticket-panel")).toBeNull();
+    await waitFor(() => expect(workspace()).toEqual({}));
   });
 });
