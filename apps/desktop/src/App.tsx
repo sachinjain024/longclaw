@@ -533,28 +533,42 @@ export function App() {
    * wait for their project and would hold the landing off for good. A later
    * reconnection is not this restart's to land after. And focus the person
    * moves after the confirm ends the wait, so nothing lands later on a body
-   * they left focus on.
+   * they left focus on. That is heard from the confirm itself, not from an
+   * effect of the render that closes the warning: focus moved between that
+   * render and its effects would go unheard, and the landing would then
+   * take focus from wherever the person had left it. The warning's own
+   * focus moves, while it is up, are its own.
    */
   const landAfterRestart = useRef(false);
   const restartBatch = useRef<ReadonlySet<string>>(undefined);
-  const confirmRestartAndLand = useCallback(() => {
-    landAfterRestart.current = true;
+  const stopHearingFocus = useRef<() => void>(undefined);
+  const endLanding = useCallback(() => {
+    landAfterRestart.current = false;
     restartBatch.current = undefined;
-    confirmRestartTerminals();
-  }, [confirmRestartTerminals]);
-  useEffect(() => {
-    // While the warning is up, focus moving is its own.
-    if (restartingHost) return;
-    const moved = () => {
-      landAfterRestart.current = false;
+    stopHearingFocus.current?.();
+    stopHearingFocus.current = undefined;
+  }, []);
+  useEffect(() => endLanding, [endLanding]);
+  const confirmRestartAndLand = useCallback(() => {
+    endLanding();
+    landAfterRestart.current = true;
+    const moved = (event: FocusEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[role="dialog"]')
+      )
+        return;
+      endLanding();
     };
     document.addEventListener("focusin", moved);
-    return () => document.removeEventListener("focusin", moved);
-  }, [restartingHost]);
+    stopHearingFocus.current = () =>
+      document.removeEventListener("focusin", moved);
+    confirmRestartTerminals();
+  }, [confirmRestartTerminals, endLanding]);
   useEffect(() => {
     if (!landAfterRestart.current || restartingHost) return;
     if (handoverFailed) {
-      landAfterRestart.current = false;
+      endLanding();
       return;
     }
     // Set in the render the restart's answer made, with `reattaching`.
@@ -568,8 +582,7 @@ export function App() {
       ),
     );
     if ([...restartBatch.current].some((id) => reattaching.has(id))) return;
-    landAfterRestart.current = false;
-    restartBatch.current = undefined;
+    endLanding();
     const active = document.activeElement;
     if (active && active !== document.body) return;
     const column = document.querySelector(".project-column");
@@ -580,7 +593,14 @@ export function App() {
       column?.querySelector<HTMLElement>(".column-add:not(:disabled)") ??
       column?.querySelector<HTMLElement>(".tab-link");
     target?.focus();
-  }, [restartingHost, handoverFailed, reattaching, projects, terminals]);
+  }, [
+    restartingHost,
+    handoverFailed,
+    reattaching,
+    projects,
+    terminals,
+    endLanding,
+  ]);
   /** The project whose `⋮` menu is open, as the store holds it *now*. */
   const menuProject = projects.find(
     (item) => item.id === projectMenu?.projectId,

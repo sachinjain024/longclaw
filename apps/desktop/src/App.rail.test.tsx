@@ -997,14 +997,24 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
         started = resolve;
       }),
     );
+    // The person goes somewhere, then leaves focus on nothing, the moment
+    // the warning leaves the page: before React has run the effects of the
+    // render that took it away, which is where CI's slower runner put it.
+    const board = within(column).getByRole("button", { name: "Board" });
+    const closed = new Promise<void>((resolve) => {
+      const watching = new MutationObserver(() => {
+        if (document.body.contains(dialog)) return;
+        watching.disconnect();
+        board.focus();
+        board.blur();
+        resolve();
+      });
+      watching.observe(document.body, { childList: true, subtree: true });
+    });
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Restart Terminals" }),
     );
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    // The person goes somewhere, then leaves focus on nothing.
-    const board = within(column).getByRole("button", { name: "Board" });
-    act(() => board.focus());
-    act(() => board.blur());
+    await closed;
     expect(document.activeElement).toBe(document.body);
     await act(async () => started({ id: "t2", pid: 2 }));
     await waitFor(() => expect(rows(column)).toEqual(["t2"]));
