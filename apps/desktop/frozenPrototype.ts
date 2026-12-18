@@ -59,9 +59,11 @@ const NAMES = PROTOTYPE_NAMES.join("|");
  * characters also precede are excluded the same way: a `for` header's
  * condition, `for(;o.toString=s;)`, and a template's interpolation,
  * `${o.toString=s}`. The `for` test reads back to the nearest `for(` with no
- * `;` between, so it can refuse a statement that merely follows a one-line
- * `for` body; a refusal is a red build, never a changed value. xterm's two
- * shapes follow a `}`.
+ * `;` between, so it also refuses real statements with no `;` since their
+ * `for(`: one after a one-line `for` body, `for(x of a)g(x);o.toString=s;`,
+ * and a later one inside a `for…in` or `for…of` block body,
+ * `for(k in o){g(k);o.toString=s;}`. A refusal is a red build, never a
+ * changed value. xterm's two shapes follow a `}`.
  */
 const ASSIGNMENT = new RegExp(
   `(?<=^|;|(?<!\\$)\\{|\\})(?<!\\bfor\\s*\\([^;]*;)([A-Za-z_$][\\w$]*)\\.(${NAMES})=([A-Za-z_$][\\w$]*)(?=[;}\\n])`,

@@ -105,6 +105,18 @@ describe("xterm under Tauri's freezePrototype", () => {
     );
   });
 
+  // The `for` test's known over-refusals: real statements, refused because
+  // no `;` comes between them and the `for(`. A red build, never a changed value.
+  it.each([
+    ["a one-line `for` body", "for(x of a)g(x);o.toString=s;"],
+    ["a `for…in` block body", "for(k in o){g(k);o.toString=s;}"],
+    ["a `for…of` block body", "for(const k of a){g(k);o.toString=s}"],
+  ])("fails closed on a statement after %s", (_, code) => {
+    expect(() => rewriteFrozenPrototypeAssignments(code, "fixture")).toThrow(
+      /fixture: .*throws under Tauri's freezePrototype/,
+    );
+  });
+
   it.each([
     ["the start of the module", "o.toString=s;"],
     ["a `;`", "x();o.toString=s;"],
