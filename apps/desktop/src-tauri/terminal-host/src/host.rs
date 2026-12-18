@@ -724,11 +724,14 @@ impl Host {
         // A shell the host still holds is not replaced here: its record is
         // its own, and closing it retires that. Looked up with the record,
         // so a close in progress is seen either holding the shell or done
-        // with its record, never between (see `Host::records`).
+        // with its record, never between (see `Host::records`). Nor is one
+        // another `replace` is starting a shell in place of: the claim is
+        // taken with the look-up, so a second resume of the same terminal
+        // finds it taken and its agent is resumed once (LC-291a 17.1).
         let (replaces, resuming) = match replaces {
             Some(old) => {
-                let (records, held) = self.records_while_held(&old);
-                if held {
+                let (mut records, held) = self.records_while_held(&old);
+                if held || !records.claim(&old) {
                     (None, None)
                 } else {
                     let resuming = records
@@ -745,7 +748,16 @@ impl Host {
             .as_ref()
             .and_then(|resume| resume.cwd.clone())
             .filter(|folder| folder.is_dir());
-        let terminal = self.create(size, cwd, folder, cli_dir, ticket, floor)?;
+        let terminal = match self.create(size, cwd, folder, cli_dir, ticket, floor) {
+            Ok(terminal) => terminal,
+            Err(error) => {
+                // No shell took its place: its record is left to resume.
+                if let Some(old) = &replaces {
+                    self.records.lock().unwrap().release(old);
+                }
+                return Err(error);
+            }
+        };
         let Some(old) = replaces else {
             return Ok((terminal, None));
         };
@@ -757,8 +769,11 @@ impl Host {
                 if let Err(error) = (&*terminal.master).write_all(line.as_bytes()) {
                     eprintln!("longclaw-terminal-host: the resume of {old} was not typed: {error}");
                 }
+                // Taken out first, so what it does may itself `replace`.
                 #[cfg(test)]
-                if let Some(meanwhile) = self.before_carry.lock().unwrap().take() {
+                let meanwhile = self.before_carry.lock().unwrap().take();
+                #[cfg(test)]
+                if let Some(meanwhile) = meanwhile {
                     meanwhile(self, &terminal.id);
                 }
                 self.carry_held(&old, &terminal.id, Some(terminal.shell))
@@ -772,6 +787,7 @@ impl Host {
                     .and_then(|record| record.shell)
                     .is_some_and(|shell| shell.is_alive());
                 if running {
+                    records.release(&old);
                     Ok(())
                 } else {
                     records.retire(&old)
@@ -1612,6 +1628,57 @@ mod tests {
             assert!(records.get(&terminal.id).is_some());
             assert!(records.get(&old).is_none());
         }
+        end(&terminal);
+    }
+
+    /// LC-291a 17.1: a second resume of the same old terminal, landing
+    /// while the first is between starting its shell and carrying the
+    /// record, starts a plain shell: the agent is resumed once, and its
+    /// record is the first shell's.
+    #[test]
+    fn two_resumes_of_one_old_terminal_resume_its_agent_once() {
+        let host = host_with_cat();
+        // Not `t1` or `t2`, the ids the new shells get.
+        let old = TerminalId("t9".into());
+        resumable(&host, &old);
+        let second = Arc::new(Mutex::new(None));
+        {
+            let second = Arc::clone(&second);
+            let old = old.clone();
+            *host.before_carry.lock().unwrap() =
+                Some(Box::new(move |host: &Host, _: &TerminalId| {
+                    *second.lock().unwrap() = Some(host.replace(resuming(&old)).unwrap());
+                }));
+        }
+        let (first, resumed) = host.replace(resuming(&old)).unwrap();
+        let (second, resumed_again) = second.lock().unwrap().take().unwrap();
+        assert!(resumed.is_some());
+        assert!(
+            resumed_again.is_none(),
+            "the agent was resumed in a second shell"
+        );
+        {
+            let records = host.records.lock().unwrap();
+            assert!(records.get(&first.id).is_some());
+            assert!(records.get(&second.id).is_none());
+            assert!(records.get(&old).is_none());
+        }
+        end(&first);
+        end(&second);
+    }
+
+    /// A resume whose shell could not be started leaves the record to be
+    /// resumed again: its claim is let go.
+    #[test]
+    fn a_resume_that_starts_no_shell_leaves_the_record_to_resume() {
+        let host = host_with_cat();
+        let old = TerminalId("t9".into());
+        resumable(&host, &old);
+        host.handing_off.store(true, Ordering::SeqCst);
+        assert!(host.replace(resuming(&old)).is_err());
+        host.handing_off.store(false, Ordering::SeqCst);
+        let (terminal, resumed) = host.replace(resuming(&old)).unwrap();
+        assert!(resumed.is_some(), "the failed resume kept its claim");
         end(&terminal);
     }
 

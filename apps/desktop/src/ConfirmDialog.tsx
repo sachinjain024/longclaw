@@ -78,6 +78,12 @@ export function ConfirmDialog(props: {
    * are two sentences and widening them would be widening the wrong dialog.
    */
   wide?: boolean;
+  /**
+   * The dialog's `id`, for a caller that must tell this dialog from any
+   * other: _Restart Terminals_' warning, whose own focus moves are not the
+   * person leaving it (LC-291a 17.4).
+   */
+  id?: string;
   onCancel: () => void;
 }) {
   const titleId = useId();
@@ -129,6 +135,7 @@ export function ConfirmDialog(props: {
     >
       <div
         ref={dialog}
+        id={props.id}
         className={props.wide ? "confirm-dialog wide" : "confirm-dialog"}
         role="dialog"
         aria-modal="true"

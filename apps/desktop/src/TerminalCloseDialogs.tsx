@@ -69,6 +69,9 @@ export function QuitAndStopConfirm(props: {
   );
 }
 
+/** The warning's `id`: where focus is the warning's own (LC-291a 17.4). */
+export const RESTART_WARNING_ID = "restart-terminals-warning";
+
 /**
  * _Restart Terminals_' warning (LC-291a 7.1; copy deck `life.handover.title`,
  * `.body`, `.confirm`): an update could not hand the terminals over, and
@@ -83,6 +86,7 @@ export function RestartTerminalsConfirm(props: {
 }) {
   return (
     <ConfirmDialog
+      id={RESTART_WARNING_ID}
       title={HANDOVER_COPY.title}
       body={<p>{HANDOVER_COPY.body}</p>}
       confirmLabel={HANDOVER_COPY.confirm}

@@ -633,15 +633,24 @@ impl HostClient {
         // nothing to hand over, and a receiver started now would race the
         // `launch` of the next greeting, which boots it out (LC-291a 12.1).
         // `connect` greets again, and starts or meets this build's host.
-        // Only a socket proven gone or served by this build says so: a hello
-        // that stalled once proves nothing, and skipping on it would fail
-        // the next greeting with the handover never tried (LC-291a 15.2).
+        // Only a socket proven gone, or a host answering with this build's
+        // version or a newer one, says so: a hello that stalled once proves
+        // nothing, and skipping on it would fail the next greeting with the
+        // handover never tried (LC-291a 15.2).
         if self.nothing_to_hand_over() {
             return Ok(());
         }
         match self.try_hand_over(host_protocol) {
             Ok(()) => Ok(()),
             Err(why) => {
+                // The host behind a stalled hello was a newer build's, which
+                // the receiver refuses (`handoff::receive`): it keeps its
+                // terminals, so nothing failed, and it is another version's
+                // (LC-291a 17.2).
+                if let Some(newer) = self.newer_host() {
+                    eprintln!("longclaw: no terminal handover from a newer host: {why}");
+                    return Err(other_version(newer));
+                }
                 eprintln!(
                     "longclaw: the terminal handover failed, leaving every terminal on the previous version: {why}"
                 );
@@ -695,10 +704,12 @@ impl HostClient {
 
     /// Whether the older host `greet` met is no longer there to hand over
     /// from. A host that answers is judged by its version: this build's, or
-    /// a newer one, which is never handed to an older build (see
+    /// a newer one, which is not handed to an older build (see
     /// [`other_version`]), leaves nothing to hand over, and the next
     /// greeting says which. Only a host that did not answer falls back on
-    /// the socket: proven gone, or else tried (LC-291a 15.2).
+    /// the socket: proven gone, or else tried (LC-291a 15.2). A newer host
+    /// behind that stall is tried too, and the receiver refuses it
+    /// (`handoff::receive`), leaving it every terminal (17.2).
     fn nothing_to_hand_over(&self) -> bool {
         match self.hello_now() {
             Some(HostHello {
@@ -706,6 +717,13 @@ impl HostClient {
             }) => protocol_version >= PROTOCOL_VERSION,
             None => probe(&self.dir) == HostState::Gone,
         }
+    }
+
+    /// The version of a newer build's host, if one answers on the socket now.
+    fn newer_host(&self) -> Option<u32> {
+        self.hello_now()
+            .map(|hello| hello.protocol_version)
+            .filter(|&version| version > PROTOCOL_VERSION)
     }
 
     /// What the host on the socket answers `hello` with now, if one does.
@@ -1596,6 +1614,43 @@ mod tests {
             asked.lock().unwrap()
         );
         assert_eq!(*client.handover.lock().unwrap(), Handover::NotTried);
+    }
+
+    /// LC-291a 17.2: a newer build's host took the socket and its hello
+    /// stalled once, at the check, so the handover was tried. Its receiver
+    /// refuses the newer host (`handoff::receive`) and ends; the request
+    /// says the host is another version's, as above, and nothing is marked
+    /// failed: no older host kept any terminal.
+    #[test]
+    fn a_newer_host_whose_hello_stalls_once_is_another_version_not_a_failed_handover() {
+        let dir = folder();
+        let host = fake_host(&dir, |nth| match nth {
+            0 => Some(PROTOCOL_VERSION - 1),
+            1 => None,
+            _ => Some(PROTOCOL_VERSION + 1),
+        });
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let jobs = FakeJobs {
+            dir: dir.clone(),
+            // The receiver refuses the newer host and ends.
+            takes_over: false,
+            older: Mutex::new(Some(host)),
+            asked: Arc::clone(&asked),
+            retire_gate: Mutex::new(None),
+        };
+        let client = HostClient::with_jobs(dir, Box::new(jobs));
+        let error = client.list().unwrap_err();
+        assert_eq!(error.code, ErrorCode::UnsupportedVersion);
+        assert_eq!(error.context.get("handover"), None, "{error:?}");
+        assert_eq!(
+            error.context.get("hostProtocol"),
+            Some(&(PROTOCOL_VERSION + 1).to_string())
+        );
+        assert_eq!(*client.handover.lock().unwrap(), Handover::NotTried);
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["start_receiver", "abandon_receiver"]
+        );
     }
 
     #[test]

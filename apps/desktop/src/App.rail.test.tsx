@@ -1021,6 +1021,66 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it("still lands focus after Restart Terminals when the person tabs to the warning's Cancel before the answer (17.4)", async () => {
+    const { column, dialog } = await restartWarning();
+    let restarted!: () => void;
+    vi.mocked(api.restartTerminalHost).mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        restarted = resolve;
+      }),
+    );
+    vi.mocked(api.createTerminal).mockResolvedValue({ id: "t2", pid: 2 });
+    // Tabbed to the confirm and pressed it, as from the keyboard.
+    const confirm = within(dialog).getByRole("button", {
+      name: "Restart Terminals",
+    });
+    act(() => confirm.focus());
+    fireEvent.click(confirm);
+    // The warning is still up, waiting on the old host to go: a move
+    // inside it is the warning's own, not the person leaving.
+    act(() => within(dialog).getByRole("button", { name: "Cancel" }).focus());
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    );
+    await act(async () => restarted());
+    await waitFor(() => expect(rows(column)).toEqual(["t2"]));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(column).getByRole("button", { name: "dev server" }),
+      ),
+    );
+  });
+
+  it("lands nothing after Restart Terminals once the person has moved focus into another dialog (17.4)", async () => {
+    const { column, dialog } = await restartWarning();
+    let restarted!: () => void;
+    vi.mocked(api.restartTerminalHost).mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        restarted = resolve;
+      }),
+    );
+    vi.mocked(api.createTerminal).mockResolvedValue({ id: "t2", pid: 2 });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Restart Terminals" }),
+    );
+    // Another dialog than the warning: the person went there, and left
+    // focus on nothing.
+    const other = document.createElement("div");
+    other.setAttribute("role", "dialog");
+    const button = document.createElement("button");
+    button.tabIndex = 0;
+    other.append(button);
+    document.body.append(other);
+    act(() => {
+      button.focus();
+      button.blur();
+    });
+    other.remove();
+    await act(async () => restarted());
+    await waitFor(() => expect(rows(column)).toEqual(["t2"]));
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("restarts a plain shell in a stopped one's place when Restart Shell is chosen over the resume (6.3)", async () => {
     const column = await reattachedOne();
     vi.mocked(api.listTerminals).mockResolvedValue([]);

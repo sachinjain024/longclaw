@@ -73,6 +73,7 @@ import { quitStopLines, type RunningLine } from "./terminalClose";
 import {
   CloseTerminalConfirm,
   QuitAndStopConfirm,
+  RESTART_WARNING_ID,
   RestartTerminalsConfirm,
 } from "./TerminalCloseDialogs";
 import {
@@ -537,7 +538,9 @@ export function App() {
    * effect of the render that closes the warning: focus moved between that
    * render and its effects would go unheard, and the landing would then
    * take focus from wherever the person had left it. The warning's own
-   * focus moves, while it is up, are its own.
+   * focus moves, while it is up, are its own: the warning's, found by its
+   * id, not any dialog's, so a person who went to another dialog meanwhile
+   * has moved focus (LC-291a 17.4).
    */
   const landAfterRestart = useRef(false);
   const restartBatch = useRef<ReadonlySet<string>>(undefined);
@@ -555,7 +558,7 @@ export function App() {
     const moved = (event: FocusEvent) => {
       if (
         event.target instanceof Element &&
-        event.target.closest('[role="dialog"]')
+        event.target.closest(`#${RESTART_WARNING_ID}`)
       )
         return;
       endLanding();
