@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T14:20:51.658Z
+updated_at: 2026-12-18T14:23:48.565Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -71,6 +71,9 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.29 #192 Optional: D3 still says a first launch's title_bar is 28 points, but FIRST_LAUNCH_TITLE_BAR is 0 (full-size content view); correct the sentence in place and re-read 9.22, whose premise (a full-screen read of ~0 grows the next launch) looks moot when title_bar is 0 in both (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:276, apps/desktop/src-tauri/src/window_state.rs:62) <!-- longclaw:item=ck_4a94cffb -->
 - [ ] 9.30 #192 Optional: D6's refused-frame path has no test; is_a_frame is pure, so add unit rows for a NaN position, a zero width and a negative content height (title_bar larger than the frame, cf. 9.25) (apps/desktop/src-tauri/src/window_launch.rs:124) <!-- longclaw:item=ck_0d33134c -->
 - [ ] 9.31 #192 Nit: 9.13's 1.2 half asked the 1.2 row to say the builder gets 9.8's size, not only from_config; the row text is unchanged though the code does it (window_launch.rs:67, Launch::inner_size); note on 9.13 that its 1.2 half is settled in code (.longclaw/tickets/LC-279b/ticket.md:55) <!-- longclaw:item=ck_a15cc3a4 -->
+- [ ] 9.32 #192 Optional: LC-298t exists only on the unpushed local branch lc-perf-startup-bug; push it and merge its PR so the key 9.28 names resolves on main <!-- longclaw:item=ck_b186f2ec -->
+- [ ] 9.33 #192 Nit: the PR body predated rows 9.26–9.31 and said 9.13 stays open for its 1.2 half <!-- longclaw:item=ck_a63c5be3 -->
+- [ ] 9.34 #192 Nit: no row names D6 step 4's first zoom check (does zoom: animate visibly); the 9.26 recording should close it too <!-- longclaw:item=ck_b8ddfa4d -->
 
 ## Ticket References
 
@@ -1011,6 +1014,25 @@ changes:
     to: "9.30 #192 Optional: D6's refused-frame path has no test; is_a_frame is pure, so add unit rows for a NaN position, a zero width and a negative content height (title_bar larger than the frame, cf. 9.25) (apps/desktop/src-tauri/src/window_launch.rs:124)"
   - field: checklist.ck_a15cc3a4.added
     to: "9.31 #192 Nit: 9.13's 1.2 half asked the 1.2 row to say the builder gets 9.8's size, not only from_config; the row text is unchanged though the code does it (window_launch.rs:67, Launch::inner_size); note on 9.13 that its 1.2 half is settled in code (.longclaw/tickets/LC-279b/ticket.md:55)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e78af26f
+kind: update
+occurred_at: 2026-12-18T14:23:48.565Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b186f2ec.added
+    to: "9.32 #192 Optional: LC-298t exists only on the unpushed local branch lc-perf-startup-bug; push it and merge its PR so the key 9.28 names resolves on main"
+  - field: checklist.ck_a63c5be3.added
+    to: "9.33 #192 Nit: the PR body predated rows 9.26–9.31 and said 9.13 stays open for its 1.2 half"
+  - field: checklist.ck_b8ddfa4d.added
+    to: "9.34 #192 Nit: no row names D6 step 4's first zoom check (does zoom: animate visibly); the 9.26 recording should close it too"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
