@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T14:46:28.887Z
+updated_at: 2026-12-18T15:00:24.240Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -79,6 +79,10 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.37 #195 Required: 1.3's full-screen row not run (Accessibility refused) — to be driven by hand: enter full screen, ⌘Q, relaunch; it opens zoomed and not in a new Space, and window-state.json has zoomed true with the pre-full-screen frame and title_bar unchanged (9.22: never measured in full screen) <!-- longclaw:item=ck_ab2a22e1 -->
 - [ ] 9.38 #195 Required: 1.3's unplugged-display row not run (one display; only simulated by seeding a record naming a missing display) — to be driven by hand: move the window onto an external display, ⌘Q, unplug it, relaunch; it fills the main display <!-- longclaw:item=ck_c2902051 -->
 - [ ] 9.39 #195 Required: 1.3's kill -9 after a move row not run (no move possible without Accessibility; the launch's own placement emits no Moved) — to be driven by hand: move the window, wait 1s, kill -9 the app, relaunch; it opens at the moved frame <!-- longclaw:item=ck_dbc58265 -->
+- [ ] 9.40 #195 Optional: 9.36 as worded can't be run reliably — have the person move the window, wait over half a second, then zoom, and also cover un-zoom; until reworded, a drag then zoom inside 500ms looks like a regression (use the reviewer's suggested wording) <!-- longclaw:item=ck_294d868b -->
+- [ ] 9.41 #195 Optional: an immediate un-zoom write also becomes the settled frame (the first frame of the un-zoom animation), so a second zoom within 500ms saves a frame the window never rested at; update settled only on debounced writes (window_state.rs:445) <!-- longclaw:item=ck_d1f80ee5 -->
+- [ ] 9.42 #195 Optional: the decision that a move <500ms before a zoom is lost contradicts spec D3 (:286-288) and lives only in a code comment and the PR body; put it in the spec <!-- longclaw:item=ck_61bd45bc -->
+- [ ] 9.43 #195 Consider: a window built at the defaults (D6 fallback) and zoomed within 500ms of its first move saves a near-full-size frame as not zoomed (window_state.rs:405) <!-- longclaw:item=ck_8d7235ec -->
 
 ## Ticket References
 
@@ -1077,4 +1081,25 @@ changes:
 ### Claude Code updated this ticket
 
 1.3 shipped in PR #195: the record is written debounced on move and resize, at once on zoom, un-zoom and full screen, and at RunEvent::Exit. 9.13's 1.3 half: the matrix row is now 'relaunch twice -> same frame both times' (its 1.2 half was settled in code, Launch::inner_size). 9.22: settled by construction, the recorder records nothing while zoomed or in full screen, so title_bar is only measured on a normal window (unit test full_screen_is_written_at_once_as_zoomed_and_never_measured); what full screen itself measures was not observed (9.37). Undriven matrix rows are 9.35-9.39, to be driven by hand.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1c3219f5
+kind: update
+occurred_at: 2026-12-18T15:00:24.240Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_294d868b.added
+    to: "9.40 #195 Optional: 9.36 as worded can't be run reliably — have the person move the window, wait over half a second, then zoom, and also cover un-zoom; until reworded, a drag then zoom inside 500ms looks like a regression (use the reviewer's suggested wording)"
+  - field: checklist.ck_d1f80ee5.added
+    to: "9.41 #195 Optional: an immediate un-zoom write also becomes the settled frame (the first frame of the un-zoom animation), so a second zoom within 500ms saves a frame the window never rested at; update settled only on debounced writes (window_state.rs:445)"
+  - field: checklist.ck_61bd45bc.added
+    to: "9.42 #195 Optional: the decision that a move <500ms before a zoom is lost contradicts spec D3 (:286-288) and lives only in a code comment and the PR body; put it in the spec"
+  - field: checklist.ck_8d7235ec.added
+    to: "9.43 #195 Consider: a window built at the defaults (D6 fallback) and zoomed within 500ms of its first move saves a near-full-size frame as not zoomed (window_state.rs:405)"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
