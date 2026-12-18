@@ -285,6 +285,20 @@ const TerminalPane = loadTerminalPane ? lazy(loadTerminalPane) : null;
 /** Keys that are only ever half of a chord: pressed alone, nothing is typed. */
 const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
 
+/**
+ * The id a panel open on `key` is recorded by (LC-279b D7), so a renumber
+ * keeps it. Read from the store rather than `tickets`, so a caller does not
+ * change identity with every snapshot. A degraded row has no id, so a panel
+ * open on one is recorded as nothing open, and so is a row still being
+ * created, whose id is "" until the write answers.
+ */
+function recordedId(key: string): string | undefined {
+  const row = useLongClawStore
+    .getState()
+    .tickets.find((ticket) => ticket.key === key);
+  return row?.state === "indexed" && row.id !== "" ? row.id : undefined;
+}
+
 export function App() {
   const projects = useLongClawStore((state) => state.projects);
   const activeProjectId = useLongClawStore((state) => state.activeProjectId);
@@ -900,16 +914,52 @@ export function App() {
   const [dockedKey, setDockedKey] = useState<string>();
   /** False while the dock is beside a terminal just started from it (3.7). */
   const [dockTakesFocus, setDockTakesFocus] = useState(true);
+  /** The panel's key as last set, for the callbacks below (LC-279b 9.46). */
+  const selectedKeyNow = useRef(selectedKey);
+  selectedKeyNow.current = selectedKey;
+  /** The dock's key as last set, as `selectedKeyNow` is for Board's panel. */
+  const dockedKeyNow = useRef(dockedKey);
+  dockedKeyNow.current = dockedKey;
+  /**
+   * Board's panel closes when the ticket it holds is docked, or is started a
+   * terminal from on a window too narrow to dock it: one ticket, one panel.
+   * What a restart reopens goes with it (LC-279b 9.44), or a dock closed
+   * later, or a relaunch too narrow to dock, would bring back a panel that
+   * was not open at quit.
+   */
+  const closeBoardPanelOn = useCallback(
+    (key: string) => {
+      if (selectedKeyNow.current !== key) return;
+      selectedKeyNow.current = undefined;
+      setSelectedKey(undefined);
+      updateWorkspace({ openTicketId: undefined });
+    },
+    [updateWorkspace],
+  );
   const openDockedTicket = useCallback(
     (key: string, takeFocus = true) => {
-      // One ticket, one panel: docking it closes Board's, if Board had it open.
-      setSelectedKey((current) => (current === key ? undefined : current));
+      closeBoardPanelOn(key);
+      dockedKeyNow.current = key;
       setDockedKey(key);
       setDockTakesFocus(takeFocus);
+      // What a restart docks again (LC-279b D7), by id as Board's panel is.
+      updateWorkspace({ dockedTicketId: recordedId(key) });
       reviewTicket(key);
     },
-    [reviewTicket],
+    [closeBoardPanelOn, reviewTicket, updateWorkspace],
   );
+  /**
+   * The dock closes, by the person or because the window narrowed past the
+   * floor, and what a restart docks goes with it. Only when a dock was open,
+   * as `closeTicket` clears only when a panel was: the paths that close
+   * "whatever is open" must not wipe a record the launch has yet to restore.
+   */
+  const undock = useCallback(() => {
+    if (dockedKeyNow.current === undefined) return;
+    dockedKeyNow.current = undefined;
+    setDockedKey(undefined);
+    updateWorkspace({ dockedTicketId: undefined });
+  }, [updateWorkspace]);
   /**
    * Starting a terminal from a ticket, or picking one of its open ones
    * (3.7): either way the terminal is the tab, and on a window wide enough
@@ -919,10 +969,10 @@ export function App() {
   const dockBeside = useCallback(
     (key: string) => {
       if (canDock) openDockedTicket(key, false);
-      else setSelectedKey((current) => (current === key ? undefined : current));
+      else closeBoardPanelOn(key);
       requestAnimationFrame(() => terminalPane.current?.focus());
     },
-    [canDock, openDockedTicket],
+    [canDock, openDockedTicket, closeBoardPanelOn],
   );
   /** The ticket's open terminals, for its menus and the palette. */
   const ticketTerminals = useCallback(
@@ -966,36 +1016,57 @@ export function App() {
     [ticketTerminals, newTicketTerminal, openTicketTerminal],
   );
   const closeDockedTicket = useCallback(() => {
-    setDockedKey(undefined);
+    undock();
     // The panel was holding focus. Rule 3: closing it must not leave body.
     terminalPane.current?.focus();
-  }, []);
-  /** The panel's key as last set, for the callbacks below (LC-279b 9.46). */
-  const selectedKeyNow = useRef(selectedKey);
-  selectedKeyNow.current = selectedKey;
+  }, [undock]);
   /**
    * Drops the launch's restore. What the record names was not open when the
-   * person took over, so it is cleared too, unless they opened a panel in it,
-   * which wrote its own id.
+   * person took over, so it is cleared too, unless they opened a panel or
+   * docked a ticket in it, which wrote its own id. A build without terminals
+   * never consults the dock's field, so it leaves it alone (LC-279b D9).
    */
   const cancelRestore = useCallback(() => {
     const pending = restorePending.current;
     if (pending === undefined) return;
     restorePending.current = undefined;
-    if (
-      pending === useLongClawStore.getState().activeProjectId &&
-      selectedKeyNow.current !== undefined
-    )
-      return;
-    setProjectWorkspaces((current) =>
-      current[pending]?.openTicketId === undefined
-        ? current
-        : {
-            ...current,
-            [pending]: { ...current[pending], openTicketId: undefined },
-          },
-    );
+    const here = pending === useLongClawStore.getState().activeProjectId;
+    const keepPanel = here && selectedKeyNow.current !== undefined;
+    const keepDock = !TERMINALS || (here && dockedKeyNow.current !== undefined);
+    setProjectWorkspaces((current) => {
+      const record = current[pending];
+      const panelGoes = !keepPanel && record?.openTicketId !== undefined;
+      const dockGoes = !keepDock && record?.dockedTicketId !== undefined;
+      if (!panelGoes && !dockGoes) return current;
+      return {
+        ...current,
+        [pending]: {
+          ...record,
+          ...(panelGoes && { openTicketId: undefined }),
+          ...(dockGoes && { dockedTicketId: undefined }),
+        },
+      };
+    });
   }, []);
+  /**
+   * Closing a terminal or a pane is the person's first action too
+   * (LC-279b 9.56): an idle shell closes with no warning, so nothing else
+   * says they acted, and the tab it leaves behind is one they chose.
+   */
+  const requestCloseByPerson = useCallback(
+    (row: string) => {
+      cancelRestore();
+      requestClose(row);
+    },
+    [cancelRestore, requestClose],
+  );
+  const requestClosePaneByPerson = useCallback(
+    (id: string) => {
+      cancelRestore();
+      requestClosePane(id);
+    },
+    [cancelRestore, requestClosePane],
+  );
   /**
    * A terminal the person starts is their first action too (LC-279b 9.48):
    * it changes the tab as picking one does, so the restore stands down and
@@ -1012,27 +1083,17 @@ export function App() {
       // holding this ticket closes: one ticket, one panel.
       if (TERMINALS) {
         selectTab();
-        setDockedKey((current) => (current === key ? undefined : current));
+        if (dockedKeyNow.current === key) undock();
       }
       setSelectedKey(key);
       setHeldConflict(undefined);
       // What a restart reopens (LC-279b D7), by id so a renumber keeps it.
-      // Read from the store rather than `tickets`, so opening does not change
-      // identity with every snapshot. A degraded row has no id: a panel open
-      // on one is recorded as nothing open, and so is a row still being
-      // created, whose id is "" until the write answers.
-      const row = useLongClawStore
-        .getState()
-        .tickets.find((ticket) => ticket.key === key);
       selectedKeyNow.current = key;
-      updateWorkspace({
-        openTicketId:
-          row?.state === "indexed" && row.id !== "" ? row.id : undefined,
-      });
+      updateWorkspace({ openTicketId: recordedId(key) });
       // Opening a ticket is the review that decays its acknowledgement.
       reviewTicket(key);
     },
-    [reviewTicket, selectTab, updateWorkspace],
+    [reviewTicket, selectTab, undock, updateWorkspace],
   );
   /**
    * Closing returns focus to the card that opened the panel, and clears what a
@@ -1095,11 +1156,11 @@ export function App() {
   useEffect(() => {
     if (!TERMINALS) return;
     if (dockedPanel.current && selectedTerminal && !canDock) {
-      setDockedKey(undefined);
+      undock();
       terminalPane.current?.focus();
     }
     dockedPanel.current = showingDockedPanel;
-  }, [showingDockedPanel, selectedTerminal, canDock]);
+  }, [showingDockedPanel, selectedTerminal, canDock, undock]);
 
   /**
    * The edit a board-raised write was refused for, on its way to the panel.
@@ -1180,7 +1241,7 @@ export function App() {
     if (projectId !== activeNow) {
       closeTicket();
       // The dock's key is a ticket of the project being left, too.
-      setDockedKey(undefined);
+      undock();
       setPaletteTicketKey(undefined);
     }
     setActiveProjectId(projectId);
@@ -1298,7 +1359,8 @@ export function App() {
         if (!open) return;
         event.preventDefault();
         // The focused pane, and the terminal with its last (5.1).
-        if (!event.repeat) requestClosePane(focusedPaneNow.current ?? open);
+        if (!event.repeat)
+          requestClosePaneByPerson(focusedPaneNow.current ?? open);
         return;
       }
       // ⌘D splits the open terminal's focused pane side by side, ⇧⌘D stacks
@@ -1374,7 +1436,7 @@ export function App() {
         setSettingsMenuOpen(false);
         setProjectMenu(undefined);
         closeTicket();
-        setDockedKey(undefined);
+        undock();
         setSettingsSection((current) => current ?? LANDING_SECTION);
         return;
       }
@@ -1453,8 +1515,9 @@ export function App() {
     closing,
     newTerminalByPerson,
     quitStop,
-    requestClosePane,
+    requestClosePaneByPerson,
     splitTerminal,
+    undock,
     movePaneFocus,
     requestQuitAndStop,
     createSurface,
@@ -1492,6 +1555,7 @@ export function App() {
   const personActed =
     appLayerOpen ||
     selectedKey !== undefined ||
+    dockedKey !== undefined ||
     quickCreateOpen ||
     removingProject !== undefined ||
     pendingCreate !== undefined ||
@@ -1531,25 +1595,44 @@ export function App() {
     // the snapshot, whichever lands last (LC-279b D9, 9.50).
     if (TERMINALS && !storeRead) return;
     restorePending.current = undefined;
-    const id = projectWorkspaces[pending]?.openTicketId;
-    if (id === undefined) return;
-    const row = tickets.find(
-      (ticket) => ticket.state === "indexed" && ticket.id === id,
-    );
-    if (!row || isArchived(row)) {
-      updateWorkspace({ openTicketId: undefined });
-      return;
-    }
-    if (TERMINALS && selectedTerminal !== undefined) {
+    const record = projectWorkspaces[pending];
+    /** A still-indexed, unarchived row by id, or nothing (D8's rule). */
+    const resolve = (id: string | undefined) => {
+      if (id === undefined) return undefined;
+      const row = tickets.find(
+        (ticket) => ticket.state === "indexed" && ticket.id === id,
+      );
+      return row && !isArchived(row) ? row : undefined;
+    };
+    const behindTerminal = TERMINALS && selectedTerminal !== undefined;
+    // The dock comes back beside a terminal tab that is showing, on a window
+    // wide enough to dock, by Board's panel's rule (LC-279b D9 step 3). A
+    // build without terminals never consults it.
+    const docked =
+      behindTerminal && canDock ? resolve(record?.dockedTicketId) : undefined;
+    const panel = resolve(record?.openTicketId);
+    // What is not brought back is cleared, silently, so the next launch does
+    // not try again: gone, archived, unreadable, too narrow, Board showing.
+    updateWorkspace({
+      ...(record?.openTicketId !== undefined &&
+        !panel && { openTicketId: undefined }),
+      ...(TERMINALS &&
+        record?.dockedTicketId !== undefined &&
+        !docked && { dockedTicketId: undefined }),
+    });
+    if (panel && behindTerminal) {
       // Behind a terminal tab `openTicket` would take the person off it, with
       // its `selectTab()`. Board's panel is set as it was, behind the tab, and
       // focus stays with the terminal (LC-279b D8, D9 step 4).
-      selectedKeyNow.current = row.key;
-      setSelectedKey(row.key);
-      reviewTicket(row.key);
-      return;
-    }
-    openTicket(row.key);
+      selectedKeyNow.current = panel.key;
+      setSelectedKey(panel.key);
+      reviewTicket(panel.key);
+    } else if (panel) openTicket(panel.key);
+    // Beside the terminal, which keeps focus as LC-291a's reattach left it
+    // (D9 step 4): the dock does not take it. When it names the ticket just
+    // set behind the tab, docking closes Board's panel and its record, as
+    // `dockBeside` does: one ticket, one panel, and the dock wins.
+    if (docked) openDockedTicket(docked.key, false);
   }, [
     personActed,
     activeProjectId,
@@ -1559,8 +1642,10 @@ export function App() {
     tickets,
     projectWorkspaces,
     selectedTerminal,
+    canDock,
     cancelRestore,
     openTicket,
+    openDockedTicket,
     reviewTicket,
     updateWorkspace,
   ]);
@@ -2825,7 +2910,7 @@ export function App() {
     // The docked panel is a panel it can be raised from too (LC-291a 3.4).
     // Beside a terminal, Board's panel goes only if it holds this ticket.
     if (archived) {
-      if (ticket.key === dockedKey) setDockedKey(undefined);
+      if (ticket.key === dockedKey) undock();
       if (!selectedTerminal) {
         closeTicket();
         focusSurface();
@@ -3126,7 +3211,7 @@ export function App() {
               onTheme={(theme) => void changeTheme(project, theme)}
               onOpenSection={(section) => {
                 closeTicket();
-                setDockedKey(undefined);
+                undock();
                 setSettingsSection(section);
               }}
               // The board's own re-read (ADR 0006), which the menu is the
@@ -3155,7 +3240,7 @@ export function App() {
               onSelect={selectTabByPerson}
               onRenameTerminal={renameTerminal}
               onMoveTerminal={moveTerminal}
-              onCloseTerminal={requestClose}
+              onCloseTerminal={requestCloseByPerson}
               onRestartTerminal={restartTerminal}
               onSplitTerminal={(id, direction) => splitTerminal(direction, id)}
               onRestartTerminals={
@@ -3601,7 +3686,7 @@ export function App() {
                         showTicketChip={canDock}
                         onRename={renameTerminal}
                         onOpenTicket={(key) => openDockedTicket(key)}
-                        onClose={requestClose}
+                        onClose={requestCloseByPerson}
                         onSplit={(direction) => splitTerminal(direction)}
                         split={(selectedRow?.panes.length ?? 1) > 1}
                       />
@@ -3649,8 +3734,8 @@ export function App() {
                                   split={total > 1}
                                   onClose={() =>
                                     total > 1
-                                      ? requestClosePane(id)
-                                      : requestClose(row.id)
+                                      ? requestClosePaneByPerson(id)
+                                      : requestCloseByPerson(row.id)
                                   }
                                   onRestart={() => void restartPane(id)}
                                   // The host's log explains a crash, not a
@@ -3687,7 +3772,7 @@ export function App() {
                                       }
                                       active={showing}
                                       onError={setError}
-                                      onClose={requestClosePane}
+                                      onClose={requestClosePaneByPerson}
                                       onSplit={(_pane, direction) => {
                                         focusPane(row.id, id);
                                         splitTerminal(direction, row.id);
@@ -3858,7 +3943,7 @@ export function App() {
               if (menuProject.id !== activeProjectId)
                 void loadProject(menuProject.id);
               closeTicket();
-              setDockedKey(undefined);
+              undock();
               setSettingsSection(section);
             }}
             onStar={() => void toggleStar(menuProject)}

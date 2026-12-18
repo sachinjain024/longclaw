@@ -5270,6 +5270,35 @@ describe("what was open: the restore (LC-279b D8)", () => {
     expect(screen.queryByText("dev server")).toBeNull();
     expect(document.querySelector(".terminal-row")).toBeNull();
   });
+
+  it("never consults the docked ticket in a release build (LC-279b 3.3, D9)", async () => {
+    // A terminals build docked LC-1 beside a terminal and left Board's panel
+    // on the same ticket's record: here the dock does not exist, so Board's
+    // rule alone decides, and the dock's field is left as it was.
+    await quitWith({ openTicketId: "id-LC-1", dockedTicketId: "id-LC-1" });
+    await launch([row("LC-1"), row("LC-2")]);
+
+    const open = await screen.findByRole("complementary", {
+      name: "Ticket LC-1",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(open));
+    expect(document.querySelectorAll(".ticket-panel")).toHaveLength(1);
+    expect(document.querySelector(".has-docked-ticket")).toBeNull();
+    await settle();
+    expect(workspace()).toEqual({
+      openTicketId: "id-LC-1",
+      dockedTicketId: "id-LC-1",
+    });
+  });
+
+  it("leaves a release build's docked field alone, even naming a gone ticket (LC-279b 3.3, D9)", async () => {
+    await quitWith({ dockedTicketId: "id-LC-9" });
+    await launch([row("LC-1")]);
+    await settle();
+
+    expect(anyPanel()).toBeNull();
+    expect(workspace()).toEqual({ dockedTicketId: "id-LC-9" });
+  });
 });
 
 describe("project-scoped workspace restoration (LC-49)", () => {
