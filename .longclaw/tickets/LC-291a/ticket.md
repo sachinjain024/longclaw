@@ -567,7 +567,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 12.4 #158 Optional: audit:network --terminals teardown boots out the host jobs before SIGTERMing the app, so the app's client can find the socket gone and launch io.longclaw.terminal-host again in the gap, leaving it loaded after the app is killed; kill the app and wait first, then boot out the labels not loaded at start (apps/desktop/perf/network-audit.mjs:1028-1050) <!-- longclaw:item=ck_4e9e803b -->
 - [ ] 12.5 #158 Consider: the handover-from-baseline self-test (and handover's) passes on any finding, so a hello-check failure could keep the inversion green if the baseline stopped honouring close-before-send; assert the shell-lost or adoption check specifically (apps/desktop/src-tauri/terminal-host/tests/terminal_probe.rs:780) <!-- longclaw:item=ck_f9fca60d -->
 - [ ] 12.6 #158 Nit: process.argv.includes("--terminals") is repeated where the TERMINALS constant exists or could be hoisted, and the launchctl bootout try/catch is written twice and could be one helper (apps/desktop/perf/network-audit.mjs:172,208,1031-1044,1411-1421) <!-- longclaw:item=ck_f0913d69 -->
-- [ ] 12.7 #158 Nit: two blank lines inside existing lists, unrelated to 7.2 (docs/specs/LC-291a-terminals.md:529,600) <!-- longclaw:item=ck_45c9bc5d -->
+- [x] 12.7 #158 Nit: two blank lines inside existing lists, unrelated to 7.2 (docs/specs/LC-291a-terminals.md:529,600) <!-- longclaw:item=ck_45c9bc5d -->
 - [ ] 12.8 #160 Optional: the late re-judgement's external-only guard is untested; without it terminal-host rows would be reclassified and drop out of hostFindings, and --self-test-classify still passes; add a host row and a loopback row to the late-judgement case (network-audit.mjs:501) <!-- longclaw:item=ck_30ce6a92 -->
 - [ ] 12.9 #160 Consider: refreshSanctionedAddresses is fired every 500ms unawaited and dns.lookup runs on libuv's 4-thread pool, so slow DNS can queue lookups and delay the final awaited refresh; skip a refresh while one is in flight (network-audit.mjs:475, :961) <!-- longclaw:item=ck_ad69765a -->
 - [ ] 13.1 #165 Optional: the terminal surface has no error boundary, and the follow-up is only prose (ticket.md:4046) with no item or ticket tracking it; any other failure of the lazy terminal chunk (network or parse error, the next library to hit the override mistake) still unmounts the whole tree and blanks the window; decide the missing state and copy, then contain it <!-- longclaw:item=ck_6eeb1993 -->
@@ -577,10 +577,10 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 14.2 #163 FYI: ⌘T, split or restart pressed before the terminal store is read now waits for it with nothing on screen; a local read that both paths end, so the delay is tiny (apps/desktop/src/terminalLifecycle.ts:303) <!-- longclaw:item=ck_f1690f0b -->
 - [ ] 15.1 #161 Optional: note_held holds the terminals lock while Records::note saves to disk (two sync_all fsyncs), so every Input/Resize/Attach/List in every terminal waits behind each agent status change; take the records lock under the terminals lock, release terminals, then note and save, or quote a perf:terminal typing run during agent events (terminal-host/src/host.rs:611-616) <!-- longclaw:item=ck_5c9d5120 -->
 - [ ] 15.2 #161 Consider: older_host_answers() treats one timed-out hello as "no older host", so a single stall makes connect return handover_failed while the state is NotTried and the webview offers Restart Terminals; skip the handover only when the socket is Gone or served by this version, else fall through to try_hand_over (src/terminal/client.rs:607, :667-680) <!-- longclaw:item=ck_d623b36b -->
-- [ ] 15.3 #161 Nit: create_in_place takes a public NewTerminal.cli_dir and always overwrites it, so both callers pass cli_dir: None (src/terminal/client.rs:244-251) <!-- longclaw:item=ck_7ac6a017 -->
+- [x] 15.3 #161 Nit: create_in_place takes a public NewTerminal.cli_dir and always overwrites it, so both callers pass cli_dir: None (src/terminal/client.rs:244-251) <!-- longclaw:item=ck_7ac6a017 -->
 - [ ] 15.4 #161 FYI: replace() carries a resumed record onto the new terminal outside the terminals lock, so a Stop in that window can bring the record back, the same race as 10.1 on a narrower path; pre-existing (terminal-host/src/host.rs:681-684) <!-- longclaw:item=ck_91fcd1e7 -->
-- [ ] 16.1 #162 Optional: two code comments still call copy unapproved that this PR records as approved (apps/desktop/src/terminalClose.ts:136-138 "not yet approved (checklist 7.1a)", apps/desktop/src/TerminalBanner.tsx:13 "for review in 6.3a") <!-- longclaw:item=ck_5058b96e -->
-- [ ] 16.2 #162 Nit: docs/specs/LC-291a-terminals.md:590 runs to ~100 columns where the paragraph wraps at ~76 <!-- longclaw:item=ck_33e575f4 -->
+- [x] 16.1 #162 Optional: two code comments still call copy unapproved that this PR records as approved (apps/desktop/src/terminalClose.ts:136-138 "not yet approved (checklist 7.1a)", apps/desktop/src/TerminalBanner.tsx:13 "for review in 6.3a") <!-- longclaw:item=ck_5058b96e -->
+- [x] 16.2 #162 Nit: docs/specs/LC-291a-terminals.md:590 runs to ~100 columns where the paragraph wraps at ~76 <!-- longclaw:item=ck_33e575f4 -->
 
 ## Ticket References
 
@@ -4138,6 +4138,70 @@ changes:
   - field: checklist.ck_831db4b8.moved
     from: "91"
     to: "83"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_27888742
+kind: update
+occurred_at: 2026-12-18T05:05:59.330Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_45c9bc5d.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7510a506
+kind: update
+occurred_at: 2026-12-18T05:05:59.369Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_7ac6a017.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_de8eb242
+kind: update
+occurred_at: 2026-12-18T05:05:59.409Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_5058b96e.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e8fef1f3
+kind: update
+occurred_at: 2026-12-18T05:05:59.447Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_33e575f4.checked
+    from: "false"
+    to: "true"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
