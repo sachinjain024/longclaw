@@ -122,11 +122,13 @@ npm run dev:fixture
 loading; production behavior is driven by the user-selected project registry
 and never depends on bundled mock data.
 
-A debug build adds no agent hooks to your real `~/.claude`, `~/.codex`,
-`~/.grok` or `~/.gemini`: they would point at this checkout's
-`target/debug/longclaw`, and go when the worktree does. To test the hooks from
-`npm run dev`, set `LONGCLAW_DEV_AGENT_HOOKS=1`, and relaunch the installed app
-afterwards so it points them back at its own `longclaw`.
+A debug build installs the agent hooks in your real `~/.claude`, `~/.codex`,
+`~/.grok` and `~/.gemini`, as the installed app does, pointed at this
+checkout's `target/debug/longclaw`, so the agents' statuses show while you
+develop. They go stale when the worktree goes, until the next launch of any
+copy of the app points them at its own; relaunch the installed app to take
+them back. Set `LONGCLAW_DEV_AGENT_HOOKS=0` to leave your agents' settings
+alone.
 
 To build rather than run:
 

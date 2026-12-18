@@ -697,12 +697,13 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
   While a copy runs, its checks (a file change, the pane opening) leave another
   copy's hook alone while that copy's `longclaw` is still there, so two copies
   open at once do not rewrite each other's hook in turn.
-- **A debug build adds no hook** (10.4). `npm run dev` runs against the
-  developer's real home, so its hooks would point every agent they run at a
-  worktree's `target/debug/longclaw`, and each worktree launched would take
-  them from the installed app in turn. A debug build points them at nothing —
-  it adds no hook and moves none — unless `LONGCLAW_DEV_AGENT_HOOKS=1` is set.
-  Its switches still work, so turning one off still removes LongClaw's hook.
+- **A debug build installs the hooks too** (19.2, reversing 10.4's default),
+  so the statuses can be seen in `npm run dev`. It runs against the
+  developer's real home, so its hooks point every agent at a worktree's
+  `target/debug/longclaw`, which goes when the worktree does, until the next
+  launch of any copy points them at its own. `LONGCLAW_DEV_AGENT_HOOKS=0`
+  points them at nothing — it adds no hook and moves none. Its switches still
+  work, so turning one off still removes LongClaw's hook.
 - **The switches** are kept in `agent-hooks.json` in Application Support.
   Turning a switch off drops a group, an event or `hooks` that held only
   LongClaw's command; Grok's `longclaw.json` is deleted.
