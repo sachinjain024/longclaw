@@ -60,7 +60,7 @@ impl Terminals {
 /// holds a live record for it.
 ///
 /// Its parameters are the webview's `invoke` arguments, one by one, so they
-/// stay that many: the host's half takes them as one [`NewShell`].
+/// stay that many: [`HostClient`] takes them as one [`NewShell`].
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn terminal_create(
