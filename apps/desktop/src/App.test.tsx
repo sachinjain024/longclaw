@@ -4761,6 +4761,28 @@ describe("what was open: the record (LC-279b D7)", () => {
     await waitFor(() => expect(recorded()).toBeUndefined());
   });
 
+  // 9.45: a row still being created is indexed with id "", and its card can
+  // be clicked. "" is not an id (D7), so it is recorded as nothing open.
+  it("never records a panel open on a ticket still being created", async () => {
+    await openBoard([row("LC-1")]);
+    fireEvent.click(card("LC-1"));
+    await waitFor(() => expect(recorded()).toBe("id-LC-1"));
+
+    act(() =>
+      useLongClawStore
+        .getState()
+        .addProvisionalTicket({ ...(row("LC-3") as IndexedTicket), id: "" }),
+    );
+    fireEvent.click(card("LC-3"));
+    await screen.findByRole("complementary", { name: "Ticket LC-3" });
+
+    await waitFor(() =>
+      expect(devicePreferences.projectWorkspaces).toEqual({
+        [project.id]: {},
+      }),
+    );
+  });
+
   // The launch closes the panel on its way into the project (`loadProject`).
   // That is not the person closing it, and must not wipe what 2.2 restores.
   it("keeps the record through a launch", async () => {
@@ -4776,6 +4798,340 @@ describe("what was open: the record (LC-279b D7)", () => {
         [project.id]: { openTicketId: "id-LC-1", view: "list" },
       }),
     );
+  });
+});
+
+describe("what was open: the restore (LC-279b D8)", () => {
+  const project = {
+    id: "project-fixture",
+    name: "Fixture Project",
+    rootPath: "/tmp/LongClaw Fixture",
+    key: "LC",
+    theme: "indigo",
+    starred: false,
+    reachable: true,
+    order: 0,
+    labels: {},
+    properties: NO_PROPERTIES,
+  };
+
+  function row(
+    key: string,
+    fields: { id?: string; title?: string; archivedAt?: string } = {},
+  ): TicketRow {
+    return {
+      state: "indexed",
+      key,
+      id: fields.id ?? `id-${key}`,
+      title: fields.title ?? `Ticket ${key}`,
+      status: fields.archivedAt ? "done" : "todo",
+      priority: "none",
+      labels: [],
+      createdAt: "2026-08-01T09:00:00Z",
+      updatedAt: "2026-08-01T09:00:00Z",
+      archivedAt: fields.archivedAt,
+      checkedCount: 0,
+      checklistCount: 0,
+      commentCount: 0,
+      attachmentCount: 0,
+      contentHash: `hash-${key}`,
+      relativePath: `.longclaw/tickets/${key}/ticket.md`,
+    };
+  }
+
+  function unreadable(key: string): TicketRow {
+    return {
+      state: "degraded",
+      key,
+      contentHash: `hash-${key}`,
+      relativePath: `.longclaw/tickets/${key}/ticket.md`,
+      byteLength: 12,
+      readOnly: false,
+      diagnostic: { code: "parse_failed", message: "no frontmatter" },
+    };
+  }
+
+  function detail(key: string): TicketDetail {
+    return {
+      key,
+      relativePath: `.longclaw/tickets/${key}/ticket.md`,
+      contentHash: `hash-${key}`,
+      byteLength: 300,
+      readOnly: false,
+      raw: "",
+      rawTruncated: false,
+      missingAttachments: [],
+      orphanAttachments: [],
+      missingReferences: [],
+      outsideReferences: [],
+      unopenableAttachments: [],
+      ticket: {
+        id: `id-${key}`,
+        key,
+        title: `Ticket ${key}`,
+        status: "todo",
+        priority: "none",
+        labels: [],
+        createdAt: "2026-08-01T09:00:00Z",
+        updatedAt: "2026-08-01T09:00:00Z",
+        description: "",
+        checklist: [],
+        attachments: [],
+        references: [],
+        activity: [],
+        historyIncomplete: false,
+        unknownKeys: [],
+        recordDiagnostics: [],
+      },
+    };
+  }
+
+  /** The document a quit left behind, read back as `src/main.tsx` reads it. */
+  async function quitWith(workspace: Record<string, unknown>) {
+    devicePreferences = {
+      activeProjectId: project.id,
+      projectWorkspaces: { [project.id]: workspace },
+    };
+    await relaunch();
+  }
+
+  /** The launch, through the real path: registry, `loadProject`, snapshot. */
+  async function launch(tickets: TicketRow[]) {
+    vi.mocked(api.listProjects).mockResolvedValue([project]);
+    vi.mocked(api.openProject).mockResolvedValue({
+      project,
+      tickets,
+      generation: 1,
+      rebuiltInMs: 1,
+      sequence: 1,
+    });
+    vi.mocked(api.readTicket).mockImplementation(async (_project, key) =>
+      detail(key),
+    );
+    render(<App />);
+    // The snapshot is in hand: whatever the restore does, it has done.
+    await waitFor(() => expect(useLongClawStore.getState().generation).toBe(1));
+  }
+
+  const card = (key: string) =>
+    document.querySelector<HTMLElement>(`[data-ticket-key="${key}"]`)!;
+  const panel = (key: string) =>
+    screen.queryByRole("complementary", { name: `Ticket ${key}` });
+  const anyPanel = () => document.querySelector(".ticket-panel");
+  const workspace = () =>
+    (
+      devicePreferences.projectWorkspaces as
+        Record<string, Record<string, unknown>> | undefined
+    )?.[project.id];
+  const recorded = () => workspace()?.openTicketId;
+  /** Long enough for `App`'s 150ms coalescing to hand the document over. */
+  const settle = () =>
+    act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+
+  it("reopens the panel over the board, focused, and Esc returns to its card", async () => {
+    await quitWith({ openTicketId: "id-LC-2" });
+    await launch([row("LC-1"), row("LC-2")]);
+
+    const open = await screen.findByRole("complementary", {
+      name: "Ticket LC-2",
+    });
+    expect(screen.getByRole("button", { name: "Board", pressed: true }));
+    await waitFor(() => expect(document.activeElement).toBe(open));
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(panel("LC-2")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(card("LC-2")));
+    await waitFor(() => expect(recorded()).toBeUndefined());
+  });
+
+  it("reopens the panel over the list it was on", async () => {
+    await quitWith({ view: "list", openTicketId: "id-LC-1" });
+    await launch([row("LC-1"), row("LC-2")]);
+
+    const open = await screen.findByRole("complementary", {
+      name: "Ticket LC-1",
+    });
+    expect(screen.getByRole("button", { name: "List", pressed: true }));
+    await waitFor(() => expect(document.activeElement).toBe(open));
+  });
+
+  it("opens nothing for a deleted ticket, says nothing, and clears the field", async () => {
+    await quitWith({ view: "board", openTicketId: "id-LC-9" });
+    await launch([row("LC-1")]);
+    await settle();
+
+    expect(anyPanel()).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("status", { name: /LC-9/ })).toBeNull();
+    await waitFor(() => expect(workspace()).toEqual({ view: "board" }));
+  });
+
+  it.each(["board", "list"] as const)(
+    "opens nothing for an archived ticket on the %s, and clears the field",
+    async (view) => {
+      await quitWith({ view, openTicketId: "id-LC-2" });
+      await launch([
+        row("LC-1"),
+        row("LC-2", { archivedAt: "2026-08-02T09:00:00Z" }),
+      ]);
+      await settle();
+
+      expect(anyPanel()).toBeNull();
+      await waitFor(() => expect(recorded()).toBeUndefined());
+    },
+  );
+
+  it("opens nothing for an unreadable ticket, and clears the field", async () => {
+    await quitWith({ openTicketId: "id-LC-2" });
+    await launch([row("LC-1"), unreadable("LC-2")]);
+    await settle();
+
+    expect(anyPanel()).toBeNull();
+    await waitFor(() => expect(recorded()).toBeUndefined());
+  });
+
+  it("reopens a renumbered ticket under its new key", async () => {
+    await quitWith({ openTicketId: "id-LC-2" });
+    await launch([row("LC-1"), row("LC-7", { id: "id-LC-2" })]);
+
+    expect(
+      await screen.findByRole("complementary", { name: "Ticket LC-7" }),
+    ).toBeTruthy();
+  });
+
+  it("reopens a ticket the restored filter hides, and Esc goes to the first drawn card", async () => {
+    await quitWith({ filterQuery: "alpha", openTicketId: "id-LC-2" });
+    await launch([
+      row("LC-1", { title: "Alpha" }),
+      row("LC-2", { title: "Beta" }),
+    ]);
+
+    await screen.findByRole("complementary", { name: "Ticket LC-2" });
+    // The filter stays as it was, so the card the panel is open on is hidden.
+    expect(
+      screen.getByLabelText<HTMLInputElement>("Filter tickets").value,
+    ).toBe("alpha");
+    expect(document.querySelector('[data-ticket-key="LC-2"]')).toBeNull();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(panel("LC-2")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(card("LC-1")));
+  });
+
+  it("reopens under a filter that hides every card, and Esc goes to the filter field", async () => {
+    await quitWith({ filterQuery: "gamma", openTicketId: "id-LC-2" });
+    await launch([
+      row("LC-1", { title: "Alpha" }),
+      row("LC-2", { title: "Beta" }),
+    ]);
+
+    await screen.findByRole("complementary", { name: "Ticket LC-2" });
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(panel("LC-2")).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByLabelText("Filter tickets"),
+      ),
+    );
+    // Closing the panel is not clearing the filter: that is the next Esc.
+    expect(
+      screen.getByLabelText<HTMLInputElement>("Filter tickets").value,
+    ).toBe("gamma");
+  });
+
+  it.each([
+    [
+      "the palette",
+      "k",
+      () => screen.queryByRole("dialog", { name: "Command palette" }),
+    ],
+    [
+      "settings",
+      ",",
+      () => screen.queryByRole("region", { name: "Project settings" }),
+    ],
+  ])(
+    "lets the person's first action win: %s before the snapshot",
+    async (_name, chord, layer) => {
+      await quitWith({ openTicketId: "id-LC-1" });
+      let answer: (
+        snapshot: Awaited<ReturnType<typeof api.openProject>>,
+      ) => void = () => {};
+      vi.mocked(api.listProjects).mockResolvedValue([project]);
+      vi.mocked(api.openProject).mockImplementation(
+        () => new Promise((resolve) => (answer = resolve)),
+      );
+      vi.mocked(api.readTicket).mockImplementation(async (_project, key) =>
+        detail(key),
+      );
+      render(<App />);
+      await waitFor(() => expect(api.openProject).toHaveBeenCalled());
+
+      fireEvent.keyDown(document, { key: chord, metaKey: true });
+      await waitFor(() => expect(layer()).not.toBeNull());
+      answer({
+        project,
+        tickets: [row("LC-1")],
+        generation: 1,
+        rebuiltInMs: 1,
+        sequence: 1,
+      });
+      await waitFor(() =>
+        expect(document.querySelector("[data-ticket-key]")).not.toBeNull(),
+      );
+      await settle();
+
+      expect(anyPanel()).toBeNull();
+      expect(layer()).not.toBeNull();
+      // Nothing was open when the person took over, so nothing is recorded.
+      await waitFor(() => expect(recorded()).toBeUndefined());
+    },
+  );
+
+  it("opens nothing over an unreachable project, and keeps the record", async () => {
+    await quitWith({ openTicketId: "id-LC-1" });
+    vi.mocked(api.listProjects).mockResolvedValue([
+      { ...project, reachable: false },
+    ]);
+    render(<App />);
+    await screen.findByText("Folder not found");
+    await settle();
+
+    expect(anyPanel()).toBeNull();
+    // 9.46: settings over the unreachable state is not a panel closing, and
+    // there is no restore here to cancel. The record waits for the folder.
+    fireEvent.keyDown(document, { key: ",", metaKey: true });
+    const settings = await screen.findByRole("region", {
+      name: "Project settings",
+    });
+    await settle();
+    // Something else is written, and the record rides along untouched.
+    fireEvent.click(within(settings).getByRole("tab", { name: "Theme" }));
+    const segment = within(settings).getByRole("group", {
+      name: /^Appearance/,
+    });
+    fireEvent.click(within(segment).getByRole("button", { name: "Dark" }));
+    await waitFor(() => expect(devicePreferences.appearance).toBe("dark"));
+
+    expect(anyPanel()).toBeNull();
+    expect(recorded()).toBe("id-LC-1");
+  });
+
+  it("restores once: closing the restored panel and switching views reopens nothing", async () => {
+    await quitWith({ openTicketId: "id-LC-1" });
+    await launch([row("LC-1"), row("LC-2")]);
+    await screen.findByRole("complementary", { name: "Ticket LC-1" });
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    await settle();
+
+    expect(anyPanel()).toBeNull();
+    expect(workspace()).toEqual({ view: "list" });
   });
 });
 

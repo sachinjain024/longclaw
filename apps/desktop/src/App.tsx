@@ -382,6 +382,12 @@ export function App() {
     Record<string, ProjectWorkspace>
   >(readProjectWorkspaces);
   /**
+   * The project whose recorded panel the launch is to reopen (LC-279b D8), by
+   * id, until its first snapshot answers or the person acts first. Set once,
+   * by the launch, for the project the launch opens; never by a switch.
+   */
+  const restorePending = useRef<string>(undefined);
+  /**
    * Which settings section is open, and whether settings is open at all — one
    * piece of state, because they are one question (LC-208). A menu row names a
    * section, so opening the panel and choosing its pane is a single act.
@@ -960,6 +966,9 @@ export function App() {
     // The panel was holding focus. Rule 3: closing it must not leave body.
     terminalPane.current?.focus();
   }, []);
+  /** The panel's key as last set, for the callbacks below (LC-279b 9.46). */
+  const selectedKeyNow = useRef(selectedKey);
+  selectedKeyNow.current = selectedKey;
   const openTicket = useCallback(
     (key: string) => {
       // Board and ⌘K change the tab. The terminal keeps running, and a dock
@@ -973,12 +982,15 @@ export function App() {
       // What a restart reopens (LC-279b D7), by id so a renumber keeps it.
       // Read from the store rather than `tickets`, so opening does not change
       // identity with every snapshot. A degraded row has no id: a panel open
-      // on one is recorded as nothing open.
+      // on one is recorded as nothing open, and so is a row still being
+      // created, whose id is "" until the write answers.
       const row = useLongClawStore
         .getState()
         .tickets.find((ticket) => ticket.key === key);
+      selectedKeyNow.current = key;
       updateWorkspace({
-        openTicketId: row?.state === "indexed" ? row.id : undefined,
+        openTicketId:
+          row?.state === "indexed" && row.id !== "" ? row.id : undefined,
       });
       // Opening a ticket is the review that decays its acknowledgement.
       reviewTicket(key);
@@ -987,16 +999,28 @@ export function App() {
   );
   /**
    * Closing returns focus to the card that opened the panel, and clears what a
-   * restart would reopen. The launch's own close, in `loadProject`, runs
-   * before there is an active project, so `updateWorkspace` drops it and the
-   * record survives to be restored (LC-279b D7, D8).
+   * restart would reopen — but only when a panel was open to close. `⌘,`, a
+   * settings section, the `⋮` menu and a project switch all close "whatever is
+   * open" on their way through, and with nothing open that is not the person
+   * closing a panel: it must not wipe a record still waiting for the launch's
+   * restore, or one kept for an unreachable project (LC-279b D8, 9.46).
    */
   const closeTicket = useCallback(
     (key?: string) => {
+      const wasOpen = selectedKeyNow.current !== undefined;
+      selectedKeyNow.current = undefined;
       setSelectedKey(undefined);
       setHeldConflict(undefined);
-      updateWorkspace({ openTicketId: undefined });
-      if (key) focusCard(key);
+      if (wasOpen) updateWorkspace({ openTicketId: undefined });
+      if (!key) return;
+      // A card the filter hides holds no seat, so the surface's roving stop
+      // answers for it. When the filter leaves no card drawn at all, the
+      // filter is why, and it is the next rung of the `Esc` ladder: focus goes
+      // there rather than to body (LC-279b D8, rule 3 of the focus map).
+      const field = filterField.current;
+      if (field && isFiltering(field.value) && !document.querySelector(ROW))
+        field.focus();
+      else focusCard(key);
     },
     [focusCard, updateWorkspace],
   );
@@ -1137,6 +1161,10 @@ export function App() {
         // it; a banner over the top would say it twice (D-59).
         markProjectReachable(projectId, false);
         setError(undefined);
+        // Nothing is restored over the unreachable state, and the record is
+        // kept for a launch that finds the folder (LC-279b D8).
+        if (restorePending.current === projectId)
+          restorePending.current = undefined;
         return;
       }
       setError(normalized);
@@ -1415,6 +1443,93 @@ export function App() {
     settingsMenuOpen ||
     projectMenu !== undefined ||
     settingsOpen;
+  /**
+   * What the person has put up before the launch's snapshot arrived: a panel,
+   * a create surface, the palette, a menu or a dialog. Any of them means they
+   * have started, and the restore stands down (LC-279b D8). The app's own
+   * offers — the command line, an update — are not on this list.
+   */
+  const personActed =
+    appLayerOpen ||
+    selectedKey !== undefined ||
+    quickCreateOpen ||
+    removingProject !== undefined ||
+    pendingCreate !== undefined;
+  /**
+   * Drops the launch's restore. What the record names was not open when the
+   * person took over, so it is cleared too, unless they opened a panel in it,
+   * which wrote its own id.
+   */
+  const cancelRestore = useCallback(() => {
+    const pending = restorePending.current;
+    if (pending === undefined) return;
+    restorePending.current = undefined;
+    if (
+      pending === useLongClawStore.getState().activeProjectId &&
+      selectedKeyNow.current !== undefined
+    )
+      return;
+    setProjectWorkspaces((current) =>
+      current[pending]?.openTicketId === undefined
+        ? current
+        : {
+            ...current,
+            [pending]: { ...current[pending], openTicketId: undefined },
+          },
+    );
+  }, []);
+  /**
+   * The restore itself (LC-279b D8). It waits for the launch project's first
+   * snapshot, because the id is resolved against its rows: by id, so a
+   * renumbered ticket opens under its new key, among the unfiltered rows, so a
+   * card the restored filter hides still opens, as its panel stayed open under
+   * that filter before the quit. A row that is gone, archived or unreadable
+   * opens nothing, says nothing, and clears the field.
+   */
+  useEffect(() => {
+    const pending = restorePending.current;
+    if (pending === undefined) return;
+    if (
+      personActed ||
+      (activeProjectId !== undefined && activeProjectId !== pending)
+    ) {
+      cancelRestore();
+      return;
+    }
+    if (activeProjectId !== pending || !boardLoaded) return;
+    restorePending.current = undefined;
+    const id = projectWorkspaces[pending]?.openTicketId;
+    if (id === undefined) return;
+    const row = tickets.find(
+      (ticket) => ticket.state === "indexed" && ticket.id === id,
+    );
+    if (!row || isArchived(row)) {
+      updateWorkspace({ openTicketId: undefined });
+      return;
+    }
+    // Behind a terminal tab `openTicket` would take the person off it; that
+    // restore is LC-279b 3.2's, so the record is left for it.
+    if (TERMINALS && selectedTerminal !== undefined) return;
+    openTicket(row.key);
+  }, [
+    personActed,
+    activeProjectId,
+    boardLoaded,
+    tickets,
+    projectWorkspaces,
+    selectedTerminal,
+    cancelRestore,
+    openTicket,
+    updateWorkspace,
+  ]);
+  /** A tab the person picks is their first action too (D8). */
+  const selectTabByPerson = useCallback(
+    (id?: string) => {
+      cancelRestore();
+      selectTab(id);
+    },
+    [cancelRestore, selectTab],
+  );
   useEffect(() => {
     if (!TERMINALS) return;
     const onCycle = (event: KeyboardEvent) => {
@@ -1428,12 +1543,12 @@ export function App() {
       event.preventDefault();
       event.stopPropagation();
       const next = cycleTab(selectedTerminal, tabs?.ids ?? [], direction);
-      selectTab(next);
+      selectTabByPerson(next);
       if (next === undefined) focusSurface();
     };
     document.addEventListener("keydown", onCycle, true);
     return () => document.removeEventListener("keydown", onCycle, true);
-  }, [appLayerOpen, project, selectTab, selectedTerminal, tabs?.ids]);
+  }, [appLayerOpen, project, selectTabByPerson, selectedTerminal, tabs?.ids]);
 
   /**
    * Takes the palette down. The results belong to a query that is gone — kept,
@@ -1634,8 +1749,13 @@ export function App() {
           projects.find(
             (project) => project.id === remembered && project.reachable,
           ) ?? projects.find((project) => project.reachable);
-        if (reachable) await loadProject(reachable.id);
-        else if (projects[0]) setActiveProjectId(projects[0].id);
+        if (reachable) {
+          // What was open at quit comes back once, for this project only,
+          // when its first snapshot arrives (LC-279b D8). With no reachable
+          // project nothing is armed: the record waits for the folder.
+          restorePending.current = reachable.id;
+          await loadProject(reachable.id);
+        } else if (projects[0]) setActiveProjectId(projects[0].id);
       } catch (error) {
         if (active) setError(normalizeError(error));
       }
@@ -2990,7 +3110,7 @@ export function App() {
               onNewTerminal={newTerminal}
               terminals={terminalRows}
               selected={selectedTerminal}
-              onSelect={selectTab}
+              onSelect={selectTabByPerson}
               onRenameTerminal={renameTerminal}
               onMoveTerminal={moveTerminal}
               onCloseTerminal={requestClose}
@@ -3006,7 +3126,7 @@ export function App() {
                   openTicket(key);
                   return;
                 }
-                selectTab(id);
+                selectTabByPerson(id);
                 openDockedTicket(key);
               }}
             />
@@ -3882,13 +4002,13 @@ export function App() {
             onSelectTab={(id) => {
               dismissPalette();
               if (id === "board") {
-                selectTab(undefined);
+                selectTabByPerson(undefined);
                 // The palette was the layer. Closing it returns to the board
                 // (`keyboard-focus-map.md:16-18`), not to body.
                 focusSurface();
                 return;
               }
-              selectTab(id);
+              selectTabByPerson(id);
               requestAnimationFrame(() => terminalPane.current?.focus());
             }}
             project={project}
