@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T15:44:18.453Z
+updated_at: 2026-12-18T15:59:40.065Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -90,6 +90,7 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.48 #198 Optional (TERMINALS): starting a new terminal before the snapshot switches tabs without cancelling the restore; it then stops at the terminal guard and keeps openTicketId, so the next launch reopens a panel not open this session (terminalLifecycle.ts:779/757) <!-- longclaw:item=ck_ca0b4a16 -->
 - [ ] 9.49 #198 Consider: a project that fails to open for a reason other than unreachable leaves the restore armed to fire on a much later snapshot (App.tsx:1170) <!-- longclaw:item=ck_15b31e67 -->
 - [ ] 9.50 #198 FYI for 3.2: if the terminal store is read after the snapshot, the stored tab is selected over the just-opened panel and focus is stranded <!-- longclaw:item=ck_59579cbd -->
+- [ ] 9.51 #198 Optional (TERMINALS): personActed leaves out quitStop, restartingHost and closing, so ⌥⌘Q (or a terminal close/restart confirm) before the first snapshot lets the restored panel open and take focus under that dialog, against focus-map rule 5 and D8's 'a dialog cancels' (spec :506-508); add the three to personActed with a rail test, in 3.2 at the latest (App.tsx:1452-1457) <!-- longclaw:item=ck_9e727413 -->
 
 ## Ticket References
 
@@ -1252,6 +1253,21 @@ actor:
 changes:
   - field: checklist.ck_59579cbd.added
     to: "9.50 #198 FYI for 3.2: if the terminal store is read after the snapshot, the stored tab is selected over the just-opened panel and focus is stranded"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1b724425
+kind: update
+occurred_at: 2026-12-18T15:59:40.065Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_9e727413.added
+    to: "9.51 #198 Optional (TERMINALS): personActed leaves out quitStop, restartingHost and closing, so ⌥⌘Q (or a terminal close/restart confirm) before the first snapshot lets the restored panel open and take focus under that dialog, against focus-map rule 5 and D8's 'a dialog cancels' (spec :506-508); add the three to personActed with a rail test, in 3.2 at the latest (App.tsx:1452-1457)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
