@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T05:05:59.447Z
+updated_at: 2026-12-18T05:35:07.903Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -507,7 +507,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 3.4 Terminals: tabs (⌃Tab, ⌘⇧[ ], ⌘K Tabs group), one-row terminal header, ticket panel beside a terminal; probe:header <!-- longclaw:item=ck_e48bef39 -->
 - [x] 3.5 Terminals: keyboard ownership (fixed app list, Ctrl and Esc to the shell, Option types characters); ⌘F finds in the scrollback (the search add-on is loaded in 3.1) <!-- longclaw:item=ck_e1482749 -->
 - [x] 3.5a Terminals: copy review of the nine new term.find.* rows in the copy deck (⌘F search bar, added in 3.5) <!-- longclaw:item=ck_a47e46fc -->
-- [ ] 3.5b Terminals: manual check of the ⌘F field with a real Japanese IME in the built app — Return commits a candidate without stepping, Esc cancels it without closing the bar <!-- longclaw:item=ck_e4f75a5e -->
+- [x] 3.5b Terminals: manual check of the ⌘F field with a real Japanese IME in the built app — Return commits a candidate without stepping, Esc cancels it without closing the bar <!-- longclaw:item=ck_e4f75a5e -->
 - [x] 3.6 Terminals: ⌘W pane/terminal close with running warning; Board not closable; Close Window loses ⌘W; ⌘⌥Q Quit and Stop All Terminals <!-- longclaw:item=ck_00d0318c -->
 - [ ] 3.6a Terminals: manual check of the native menu in a running app with the terminals flag on — ⌘W beeps on Board, Close Window has no shortcut (and with no key window), ⌥⌘Q Quit and Stop All Terminals <!-- longclaw:item=ck_d77a6222 -->
 - [x] 3.7 Terminals: start from a ticket (New Terminal plus the ticket's open terminals, numbered names, docked panel); the card's status row (type icon, points, checklist pie) and labels row <!-- longclaw:item=ck_03c4e070 -->
@@ -4204,4 +4204,22 @@ changes:
     to: "true"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7676e292
+kind: update
+occurred_at: 2026-12-18T05:35:07.903Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_e4f75a5e.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+3.5b checked by hand in the dev app (terminals on) with the Japanese Romaji IME, 2026-12-18. Return: typing nihon showed 日本 underlined; the first Return only committed the candidate and the highlight stayed on match 1; the next Return stepped to the next match and ⇧Return stepped back. Esc: toukyou showed 東京 underlined (live conversion); the first Esc took it back to とうきょう and the second cleared the field, with the bar open after both; only the third Esc, with nothing being composed, closed the bar. Passes.
 <!-- /longclaw:event -->
