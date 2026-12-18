@@ -167,9 +167,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const appRoot = resolve(here, "..");
 const repoRoot = resolve(here, "../../..");
 
+const TERMINALS = process.argv.includes("--terminals");
 const BINARY = join(
   appRoot,
-  process.argv.includes("--terminals")
+  TERMINALS
     ? "src-tauri/target/terminals/release/bundle/macos/LongClaw.app/Contents/MacOS/longclaw-desktop"
     : "src-tauri/target/release/bundle/macos/LongClaw.app/Contents/MacOS/longclaw-desktop",
 );
@@ -185,7 +186,6 @@ const INTERVAL_MS = Number(argument("interval", "500"));
 const DURATION_S = Number(argument("duration", "0"));
 const ATTACH = process.argv.includes("--attach");
 const SELF_TEST = process.argv.includes("--self-test");
-const TERMINALS = process.argv.includes("--terminals");
 const PROJECT = resolve(
   argument("project", join(repoRoot, "fixtures/representative-project")),
 );
@@ -205,9 +205,7 @@ const STEPS = [
   "archive a ticket",
   "search and filter",
   "open Settings, then Updates, and press Check now",
-  ...(process.argv.includes("--terminals")
-    ? ["open a terminal and run a command in it"]
-    : []),
+  ...(TERMINALS ? ["open a terminal and run a command in it"] : []),
   "restart the app",
 ];
 
@@ -314,6 +312,21 @@ function describeJob(label) {
     );
   } catch {
     return null;
+  }
+}
+
+/**
+ * Boot the job out of the user's domain. True when launchctl did; false when
+ * it refused, which is also what a job no longer loaded answers.
+ */
+function bootoutJob(label) {
+  try {
+    execFileSync("/bin/launchctl", ["bootout", `${launchdDomain()}/${label}`], {
+      stdio: "ignore",
+    });
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -482,6 +495,22 @@ async function refreshSanctionedAddresses() {
       for (const address of answer.value) sanctionedAddresses.add(address);
     }
   }
+}
+
+/**
+ * The live run's refresh, skipped while one is still in flight (LC-291a 12.9).
+ * `dns.lookup` runs on libuv's four-thread pool, so a tick every 500ms over a
+ * slow resolver would queue lookups behind each other and hold up the final,
+ * awaited refresh that the late judgement reads.
+ */
+let refreshInFlight = null;
+function refreshWhileLive() {
+  if (refreshInFlight) return;
+  refreshInFlight = refreshSanctionedAddresses()
+    .catch(() => {})
+    .finally(() => {
+      refreshInFlight = null;
+    });
 }
 
 /**
@@ -667,17 +696,41 @@ function runClassifierSelfTest() {
       state: "SYN_SENT",
     }),
   });
+  // Only `external` rows are judged again (12.8). The host row is the one the
+  // guard is for: classify would now call its peer the update check, and a
+  // row reclassified out of `host` drops out of hostFindings. The loopback row
+  // stays `loopback` either way; it is here so the case reads a whole sample.
+  const notExternal = (kind, command, name, peer) => ({
+    process: command,
+    name,
+    state: "SYN_SENT",
+    kind,
+    peer,
+  });
   const early = [
     seen("longclaw-desktop", 443),
     seen("com.apple.WebKit.Networking", 443),
     seen("longclaw-desktop", 80),
+    notExternal(
+      "host",
+      "longclaw-terminal-host",
+      `1.2.3.4:50002->${late}:443`,
+      `${late}:443`,
+    ),
+    notExternal(
+      "loopback",
+      "longclaw-desktop",
+      "127.0.0.1:50003->127.0.0.1:1420",
+      "127.0.0.1:1420",
+    ),
   ];
   sanctionedAddresses.add(late);
   reclassifyExternal(early);
   const lateKinds = early.map((row) => row.kind).join(",");
-  if (lateKinds !== "sanctioned,external,external") {
+  const expected = "sanctioned,external,external,host,loopback";
+  if (lateKinds !== expected) {
     console.error(
-      `network-audit --self-test: the late judgement did not hold: ${lateKinds}, expected sanctioned,external,external`,
+      `network-audit --self-test: the late judgement did not hold: ${lateKinds}, expected ${expected}`,
     );
     process.exit(1);
   }
@@ -958,7 +1011,7 @@ async function main() {
   const sample = () => {
     // Kept current while the run is live, so a sample taken after the CDN
     // rotated is judged against what the name means now rather than at launch.
-    void refreshSanctionedAddresses();
+    refreshWhileLive();
     const monitored = resolveSet();
     const withControl = new Set([...monitored, control.pid]);
 
@@ -1091,28 +1144,6 @@ async function main() {
   /* ---------- teardown, which is where C4 is decided ---------- */
 
   control.stop();
-  // The jobs this run saw the app load, booted out so the machine is left as
-  // the precondition found it: no host job loaded. Never one loaded before.
-  const bootedOut = [];
-  if (TERMINALS && !ATTACH) {
-    for (const label of loadedLabels(HOST_LABELS)) {
-      if (loadedAtStart.includes(label)) continue;
-      try {
-        execFileSync(
-          "/bin/launchctl",
-          ["bootout", `${launchdDomain()}/${label}`],
-          {
-            stdio: "ignore",
-          },
-        );
-        bootedOut.push(label);
-      } catch {
-        console.error(
-          `network-audit: could not boot out ${label}; it is still loaded`,
-        );
-      }
-    }
-  }
   const helperPids = [...attributed.keys()];
   let survivors = [];
   if (child) {
@@ -1121,7 +1152,24 @@ async function main() {
     const alive = webkitHelpers();
     survivors = helperPids.filter((pid) => alive.has(pid));
   }
+  // The jobs this run saw the app load, booted out so the machine is left as
+  // the precondition found it: no host job loaded. Never one loaded before.
+  // Only once the app is gone (LC-291a 12.4): booted out first, the app's
+  // client found the socket gone in the gap before SIGTERM and launched the
+  // host again, which then outlived the app it was launched for.
+  const bootedOut = [];
+  if (TERMINALS && !ATTACH) {
+    for (const label of loadedLabels(HOST_LABELS)) {
+      if (loadedAtStart.includes(label)) continue;
+      if (bootoutJob(label)) bootedOut.push(label);
+      else
+        console.error(
+          `network-audit: could not boot out ${label}; it is still loaded`,
+        );
+    }
+  }
 
+  await refreshInFlight;
   await refreshSanctionedAddresses();
   reclassifyExternal(observed.values());
 
@@ -1480,17 +1528,8 @@ ${environment}\t<key>RunAtLoad</key>
       findings: hostFindings([...observed.values()], moved, hostsSeen),
     };
   } finally {
-    try {
-      execFileSync(
-        "/bin/launchctl",
-        ["bootout", `${launchdDomain()}/${label}`],
-        {
-          stdio: "ignore",
-        },
-      );
-    } catch {
-      /* not loaded any more, which is what was wanted */
-    }
+    // A refusal means it is not loaded any more, which is what was wanted.
+    bootoutJob(label);
     await sleep(300);
     rmSync(root, { recursive: true, force: true });
   }
