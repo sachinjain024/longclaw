@@ -45,7 +45,7 @@ use std::path::PathBuf;
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
@@ -133,8 +133,15 @@ struct Host {
     options: Options,
     /// `LANG` for every shell, read once.
     lang: String,
+    /// Never held across a write to disk: every keystroke, resize and attach
+    /// takes it (LC-291a 15.1).
     terminals: Mutex<HashMap<TerminalId, Arc<Terminal>>>,
-    /// Each terminal's agent. Taken after `terminals` when both are needed.
+    /// Each terminal's agent. When both are needed, `records` is taken
+    /// first and `terminals` under it, only to look a terminal up
+    /// ([`Host::records_while_held`]); nothing takes `records` while
+    /// holding `terminals`. A terminal leaves `terminals` before its record
+    /// is retired, so a write under `records` that found it held is always
+    /// followed by that retire.
     records: Mutex<Records>,
     next_id: AtomicU64,
     next_connection: AtomicU64,
@@ -539,12 +546,14 @@ impl Host {
                     if self.handing_off.load(Ordering::SeqCst) {
                         return Err(handing_off());
                     }
-                    let terminal = terminals.remove(&id);
-                    // A terminal the host no longer holds — its shell went
-                    // with a crash or a reboot — may still have a record.
-                    self.retire(&id);
-                    terminal.ok_or_else(|| unknown(&id))?
+                    terminals.remove(&id)
                 };
+                // Out of the map first, then retired, and never under the
+                // terminals lock (see `Host::records`). A terminal the host
+                // no longer holds — its shell went with a crash or a reboot —
+                // may still have a record.
+                self.retire(&id);
+                let terminal = terminal.ok_or_else(|| unknown(&id))?;
                 let processes = terminal.close();
                 // The answer does not wait on the grace: the terminal has
                 // already left the list, and its exit follows on its stream.
@@ -602,24 +611,55 @@ impl Host {
     }
 
     /// Note an agent's `event` for a terminal the host still holds. The
-    /// terminals lock is held across the note, as Close holds it across its
-    /// retire, so a close never lands between the check and the note: one
-    /// that did would retire the record and the note would write it back,
-    /// for a terminal that no longer exists and, ids only rising, never will
-    /// again — the shape a resume (6.3) starts from (LC-291a 10.1).
+    /// terminal is looked up under the records lock, so a close never lands
+    /// between the check and the note: one that did would retire the record
+    /// and the note would write it back, for a terminal that no longer
+    /// exists and, ids only rising, never will again — the shape a resume
+    /// (6.3) starts from (LC-291a 10.1). The terminals lock is let go before
+    /// the note writes to disk, so no keystroke waits on it (15.1).
     fn note_held(&self, event: records::Event) -> Result<(), HostError> {
-        let terminals = self.terminals.lock().unwrap();
-        if !terminals.contains_key(&event.terminal) {
+        let (mut records, held) = self.records_while_held(&event.terminal);
+        if !held {
             return Err(unknown(&event.terminal));
         }
-        let noted = self.records.lock().unwrap().note(event);
-        drop(terminals);
+        let noted = records.note(event);
+        drop(records);
         // The status is noted in memory either way; only the disk is
         // behind, and the next event writes it again.
         if let Err(error) = noted {
             eprintln!("longclaw-terminal-host: the agent records were not saved: {error}");
         }
         Ok(())
+    }
+
+    /// The records, and whether terminal `id` is held. While the records
+    /// are held, a terminal found held keeps its record until whoever takes
+    /// it out of the map retires it, which waits on these records: what is
+    /// written for it now is cleared then. The terminals lock is taken under
+    /// the records lock only for the look-up (see `Host::records`).
+    fn records_while_held(&self, id: &TerminalId) -> (MutexGuard<'_, Records>, bool) {
+        let records = self.records.lock().unwrap();
+        let held = self.terminals.lock().unwrap().contains_key(id);
+        (records, held)
+    }
+
+    /// Move terminal `old`'s record onto `new`, the shell resuming its agent
+    /// (6.3), while `new` is still held. A Stop or a close that took `new`
+    /// out first has ended the agent there, so `old`'s record goes rather
+    /// than being written back under an id nothing holds (LC-291a 15.4, the
+    /// path 10.1 closed for events).
+    fn carry_held(
+        &self,
+        old: &TerminalId,
+        new: &TerminalId,
+        shell: Option<ProcessIdentity>,
+    ) -> io::Result<()> {
+        let (mut records, held) = self.records_while_held(new);
+        if held {
+            records.carry(old, new, shell)
+        } else {
+            records.retire(old)
+        }
     }
 
     /// Forget terminal `id`'s agent record.
@@ -674,10 +714,7 @@ impl Host {
                 if let Err(error) = (&*terminal.master).write_all(line.as_bytes()) {
                     eprintln!("longclaw-terminal-host: the resume of {old} was not typed: {error}");
                 }
-                self.records
-                    .lock()
-                    .unwrap()
-                    .carry(&old, &terminal.id, Some(terminal.shell))
+                self.carry_held(&old, &terminal.id, Some(terminal.shell))
             }
             None => {
                 let mut records = self.records.lock().unwrap();
@@ -1305,10 +1342,10 @@ mod tests {
         }
     }
 
-    /// What `Request::Close` does with the terminals lock held.
+    /// What `Request::Close` and `Request::Stop` do: out of the map, then
+    /// retired.
     fn close(host: &Host, id: &TerminalId) {
-        let mut terminals = host.terminals.lock().unwrap();
-        terminals.remove(id);
+        host.terminals.lock().unwrap().remove(id);
         host.retire(id);
     }
 
@@ -1363,6 +1400,103 @@ mod tests {
             assert!(
                 host.records.lock().unwrap().get(&id).is_none(),
                 "round {round}: a closed terminal's record came back"
+            );
+        }
+    }
+
+    /// LC-291a 15.1: a note queued behind another's write to disk, or making
+    /// its own, leaves the terminals lock free for every keystroke.
+    #[test]
+    fn a_note_never_holds_the_terminals_lock_while_the_records_are_busy() {
+        let host = Arc::new(host());
+        let id = TerminalId("t1".into());
+        hold(&host, &id);
+        // Another note's save, in progress.
+        let saving = host.records.lock().unwrap();
+        let noting = {
+            let host = Arc::clone(&host);
+            let id = id.clone();
+            thread::spawn(move || host.note_held(started(&id)))
+        };
+        thread::sleep(Duration::from_millis(100));
+        assert!(
+            host.terminals.try_lock().is_ok(),
+            "a note waiting on the records held the terminals lock"
+        );
+        drop(saving);
+        noting.join().unwrap().unwrap();
+        assert!(host.records.lock().unwrap().get(&id).is_some());
+        // And what a note writes under: the records, with the terminals free.
+        let (records, held) = host.records_while_held(&id);
+        assert!(held);
+        assert!(
+            host.terminals.try_lock().is_ok(),
+            "the terminals lock was held across a note's write"
+        );
+        drop(records);
+    }
+
+    /// A record for `old`, a terminal the host no longer holds, with an
+    /// agent to resume.
+    fn resumable(host: &Host, old: &TerminalId) {
+        host.records.lock().unwrap().note(started(old)).unwrap();
+        assert!(host.records.lock().unwrap().get(old).is_some());
+    }
+
+    /// LC-291a 15.4: `replace` started the new shell, then a Stop took it
+    /// before the resumed record was carried onto it. The carry must not
+    /// write the record back under an id nothing holds.
+    #[test]
+    fn a_stop_before_a_resumes_carry_leaves_no_record() {
+        let host = host();
+        let (old, new) = (TerminalId("t1".into()), TerminalId("t2".into()));
+        resumable(&host, &old);
+        hold(&host, &new);
+        close(&host, &new);
+        host.carry_held(&old, &new, None).unwrap();
+        let records = host.records.lock().unwrap();
+        assert!(
+            records.get(&new).is_none(),
+            "a stopped terminal's record came back"
+        );
+        assert!(
+            records.get(&old).is_none(),
+            "the resumed record was left to resume again"
+        );
+    }
+
+    #[test]
+    fn a_resumes_carry_onto_a_held_terminal_moves_the_record() {
+        let host = host();
+        let (old, new) = (TerminalId("t1".into()), TerminalId("t2".into()));
+        resumable(&host, &old);
+        hold(&host, &new);
+        host.carry_held(&old, &new, None).unwrap();
+        let records = host.records.lock().unwrap();
+        assert!(records.get(&new).is_some());
+        assert!(records.get(&old).is_none());
+    }
+
+    /// Stops racing a resume's carry: whichever wins, no record outlives the
+    /// terminal it names.
+    #[test]
+    fn no_record_outlives_a_terminal_stopped_while_its_resume_is_carried() {
+        for round in 0..50 {
+            let host = Arc::new(host());
+            let old = TerminalId(format!("o{round}"));
+            let new = TerminalId(format!("t{round}"));
+            resumable(&host, &old);
+            hold(&host, &new);
+            let carrying = {
+                let host = Arc::clone(&host);
+                let (old, new) = (old.clone(), new.clone());
+                thread::spawn(move || host.carry_held(&old, &new, None).unwrap())
+            };
+            close(&host, &new);
+            carrying.join().unwrap();
+            assert!(
+                host.records.lock().unwrap().get(&new).is_none(),
+                "round {round}: a stopped terminal's record came back"
             );
         }
     }

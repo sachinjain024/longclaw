@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T05:35:07.903Z
+updated_at: 2026-12-18T06:11:01.974Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -573,12 +573,12 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 13.1 #165 Optional: the terminal surface has no error boundary, and the follow-up is only prose (ticket.md:4046) with no item or ticket tracking it; any other failure of the lazy terminal chunk (network or parse error, the next library to hit the override mistake) still unmounts the whole tree and blanks the window; decide the missing state and copy, then contain it <!-- longclaw:item=ck_6eeb1993 -->
 - [ ] 13.2 #165 Consider: the rewrite's lookbehind (?<=^|[;{}\s]) also accepts whitespace, so 'return o.toString=s;' or 'a = o.toString=s;' would be rewritten too and silently change value, since Object.defineProperty returns the object, and LEFTOVER would not catch it; drop \s (or allow only \n) so those fall through to the refusal; latent on an xterm upgrade, not a current bug (frozenPrototype.ts:52-58) <!-- longclaw:item=ck_06332b8c -->
 - [ ] 13.3 #165 Nit: { code: rewritten, map: null } tells Rollup the code did not move, but the rewrite lengthens a line of a minified one-line module, so dev source-map columns for xterm frames are off; use this.getCombinedSourcemap() or MagicString if it ever matters (frozenPrototype.ts:101) <!-- longclaw:item=ck_831db4b8 -->
-- [ ] 14.1 #163 Consider: the flag that lands focus after Restart Terminals clears only when every reconnecting terminal finishes or the handover fails again; a terminal whose project is gone from projects waits forever (terminalLifecycle.ts:969-972), so the flag can stay set and move focus at a later empty reconnecting set; clear it once the person moves focus after the confirm, or when the restart's own batch has started (apps/desktop/src/App.tsx:531-553) <!-- longclaw:item=ck_3332f123 -->
+- [x] 14.1 #163 Consider: the flag that lands focus after Restart Terminals clears only when every reconnecting terminal finishes or the handover fails again; a terminal whose project is gone from projects waits forever (terminalLifecycle.ts:969-972), so the flag can stay set and move focus at a later empty reconnecting set; clear it once the person moves focus after the confirm, or when the restart's own batch has started (apps/desktop/src/App.tsx:531-553) <!-- longclaw:item=ck_3332f123 -->
 - [ ] 14.2 #163 FYI: ⌘T, split or restart pressed before the terminal store is read now waits for it with nothing on screen; a local read that both paths end, so the delay is tiny (apps/desktop/src/terminalLifecycle.ts:303) <!-- longclaw:item=ck_f1690f0b -->
-- [ ] 15.1 #161 Optional: note_held holds the terminals lock while Records::note saves to disk (two sync_all fsyncs), so every Input/Resize/Attach/List in every terminal waits behind each agent status change; take the records lock under the terminals lock, release terminals, then note and save, or quote a perf:terminal typing run during agent events (terminal-host/src/host.rs:611-616) <!-- longclaw:item=ck_5c9d5120 -->
-- [ ] 15.2 #161 Consider: older_host_answers() treats one timed-out hello as "no older host", so a single stall makes connect return handover_failed while the state is NotTried and the webview offers Restart Terminals; skip the handover only when the socket is Gone or served by this version, else fall through to try_hand_over (src/terminal/client.rs:607, :667-680) <!-- longclaw:item=ck_d623b36b -->
+- [x] 15.1 #161 Optional: note_held holds the terminals lock while Records::note saves to disk (two sync_all fsyncs), so every Input/Resize/Attach/List in every terminal waits behind each agent status change; take the records lock under the terminals lock, release terminals, then note and save, or quote a perf:terminal typing run during agent events (terminal-host/src/host.rs:611-616) <!-- longclaw:item=ck_5c9d5120 -->
+- [x] 15.2 #161 Consider: older_host_answers() treats one timed-out hello as "no older host", so a single stall makes connect return handover_failed while the state is NotTried and the webview offers Restart Terminals; skip the handover only when the socket is Gone or served by this version, else fall through to try_hand_over (src/terminal/client.rs:607, :667-680) <!-- longclaw:item=ck_d623b36b -->
 - [x] 15.3 #161 Nit: create_in_place takes a public NewTerminal.cli_dir and always overwrites it, so both callers pass cli_dir: None (src/terminal/client.rs:244-251) <!-- longclaw:item=ck_7ac6a017 -->
-- [ ] 15.4 #161 FYI: replace() carries a resumed record onto the new terminal outside the terminals lock, so a Stop in that window can bring the record back, the same race as 10.1 on a narrower path; pre-existing (terminal-host/src/host.rs:681-684) <!-- longclaw:item=ck_91fcd1e7 -->
+- [x] 15.4 #161 FYI: replace() carries a resumed record onto the new terminal outside the terminals lock, so a Stop in that window can bring the record back, the same race as 10.1 on a narrower path; pre-existing (terminal-host/src/host.rs:681-684) <!-- longclaw:item=ck_91fcd1e7 -->
 - [x] 16.1 #162 Optional: two code comments still call copy unapproved that this PR records as approved (apps/desktop/src/terminalClose.ts:136-138 "not yet approved (checklist 7.1a)", apps/desktop/src/TerminalBanner.tsx:13 "for review in 6.3a") <!-- longclaw:item=ck_5058b96e -->
 - [x] 16.2 #162 Nit: docs/specs/LC-291a-terminals.md:590 runs to ~100 columns where the paragraph wraps at ~76 <!-- longclaw:item=ck_33e575f4 -->
 
@@ -4222,4 +4222,68 @@ changes:
 ### Claude Code updated this ticket
 
 3.5b checked by hand in the dev app (terminals on) with the Japanese Romaji IME, 2026-12-18. Return: typing nihon showed 日本 underlined; the first Return only committed the candidate and the highlight stayed on match 1; the next Return stepped to the next match and ⇧Return stepped back. Esc: toukyou showed 東京 underlined (live conversion); the first Esc took it back to とうきょう and the second cleared the field, with the bar open after both; only the third Esc, with nothing being composed, closed the bar. Passes.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_59d7386e
+kind: update
+occurred_at: 2026-12-18T06:11:01.762Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d623b36b.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_bea6c5a1
+kind: update
+occurred_at: 2026-12-18T06:11:01.871Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3332f123.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_68da9d86
+kind: update
+occurred_at: 2026-12-18T06:11:01.929Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_5c9d5120.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_42c7b805
+kind: update
+occurred_at: 2026-12-18T06:11:01.974Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_91fcd1e7.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
