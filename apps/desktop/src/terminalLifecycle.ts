@@ -161,9 +161,12 @@ function sameSummaries(
 
 /**
  * A terminal to start again in its place (4.2), and whether quietly: after
- * _Restart Terminals_ (7.1) its new shell carries no note.
+ * _Restart Terminals_ (7.1) its new shell carries no note. One that had
+ * already stopped with a crashed host when the app quit (10.10) is not
+ * started: it is settled as it was left, stopped and offering a resume, or
+ * dead where its project's folder is missing, like any other.
  */
-type Relaunch = TerminalPlace & { quiet?: boolean };
+type Relaunch = TerminalPlace & { quiet?: boolean; stopped?: boolean };
 
 /**
  * A set of terminal ids as state, with a ref that says what it holds now,
@@ -435,9 +438,25 @@ export function useTerminalLifecycle({
     [stopped],
   );
   /**
+   * Shells found gone with a crashed host (4.2, 10.10): each stopped and
+   * host-less, so no pane attaches to it, and offered a resume where the
+   * host can resume its agent (6.3).
+   */
+  const settleStopped = useCallback(
+    (ids: readonly string[]) => {
+      stopped.change(ids);
+      hostless.change(ids);
+      offerResume(ids);
+    },
+    [stopped, hostless, offerResume],
+  );
+  /**
    * The panes the store said had stopped with a crashed host before the app
-   * last quit (10.10), until the host's list settles them. They are written
-   * back meanwhile, so a quit before the host answers does not forget them.
+   * last quit (10.10), each until it is settled: stopped again, dead, or
+   * held by the host after all. Every write meanwhile keeps them, so a quit
+   * before the host answers, or before a pane's project is known, does not
+   * forget them; a pane the host turned out to hold is left out from the
+   * next write on.
    */
   const storedStopped = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
@@ -458,20 +477,19 @@ export function useTerminalLifecycle({
           // app quit comes back as it was left: stopped, offering a resume
           // (10.10). After a crash a resume is offered, never automatic, and
           // only what the app did not see go is started again.
+          // Each is kept for the store until the relaunch effect settles it,
+          // which may wait for its project; one the host holds is dropped.
           const carried = storedStopped.current;
-          storedStopped.current = new Set();
-          const stillStopped = gone
-            .filter(({ id }) => carried.has(id))
-            .map(({ id }) => id);
-          const again = gone.filter(({ id }) => !carried.has(id));
-          if (stillStopped.length > 0) {
-            stopped.change(stillStopped);
-            hostless.change(stillStopped);
-            offerResume(stillStopped);
-          }
+          storedStopped.current = new Set(
+            gone.map(({ id }) => id).filter((id) => carried.has(id)),
+          );
           // What the host lost stays reconnecting until it is settled (4.2).
-          setReattaching(new Set(again.map(({ id }) => id)));
-          setRelaunch(again);
+          setReattaching(new Set(gone.map(({ id }) => id)));
+          setRelaunch(
+            gone.map((place) =>
+              carried.has(place.id) ? { ...place, stopped: true } : place,
+            ),
+          );
         },
         (error) => {
           if (!live) return;
@@ -1027,6 +1045,13 @@ export function useTerminalLifecycle({
         waiting.push(entry);
         continue;
       }
+      // Settled below, one way or another: stopped, dead or gone with its
+      // row, each of which the store now says for itself (10.10).
+      if (entry.stopped) {
+        const kept = new Set(storedStopped.current);
+        kept.delete(id);
+        storedStopped.current = kept;
+      }
       const group = terminalsNow.current[projectId];
       if (rowOfPane(group, id) === undefined || !group) {
         settled(id);
@@ -1042,6 +1067,11 @@ export function useTerminalLifecycle({
           };
         });
         hostless.change([id]);
+        settled(id);
+        continue;
+      }
+      if (entry.stopped) {
+        settleStopped([id]);
         settled(id);
         continue;
       }
@@ -1068,7 +1098,7 @@ export function useTerminalLifecycle({
     setRelaunch((current) =>
       current.length === waiting.length ? current : waiting,
     );
-  }, [relaunch, projects, replaceShellAs, setTerminals]);
+  }, [relaunch, projects, replaceShellAs, settleStopped, setTerminals]);
   /**
    * The host closed a pane's stream before its shell's exit (4.2): it
    * crashed, or handed its terminals to a newer host. Only a list made after
@@ -1113,10 +1143,7 @@ export function useTerminalLifecycle({
       // Host-less is one fact for every one of them, mounted or not: a pane
       // that saw the host go keeps its screen while it stays mounted, and
       // any pane mounted for it later attaches nothing (`TerminalPane`).
-      stopped.change(gone);
-      hostless.change(gone);
-      // Which of them the host could resume an agent on (6.3).
-      offerResume(gone);
+      settleStopped(gone);
       // A shell that went while its project's folder is missing is dead,
       // and stays dead once the folder is found (3.9).
       setTerminals((current) => {
@@ -1139,7 +1166,7 @@ export function useTerminalLifecycle({
         return next;
       });
     },
-    [stopped, hostless, offerResume, setTerminals],
+    [stopped, hostless, settleStopped, setTerminals],
   );
   markGoneNow.current = markGone;
   const askLost = useCallback(() => {

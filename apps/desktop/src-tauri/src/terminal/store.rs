@@ -240,7 +240,7 @@ impl TerminalStoreDocument {
                     .any(|terminal| terminal.layout.leaves().contains(&pane.as_str()));
                 if !held {
                     return Err(invalid(format!(
-                        "The terminal {pane} is stopped in the layout, which does not hold it."
+                        "The terminal {pane} is stopped, but no terminal of its project shows it."
                     )));
                 }
             }

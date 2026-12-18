@@ -5278,3 +5278,31 @@ changes:
 
 10.10 fixed 2026-12-18. The review's resume: false was not possible as written: the store did not record stopped, and a new shell given the id would have retired the agent's record. The terminal store now keeps each project's stopped panes (store.rs ProjectTerminalState.stopped, omitted when empty, so a pre-10.10 build reads and ignores it). A launch brings a pane stored stopped back stopped, with the host's Resume {agent} offer, and relaunches only the rest. A pane that could not be started again (unstarted) is not written as stopped, and Restart Terminals still starts everything again. Spec § Resume after a reboot says so. Tests: store.rs contract and refusal, terminalStore.test.ts, and two terminalLifecycle.test.ts cases, each red with its half of the fix removed.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_eca563c5
+kind: comment
+occurred_at: 2026-12-18T17:08:26.981Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Correction to two reasons recorded 2026-12-18 (review of #201, item 7). 14.2: the two storeRead.settle() calls were at terminalLifecycle.ts:460 and :470 on main, not :458 and :469; on this branch they are in the store read's success and failure handlers of the launch effect. 10.12: the liveness check that holds a resume back while the old shell is alive is AgentRecord::resume in terminal-host/src/records.rs (:103-105), not records.rs:85, which is the status_group field.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e301840f
+kind: comment
+occurred_at: 2026-12-18T17:11:04.028Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Precision on the correction above: AgentRecord::resume's liveness check spans terminal-host/src/records.rs:103-106, and status_group is the field at :87.
+<!-- /longclaw:event -->

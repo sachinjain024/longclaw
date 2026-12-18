@@ -337,6 +337,88 @@ describe("useTerminalLifecycle", () => {
     );
   });
 
+  // The store's stopped panes settle as any other stopped shell does: one
+  // whose project's folder is missing is dead, never offered a resume into
+  // a folder that is not there (3.9; the review of PR 201).
+  it("brings a shell the store says stopped back dead when its project's folder is missing", async () => {
+    const missing = { ...alpha, reachable: false };
+    useLongClawStore.setState({ projects: [missing] });
+    const document = stored("t1");
+    document.projects[alpha.id]!.stopped = ["t1"];
+    vi.mocked(api.readTerminalStore).mockResolvedValue(document);
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    vi.mocked(api.resumableTerminals).mockResolvedValue([
+      { id: "t1", agent: "codex" },
+    ]);
+    const { result } = renderHook(() =>
+      useTerminalLifecycle({
+        projects: [missing],
+        activeProjectId: alpha.id,
+        tickets: [],
+        setError,
+      }),
+    );
+
+    await waitFor(() =>
+      expect(result.current.view.terminalRows[0]?.state).toEqual({
+        kind: "exited",
+        code: null,
+        dead: true,
+      }),
+    );
+    expect(result.current.shells.reattaching.size).toBe(0);
+    expect(result.current.shells.hostlessIds.has("t1")).toBe(true);
+    expect(result.current.shells.resumable.has("t1")).toBe(false);
+    expect(api.createTerminal).not.toHaveBeenCalled();
+  });
+
+  // A stored-stopped pane waits for its project like any relaunch, and a
+  // write in that wait must not drop it, or the next launch would start it
+  // again with its agent resumed (10.10).
+  it("keeps a stored-stopped pane in the store while it waits for its project", async () => {
+    const document = stored("t1", "t2");
+    document.projects[alpha.id]!.stopped = ["t1"];
+    vi.mocked(api.readTerminalStore).mockResolvedValue(document);
+    vi.mocked(api.listTerminals).mockResolvedValue([summary("t2")]);
+    vi.mocked(api.resumableTerminals).mockResolvedValue([
+      { id: "t1", agent: "codex" },
+    ]);
+    const { result, rerender } = renderHook(
+      ({ projects }: { projects: ProjectReference[] }) =>
+        useTerminalLifecycle({
+          projects,
+          activeProjectId: alpha.id,
+          tickets: [],
+          setError,
+        }),
+      { initialProps: { projects: [] as ProjectReference[] } },
+    );
+    await waitFor(() =>
+      expect([...result.current.shells.reattaching]).toEqual(["t1"]),
+    );
+
+    act(() => result.current.actions.renameTerminal("t2", "logs"));
+    await waitFor(() =>
+      expect(
+        vi.mocked(api.writeTerminalStore).mock.lastCall?.[0].projects[alpha.id]
+          ?.terminals[1]?.name,
+      ).toBe("logs"),
+    );
+    expect(
+      vi.mocked(api.writeTerminalStore).mock.lastCall?.[0].projects[alpha.id]
+        ?.stopped,
+    ).toEqual(["t1"]);
+
+    rerender({ projects: [alpha] });
+    await waitFor(() =>
+      expect(result.current.shells.resumable.get("t1")).toBe("codex"),
+    );
+    expect(result.current.view.terminalRows[0].state).toEqual({
+      kind: "stopped",
+    });
+    expect(api.createTerminal).not.toHaveBeenCalled();
+  });
+
   it("asks before closing a terminal that runs something, and closes it on confirm", async () => {
     vi.mocked(api.readTerminalStore).mockResolvedValue(stored("t1", "t2"));
     vi.mocked(api.listTerminals).mockResolvedValue([
