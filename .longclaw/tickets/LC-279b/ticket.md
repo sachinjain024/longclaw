@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T17:55:06.269Z
+updated_at: 2026-12-18T18:09:49.347Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -38,8 +38,8 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [x] 3.1 Terminals: reproduce first (D9). On an npm run dev build, open a terminal tab, Cmd-Q, relaunch, and record whether the tab comes back (the 2026-12-18 report's loss; LC-291a's store already keeps it). If it comes back, add App cases with features mocked on that hold it: the selected tab showing after reattach, a closed terminal leaving Board, an ended shell showing LC-291a's ended state, and TERMINALS off opening on Board. If it does not, record the diagnosis on this ticket and add the fix as 3.1a before it is planned <!-- longclaw:item=ck_83b4f0ba -->
 - [x] 3.2 Terminals: Board's panel behind a restored terminal tab (D8, D9). useTerminalLifecycle exposes storeRead (or a derived store-read flag); in a terminals build the restore waits for the first snapshot and the store read, sets Board's panel with setSelectedKey and reviewTicket and no selectTab, and leaves focus with the terminal pane; the store's tab restore landing before the snapshot does not cancel it. Done when App cases with features mocked on show the terminal tab showing and focused, selectTab not called, and Board showing the panel once switched to; a11y:audit and a11y:audit:terminals quoted <!-- longclaw:item=ck_b23394d4 -->
 - [x] 3.3 Terminals: the dock (D7, D9). dockedTicketId written as a ticket is docked and undocked; restored after the tab when a terminal is showing and canDock holds, dropped below that width; if it names the same ticket as Board's panel the dock wins and Board's panel stays closed; a build without terminals never consults it. Done when App cases cover a wide window, a narrow one, the same-ticket clash and TERMINALS off; a11y:audit and a11y:audit:terminals quoted <!-- longclaw:item=ck_72703806 -->
-- [ ] 4.1 Design docs (D10): keyboard-focus-map.md says a panel restored at launch takes focus as if opened from its card, Esc returns to the card (or where 0.3 settles for a card the filter hides), and behind a restored terminal tab focus is the terminal's; states.md says nothing is restored over an unreachable project. Lines replaced in place, citations re-pointed, then citations:update; done when citations:check is clean and verify passes <!-- longclaw:item=ck_b53f1144 -->
-- [ ] Covered by 2.2 (a deleted, archived or unreadable ticket opens nothing), 3.1 (a closed terminal leaves Board; an ended shell is not gone) and 3.3 (a dock below canDock is dropped): If the ticket or terminal is gone, the restart falls back to the board or list with nothing open <!-- longclaw:item=ck_17ab4a90 -->
+- [x] 4.1 Design docs (D10): keyboard-focus-map.md says a panel restored at launch takes focus as if opened from its card, Esc returns to the card (or where 0.3 settles for a card the filter hides), and behind a restored terminal tab focus is the terminal's; states.md says nothing is restored over an unreachable project. Lines replaced in place, citations re-pointed, then citations:update; done when citations:check is clean and verify passes <!-- longclaw:item=ck_b53f1144 -->
+- [x] Covered by 2.2 (a deleted, archived or unreadable ticket opens nothing), 3.1 (a closed terminal leaves Board; an ended shell is not gone) and 3.3 (a dock below canDock is dropped): If the ticket or terminal is gone, the restart falls back to the board or list with nothing open <!-- longclaw:item=ck_17ab4a90 -->
 - [x] 9.1 #181 Optional: D5's exit write needs a run-event callback; lib.rs:1272 uses .run(generate_context!()) with none, and the window may be gone by RunEvent::Exit; write from CloseRequested/ExitRequested or the last recorded frame and name the run callback in the wiring (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:203, :271) <!-- longclaw:item=ck_3dd46304 -->
 - [x] 9.2 #181 Optional: the spec cites report questions the ticket rewrite dropped ('per project?', ended shell, archived fallback); restore them in the ticket's 2026-12-18 section or quote them in the spec (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:12, :364-365, :476-479, :486) <!-- longclaw:item=ck_cfb0d90b -->
 - [x] 9.3 #181 Consider: say which display a window spanning two is saved against (e.g. largest overlap) and that it comes back on that one; add the case to the launch_frame table (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:225, :257-261) <!-- longclaw:item=ck_ad3ac5a0 -->
@@ -55,7 +55,7 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [x] 9.13 #184 Optional: nothing on a real window checks 9.8's failure, a window that grows by a title bar per relaunch; 1.1's round-trip row covers only the pure function and store; change 1.3's matrix row to 'move and resize, relaunch twice -> same frame both times', and have 1.2 say the builder is given the size 0.3 settles for 9.8, not only 9.9's from_config (.longclaw/tickets/LC-279b/ticket.md:34-35) <!-- longclaw:item=ck_564fe8ed -->
 - [x] 9.14 #184 Optional: 3.3 does not say what happens when dockedTicketId names a deleted, archived or degraded ticket (D9 restores the dock by Board's panel's rule), and its done list has no such case; add 'a deleted or archived docked ticket is not docked and the field is cleared' with an App case (.longclaw/tickets/LC-279b/ticket.md:40) <!-- longclaw:item=ck_de3d0ddb -->
 - [ ] 9.15 #184 Consider: D10 puts the doc lines in the implementing steps, but 4.1 ships them last, so keyboard-focus-map.md trails 2.2's and 3.2's behaviour by four PRs; either say in 4.1 that it is one citations:update pass on purpose, or fold the focus-map line into 2.2/3.2 and the states.md line into 2.2 (.longclaw/tickets/LC-279b/ticket.md:41) <!-- longclaw:item=ck_56b1ac50 -->
-- [ ] 9.16 #184 Consider: the superseded ck_17ab4a90 row is unnumbered and unchecked and no step checks it off, so the ticket can never be fully checked; add 'checked when 2.2, 3.1 and 3.3 are' to its text, or make it 3.3's last act (.longclaw/tickets/LC-279b/ticket.md:42) <!-- longclaw:item=ck_a2b5e581 -->
+- [x] 9.16 #184 Consider: the superseded ck_17ab4a90 row is unnumbered and unchecked and no step checks it off, so the ticket can never be fully checked; add 'checked when 2.2, 3.1 and 3.3 are' to its text, or make it 3.3's last act (.longclaw/tickets/LC-279b/ticket.md:42) <!-- longclaw:item=ck_a2b5e581 -->
 - [ ] 9.17 #184 Nit: '0.2 Plan: numbered steps (this PR)' will be ambiguous after the merge; name PR #184 as 0.1 names #181 (.longclaw/tickets/LC-279b/ticket.md:31) <!-- longclaw:item=ck_abc4b9fe -->
 - [ ] 9.18 #184 Nit: the description's 'The plan steps are added once the spec is reviewed.' is out of date now they are; e.g. 'The plan is the numbered checklist below.' (.longclaw/tickets/LC-279b/ticket.md:18) <!-- longclaw:item=ck_2d2fe926 -->
 - [ ] 9.19 #184 Optional: no row owns 9.12–9.18; 0.3 settles 9.1–9.11 by name only, yet 9.12 (3.1's not-reproduced App cases) and 9.14 (a deleted or archived docked ticket) change what a step must prove; 0.3 should settle them too, before 1.1 (.longclaw/tickets/LC-279b/ticket.md:32) <!-- longclaw:item=ck_bff68fbb -->
@@ -103,6 +103,9 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.60 #206 Optional: of the five close paths 9.56 sends through cancelRestore, only ⌘W has a case (column close, header close, banner close, pane close untested) <!-- longclaw:item=ck_b667dbd6 -->
 - [ ] 9.61 #206 Nit: the 'unreadable' 9.14 case cannot fail differently from 'deleted', because the degraded row has no id (App.rail.test.tsx:4444) <!-- longclaw:item=ck_a7ca4410 -->
 - [ ] 9.62 #206 Consider: the restored dock's focus is checked only negatively (not in the dock); assert focus is in the terminal pane, as 9.57 asks for 3.2 (App.rail.test.tsx:4342) <!-- longclaw:item=ck_4a65feac -->
+- [ ] 9.63 #207 Nit: keyboard-focus-map.md:64 says 'first drawn card', but on the list surface it is the first row; say 'card/row' and re-pin <!-- longclaw:item=ck_d3180085 -->
+- [ ] 9.64 #207 Nit: the states.md:85 'Never' sentence chains two 'or's; split or reword <!-- longclaw:item=ck_468d6712 -->
+- [ ] 9.65 #207 Nit: 9.15 is now moot and could be checked off as overtaken, as 9.16 was <!-- longclaw:item=ck_e3d6aedc -->
 
 ## Ticket References
 
@@ -1471,6 +1474,73 @@ changes:
     to: "9.61 #206 Nit: the 'unreadable' 9.14 case cannot fail differently from 'deleted', because the degraded row has no id (App.rail.test.tsx:4444)"
   - field: checklist.ck_4a65feac.added
     to: "9.62 #206 Consider: the restored dock's focus is checked only negatively (not in the dock); assert focus is in the terminal pane, as 9.57 asks for 3.2 (App.rail.test.tsx:4342)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6ced2cc5
+kind: update
+occurred_at: 2026-12-18T17:58:00.701Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b53f1144.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_19d7c5fc
+kind: update
+occurred_at: 2026-12-18T17:58:00.731Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_17ab4a90.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_25be160b
+kind: update
+occurred_at: 2026-12-18T17:58:00.757Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_a2b5e581.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1dc7ad30
+kind: update
+occurred_at: 2026-12-18T18:09:49.347Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d3180085.added
+    to: "9.63 #207 Nit: keyboard-focus-map.md:64 says 'first drawn card', but on the list surface it is the first row; say 'card/row' and re-pin"
+  - field: checklist.ck_468d6712.added
+    to: "9.64 #207 Nit: the states.md:85 'Never' sentence chains two 'or's; split or reword"
+  - field: checklist.ck_e3d6aedc.added
+    to: "9.65 #207 Nit: 9.15 is now moot and could be checked off as overtaken, as 9.16 was"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

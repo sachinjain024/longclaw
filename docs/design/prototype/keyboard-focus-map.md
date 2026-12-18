@@ -61,7 +61,7 @@ groups; `←→`/`H L` are unbound. Group headers are not focus stops.
 
 | Key | Action |
 |---|---|
-| `Esc` | Close panel → focus returns to the originating card/row |
+| `Esc` | Close panel → focus returns to the originating card/row; when the filter hides that card, to the first drawn card, or to the filter field when it leaves none drawn (LC-279b) |
 | `Tab` | Natural order: resize handle (LC-238s) → ID chip → archive → close → title → status → priority → the opt-in properties the project enabled (type → estimate → start → due, LC-227) → labels → description → checklist rows (box → edit → remove, LC-215) → add-item → record tabs (one stop, `←`/`→` between Activity and Comments, LC-211) → under Comments, each of your own comments (edit → delete, LC-241q) → composer → comment¹ |
 | `Enter` / `Space` · `⌥↑` / `⌥↓` on a checklist row | Toggle the item · move it one place (LC-185) |
 | `Enter` in add-item field · on a meta trigger | Append item, keep focus in the field · open that menu |
@@ -75,7 +75,7 @@ ever be tabbed to and not used is not a stop worth having.
 The panel does not steal `↑↓` from the page scroll. `S`/`P` still work
 (they target the open ticket) because the panel's ticket is the focused
 ticket. There is no `A` shortcut in v0 — assignment does not exist in
-local mode (ADR 0001); the key returns with team projects.
+local mode (ADR 0001); the key returns with team projects. A panel a launch restores (LC-279b) is opened as from its card: with Board showing, focus is in the panel and `Esc` behaves as above. Behind a restored terminal tab, Board's panel comes back without taking focus, as does a ticket docked beside the terminal, and focus is the terminal's.
 
 ## Title editing (panel)
 
