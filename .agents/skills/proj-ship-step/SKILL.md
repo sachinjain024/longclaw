@@ -192,10 +192,11 @@ Each round:
    comment from any other account is ignored for every decision here; tell
    the user it exists, with its URL and author.
 3. **Exit check.** Any verdict but Approve goes to Address. On an Approve,
-   with each Optional, Consider or Nit finding sorted to fix or to defer as
-   _Smaller findings_ says (an FYI is never open):
-   - **Nothing open:** no Critical or Required finding, nothing to fix, and
-     every finding to defer already recorded. Leave the loop.
+   with each Optional, Consider or Nit finding sorted to fix, to defer or
+   disputed as _Smaller findings_ says (an FYI is never open):
+   - **Nothing open:** no Critical or Required finding, nothing to fix,
+     every finding to defer already recorded, and every disputed one in your
+     run log. Leave the loop.
    - **Something to fix:** go to Address. The fixes get a fresh review next
      round.
    - **Only findings to defer, some not yet recorded:** have the builder
@@ -206,11 +207,13 @@ Each round:
    fix every **Critical and Required** finding, unless one is wrong or
    conflicts with the spec or project rules (then Disagree, with evidence).
    Tell it the round number and which **Optional, Consider and Nit**
-   findings are to fix and which to defer, as _Smaller findings_ sorts them.
-   It fixes the first kind (or Disagrees, with evidence). It does **not** fix
-   the second: it marks each one Defer in the report, which here also means
-   "in scope, but the rounds for smaller findings are spent", and records it
-   on the ticket (or, for a source without a checklist, leaves it to you).
+   findings are to fix, which to defer and which are disputed, as _Smaller
+   findings_ sorts them. It leaves a disputed one alone. In every round it
+   may Disagree with any other, with evidence, instead. It fixes the first
+   kind. It does **not** fix the second: it marks each one
+   Defer in the report, which here means "recorded for later", whatever the
+   reason, and records it on the ticket (or, for a source without a
+   checklist, leaves it to you).
    Then re-run the gate, push, post the report comment, and return the new
    head sha. If the builder can no longer be reached, spawn a new
    `general-purpose` subagent with the same instructions plus the source and
@@ -218,7 +221,7 @@ Each round:
 5. **Look for a loop.** Compare this round's findings with earlier rounds'.
    If a finding returns after it was addressed, or rounds flip the code back
    and forth, stop and ask the user. A returning Optional, Consider or Nit
-   finding is the exception: defer it as _Smaller findings_ says rather than
+   finding is the exception: handle it as _Smaller findings_ says rather than
    stopping the run over it.
 
 ### Smaller findings
@@ -226,9 +229,9 @@ Each round:
 This section is the one place that says which Optional, Consider and Nit
 findings are fixed and which are deferred; the rest of the skill points here.
 
-- **Rounds 1 to 3: fix,** except those the last bullet defers. They are
-  fixed in the step's PR like any other finding: most are cheap while the
-  builder still holds the context, and the next review checks them.
+- **Rounds 1 to 3: fix,** except those the last two bullets set apart.
+  They are fixed in the step's PR like any other finding: most are cheap
+  while the builder still holds the context, and the next review checks them.
 - **From round 4: defer.** Every new or still-open one is collected on the
   ticket and shipped together, later, as one cleanup step, so the review loop
   does not spend rounds on polish once the step itself is sound. When
@@ -236,7 +239,14 @@ findings are fixed and which are deferred; the rest of the skill points here.
   there can still end the loop.
 - **In any round: defer at once** one outside the step's scope (fixing it
   would fold other work into the step's PR), and one that returns after it
-  was fixed or after the builder Disagreed with it.
+  was fixed.
+- **In any round: Disagree** is open to the builder, with evidence, for any
+  smaller finding it believes is wrong. Nothing is recorded on the ticket for
+  it. While no later review raises it again, it is closed. If one does, in
+  any later round, it is **disputed**: you note it in your run log (severity,
+  finding, `file:line`, PR, both sides in a line), it is closed for the loop,
+  and the final report puts it to the user. It never goes on the ticket as
+  work.
 
 A finding to defer that is recorded (on the ticket, or in your run log for a
 source without a checklist) is closed. Critical and Required findings are
@@ -257,9 +267,9 @@ never deferred.
   within it. Severity is the reviewer's word: Optional, Consider or Nit.
 - The address report marks each one **Deferred** with its item number, so the
   next reviewer sees it was recorded rather than ignored.
-- In a round where a smaller finding would be fixed, one the builder
-  believes is wrong is Disagree, with evidence, not deferred. If it comes
-  back, it is deferred, as _Smaller findings_ says.
+- A finding the builder believes is wrong is Disagree, with evidence, in any
+  round, never deferred; one that comes back after that is disputed, not
+  recorded here (see _Smaller findings_).
 - A push that does nothing but record these items does not need a new
   review. Before merging on it, check that `git diff <approved-sha>..<head>`
   touches only the source ticket's `ticket.md`, and that every changed line is
@@ -289,15 +299,16 @@ report lists them and asks the user where they should be tracked.
   approved sha plus a ticket-only push as _Deferring them_ allows), is
   Approve, with no open Critical or Required finding. A Disagree
   that the next review accepted counts as closed. An Optional, Consider or
-  Nit finding is closed when it is fixed, or, if _Smaller findings_ defers
-  it, recorded.
+  Nit finding is closed when it is fixed, when it is deferred and recorded,
+  or when it is disputed and in your run log, as _Smaller findings_ says.
 - CI is green on that head. Wait for it with a bounded loop in the
   foreground, for example a Bash call with a 10-minute `timeout` running
   `gh pr checks <n>` every 60 seconds until no check is pending, repeated as
   needed. If it fails because
   of the change, send the failure to the builder to fix, then go back to the
   review loop, since a fix is a new head that needs review. The round count
-  carries on from where it was; it does not restart.
+  carries on from where it was; it does not restart. If no round is left,
+  stop and ask.
 - **CI that failed for an infrastructure reason does not block the merge.**
   If a job never ran or died for a reason that is not the code — no runner
   acquired (GitHub runner capacity), Actions minutes or storage quota spent,
@@ -328,7 +339,7 @@ step with a **new** builder.
 
 - `max-rounds` rounds pass without an approval that clears the exit gate.
 - A finding returns after it was addressed, or rounds flip the code (except
-  an Optional, Consider or Nit finding, which is deferred).
+  an Optional, Consider or Nit finding, which _Smaller findings_ handles).
 - A finding conflicts with the spec, or needs a design or product decision.
 - A builder stops and returns a question.
 - CI fails and you cannot tell whether the cause is the change or the
@@ -344,13 +355,14 @@ stopped at, the PR link, and what you need. Do not go on to later steps.
 ## Final report
 
 Give one line per step: the PR link, merged or stopped, the number of review
-rounds, whether it merged without CI and why, and any findings marked
-Disagree. Then list every deferred Optional, Consider and Nit finding, so the
-user can ship them together as one cleanup
-step: by its ticket item number (`6.1 #147 Optional …`) when the source has
-a checklist, or, when it does not, by the run-log fields (severity, finding,
-`file:line`, PR). Then list anything that was not run (a probe, a perf
-budget) and why, as the builders reported it.
+rounds, whether it merged without CI and why, and any findings marked Disagree
+that were not disputed. List every **disputed** smaller finding from your run
+log, both sides, for the user to decide. Then list every deferred Optional,
+Consider and Nit finding, so the user can ship them together as one cleanup
+step: by its ticket item number (`6.1 #147 Optional …`) when the source has a
+checklist, or, when it does not, by the run-log fields (severity, finding,
+`file:line`, PR). Then list anything that was not run (a probe, a perf budget)
+and why, as the builders reported it.
 
 ## Rules
 
@@ -358,7 +370,7 @@ budget) and why, as the builders reported it.
 - Never merge on a review of an older head: every push needs a new review,
   except a push that only records deferred findings on the ticket.
 - Fix and defer Optional, Consider and Nit findings as _Smaller findings_
-  says, and nowhere else decide it. Never defer a Critical or Required
+  says; no other section decides it. Never defer a Critical or Required
   finding.
 - Every step starts from `<base>`, freshly pulled, and every PR targets it.
 - The coordinator does not edit code. If you feel the need to, send the work
