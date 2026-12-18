@@ -120,9 +120,22 @@ describe("command palette", () => {
       tabs: [
         { id: "board", name: "Board", current: false, kind: "board" },
         { id: "t1", name: "longclaw · zsh", current: true, kind: "terminal" },
-        { id: "t2", name: "notes · vim", current: false, kind: "terminal" },
+        {
+          id: "t2",
+          name: "notes · vim",
+          current: false,
+          kind: "terminal",
+          agent: "codex",
+        },
       ],
     });
+    // The running agent's mark leads its Tabs row (19.1), ›_ otherwise.
+    const glyphs = screen
+      .getAllByRole("option")
+      .slice(1, 3)
+      .map((row) => row.querySelector(".palette-root-glyph"));
+    expect(glyphs[0]?.textContent).toBe("›_");
+    expect(glyphs[1]?.getAttribute("data-agent")).toBe("codex");
     const labels = screen
       .getAllByRole("option")
       .map((row) => row.querySelector(".palette-label")?.textContent);

@@ -5578,6 +5578,11 @@ button:disabled {
   font: var(--lc-type-kbd-weight) 14px var(--lc-type-code-font);
 }
 
+.command-palette .palette-root-glyph.agent {
+  display: grid;
+  color: var(--lc-ink-2);
+}
+
 /* The label takes the slack so the hint, the check and the reason stay right. */
 .command-palette .palette-label {
   overflow: hidden;
@@ -8043,6 +8048,13 @@ html.theme-transition *::after {
   color: var(--lc-ink-2);
 }
 
+/* The running agent's mark in place of the terminal glyph (LC-291a 19.1;
+   review of scene B): ink, never a brand colour, one step darker than the
+   glyph so a row with an agent in it reads apart from one without. */
+.tab-link .tab-glyph.agent {
+  color: var(--lc-ink-2);
+}
+
 .tab-link .tab-name {
   overflow: hidden;
   flex: 1;
@@ -8300,6 +8312,11 @@ html.theme-transition *::after {
 .terminal-header .tab-glyph {
   flex: none;
   color: var(--lc-ink-2);
+}
+
+.terminal-header .tab-glyph.agent {
+  display: grid;
+  place-items: center;
 }
 
 .terminal-header .term-name {

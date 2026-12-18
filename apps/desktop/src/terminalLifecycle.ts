@@ -15,6 +15,7 @@
  * from the pane that has focus, as iTerm2's tab follows its focused pane.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { runningAgent } from "./agents";
 import {
   closeTerminal,
   createTerminal,
@@ -605,11 +606,15 @@ export function useTerminalLifecycle({
         const waiting = needsYou(paneState(focused))
           ? focused
           : (panes.find((pane) => needsYou(paneState(pane))) ?? focused);
+        const state = paneState(waiting);
         return {
           id,
           automatic,
           name: tabs?.names?.[id] ?? automatic,
-          state: paneState(waiting),
+          state,
+          /** The agent running in the pane it reads as (19.1): its mark
+           *  leads the row, the header and the palette's Tabs row. */
+          agent: runningAgent(state, summaries.get(waiting)?.command),
           layout,
           focused,
           /** Each pane's shell (5.1): its state, for its own banner. */

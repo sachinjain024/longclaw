@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { AgentStatusMark } from "./AgentStatusMark";
+import { TerminalGlyph, type AgentId } from "./agents";
 import { TerminalName } from "./TerminalList";
 import type { SplitDirection } from "./terminalLayout";
 import { renameTo } from "./terminalNames";
@@ -26,6 +27,8 @@ export function TerminalHeader(props: {
   automatic: string;
   /** What it is doing (3.8). */
   state: TerminalState;
+  /** The agent running in it (19.1), whose mark leads the header. */
+  agent?: AgentId;
   /** Set on a terminal started from a ticket (3.7). */
   ticketKey?: string;
   /** Its `ticketTerminalBase`, so the header keeps its number whole. */
@@ -57,9 +60,7 @@ export function TerminalHeader(props: {
   }
   return (
     <header className="terminal-header">
-      <span className="tab-glyph" aria-hidden="true">
-        ›_
-      </span>
+      <TerminalGlyph className="tab-glyph" agent={props.agent} />
       {renaming ? (
         <HeaderRename
           name={props.name}

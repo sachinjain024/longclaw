@@ -59,6 +59,7 @@ import {
   toIso,
 } from "./properties";
 import { StatusDot } from "./StatusDot";
+import { TerminalGlyph, type AgentId } from "./agents";
 import { tabStops } from "./tabStops";
 import { ThemeSwatch } from "./ThemeSwatch";
 import { ViewGlyph } from "./ViewGlyph";
@@ -236,6 +237,8 @@ export interface PaletteTab {
   name: string;
   current: boolean;
   kind: "board" | "terminal";
+  /** The agent running in a terminal (19.1), whose mark leads its row. */
+  agent?: AgentId;
 }
 
 export function CommandPalette(props: {
@@ -570,7 +573,7 @@ export function CommandPalette(props: {
       tab.kind === "board" ? (
         <ViewGlyph view="board" />
       ) : (
-        <RootGlyph>›_</RootGlyph>
+        <TerminalGlyph className="palette-root-glyph" agent={tab.agent} />
       ),
     run: () => props.onSelectTab?.(tab.id),
   }));

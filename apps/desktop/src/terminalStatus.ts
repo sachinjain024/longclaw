@@ -1,4 +1,5 @@
 import type { AgentStatus, HookedAgent, TerminalSummary } from "./api";
+import { knownAgent } from "./agents";
 
 /**
  * What a terminal is doing, as its row, its header and a ticket's menu say it
@@ -38,14 +39,14 @@ export type TerminalState =
   | { kind: "idle" };
 
 /** Each agent as Settings and the statuses name it (copy deck
- *  `settings.agents.*`). */
+ *  `settings.agents.*`), from the one table of agents (19.1). */
 export const AGENT_NAMES: Readonly<Record<HookedAgent | "cursor", string>> = {
-  claude: "Claude Code",
-  codex: "Codex",
-  grok: "Grok",
-  gemini: "Gemini CLI",
-  antigravity: "Antigravity",
-  cursor: "Cursor",
+  claude: knownAgent("claude").name,
+  codex: knownAgent("codex").name,
+  grok: knownAgent("grok").name,
+  gemini: knownAgent("gemini").name,
+  antigravity: knownAgent("antigravity").name,
+  cursor: knownAgent("cursor").name,
 };
 
 /** An agent's name, or nothing for no agent: the crash banner's _Resume

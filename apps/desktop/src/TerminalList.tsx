@@ -14,6 +14,7 @@ import type { SplitDirection } from "./terminalLayout";
 import { renameTo } from "./terminalNames";
 import { splitNumber } from "./ticketTerminals";
 import { AgentStatusMark } from "./AgentStatusMark";
+import { TerminalGlyph, type AgentId } from "./agents";
 import {
   exitedShort,
   needsYou,
@@ -36,6 +37,8 @@ export interface TerminalRow {
   base?: string;
   /** What it is doing (3.8): idle until the host has said. */
   state?: TerminalState;
+  /** The agent running in it (19.1), whose mark leads the row. */
+  agent?: AgentId;
   /** Its panes (5.1): one row, however many. */
   panes?: readonly { id: string }[];
 }
@@ -298,9 +301,7 @@ export function TerminalList(props: {
                 onKeyDown={(event) => onKeyDown(event, row.id)}
                 onContextMenu={(event) => onContextMenu(event, row.id)}
               >
-                <span className="tab-glyph" aria-hidden="true">
-                  ›_
-                </span>
+                <TerminalGlyph className="tab-glyph" agent={row.agent} />
                 <TerminalName name={row.name} base={row.base} />
                 <AgentStatusMark state={state} />
                 {state.kind === "exited" && (

@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T11:48:40.674Z
+updated_at: 2026-12-18T11:52:26.360Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -589,11 +589,16 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 18.1 #175 Consider: audit:network --terminals teardown sleeps a fixed 3s after SIGTERM and never confirms the app exited before booting out the host labels; a future graceful-quit handler slower than 3s would bring back 12.4's race unseen; wait for the child's exit event bounded by 3s and warn when it does not come (apps/desktop/perf/network-audit.mjs:1150-1153) <!-- longclaw:item=ck_87bf6840 -->
 - [ ] 18.2 #175 Nit: assert_shell_lost also passes on the adoption row alone, which fails on receiver regressions unrelated to the staged close-before-send; both quoted runs failed on the shell row, so the assert could require it alone (apps/desktop/src-tauri/terminal-host/tests/terminal_probe.rs:777-782) <!-- longclaw:item=ck_0bcaf9b4 -->
 - [ ] 18.3 #175 FYI: the 12.8 late-judgement loopback row stays loopback with or without the external-only guard, so only the host row tests it; fine as a whole-sample fixture (apps/desktop/perf/network-audit.mjs:699-702) <!-- longclaw:item=ck_97ea763f -->
-- [ ] 19.1 Agents: the running agent's own mark leads the terminal row, the terminal header and the palette's Tabs row, the terminal glyph otherwise (ticket § Agent integration, spec story 52; never built: TerminalList.tsx always draws ›_). Known from the foreground process, with no hook needed, so it shows in a ticket terminal whose name is fixed. Match past an interpreter: codex and gemini run as node …/codex.js and node …/gemini.js, so the first word of argv is node (protocol.rs Agent::of_command reads only that word, so reports_on cannot name them either). One table, easy to extend, per agent: id, display name, the command names and script names that identify it, and its mark as SVG. Start with Claude Code, Codex, Grok, Gemini CLI, Antigravity (agy), Cursor (cursor-agent), OpenCode, MiniMax, DeepSeek, GitHub Copilot CLI, Amp, Aider, Qwen Code, Goose, Crush, Factory Droid and Kiro; check each command name against a real install or its docs. Modelled on Orca, which swaps the row icon for the agent's while it runs <!-- longclaw:item=ck_6b05ecc8 -->
+- [x] 19.1 Agents: the running agent's own mark leads the terminal row, the terminal header and the palette's Tabs row, the terminal glyph otherwise (ticket § Agent integration, spec story 52; never built: TerminalList.tsx always draws ›_). Known from the foreground process, with no hook needed, so it shows in a ticket terminal whose name is fixed. Match past an interpreter: codex and gemini run as node …/codex.js and node …/gemini.js, so the first word of argv is node (protocol.rs Agent::of_command reads only that word, so reports_on cannot name them either). One table, easy to extend, per agent: id, display name, the command names and script names that identify it, and its mark as SVG. Start with Claude Code, Codex, Grok, Gemini CLI, Antigravity (agy), Cursor (cursor-agent), OpenCode, MiniMax, DeepSeek, GitHub Copilot CLI, Amp, Aider, Qwen Code, Goose, Crush, Factory Droid and Kiro; check each command name against a real install or its docs. Modelled on Orca, which swaps the row icon for the agent's while it runs <!-- longclaw:item=ck_6b05ecc8 -->
 - [x] 19.2 Agents: npm run dev installs the agent hooks by default, pointed at its own target/debug/longclaw, reversing 10.4's default; LONGCLAW_DEV_AGENT_HOOKS=0 opts out (hooks.rs hook_target, CONTRIBUTING.md, spec § Agents) <!-- longclaw:item=ck_3e3c1aa9 -->
 - [x] 19.3 Terminals: the automatic name is the command alone (zsh, npm run dev), not {dir} · {command}; the folder names a terminal only when there is no command (term.name.auto, terminalNames.ts) <!-- longclaw:item=ck_9df3b679 -->
 - [x] 20.1 #178 Optional: settle marks the handover Failed when an older host answers handoff: true (still handing off), so after try_hand_over's 30 s timeout Restart Terminals is offered and its retire boots out a receiver mid-adoption; require handoff: false on the Failed arm so (older, handoff: true) is Unsettled, and optionally stay Unsettled while the timed-out receiver has not ended; pre-existing on main (src/terminal/client.rs, HostClient::settle) <!-- longclaw:item=ck_3366b908 -->
 - [ ] 20.2 #178 Nit: a_recheck_that_meets_this_versions_host_is_a_handover drives the receiver-ended-and-abandoned path, where handed_over() is a no-op since abandon_receiver cleared receiving (launchd.rs), not the try-timed-out path the this-version arm exists for; drive the timeout path instead (src/terminal/client.rs tests) <!-- longclaw:item=ck_45f98ce1 -->
+- [ ] 21.1 #179 Optional: goose (pressly/goose migrations), copilot (AWS Copilot CLI) and amp (Amp editor) are also common non-agent commands, so running them shows the agent's mark; keep, narrow or drop each and record why (apps/desktop/src/agents.tsx:145,159,189) <!-- longclaw:item=ck_eb643e77 -->
+- [ ] 21.2 #179 Nit: the scripts field repeats commands on every row but Crush, since agentOf already matches script names against commands; keep only the extra names like run-crush (agents.tsx:33,276) <!-- longclaw:item=ck_d441caa9 -->
+- [ ] 21.3 #179 Nit: Rust and TS accept slightly different python interpreter names although the doc comment says they read argv the same way (protocol.rs:435, agents.tsx:249) <!-- longclaw:item=ck_4525eb06 -->
+- [ ] 21.4 #179 FYI: DeepSeek is left out of the agent table because it has no first-party CLI; add it only once one exists <!-- longclaw:item=ck_1cb08c42 -->
+- [ ] 21.5 #179 FYI: only the first non-flag argument is checked, so python -W ignore -m aider or node -r dotenv/config …/codex.js fall back to the hook's agent or the terminal glyph (agents.tsx agentOf) <!-- longclaw:item=ck_44c8ec50 -->
 
 ## Ticket References
 
@@ -4782,6 +4787,24 @@ changes:
 <!-- /longclaw:event -->
 
 <!-- longclaw:event
+id: evt_2d0579d0
+kind: update
+occurred_at: 2026-12-18T11:46:07.370Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6b05ecc8.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+19.1 done, 2026-12-18. One table, apps/desktop/src/agents.tsx: per agent an id, display name, command names, script names and a mark. agentOf matches the foreground's program by name, and past node, nodejs, bun or python[N.N] to the first non-flag argument, by its file name without .js/.mjs/.cjs/.ts/.py, so node …/bin/codex, node …/gemini.js and python3.12 …/bin/aider are named. The mark leads the terminal row, the header and the palette's Tabs row while something runs; the hook's agent is the fallback when the foreground names none; ›_ otherwise. Agent::of_command (terminal-host protocol.rs) looks past the same interpreters, so reports_on now names Codex and Gemini CLI under node. Marks are LongClaw's own line drawings in currentColor, the prototype's six stand-ins plus ten new, not vendor logos. Commands confirmed on this Mac (which): claude, codex (node script), grok, gemini (node script), agy. From the npm registry's bin field: opencode (opencode-ai), mcode (@minimax-ai/code), copilot (@github/copilot), amp (@ampcode/cli), qwen (@qwen-code/qwen-code), crush (@charmland/crush), droid (@factory/cli). From docs or install scripts: cursor-agent (cursor.com/install, which also links agent, left out as too common a word), aider (aider-chat pyproject scripts), goose (block/goose download_cli.sh), kiro-cli (kiro.dev/docs/cli). DeepSeek left out: it has no first-party CLI, only community ones.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
 id: evt_b5063d94
 kind: update
 occurred_at: 2026-12-18T11:48:40.674Z
@@ -4795,4 +4818,79 @@ changes:
     to: "true"
 -->
 ### Codex updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_574bd021
+kind: update
+occurred_at: 2026-12-18T11:52:26.200Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_eb643e77.added
+    to: "21.1 #179 Optional: goose (pressly/goose migrations), copilot (AWS Copilot CLI) and amp (Amp editor) are also common non-agent commands, so running them shows the agent's mark; keep, narrow or drop each and record why (apps/desktop/src/agents.tsx:145,159,189)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d58b2817
+kind: update
+occurred_at: 2026-12-18T11:52:26.242Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d441caa9.added
+    to: "21.2 #179 Nit: the scripts field repeats commands on every row but Crush, since agentOf already matches script names against commands; keep only the extra names like run-crush (agents.tsx:33,276)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_bb33b9f9
+kind: update
+occurred_at: 2026-12-18T11:52:26.286Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_4525eb06.added
+    to: "21.3 #179 Nit: Rust and TS accept slightly different python interpreter names although the doc comment says they read argv the same way (protocol.rs:435, agents.tsx:249)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f83f3fa4
+kind: update
+occurred_at: 2026-12-18T11:52:26.323Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1cb08c42.added
+    to: "21.4 #179 FYI: DeepSeek is left out of the agent table because it has no first-party CLI; add it only once one exists"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5990a1ef
+kind: update
+occurred_at: 2026-12-18T11:52:26.360Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_44c8ec50.added
+    to: "21.5 #179 FYI: only the first non-flag argument is checked, so python -W ignore -m aider or node -r dotenv/config …/codex.js fall back to the hook's agent or the terminal glyph (agents.tsx agentOf)"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
