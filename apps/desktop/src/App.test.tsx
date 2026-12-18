@@ -4615,6 +4615,170 @@ describe("the header filter (V0-15)", () => {
   });
 });
 
+describe("what was open: the record (LC-279b D7)", () => {
+  const project = {
+    id: "project-fixture",
+    name: "Fixture Project",
+    rootPath: "/tmp/LongClaw Fixture",
+    key: "LC",
+    theme: "indigo",
+    starred: false,
+    reachable: true,
+    order: 0,
+    labels: {},
+    properties: NO_PROPERTIES,
+  };
+
+  function row(key: string): TicketRow {
+    return {
+      state: "indexed",
+      key,
+      id: `id-${key}`,
+      title: `Ticket ${key}`,
+      status: "todo",
+      priority: "none",
+      labels: [],
+      createdAt: "2026-08-01T09:00:00Z",
+      updatedAt: "2026-08-01T09:00:00Z",
+      checkedCount: 0,
+      checklistCount: 0,
+      commentCount: 0,
+      attachmentCount: 0,
+      contentHash: `hash-${key}`,
+      relativePath: `.longclaw/tickets/${key}/ticket.md`,
+    };
+  }
+
+  function unreadable(key: string): TicketRow {
+    return {
+      state: "degraded",
+      key,
+      contentHash: `hash-${key}`,
+      relativePath: `.longclaw/tickets/${key}/ticket.md`,
+      byteLength: 12,
+      readOnly: false,
+      diagnostic: { code: "parse_failed", message: "no frontmatter" },
+    };
+  }
+
+  function detail(key: string): TicketDetail {
+    return {
+      key,
+      relativePath: `.longclaw/tickets/${key}/ticket.md`,
+      contentHash: `hash-${key}`,
+      byteLength: 300,
+      readOnly: false,
+      raw: "",
+      rawTruncated: false,
+      missingAttachments: [],
+      orphanAttachments: [],
+      missingReferences: [],
+      outsideReferences: [],
+      unopenableAttachments: [],
+      ticket: {
+        id: `id-${key}`,
+        key,
+        title: `Ticket ${key}`,
+        status: "todo",
+        priority: "none",
+        labels: [],
+        createdAt: "2026-08-01T09:00:00Z",
+        updatedAt: "2026-08-01T09:00:00Z",
+        description: "",
+        checklist: [],
+        attachments: [],
+        references: [],
+        activity: [],
+        historyIncomplete: false,
+        unknownKeys: [],
+        recordDiagnostics: [],
+      },
+    };
+  }
+
+  async function openBoard(tickets: TicketRow[]) {
+    vi.mocked(api.listProjects).mockResolvedValue([project]);
+    vi.mocked(api.openProject).mockResolvedValue({
+      project,
+      tickets,
+      generation: 1,
+      rebuiltInMs: 1,
+      sequence: 1,
+    });
+    vi.mocked(api.readTicket).mockImplementation(async (_project, key) =>
+      detail(key),
+    );
+    render(<App />);
+    await screen.findByRole("button", { name: "Board", pressed: true });
+  }
+
+  const card = (key: string) =>
+    document.querySelector<HTMLElement>(`[data-ticket-key="${key}"]`)!;
+  /** What the last document handed to `writePreferences` says was open. */
+  const recorded = () =>
+    (
+      devicePreferences.projectWorkspaces as
+        Record<string, { openTicketId?: string }> | undefined
+    )?.[project.id]?.openTicketId;
+
+  it("writes the open ticket's id as its panel opens, and clears it as it closes", async () => {
+    await openBoard([row("LC-1"), row("LC-2")]);
+
+    fireEvent.click(card("LC-2"));
+    await screen.findByRole("complementary", { name: "Ticket LC-2" });
+    await waitFor(() => expect(recorded()).toBe("id-LC-2"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Close ticket" }));
+    await waitFor(() =>
+      expect(devicePreferences.projectWorkspaces).toEqual({
+        [project.id]: {},
+      }),
+    );
+    expect(recorded()).toBeUndefined();
+  });
+
+  it("follows the panel from one ticket to the next", async () => {
+    await openBoard([row("LC-1"), row("LC-2")]);
+
+    fireEvent.click(card("LC-1"));
+    await screen.findByRole("complementary", { name: "Ticket LC-1" });
+    await waitFor(() => expect(recorded()).toBe("id-LC-1"));
+    fireEvent.click(card("LC-2"));
+    await screen.findByRole("complementary", { name: "Ticket LC-2" });
+
+    await waitFor(() => expect(recorded()).toBe("id-LC-2"));
+  });
+
+  it("never records a panel open on an unreadable ticket", async () => {
+    await openBoard([row("LC-1"), unreadable("LC-2")]);
+
+    fireEvent.click(card("LC-1"));
+    await waitFor(() => expect(recorded()).toBe("id-LC-1"));
+    fireEvent.click(card("LC-2"));
+    await screen.findByRole("complementary", { name: "Ticket LC-2" });
+
+    // The panel now open is not the one recorded, and it has no id to record.
+    await waitFor(() => expect(recorded()).toBeUndefined());
+  });
+
+  // The launch closes the panel on its way into the project (`loadProject`).
+  // That is not the person closing it, and must not wipe what 2.2 restores.
+  it("keeps the record through a launch", async () => {
+    devicePreferences = {
+      projectWorkspaces: { [project.id]: { openTicketId: "id-LC-1" } },
+    };
+    await relaunch();
+
+    await openBoard([row("LC-1")]);
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    await waitFor(() =>
+      expect(devicePreferences.projectWorkspaces).toEqual({
+        [project.id]: { openTicketId: "id-LC-1", view: "list" },
+      }),
+    );
+  });
+});
+
 describe("project-scoped workspace restoration (LC-49)", () => {
   const projectA = {
     id: "project-a",

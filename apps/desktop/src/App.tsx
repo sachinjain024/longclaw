@@ -636,10 +636,20 @@ export function App() {
   const updateWorkspace = useCallback(
     (patch: ProjectWorkspacePatch) => {
       if (!activeProjectId) return;
-      setProjectWorkspaces((current) => ({
-        ...current,
-        [activeProjectId]: { ...current[activeProjectId], ...patch },
-      }));
+      setProjectWorkspaces((current) => {
+        const previous = current[activeProjectId];
+        // A patch that changes nothing is no reason to write the document:
+        // every close clears `openTicketId`, and most closes had none.
+        const unchanged = Object.entries(patch).every(
+          ([field, value]) =>
+            previous?.[field as keyof ProjectWorkspace] === value,
+        );
+        if (unchanged) return current;
+        return {
+          ...current,
+          [activeProjectId]: { ...previous, ...patch },
+        };
+      });
     },
     [activeProjectId],
   );
@@ -960,19 +970,35 @@ export function App() {
       }
       setSelectedKey(key);
       setHeldConflict(undefined);
+      // What a restart reopens (LC-279b D7), by id so a renumber keeps it.
+      // Read from the store rather than `tickets`, so opening does not change
+      // identity with every snapshot. A degraded row has no id: a panel open
+      // on one is recorded as nothing open.
+      const row = useLongClawStore
+        .getState()
+        .tickets.find((ticket) => ticket.key === key);
+      updateWorkspace({
+        openTicketId: row?.state === "indexed" ? row.id : undefined,
+      });
       // Opening a ticket is the review that decays its acknowledgement.
       reviewTicket(key);
     },
-    [reviewTicket, selectTab],
+    [reviewTicket, selectTab, updateWorkspace],
   );
-  /** Closing returns focus to the card that opened the panel. */
+  /**
+   * Closing returns focus to the card that opened the panel, and clears what a
+   * restart would reopen. The launch's own close, in `loadProject`, runs
+   * before there is an active project, so `updateWorkspace` drops it and the
+   * record survives to be restored (LC-279b D7, D8).
+   */
   const closeTicket = useCallback(
     (key?: string) => {
       setSelectedKey(undefined);
       setHeldConflict(undefined);
+      updateWorkspace({ openTicketId: undefined });
       if (key) focusCard(key);
     },
-    [focusCard],
+    [focusCard, updateWorkspace],
   );
   /**
    * A panel that was docked beside a terminal closes when the window narrows

@@ -50,6 +50,13 @@ export type ProjectWorkspace = {
   view?: ViewMode;
   ordering?: OrderingMode;
   filterQuery?: string;
+  /**
+   * The ticket Board's panel was open on, by id rather than key so a renumber
+   * does not lose it (LC-279b D7). Never a degraded row's: it has no id.
+   */
+  openTicketId?: string;
+  /** The ticket docked beside a terminal, by id (LC-279b D7; terminals). */
+  dockedTicketId?: string;
 };
 export type ProjectWorkspacePatch = Partial<ProjectWorkspace>;
 
@@ -240,12 +247,23 @@ function adopt(stored: unknown): DevicePreferences {
       if (typeof fields.filterQuery === "string") {
         workspace.filterQuery = fields.filterQuery;
       }
+      if (isTicketId(fields.openTicketId)) {
+        workspace.openTicketId = fields.openTicketId;
+      }
+      if (isTicketId(fields.dockedTicketId)) {
+        workspace.dockedTicketId = fields.dockedTicketId;
+      }
       if (Object.keys(workspace).length > 0) {
         adopted.projectWorkspaces[projectId] = workspace;
       }
     }
   }
   return adopted;
+}
+
+/** An id is only worth keeping if it could name a ticket (LC-279b D7). */
+function isTicketId(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
 }
 
 /**

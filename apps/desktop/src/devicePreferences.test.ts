@@ -139,6 +139,26 @@ describe("a document is untrusted, wherever it came from", () => {
     });
   });
 
+  it("keeps what was open only as a non-empty string (LC-279b D7)", async () => {
+    disk = {
+      projectWorkspaces: {
+        open: { openTicketId: "id-1", dockedTicketId: "id-2" },
+        alone: { openTicketId: "id-3" },
+        empty: { view: "board", openTicketId: "", dockedTicketId: "" },
+        wrong: { openTicketId: 7, dockedTicketId: { id: "id-4" } },
+        nothing: { openTicketId: null, dockedTicketId: ["id-5"] },
+      },
+    };
+
+    await restoreDevicePreferences();
+
+    expect(readProjectWorkspaces()).toEqual({
+      open: { openTicketId: "id-1", dockedTicketId: "id-2" },
+      alone: { openTicketId: "id-3" },
+      empty: { view: "board" },
+    });
+  });
+
   it("treats a document that is not an object as no document at all", async () => {
     vi.mocked(api.readPreferences).mockResolvedValue([
       "light",
