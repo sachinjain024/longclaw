@@ -20,11 +20,14 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { useEffect, useImperativeHandle, type Ref } from "react";
+import { useCallback, useEffect, useImperativeHandle, type Ref } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import * as api from "./api";
-import { resetDevicePreferences } from "./devicePreferences";
+import {
+  resetDevicePreferences,
+  restoreDevicePreferences,
+} from "./devicePreferences";
 import { NO_PROPERTIES } from "./properties";
 import { resetMutations } from "./mutations";
 import { useLongClawStore } from "./state";
@@ -37,6 +40,7 @@ import type {
 } from "./types";
 import ipcContractJson from "../src-tauri/tests/fixtures/ipc-contract.json";
 import type * as TerminalHeaderModule from "./TerminalHeader";
+import type * as TerminalLifecycleModule from "./terminalLifecycle";
 import type * as TicketPanelModule from "./TicketPanel";
 import {
   TicketTerminalButton,
@@ -105,6 +109,33 @@ vi.mock("./TerminalPane", () => ({
     );
   },
 }));
+
+/**
+ * The lifecycle as it is, with its `selectTab` watched: a restore behind a
+ * terminal tab must set Board's panel without it (LC-279b 3.2, D8), since
+ * `selectTab()` is what takes the person off the terminal.
+ */
+const lifecycle = vi.hoisted(() => ({ selectTab: vi.fn() }));
+vi.mock("./terminalLifecycle", async (importOriginal) => {
+  const real = await importOriginal<typeof TerminalLifecycleModule>();
+  return {
+    ...real,
+    useTerminalLifecycle: (
+      input: Parameters<typeof real.useTerminalLifecycle>[0],
+    ) => {
+      const out = real.useTerminalLifecycle(input);
+      const { selectTab } = out.actions;
+      const watched = useCallback(
+        (id?: string) => {
+          lifecycle.selectTab(id);
+          selectTab(id);
+        },
+        [selectTab],
+      );
+      return { ...out, actions: { ...out.actions, selectTab: watched } };
+    },
+  };
+});
 
 /**
  * The header, with a stand-in for its ticket chip that docks LC-1 from any
@@ -3848,5 +3879,273 @@ describe("a restart puts back the terminal tab it was on (LC-279b 3.1, D9)", () 
     expect(pane.restart.get("t1 zsh")).toBeDefined();
     // Kept as it ended: nothing started in its place on the way back.
     expect(api.createTerminal).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * LC-279b 3.2 (spec D8, D9): a restart that brings back a terminal tab also
+ * brings back the panel Board had open under it. The restore waits for both
+ * the project's first snapshot and the terminal store's read, in either
+ * order, then sets Board's panel without `selectTab`, so the terminal stays
+ * showing and keeps focus. Whatever the person does first before the snapshot
+ * — a new terminal, a dialog of the terminals' own — cancels it and clears
+ * the record, as the palette and settings already do.
+ */
+describe("Board's panel behind a restored terminal tab (LC-279b 3.2, D8, D9)", () => {
+  /** The host, which kept t1 across the quit. */
+  let held: api.TerminalSummary[];
+  /** The preferences document, as the last write left it. */
+  let preferences: Record<string, unknown>;
+  const shell = (id: string, running = false): api.TerminalSummary => ({
+    id,
+    exited: false,
+    title: null,
+    cwd: "/tmp/Alpha",
+    command: `${id} zsh`,
+    running,
+    exitCode: null,
+    agent: null,
+  });
+  /** What the last launch left: Alpha on t1's tab. */
+  const stored: TerminalStoreDocument = {
+    version: 1,
+    projects: {
+      "project-1": {
+        selected: "t1",
+        terminals: [
+          {
+            id: "t1",
+            name: null,
+            ticket: null,
+            ticketName: null,
+            dead: false,
+            layout: { kind: "pane", id: "t1" },
+          },
+        ],
+      },
+    },
+  };
+  function deferred<T>() {
+    let resolve: (value: T) => void = () => {};
+    const promise = new Promise<T>((settle) => (resolve = settle));
+    return { promise, resolve };
+  }
+
+  beforeEach(async () => {
+    useLongClawStore.setState(useLongClawStore.getInitialState(), true);
+    held = [shell("t1")];
+    let made = 1;
+    preferences = {
+      activeProjectId: "project-1",
+      projectWorkspaces: { "project-1": { openTicketId: "id-LC-1" } },
+    };
+    vi.mocked(api.readPreferences).mockImplementation(async () => ({
+      ...preferences,
+    }));
+    vi.mocked(api.writePreferences).mockImplementation(async (document) => {
+      preferences = document as Record<string, unknown>;
+    });
+    resetDevicePreferences();
+    await restoreDevicePreferences();
+    withTicketLC1();
+    vi.mocked(api.readTerminalStore).mockResolvedValue(stored);
+    vi.mocked(api.listTerminals).mockImplementation(async () => held);
+    vi.mocked(api.createTerminal).mockImplementation(async () => {
+      made += 1;
+      held = [...held, shell(`t${made}`)];
+      return { id: `t${made}`, pid: made };
+    });
+  });
+
+  const column = () => screen.getByRole("navigation", { name: "Alpha" });
+  const tabOf = (name: string) =>
+    within(column()).getByRole("button", { name });
+  const boardShowing = () =>
+    within(column())
+      .getByRole("button", { name: "Board" })
+      .getAttribute("aria-current") === "page";
+  /** Board's panel on LC-1, mounted whether or not its tab is showing (a
+   *  hidden element has no accessible name to find it by). */
+  const panel = () =>
+    document.querySelector<HTMLElement>('aside[aria-label="Ticket LC-1"]');
+  const recorded = () =>
+    (
+      preferences.projectWorkspaces as
+        Record<string, { openTicketId?: string }> | undefined
+    )?.["project-1"]?.openTicketId;
+  /** Long enough for `App`'s 150ms coalescing to hand a write over. */
+  const settle = () =>
+    act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+
+  /** The snapshot, held back until the case answers it. */
+  function holdSnapshot() {
+    const answer = vi.mocked(api.openProject).getMockImplementation()!;
+    const gate = deferred<void>();
+    vi.mocked(api.openProject).mockImplementation(async (projectId) => {
+      await gate.promise;
+      return answer(projectId);
+    });
+    return () => act(async () => gate.resolve());
+  }
+  /** The store's read, held back until the case answers it. */
+  function holdStoreRead() {
+    const gate = deferred<void>();
+    vi.mocked(api.readTerminalStore).mockImplementation(async () => {
+      await gate.promise;
+      return stored;
+    });
+    return () => act(async () => gate.resolve());
+  }
+
+  /** t1 is showing, Board's panel is set behind it, and focus is the pane's. */
+  async function expectPanelBehindTerminal() {
+    await screen.findByRole("navigation", { name: "Alpha" });
+    const tab = await within(column()).findByRole(
+      "button",
+      { name: "t1 zsh" },
+      { timeout: 2500 },
+    );
+    await waitFor(() => expect(tab.getAttribute("aria-current")).toBe("page"));
+    await waitFor(() => expect(panel()).not.toBeNull());
+    await settle();
+    expect(boardShowing()).toBe(false);
+    expect(tab.getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("group", { name: "t1 zsh" }).dataset.active).toBe(
+      "true",
+    );
+    // Board's panel is mounted hidden, and does not take focus on open.
+    expect(panel()!.hidden).toBe(true);
+    expect(panel()!.dataset.focusOnOpen).toBe("false");
+    expect(panel()!.contains(document.activeElement)).toBe(false);
+    // Nothing moved the tab: the restore never called `selectTab`.
+    expect(lifecycle.selectTab).not.toHaveBeenCalled();
+    // The record stays: it is still what is open.
+    expect(recorded()).toBe("id-LC-1");
+
+    fireEvent.click(within(column()).getByRole("button", { name: "Board" }));
+    await waitFor(() => expect(boardShowing()).toBe(true));
+    const shown = screen.getByRole("complementary", { name: "Ticket LC-1" });
+    expect(shown.hidden).toBe(false);
+  }
+
+  it("sets Board's panel behind the restored tab, which keeps focus", async () => {
+    render(<App />);
+    await expectPanelBehindTerminal();
+  });
+
+  it.each([
+    ["the store read lands first", "store"],
+    // 9.50, 9.52: the store read lands after the first snapshot.
+    ["the store read lands after the snapshot", "snapshot"],
+  ])("waits for both when %s", async (_name, first) => {
+    const answerSnapshot = holdSnapshot();
+    const answerStore = holdStoreRead();
+    render(<App />);
+    await waitFor(() => expect(api.openProject).toHaveBeenCalled());
+    await waitFor(() => expect(api.readTerminalStore).toHaveBeenCalled());
+
+    if (first === "store") {
+      await answerStore();
+      await settle();
+      // The tab is back, and nothing is opened before the rows arrive.
+      expect(panel()).toBeNull();
+      await answerSnapshot();
+    } else {
+      await answerSnapshot();
+      await waitFor(() =>
+        expect(useLongClawStore.getState().generation).toBe(1),
+      );
+      await settle();
+      // The rows are here, but which tab shows is not known yet.
+      expect(panel()).toBeNull();
+      await answerStore();
+    }
+
+    await expectPanelBehindTerminal();
+  });
+
+  it("is cancelled by a new terminal before the snapshot, and clears the record (9.48)", async () => {
+    const answerSnapshot = holdSnapshot();
+    render(<App />);
+    const tab = await within(
+      await screen.findByRole("navigation", { name: "Alpha" }),
+    ).findByRole("button", { name: "t1 zsh" }, { timeout: 2500 });
+    await waitFor(() => expect(tab.getAttribute("aria-current")).toBe("page"));
+    await act(async () => {});
+
+    fireEvent.keyDown(document, { key: "t", metaKey: true });
+    await waitFor(() =>
+      expect(tabOf("t2 zsh").getAttribute("aria-current")).toBe("page"),
+    );
+    await answerSnapshot();
+    await waitFor(() => expect(useLongClawStore.getState().generation).toBe(1));
+    await settle();
+
+    expect(panel()).toBeNull();
+    expect(tabOf("t2 zsh").getAttribute("aria-current")).toBe("page");
+    await waitFor(() => expect(recorded()).toBeUndefined());
+  });
+
+  it.each([
+    [
+      "⌥⌘Q's warning (9.51)",
+      { key: "œ", code: "KeyQ", metaKey: true, altKey: true },
+      "Quit and stop all terminals?",
+    ],
+    ["⌘W's warning (9.51)", { key: "w", metaKey: true }, "Close “t1 zsh”?"],
+  ])(
+    "is cancelled by %s before the snapshot, and clears the record",
+    async (_name, chord, dialogName) => {
+      held = [shell("t1", true)];
+      const answerSnapshot = holdSnapshot();
+      render(<App />);
+      // Running, so its name says so.
+      const tab = await within(
+        await screen.findByRole("navigation", { name: "Alpha" }),
+      ).findByRole("button", { name: /^t1 zsh/ }, { timeout: 2500 });
+      await waitFor(() =>
+        expect(tab.getAttribute("aria-current")).toBe("page"),
+      );
+      // The host has said what runs, which is what the warnings list.
+      await waitFor(() => expect(api.listTerminals).toHaveBeenCalled());
+      await act(async () => {});
+
+      fireEvent.keyDown(document, chord);
+      const dialog = await screen.findByRole("dialog", { name: dialogName });
+      await answerSnapshot();
+      await waitFor(() =>
+        expect(useLongClawStore.getState().generation).toBe(1),
+      );
+      await settle();
+
+      expect(panel()).toBeNull();
+      expect(dialog.isConnected).toBe(true);
+      await waitFor(() => expect(recorded()).toBeUndefined());
+    },
+  );
+
+  it("is cancelled by Restart Terminals' warning before the snapshot, and clears the record (9.51)", async () => {
+    const handoverFailed = (
+      ipcContractJson as unknown as {
+        terminalErrors: { handoverFailed: AppError };
+      }
+    ).terminalErrors.handoverFailed;
+    vi.mocked(api.listTerminals).mockRejectedValue(handoverFailed);
+    const answerSnapshot = holdSnapshot();
+    render(<App />);
+    const notice = await screen.findByRole(
+      "button",
+      { name: "Restart Terminals" },
+      { timeout: 2500 },
+    );
+    fireEvent.click(notice);
+    const dialog = await screen.findByRole("dialog");
+    await answerSnapshot();
+    await waitFor(() => expect(useLongClawStore.getState().generation).toBe(1));
+    await settle();
+
+    expect(panel()).toBeNull();
+    expect(dialog.isConnected).toBe(true);
+    await waitFor(() => expect(recorded()).toBeUndefined());
   });
 });

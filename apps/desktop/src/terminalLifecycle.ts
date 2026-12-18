@@ -1634,6 +1634,10 @@ export function useTerminalLifecycle({
       handoverFailed,
       /** _Restart Terminals_' warning, while it is up. */
       restartingHost,
+      /** Whether the store has been read, or failed to be: until then the
+       *  tab each project was on is not known (LC-279b 3.2, D9). Never set
+       *  in a build without terminals, which does not read it. */
+      storeRead: storeLoaded,
     },
     /** What is known of each shell beyond the host's list (4.1, 4.2). */
     shells: {
