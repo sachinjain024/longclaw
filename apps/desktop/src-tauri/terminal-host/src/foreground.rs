@@ -1,9 +1,10 @@
 //! What a terminal is running now (LC-291a 3.3; spec § The host, "reports the
 //! foreground process, its working folder and title").
 //!
-//! A terminal's automatic name is `{dir} · {command}` (copy deck
-//! `term.name.auto`): the folder and command line of the process in the PTY's
-//! foreground, which is the shell itself while it waits at a prompt. Nothing is
+//! A terminal's automatic name is `{command}` (copy deck `term.name.auto`):
+//! the command line of the process in the PTY's foreground, which is the
+//! shell itself while it waits at a prompt; its folder is reported too, and
+//! names a terminal only when there is no command. Nothing is
 //! injected into the user's shell rc files to learn either (spec § Shell and
 //! environment): the foreground process group comes from the PTY, its folder
 //! from `proc_pidinfo` and its command line from the kernel's copy of its

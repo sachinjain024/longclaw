@@ -262,8 +262,8 @@ pub struct AgentHooks {
 impl AgentHooks {
     /// The installer for this user and this copy of the app: the hook points
     /// at the `longclaw` beside the running binary, so it follows the app
-    /// when the app moves or updates. A debug build points it at nothing
-    /// unless [`DEV_HOOKS_ENV`] is `1` ([`hook_target`]).
+    /// when the app moves or updates. A debug build points it at its own
+    /// `longclaw` too, unless [`DEV_HOOKS_ENV`] is `0` ([`hook_target`]).
     pub fn for_this_app(app_data_dir: &Path) -> Self {
         let beside = std::env::current_exe()
             .ok()
@@ -390,23 +390,23 @@ impl AgentHooks {
 
 const SWITCHES_ACTION: &str = "Saving the agents' switches";
 
-/// Set to `1` to let a debug build install its hooks (10.4).
+/// Set to `0` to keep a debug build from installing its hooks (19.2).
 pub const DEV_HOOKS_ENV: &str = "LONGCLAW_DEV_AGENT_HOOKS";
 
 /// The `longclaw` the hooks point at, given the one beside the running
-/// binary (10.4). A debug build — `npm run dev`, from any worktree — runs
-/// against the developer's real home, so pointing the hooks at its
-/// `target/debug/longclaw` would hand every agent the developer runs, inside
-/// LongClaw or not, to a binary that goes when the worktree does, and every
-/// worktree launched would take them from the installed app in turn. So it
-/// points them at nothing — it adds no hook and moves none, though a switch
-/// turned off still removes — unless `opt_in` is `1`.
+/// binary. A debug build — `npm run dev`, from any worktree — installs them
+/// as a release build does (19.2, reversing 10.4's default), pointed at its
+/// own `target/debug/longclaw`, so the statuses can be seen while developing.
+/// Those hooks go stale when the worktree goes, until the next launch of any
+/// copy points them at its own. `opt_out` set to `0` points them at nothing:
+/// the build adds no hook and moves none, though a switch turned off still
+/// removes.
 fn hook_target(
     beside: Option<PathBuf>,
     debug_build: bool,
-    opt_in: Option<&OsStr>,
+    opt_out: Option<&OsStr>,
 ) -> Option<PathBuf> {
-    if debug_build && opt_in != Some(OsStr::new("1")) {
+    if debug_build && opt_out == Some(OsStr::new("0")) {
         return None;
     }
     beside
@@ -1387,26 +1387,29 @@ mod tests {
     }
 
     #[test]
-    fn a_debug_build_points_hooks_at_nothing_unless_asked_to() {
+    fn a_debug_build_installs_hooks_unless_told_not_to() {
         let beside = || Some(PathBuf::from("/w/target/debug/longclaw"));
-        // `npm run dev` would otherwise hook the developer's real agents to
-        // a worktree's binary (10.4).
-        assert_eq!(hook_target(beside(), true, None), None);
-        assert_eq!(hook_target(beside(), true, Some(OsStr::new("0"))), None);
-        assert_eq!(hook_target(beside(), true, Some(OsStr::new(""))), None);
+        // `npm run dev` installs them by default (19.2); `0` opts out.
+        assert_eq!(hook_target(beside(), true, None), beside());
+        assert_eq!(hook_target(beside(), true, Some(OsStr::new(""))), beside());
         assert_eq!(hook_target(beside(), true, Some(OsStr::new("1"))), beside());
-        // A release build always points at its own.
+        assert_eq!(hook_target(beside(), true, Some(OsStr::new("0"))), None);
+        // A release build always points at its own; `0` means nothing there.
         assert_eq!(hook_target(beside(), false, None), beside());
+        assert_eq!(
+            hook_target(beside(), false, Some(OsStr::new("0"))),
+            beside()
+        );
         assert_eq!(hook_target(None, false, None), None);
-        assert_eq!(hook_target(None, true, Some(OsStr::new("1"))), None);
+        assert_eq!(hook_target(None, true, None), None);
     }
 
     #[test]
-    fn a_debug_build_leaves_a_release_copys_hook_where_it_is() {
+    fn an_opted_out_debug_build_leaves_a_release_copys_hook_where_it_is() {
         let f = fixture(&[".claude"]);
         f.hooks(LONGCLAW).check();
         let before = f.text(".claude/settings.json");
-        // What a debug build without the opt-in is given.
+        // What a debug build opted out with `0` is given.
         AgentHooks::new(Some(f.home.clone()), None, &f.data).check();
         assert_eq!(f.text(".claude/settings.json"), before);
     }

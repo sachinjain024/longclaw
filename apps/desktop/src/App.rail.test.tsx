@@ -1452,7 +1452,7 @@ describe("naming and arranging terminals (LC-291a 3.3)", () => {
   const names = (column: HTMLElement) =>
     [...column.querySelectorAll(".terminal-row")].map((row) => row.textContent);
 
-  it("names a terminal for its folder and command, and follows them", async () => {
+  it("names a terminal for its command alone, and follows it", async () => {
     summaries = [
       {
         id: "t1",
@@ -1466,14 +1466,13 @@ describe("naming and arranging terminals (LC-291a 3.3)", () => {
       },
     ];
     const column = await openTerminals(1);
-    await waitFor(() => expect(names(column)).toEqual(["›_Bravo · zsh"]));
-    expect(screen.getByRole("group", { name: "Bravo · zsh" })).toBeTruthy();
+    await waitFor(() => expect(names(column)).toEqual(["›_zsh"]));
+    expect(screen.getByRole("group", { name: "zsh" })).toBeTruthy();
 
     summaries = [{ ...summaries[0], command: "npm run dev" }];
-    await waitFor(
-      () => expect(names(column)).toEqual(["›_Bravo · npm run dev"]),
-      { timeout: 2500 },
-    );
+    await waitFor(() => expect(names(column)).toEqual(["›_npm run dev"]), {
+      timeout: 2500,
+    });
   });
 
   it("keeps a name given it, whatever the shell does next", async () => {
@@ -1491,7 +1490,7 @@ describe("naming and arranging terminals (LC-291a 3.3)", () => {
     ];
     const column = await openTerminals(1);
     const row = await within(column).findByRole("button", {
-      name: "Bravo · zsh",
+      name: "zsh",
     });
     fireEvent.doubleClick(row);
     const field = within(column).getByRole("textbox", {
@@ -2017,7 +2016,7 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
   const summary = (
     id: string,
     running = false,
-    command = "zsh",
+    command = `${id} zsh`, // its own, so the names (19.3: the command alone) differ
   ): api.TerminalSummary => ({
     id,
     exited: false,
@@ -2058,7 +2057,7 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
       () =>
         expect(
           [...column.querySelectorAll(".terminal-row")].every((row) =>
-            row.textContent?.endsWith("· zsh"),
+            row.textContent?.endsWith(" zsh"),
           ),
         ).toBe(true),
       { timeout: 2500 },
@@ -2074,7 +2073,7 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
     const column = await openTerminals(2);
     // Creating selects: t2 is open. Open t1, the first of two.
     fireEvent.click(
-      await within(column).findByRole("button", { name: "t1 · zsh" }),
+      await within(column).findByRole("button", { name: "t1 zsh" }),
     );
     fireEvent.keyDown(document, { key: "w", metaKey: true });
     await waitFor(() => expect(rows(column)).toBe(1));
@@ -2082,7 +2081,7 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(
       within(column)
-        .getByRole("button", { name: "t2 · zsh" })
+        .getByRole("button", { name: "t2 zsh" })
         .getAttribute("aria-current"),
     ).toBe("page");
 
@@ -2094,7 +2093,7 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
   it("hands focus to the tab a close leaves open: a pane, then Board", async () => {
     const column = await openTerminals(2);
     fireEvent.click(
-      await within(column).findByRole("button", { name: "t1 · zsh" }),
+      await within(column).findByRole("button", { name: "t1 zsh" }),
     );
     pane.focus.mockClear();
     fireEvent.keyDown(document, { key: "w", metaKey: true });
@@ -2153,12 +2152,12 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
 
   it("asks before stopping what runs, and Cancel keeps it", async () => {
     const column = await openTerminals(1);
-    await within(column).findByRole("button", { name: "t1 · zsh" });
+    await within(column).findByRole("button", { name: "t1 zsh" });
     // A job behind the prompt: the shell is in front, and it still counts.
     summaries = [summary("t1", true)];
     fireEvent.keyDown(document, { key: "w", metaKey: true });
     const dialog = await screen.findByRole("dialog", {
-      name: "Close “t1 · zsh”?",
+      name: "Close “t1 zsh”?",
     });
     expect(dialog.textContent).toContain(
       "A process is still running here. Closing stops it.",
@@ -2171,7 +2170,7 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
     fireEvent.keyDown(document, { key: "w", metaKey: true });
     fireEvent.click(
       within(
-        await screen.findByRole("dialog", { name: "Close “t1 · zsh”?" }),
+        await screen.findByRole("dialog", { name: "Close “t1 zsh”?" }),
       ).getByRole("button", { name: "Cancel" }),
     );
 
@@ -2181,7 +2180,7 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
       ) as HTMLElement,
     );
     const again = await screen.findByRole("dialog", {
-      name: "Close “t1 · zsh”?",
+      name: "Close “t1 zsh”?",
     });
     fireEvent.click(within(again).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(rows(column)).toBe(0));
@@ -2191,9 +2190,9 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
   it("closes a row's terminal from its menu", async () => {
     const column = await openTerminals(2);
     fireEvent.contextMenu(
-      await within(column).findByRole("button", { name: "t1 · zsh" }),
+      await within(column).findByRole("button", { name: "t1 zsh" }),
     );
-    const menu = await screen.findByRole("menu", { name: "t1 · zsh actions" });
+    const menu = await screen.findByRole("menu", { name: "t1 zsh actions" });
     fireEvent.click(
       within(menu).getByRole("menuitem", { name: /Close Terminal/ }),
     );
@@ -2202,7 +2201,7 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
     // t2 was open, and stays open.
     expect(
       within(column)
-        .getByRole("button", { name: "t2 · zsh" })
+        .getByRole("button", { name: "t2 zsh" })
         .getAttribute("aria-current"),
     ).toBe("page");
   });
@@ -2244,10 +2243,10 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
     // Named as the sidebar names them, across every project; an automatic
     // name already says its command.
     expect(items).toEqual([
-      "t1 · claude",
-      "x0 · npm run dev",
-      "x1 · npm run dev",
-      "x2 · npm run dev",
+      "claude",
+      "npm run dev",
+      "npm run dev",
+      "npm run dev",
       "and 2 more",
     ]);
     expect(dialog.textContent).toContain(
@@ -2355,7 +2354,7 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
       await waitFor(() => expect(panes()).toHaveLength(1));
       expect(api.closeTerminal).toHaveBeenCalledExactlyOnceWith("t2");
       expect(rows(column)).toBe(1);
-      expect(panes()[0].getAttribute("aria-label")).toBe("t1 · zsh");
+      expect(panes()[0].getAttribute("aria-label")).toBe("t1 zsh");
       expect(close.getAttribute("title")).toBe("Close Terminal ⌘W");
 
       fireEvent.keyDown(document, { key: "w", metaKey: true });
@@ -2664,9 +2663,7 @@ describe("starting a terminal from a ticket (LC-291a 3.7)", () => {
     fireEvent.click(within(column).getByRole("button", { name: "scratch" }));
     await rename("scratch", "");
     await within(column).findByRole("button", { name: "LC-1 · Keep me" });
-    expect(
-      within(column).queryByRole("button", { name: "longclaw · zsh" }),
-    ).toBeNull();
+    expect(within(column).queryByRole("button", { name: "zsh" })).toBeNull();
   });
 
   it("names two starts in flight for one ticket apart", async () => {
@@ -2748,7 +2745,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     exited: false,
     title: null,
     cwd: `/tmp/${id}`,
-    command: "zsh",
+    command: `${id} zsh`, // its own, so the names (19.3: the command alone) differ
     running: false,
     exitCode: null,
     agent: null,
@@ -2788,7 +2785,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       () =>
         expect(
           [...column.querySelectorAll(".terminal-row")].every((row) =>
-            row.textContent?.includes("· zsh"),
+            row.textContent?.includes(" zsh"),
           ),
         ).toBe(true),
       { timeout: 2500 },
@@ -2804,7 +2801,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     end("t1", 3);
     const row = await within(column).findByRole(
       "button",
-      { name: `t1 · zsh, ${LONG_3}` },
+      { name: `t1 zsh, ${LONG_3}` },
       { timeout: 2500 },
     );
     expect(row.classList.contains("exited")).toBe(true);
@@ -2815,7 +2812,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     await waitFor(() =>
       expect(document.querySelector(".term-state")?.textContent).toBe(LONG_3),
     );
-    const idle = within(column).getByRole("button", { name: "t2 · zsh" });
+    const idle = within(column).getByRole("button", { name: "t2 zsh" });
     expect(idle.classList.contains("exited")).toBe(false);
     expect(idle.querySelector(".tab-exit")).toBeNull();
   });
@@ -2825,7 +2822,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     end("t1", null);
     const row = await within(column).findByRole(
       "button",
-      { name: "t1 · zsh, The shell exited. Press Return to start a new one." },
+      { name: "t1 zsh, The shell exited. Press Return to start a new one." },
       { timeout: 2500 },
     );
     expect(row.querySelector(".tab-exit")?.textContent).toBe("exited");
@@ -2836,7 +2833,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     summaries = [summary("t1", { running: true, command: "npm run dev" })];
     await within(column).findByRole(
       "button",
-      { name: "t1 · npm run dev, npm run dev is running" },
+      { name: "npm run dev, npm run dev is running" },
       { timeout: 2500 },
     );
   });
@@ -2844,9 +2841,9 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
   it("offers Restart Shell on an ended shell's row, and only there", async () => {
     const column = await openTerminals(2);
     fireEvent.contextMenu(
-      within(column).getByRole("button", { name: "t2 · zsh" }),
+      within(column).getByRole("button", { name: "t2 zsh" }),
     );
-    const live = await screen.findByRole("menu", { name: "t2 · zsh actions" });
+    const live = await screen.findByRole("menu", { name: "t2 zsh actions" });
     expect(
       within(live).queryByRole("menuitem", { name: "Restart Shell" }),
     ).toBeNull();
@@ -2855,11 +2852,11 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     end("t1", 0);
     const row = await within(column).findByRole(
       "button",
-      { name: /^t1 · zsh, The shell exited/ },
+      { name: /^t1 zsh, The shell exited/ },
       { timeout: 2500 },
     );
     fireEvent.contextMenu(row);
-    const menu = await screen.findByRole("menu", { name: "t1 · zsh actions" });
+    const menu = await screen.findByRole("menu", { name: "t1 zsh actions" });
     expect(
       within(menu)
         .getAllByRole("menuitem")
@@ -2896,7 +2893,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     // t2 was the open tab, and stays it.
     expect(
       within(column)
-        .getByRole("button", { name: "t2 · zsh" })
+        .getByRole("button", { name: "t2 zsh" })
         .getAttribute("aria-current"),
     ).toBe("page");
     // The menu's row is gone: focus goes to the row in its place.
@@ -2911,7 +2908,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
   it("restarts on Return in the ended pane, and keeps the name given it", async () => {
     const column = await openTerminals(1);
     fireEvent.doubleClick(
-      within(column).getByRole("button", { name: "t1 · zsh" }),
+      within(column).getByRole("button", { name: "t1 zsh" }),
     );
     const field = within(column).getByRole("textbox", {
       name: "Terminal name",
@@ -2955,12 +2952,12 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
   async function restartFromMenu(column: HTMLElement) {
     const row = await within(column).findByRole(
       "button",
-      { name: /^t1 · zsh, The shell exited/ },
+      { name: /^t1 zsh, The shell exited/ },
       { timeout: 2500 },
     );
     row.focus();
     fireEvent.contextMenu(row);
-    const menu = await screen.findByRole("menu", { name: "t1 · zsh actions" });
+    const menu = await screen.findByRole("menu", { name: "t1 zsh actions" });
     fireEvent.click(
       within(menu).getByRole("menuitem", { name: "Restart Shell" }),
     );
@@ -2968,16 +2965,16 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
 
   it("leaves nothing pending when a restart is refused: a later close moves no focus", async () => {
     const column = await openTerminals(2);
-    fireEvent.click(within(column).getByRole("button", { name: "t1 · zsh" }));
+    fireEvent.click(within(column).getByRole("button", { name: "t1 zsh" }));
     end("t1", 0);
     await within(column).findByRole(
       "button",
-      { name: /^t1 · zsh, The shell exited/ },
+      { name: /^t1 zsh, The shell exited/ },
       { timeout: 2500 },
     );
     // Return pressed as the folder goes, in the same batch: once the app has
     // drawn the loss the shell is dead and has no restart to call (3.9).
-    const restart = pane.restart.get("t1 · zsh");
+    const restart = pane.restart.get("t1 zsh");
     act(() => {
       useLongClawStore.setState((state) => ({
         projects: state.projects.map((one) =>
@@ -3003,7 +3000,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
 
   it("says why a restart failed, keeps the ended row, and leaves nothing pending", async () => {
     const column = await openTerminals(2);
-    fireEvent.click(within(column).getByRole("button", { name: "t1 · zsh" }));
+    fireEvent.click(within(column).getByRole("button", { name: "t1 zsh" }));
     end("t1", 1);
     vi.mocked(api.createTerminal).mockRejectedValueOnce(
       new Error("Shell unavailable"),
@@ -3013,7 +3010,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     expect(api.closeTerminal).not.toHaveBeenCalled();
     expect(
       within(column)
-        .getByRole("button", { name: /^t1 · zsh, The shell exited/ })
+        .getByRole("button", { name: /^t1 zsh, The shell exited/ })
         .classList.contains("exited"),
     ).toBe(true);
 
@@ -3029,7 +3026,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     end("t1", 0);
     await within(column).findByRole(
       "button",
-      { name: /^t1 · zsh, The shell exited/ },
+      { name: /^t1 zsh, The shell exited/ },
       { timeout: 2500 },
     );
     let answer: (created: api.CreatedTerminal) => void = () => {};
@@ -3037,7 +3034,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       () => new Promise((resolve) => (answer = resolve)),
     );
     act(() => {
-      void pane.restart.get("t1 · zsh")?.();
+      void pane.restart.get("t1 zsh")?.();
     });
     // ⌘W on the ended shell closes it without asking, mid-restart.
     fireEvent.keyDown(document, { key: "w", metaKey: true });
@@ -3057,11 +3054,11 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     end("t2", 0);
     await within(column).findByRole(
       "button",
-      { name: /^t2 · zsh, The shell exited/ },
+      { name: /^t2 zsh, The shell exited/ },
       { timeout: 2500 },
     );
     act(() => {
-      void pane.restart.get("t2 · zsh")?.();
+      void pane.restart.get("t2 zsh")?.();
     });
     await waitFor(() =>
       expect(
@@ -3076,11 +3073,11 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     end("t1", 0);
     await within(column).findByRole(
       "button",
-      { name: /^t1 · zsh, The shell exited/ },
+      { name: /^t1 zsh, The shell exited/ },
       { timeout: 2500 },
     );
     // The pane's Return, as the render before the close handed it out.
-    const restart = pane.restart.get("t1 · zsh");
+    const restart = pane.restart.get("t1 zsh");
     fireEvent.keyDown(document, { key: "w", metaKey: true });
     await waitFor(() =>
       expect(column.querySelectorAll(".terminal-row")).toHaveLength(0),
@@ -3097,7 +3094,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     end("t1", 0);
     await within(column).findByRole(
       "button",
-      { name: /^t1 · zsh, The shell exited/ },
+      { name: /^t1 zsh, The shell exited/ },
       { timeout: 2500 },
     );
     vi.mocked(api.closeTerminal).mockImplementationOnce(
@@ -3106,7 +3103,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
     fireEvent.keyDown(document, { key: "w", metaKey: true });
     await waitFor(() => expect(api.closeTerminal).toHaveBeenCalledWith("t1"));
     act(() => {
-      void pane.restart.get("t1 · zsh")?.();
+      void pane.restart.get("t1 zsh")?.();
     });
     expect(api.createTerminal).toHaveBeenCalledTimes(1);
   });
@@ -3185,10 +3182,10 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       loseFolder();
       await screen.findByText("Folder not found");
       expect(
-        within(column).getByRole("button", { name: "t1 · zsh" }),
+        within(column).getByRole("button", { name: "t1 zsh" }),
       ).toBeTruthy();
-      fireEvent.click(within(column).getByRole("button", { name: "t1 · zsh" }));
-      expect(screen.getByRole("group", { name: "t1 · zsh" })).toBeTruthy();
+      fireEvent.click(within(column).getByRole("button", { name: "t1 zsh" }));
+      expect(screen.getByRole("group", { name: "t1 zsh" })).toBeTruthy();
       expect(
         within(column)
           .getByRole("button", {
@@ -3205,7 +3202,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
 
     it("makes a shell that ends meanwhile dead: no Return, no Restart Shell, a banner that closes it", async () => {
       const column = await openTerminals(2);
-      fireEvent.click(within(column).getByRole("button", { name: "t1 · zsh" }));
+      fireEvent.click(within(column).getByRole("button", { name: "t1 zsh" }));
       // The status region is on the page, empty, before the shell dies, so
       // the banner put into it is announced.
       const region = document.querySelector(
@@ -3217,18 +3214,18 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       end("t1", 3);
       const row = await within(column).findByRole(
         "button",
-        { name: `t1 · zsh, ${DEAD_3}` },
+        { name: `t1 zsh, ${DEAD_3}` },
         { timeout: 2500 },
       );
       expect(row.classList.contains("exited")).toBe(true);
       expect(row.querySelector(".tab-exit")?.textContent).toBe("exited 3");
       expect(row.getAttribute("title")).toBe(DEAD_3);
       expect(document.querySelector(".term-state")?.textContent).toBe(DEAD_3);
-      expect(pane.restart.get("t1 · zsh")).toBeUndefined();
+      expect(pane.restart.get("t1 zsh")).toBeUndefined();
 
       fireEvent.contextMenu(row);
       const menu = await screen.findByRole("menu", {
-        name: "t1 · zsh actions",
+        name: "t1 zsh actions",
       });
       expect(
         within(menu)
@@ -3300,7 +3297,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       end("t1", 3);
       await within(column).findByRole(
         "button",
-        { name: `t1 · zsh, ${DEAD_3}` },
+        { name: `t1 zsh, ${DEAD_3}` },
         { timeout: 2500 },
       );
       act(() =>
@@ -3310,9 +3307,9 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       );
       await screen.findByRole("button", { name: "New terminal" });
       expect(
-        within(column).getByRole("button", { name: `t1 · zsh, ${DEAD_3}` }),
+        within(column).getByRole("button", { name: `t1 zsh, ${DEAD_3}` }),
       ).toBeTruthy();
-      expect(pane.restart.get("t1 · zsh")).toBeUndefined();
+      expect(pane.restart.get("t1 zsh")).toBeUndefined();
       // A new terminal opens as usual, in the project's root as the host
       // now has it.
       fireEvent.keyDown(document, { key: "t", metaKey: true });
@@ -3351,7 +3348,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       );
       await within(column).findByRole(
         "button",
-        { name: /^t3 · zsh, The shell exited/ },
+        { name: /^t3 zsh, The shell exited/ },
         { timeout: 2500 },
       );
       const dialog = await removeFromSettings();
@@ -3365,7 +3362,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
         within(dialog)
           .getAllByRole("listitem")
           .map((item) => item.textContent),
-      ).toEqual(["t1 · zsh", "t2 · npm run dev"]);
+      ).toEqual(["t1 zsh", "npm run dev"]);
 
       fireEvent.click(
         within(dialog).getByRole("button", { name: "Remove from app" }),
@@ -3396,7 +3393,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       end("t1", 0);
       await within(column).findByRole(
         "button",
-        { name: /^t1 · zsh, The shell exited/ },
+        { name: /^t1 zsh, The shell exited/ },
         { timeout: 2500 },
       );
       const dialog = await removeFromSettings();
@@ -3407,7 +3404,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       // Return in the ended pane while the removal is still out: t2 takes
       // t1's row, and t1 is closed by the restart.
       act(() => {
-        void pane.restart.get("t1 · zsh")?.();
+        void pane.restart.get("t1 zsh")?.();
       });
       await waitFor(() =>
         expect(
@@ -3434,7 +3431,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       end("t1", 0);
       await within(column).findByRole(
         "button",
-        { name: /^t1 · zsh, The shell exited/ },
+        { name: /^t1 zsh, The shell exited/ },
         { timeout: 2500 },
       );
       let started: (created: api.CreatedTerminal) => void = () => {};
@@ -3447,7 +3444,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
       );
       await waitFor(() => expect(api.removeProject).toHaveBeenCalled());
       act(() => {
-        void pane.restart.get("t1 · zsh")?.();
+        void pane.restart.get("t1 zsh")?.();
       });
       await waitFor(() => expect(api.createTerminal).toHaveBeenCalledTimes(2));
       // Both answers in one batch: the restart swaps t9 in, and the removal
@@ -3509,7 +3506,7 @@ describe("an ended shell's row, header and restart (LC-291a 3.8)", () => {
         within(dialog)
           .getAllByRole("listitem")
           .map((item) => item.textContent),
-      ).toEqual(["t1 · zsh"]);
+      ).toEqual(["t1 zsh"]);
       fireEvent.click(
         within(dialog).getByRole("button", { name: "Remove from app" }),
       );
@@ -3525,7 +3522,7 @@ describe("an agent's status, the rail's count and live.needs (LC-291a 6.2)", () 
     exited: false,
     title: null,
     cwd: `/tmp/${id}`,
-    command: "zsh",
+    command: `${id} zsh`, // its own, so the names (19.3: the command alone) differ
     running: false,
     exitCode: null,
     agent: null,
@@ -3559,7 +3556,7 @@ describe("an agent's status, the rail's count and live.needs (LC-291a 6.2)", () 
     }
     await within(column).findByRole(
       "button",
-      { name: `t${count} · zsh` },
+      { name: `t${count} zsh` },
       { timeout: 2500 },
     );
     return { rail, column };
@@ -3570,7 +3567,7 @@ describe("an agent's status, the rail's count and live.needs (LC-291a 6.2)", () 
     report("t1", { agent: "claude", status: "needsYou" });
     const row = await within(column).findByRole(
       "button",
-      { name: "t1 · zsh, Claude Code needs your input" },
+      { name: "t1 zsh, Claude Code needs your input" },
       { timeout: 2500 },
     );
     expect(row.classList.contains("needs")).toBe(true);
@@ -3581,7 +3578,7 @@ describe("an agent's status, the rail's count and live.needs (LC-291a 6.2)", () 
     });
     expect(tile.querySelector(".rail-badge")?.textContent).toBe("1");
     const said = await screen.findByText(
-      "t1 · zsh: Claude Code needs your input",
+      "t1 zsh: Claude Code needs your input",
     );
     expect(said.closest("[aria-live='polite']")).not.toBeNull();
 
@@ -3589,7 +3586,7 @@ describe("an agent's status, the rail's count and live.needs (LC-291a 6.2)", () 
     report("t1", { agent: "claude", status: "working" });
     const working = await within(column).findByRole(
       "button",
-      { name: "t1 · zsh, Claude Code is working" },
+      { name: "t1 zsh, Claude Code is working" },
       { timeout: 2500 },
     );
     expect(working.classList.contains("needs")).toBe(false);
@@ -3606,7 +3603,7 @@ describe("an agent's status, the rail's count and live.needs (LC-291a 6.2)", () 
     report("t1", { agent: "codex", status: "done" });
     await within(column).findByRole(
       "button",
-      { name: "t1 · zsh, Codex is done" },
+      { name: "t1 zsh, Codex is done" },
       { timeout: 2500 },
     );
     const header = document.querySelector(".terminal-header")!;
@@ -3618,7 +3615,7 @@ describe("an agent's status, the rail's count and live.needs (LC-291a 6.2)", () 
     summaries = summaries.map((one) => ({ ...one, running: false }));
     await within(column).findByRole(
       "button",
-      { name: "t1 · zsh" },
+      { name: "t1 zsh" },
       { timeout: 2500 },
     );
     expect(header.querySelector(".term-mark")).toBeNull();

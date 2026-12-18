@@ -640,8 +640,9 @@ export async function invoke<T>(
       harness.quitAndStop = (harness.quitAndStop ?? 0) + 1;
       return undefined as T;
     }
-    // A shell at its prompt, each in a folder of its own so their automatic
-    // names (`shell-1 · zsh`) tell them apart. A closed one is gone.
+    // A shell at its prompt, each with a command line of its own so their
+    // automatic names (`shell-1 zsh`), which are the command alone since
+    // 19.3, tell them apart. A closed one is gone.
     if (command === "terminal_list")
       return Array.from({ length: terminalCount }, (_, index) => {
         const id = `t${index + 1}`;
@@ -651,7 +652,7 @@ export async function invoke<T>(
           exited: id in exited,
           title: null,
           cwd: `/tmp/shell-${index + 1}`,
-          command: "zsh",
+          command: `shell-${index + 1} zsh`,
           running:
             (harness.terminalRunning ?? []).includes(id) ||
             id in (harness.terminalAgent ?? {}),

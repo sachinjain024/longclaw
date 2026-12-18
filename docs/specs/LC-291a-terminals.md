@@ -138,9 +138,9 @@ checklist as a small pie.
     holds `.longclaw/`), so that I start where the project's files are.
 22. As a palette user, I want the palette's _New terminal_ row enabled, so that
     the command that has been disabled since v0 finally works.
-23. As a developer, I want a terminal named automatically from its folder and
-    command (`longclaw · npm run dev`), following the shell's title, so that I can
-    tell terminals apart without naming them.
+23. As a developer, I want a terminal named automatically from its command
+    (`npm run dev`, or `zsh` at a prompt), following the shell's title, so that
+    I can tell terminals apart without naming them, in a narrow sidebar.
 24. As someone organising my terminals, I want to rename one inline by
     double-clicking, pressing Return on it, or choosing _Rename_, so that renaming
     is quick and never opens a dialog.
@@ -640,12 +640,14 @@ Support/io.longclaw.desktop/terminal-host`. `terminals` lists each
   - **So an adapter maps field names as well as event names.** The
     `agent-event` command reads the fields its `--agent` names, not one fixed
     set.
-  - **Grok also reads Claude Code's hook files.** Its documentation names a
-    project's `.claude/settings.json`. If it reads the user-level
-    `~/.claude/settings.json` as well, LongClaw's Claude Code hook would also
-    fire inside Grok, as `--agent claude`. 6.2 checks this against a real
-    install before it ships both hooks, and the adapter ignores an event whose
-    agent does not match the foreground process.
+  - **Grok also reads Claude Code's hook files,** the user-level
+    `~/.claude/settings.json` included: on Grok 1.0.112, `grok inspect` lists
+    them as `user [claude]` hooks, under _Harness Compatibility_ → `claude` →
+    `hooks on (default)` (checked 2026-12-18, 10.5). So LongClaw's Claude Code
+    hook also fires inside Grok, as `--agent claude`, and the adapter ignores
+    an event whose agent does not match the foreground process. Grok is a
+    native binary whose TUI leads the terminal's foreground group with argv
+    `grok`, so that foreground names it.
 
   Sources: [Gemini CLI hooks](https://geminicli.com/docs/hooks/) and its
   [reference](https://geminicli.com/docs/hooks/reference/), [Gemini CLI
@@ -695,12 +697,13 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
   While a copy runs, its checks (a file change, the pane opening) leave another
   copy's hook alone while that copy's `longclaw` is still there, so two copies
   open at once do not rewrite each other's hook in turn.
-- **A debug build adds no hook** (10.4). `npm run dev` runs against the
-  developer's real home, so its hooks would point every agent they run at a
-  worktree's `target/debug/longclaw`, and each worktree launched would take
-  them from the installed app in turn. A debug build points them at nothing —
-  it adds no hook and moves none — unless `LONGCLAW_DEV_AGENT_HOOKS=1` is set.
-  Its switches still work, so turning one off still removes LongClaw's hook.
+- **A debug build installs the hooks too** (19.2, reversing 10.4's default),
+  so the statuses can be seen in `npm run dev`. It runs against the
+  developer's real home, so its hooks point every agent at a worktree's
+  `target/debug/longclaw`, which goes when the worktree does, until the next
+  launch of any copy points them at its own. `LONGCLAW_DEV_AGENT_HOOKS=0`
+  points them at nothing — it adds no hook and moves none. Its switches still
+  work, so turning one off still removes LongClaw's hook.
 - **The switches** are kept in `agent-hooks.json` in Application Support.
   Turning a switch off drops a group, an event or `hooks` that held only
   LongClaw's command; Grok's `longclaw.json` is deleted.
@@ -956,8 +959,8 @@ library, and it is checked in a real WebKit by the gates below.
   `docs/design/copy-guidelines.md` first.
 - **What the spike checked first.** The host spike (checklist 2.1) confirmed
   Grok's and Gemini CLI's hook events and resume commands against their
-  documentation; the findings are under _Agents_. One question is left for
-  6.2: whether Grok runs hooks from the user-level Claude Code settings.
+  documentation; the findings are under _Agents_. Whether Grok runs hooks
+  from the user-level Claude Code settings was settled on a real install: it does (10.5).
 - **Launch.** The last slice lifts the "no terminals" rule on the website, in the
   README and in the release notes, and adds the changelog entry, a blog post, the
   landing-page changes and a terminals docs page that explains the agent hooks.
