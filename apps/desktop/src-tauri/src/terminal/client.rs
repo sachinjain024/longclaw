@@ -577,7 +577,7 @@ impl HostClient {
         match self.greet()? {
             Greeted::Ready(stream) => Ok(stream),
             Greeted::Older(host_protocol) => {
-                self.hand_over(host_protocol)?;
+                self.hand_over(host_protocol, HANDOVER_PATIENCE)?;
                 match self.greet()? {
                     Greeted::Ready(stream) => Ok(stream),
                     Greeted::Older(host_protocol) => Err(handover_failed(host_protocol)),
@@ -635,7 +635,7 @@ impl HostClient {
     /// Hand the older host's terminals to this build's, once a session. A
     /// request that met the older host while another was handing over finds
     /// the outcome here.
-    fn hand_over(&self, host_protocol: u32) -> AppResult<()> {
+    fn hand_over(&self, host_protocol: u32, patience: Duration) -> AppResult<()> {
         let mut handover = self.handover.lock().unwrap();
         match *handover {
             Handover::Failed => return Err(handover_failed(host_protocol)),
@@ -657,7 +657,7 @@ impl HostClient {
         if self.nothing_to_hand_over() {
             return Ok(());
         }
-        match self.try_hand_over(host_protocol) {
+        match self.try_hand_over(host_protocol, patience) {
             Ok(()) => Ok(()),
             Err(why) => self.settle(&mut handover, host_protocol, &why),
         }
@@ -713,7 +713,7 @@ impl HostClient {
         }
     }
 
-    fn try_hand_over(&self, host_protocol: u32) -> Result<(), String> {
+    fn try_hand_over(&self, host_protocol: u32, patience: Duration) -> Result<(), String> {
         if host_protocol < HANDOFF_SINCE {
             return Err(format!(
                 "the running host speaks protocol {host_protocol}, which has no handoff"
@@ -740,7 +740,7 @@ impl HostClient {
             // Never unloaded while it runs: it may yet take over, and
             // unloading it then would end every shell it holds. Left, it
             // takes over or gives up and exits 0 on its own.
-            if started.elapsed() > HANDOVER_PATIENCE {
+            if started.elapsed() > patience {
                 return Err("this version's host did not take over in time".to_owned());
             }
             thread::sleep(HANDOVER_POLL);
@@ -1525,12 +1525,15 @@ mod tests {
         stop
     }
 
-    /// Jobs over an older host: a receiver that takes over (this build's
-    /// host, served in-process, once the older one has gone) or one that
-    /// ends without the terminals, and a count of what was asked of them.
+    enum Receiver {
+        TakesOver,
+        Ends,
+        Running,
+    }
+
     struct FakeJobs {
         dir: PathBuf,
-        takes_over: bool,
+        receiver: Receiver,
         older: Mutex<Option<mpsc::Sender<()>>>,
         asked: Arc<Mutex<Vec<&'static str>>>,
         /// When set, `retire` waits on it once the older host has gone.
@@ -1558,14 +1561,14 @@ mod tests {
         }
         fn start_receiver(&self) -> io::Result<()> {
             self.note("start_receiver");
-            if self.takes_over {
+            if matches!(self.receiver, Receiver::TakesOver) {
                 self.end_older();
                 serve_in(&self.dir);
             }
             Ok(())
         }
         fn receiver_ended(&self) -> bool {
-            !self.takes_over
+            matches!(self.receiver, Receiver::Ends)
         }
         fn abandon_receiver(&self) {
             self.note("abandon_receiver");
@@ -1583,8 +1586,8 @@ mod tests {
         }
     }
 
-    fn over_an_older_host(takes_over: bool) -> (HostClient, Arc<Mutex<Vec<&'static str>>>) {
-        let (client, asked) = over_an_older_host_gated(takes_over, None, None);
+    fn over_an_older_host(receiver: Receiver) -> (HostClient, Arc<Mutex<Vec<&'static str>>>) {
+        let (client, asked) = over_an_older_host_gated(receiver, None, None);
         (client, asked)
     }
 
@@ -1593,12 +1596,12 @@ mod tests {
     fn over_an_older_host_retired_slowly(
     ) -> (HostClient, Arc<Mutex<Vec<&'static str>>>, mpsc::Sender<()>) {
         let (release, gate) = mpsc::channel();
-        let (client, asked) = over_an_older_host_gated(false, Some(gate), None);
+        let (client, asked) = over_an_older_host_gated(Receiver::Ends, Some(gate), None);
         (client, asked, release)
     }
 
     fn over_an_older_host_gated(
-        takes_over: bool,
+        receiver: Receiver,
         retire_gate: Option<mpsc::Receiver<()>>,
         stall: Option<usize>,
     ) -> (HostClient, Arc<Mutex<Vec<&'static str>>>) {
@@ -1607,7 +1610,7 @@ mod tests {
         let asked = Arc::new(Mutex::new(Vec::new()));
         let jobs = FakeJobs {
             dir: dir.clone(),
-            takes_over,
+            receiver,
             older: Mutex::new(Some(older)),
             asked: Arc::clone(&asked),
             retire_gate: Mutex::new(retire_gate),
@@ -1617,7 +1620,7 @@ mod tests {
 
     #[test]
     fn an_older_host_is_handed_over_from_and_this_versions_host_is_used() {
-        let (client, asked) = over_an_older_host(true);
+        let (client, asked) = over_an_older_host(Receiver::TakesOver);
         let terminal = client.create(SIZE, None, None, None).unwrap();
         assert!(client.list().unwrap().iter().any(|t| t.id == terminal.id));
         assert_eq!(*asked.lock().unwrap(), ["start_receiver", "handed_over"]);
@@ -1628,7 +1631,7 @@ mod tests {
     /// handover is tried, and this build's host is used.
     #[test]
     fn an_older_host_that_stalls_once_is_still_handed_over_from() {
-        let (client, asked) = over_an_older_host_gated(true, None, Some(1));
+        let (client, asked) = over_an_older_host_gated(Receiver::TakesOver, None, Some(1));
         let terminal = client.create(SIZE, None, None, None).unwrap();
         assert!(client.list().unwrap().iter().any(|t| t.id == terminal.id));
         assert_eq!(*asked.lock().unwrap(), ["start_receiver", "handed_over"]);
@@ -1651,7 +1654,7 @@ mod tests {
         let asked = Arc::new(Mutex::new(Vec::new()));
         let jobs = FakeJobs {
             dir: dir.clone(),
-            takes_over: true,
+            receiver: Receiver::TakesOver,
             older: Mutex::new(Some(host)),
             asked: Arc::clone(&asked),
             retire_gate: Mutex::new(None),
@@ -1689,7 +1692,7 @@ mod tests {
         let jobs = FakeJobs {
             dir: dir.clone(),
             // The receiver refuses the newer host and ends.
-            takes_over: false,
+            receiver: Receiver::Ends,
             older: Mutex::new(Some(host)),
             asked: Arc::clone(&asked),
             retire_gate: Mutex::new(None),
@@ -1727,7 +1730,7 @@ mod tests {
         let asked = Arc::new(Mutex::new(Vec::new()));
         let jobs = FakeJobs {
             dir: dir.clone(),
-            takes_over: false,
+            receiver: Receiver::Ends,
             older: Mutex::new(Some(host)),
             asked: Arc::clone(&asked),
             retire_gate: Mutex::new(None),
@@ -1752,8 +1755,9 @@ mod tests {
     }
 
     /// Jobs over a fake host that answers its `nth` hello as `answer`
-    /// says, with a receiver that ends without taking over.
+    /// says.
     fn over_a_host_saying(
+        receiver: Receiver,
         answer: impl Fn(u64) -> Option<(u32, bool)> + Send + Sync + 'static,
     ) -> (HostClient, Arc<Mutex<Vec<&'static str>>>) {
         let dir = folder();
@@ -1761,7 +1765,7 @@ mod tests {
         let asked = Arc::new(Mutex::new(Vec::new()));
         let jobs = FakeJobs {
             dir: dir.clone(),
-            takes_over: false,
+            receiver,
             older: Mutex::new(Some(host)),
             asked: Arc::clone(&asked),
             retire_gate: Mutex::new(None),
@@ -1777,8 +1781,9 @@ mod tests {
     fn an_unsettled_handover_is_settled_by_asking_again_not_by_trying_again() {
         let older = (PROTOCOL_VERSION - 1, false);
         // The first request's recheck is its 5th hello; the second's, its 7th.
-        let (client, asked) =
-            over_a_host_saying(move |nth| (nth != 4 && nth != 6).then_some(older));
+        let (client, asked) = over_a_host_saying(Receiver::Ends, move |nth| {
+            (nth != 4 && nth != 6).then_some(older)
+        });
         for _ in 0..2 {
             let error = client.list().unwrap_err();
             assert_eq!(error.code, ErrorCode::Io, "{error:?}");
@@ -1799,7 +1804,8 @@ mod tests {
     #[test]
     fn an_older_host_still_handing_off_is_unsettled_until_it_stops() {
         // The first request's recheck sees the older host still handing off.
-        let (client, asked) = over_a_host_saying(|nth| Some((PROTOCOL_VERSION - 1, nth == 4)));
+        let (client, asked) =
+            over_a_host_saying(Receiver::Ends, |nth| Some((PROTOCOL_VERSION - 1, nth == 4)));
         let error = client.list().unwrap_err();
         assert_eq!(error.code, ErrorCode::Io, "{error:?}");
         assert!(error.recoverable);
@@ -1821,34 +1827,36 @@ mod tests {
     /// not a failure whose _Restart Terminals_ would end its shells.
     #[test]
     fn a_recheck_that_meets_this_versions_host_is_a_handover() {
-        // The check and the try's two looks see the older host.
-        let (client, asked) = over_a_host_saying(|nth| {
-            Some(if nth < 3 {
+        // With no time to wait, the check and one poll see the older host.
+        // The receiver is still running when the try times out.
+        let (client, asked) = over_a_host_saying(Receiver::Running, |nth| {
+            Some(if nth < 2 {
                 (PROTOCOL_VERSION - 1, false)
             } else {
                 (PROTOCOL_VERSION, false)
             })
         });
-        client.hand_over(PROTOCOL_VERSION - 1).unwrap();
+        client
+            .hand_over(PROTOCOL_VERSION - 1, Duration::ZERO)
+            .unwrap();
         assert_eq!(*client.handover.lock().unwrap(), Handover::NotTried);
-        assert_eq!(
-            *asked.lock().unwrap(),
-            ["start_receiver", "abandon_receiver", "handed_over"]
-        );
+        assert_eq!(*asked.lock().unwrap(), ["start_receiver", "handed_over"]);
     }
 
     /// ...and if this build's host is itself handing off, the answer is
     /// not in yet: reconnecting, and asked again next time.
     #[test]
     fn a_recheck_that_meets_this_versions_host_handing_off_is_unsettled() {
-        let (client, asked) = over_a_host_saying(|nth| {
+        let (client, asked) = over_a_host_saying(Receiver::Ends, |nth| {
             Some(if nth < 3 {
                 (PROTOCOL_VERSION - 1, false)
             } else {
                 (PROTOCOL_VERSION, true)
             })
         });
-        let error = client.hand_over(PROTOCOL_VERSION - 1).unwrap_err();
+        let error = client
+            .hand_over(PROTOCOL_VERSION - 1, HANDOVER_PATIENCE)
+            .unwrap_err();
         assert_eq!(error.code, ErrorCode::Io, "{error:?}");
         assert!(error.recoverable);
         assert_eq!(*client.handover.lock().unwrap(), Handover::Unsettled);
@@ -1860,7 +1868,7 @@ mod tests {
 
     #[test]
     fn a_failed_handover_is_said_once_tried_once_and_leaves_the_older_host() {
-        let (client, asked) = over_an_older_host(false);
+        let (client, asked) = over_an_older_host(Receiver::Ends);
         let error = client.list().unwrap_err();
         assert_eq!(error.code, ErrorCode::UnsupportedVersion);
         assert!(!error.recoverable);
@@ -1892,7 +1900,7 @@ mod tests {
 
     #[test]
     fn restart_terminals_ends_the_older_host_and_starts_this_versions() {
-        let (client, asked) = over_an_older_host(false);
+        let (client, asked) = over_an_older_host(Receiver::Ends);
         client.list().unwrap_err();
         client.restart_host().unwrap();
         let terminal = client.create(SIZE, None, None, None).unwrap();
@@ -1909,11 +1917,13 @@ mod tests {
     /// build's host.
     #[test]
     fn a_request_queued_behind_restart_terminals_starts_no_receiver() {
-        let (client, asked) = over_an_older_host(false);
+        let (client, asked) = over_an_older_host(Receiver::Ends);
         client.list().unwrap_err();
         client.restart_host().unwrap();
         // The sidebar's poll, which greeted the older host before the restart.
-        client.hand_over(PROTOCOL_VERSION - 1).unwrap();
+        client
+            .hand_over(PROTOCOL_VERSION - 1, HANDOVER_PATIENCE)
+            .unwrap();
         assert_eq!(*client.handover.lock().unwrap(), Handover::NotTried);
         // The webview's list after the restart.
         client.list().unwrap();

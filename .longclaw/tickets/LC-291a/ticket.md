@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T13:39:46.534Z
+updated_at: 2026-12-18T13:45:13.704Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -593,7 +593,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 19.2 Agents: npm run dev installs the agent hooks by default, pointed at its own target/debug/longclaw, reversing 10.4's default; LONGCLAW_DEV_AGENT_HOOKS=0 opts out (hooks.rs hook_target, CONTRIBUTING.md, spec § Agents) <!-- longclaw:item=ck_3e3c1aa9 -->
 - [x] 19.3 Terminals: the automatic name is the command alone (zsh, npm run dev), not {dir} · {command}; the folder names a terminal only when there is no command (term.name.auto, terminalNames.ts) <!-- longclaw:item=ck_9df3b679 -->
 - [x] 20.1 #178 Optional: settle marks the handover Failed when an older host answers handoff: true (still handing off), so after try_hand_over's 30 s timeout Restart Terminals is offered and its retire boots out a receiver mid-adoption; require handoff: false on the Failed arm so (older, handoff: true) is Unsettled, and optionally stay Unsettled while the timed-out receiver has not ended; pre-existing on main (src/terminal/client.rs, HostClient::settle) <!-- longclaw:item=ck_3366b908 -->
-- [ ] 20.2 #178 Nit: a_recheck_that_meets_this_versions_host_is_a_handover drives the receiver-ended-and-abandoned path, where handed_over() is a no-op since abandon_receiver cleared receiving (launchd.rs), not the try-timed-out path the this-version arm exists for; drive the timeout path instead (src/terminal/client.rs tests) <!-- longclaw:item=ck_45f98ce1 -->
+- [x] 20.2 #178 Nit: a_recheck_that_meets_this_versions_host_is_a_handover drives the receiver-ended-and-abandoned path, where handed_over() is a no-op since abandon_receiver cleared receiving (launchd.rs), not the try-timed-out path the this-version arm exists for; drive the timeout path instead (src/terminal/client.rs tests) <!-- longclaw:item=ck_45f98ce1 -->
 - [x] 21.1 #179 Optional: goose (pressly/goose migrations), copilot (AWS Copilot CLI) and amp (Amp editor) are also common non-agent commands, so running them shows the agent's mark; keep, narrow or drop each and record why (apps/desktop/src/agents.tsx:145,159,189) <!-- longclaw:item=ck_eb643e77 -->
 - [x] 21.2 #179 Nit: the scripts field repeats commands on every row but Crush, since agentOf already matches script names against commands; keep only the extra names like run-crush (agents.tsx:33,276) <!-- longclaw:item=ck_d441caa9 -->
 - [x] 21.3 #179 Nit: Rust and TS accept slightly different python interpreter names although the doc comment says they read argv the same way (protocol.rs:435, agents.tsx:249) <!-- longclaw:item=ck_4525eb06 -->
@@ -4989,4 +4989,20 @@ changes:
     to: "22.3 #188 Nit: of_command's doc comment links to the private is_interpreter, which cargo doc warns on (rustdoc::private_intra_doc_links); drop the link brackets (terminal-host/src/protocol.rs:357)"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4ff73410
+kind: update
+occurred_at: 2026-12-18T13:45:13.704Z
+actor:
+  type: agent
+  id: codex
+  name: Codex
+changes:
+  - field: checklist.ck_45f98ce1.checked
+    from: "false"
+    to: "true"
+-->
+### Codex updated this ticket
 <!-- /longclaw:event -->
