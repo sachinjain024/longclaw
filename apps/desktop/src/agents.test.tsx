@@ -118,6 +118,7 @@ describe("the agents a foreground names (LC-291a 19.1)", () => {
     expect(id("amp --settings-file=./amp.json")).toBe("amp");
     expect(id("amp Makefile")).toBe("amp");
     expect(id("node /Users/me/.nvm/versions/node/v22/bin/amp")).toBe("amp");
+    expect(id("node /x/bin/amp --settings-file=./a")).toBe("amp");
     expect(id("amp .")).toBeUndefined();
     expect(id("amp src/main.rs")).toBeUndefined();
     expect(id("amp README.md")).toBeUndefined();
