@@ -1,0 +1,26 @@
+{
+  "_comment": "The program names agentOf (src/agents.tsx) and Agent::of_command (terminal-host/src/protocol.rs) look past to a script: node, nodejs, bun, python, pythonN, pythonN.M. Both test suites read this table, so the two rules cannot drift apart (LC-291a 21.3).",
+  "interpreters": [
+    "node",
+    "nodejs",
+    "bun",
+    "python",
+    "python3",
+    "python3.12",
+    "python2.7",
+    "python313"
+  ],
+  "notInterpreters": [
+    "pythonista",
+    "python3.12.1",
+    "python3.",
+    "python.",
+    "python.12",
+    "python3-config",
+    "python-3",
+    "nodemon",
+    "deno",
+    "pip3",
+    "ruby"
+  ]
+}

@@ -354,9 +354,10 @@ impl Agent {
     /// the agents' commands: `claude --resume s1` is Claude Code. An
     /// interpreter is looked past to its script (19.1): Codex and Gemini CLI
     /// run as `node …/bin/codex` and `node …/gemini.js`, so the first word
-    /// is `node`. Anything else — a shell, `npm run dev`, a script that is
-    /// not an agent's — names no agent. The app's table of agents
-    /// (`agents.tsx`) reads a command line the same way.
+    /// is `node`. The interpreters are the names [`is_interpreter`] accepts.
+    /// Anything else — a shell, `npm run dev`, a script that is not an
+    /// agent's — names no agent. The app's table of agents (`agents.tsx`)
+    /// reads a command line the same way, with the same interpreters.
     pub fn of_command(command: &str) -> Option<Agent> {
         let named = |program: &str| {
             Agent::ALL
@@ -423,8 +424,11 @@ fn last_part(word: &str) -> &str {
     word.rsplit('/').next().unwrap_or(word)
 }
 
-/// Whether `program` runs a script an agent may be: `node`, `bun`,
-/// `python3.12`.
+/// Whether `program` runs a script an agent may be: `node`, `nodejs`,
+/// `bun`, `python`, `pythonN` or `pythonN.M` (`python3`, `python3.12`) and
+/// nothing else. `agentOf` in `agents.tsx` accepts exactly these names, and
+/// both test suites read one table of them (`tests/fixtures/interpreters.json`)
+/// so the two cannot drift apart (21.3).
 fn is_interpreter(program: &str) -> bool {
     if matches!(program, "node" | "nodejs" | "bun") {
         return true;
@@ -432,7 +436,14 @@ fn is_interpreter(program: &str) -> bool {
     let Some(version) = program.strip_prefix("python") else {
         return false;
     };
-    version.chars().all(|c| c.is_ascii_digit() || c == '.')
+    if version.is_empty() {
+        return true;
+    }
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    match version.split_once('.') {
+        None => digits(version),
+        Some((major, minor)) => digits(major) && digits(minor),
+    }
 }
 
 /// A script's name: its path's last part, without its extension.
@@ -669,6 +680,34 @@ mod tests {
         // Only an interpreter is looked past.
         assert_eq!(Agent::of_command("vim codex.js"), None);
         assert_eq!(Agent::of_command("pythonista codex"), None);
+    }
+
+    #[test]
+    fn the_interpreters_are_the_ones_the_app_looks_past_too() {
+        // The same table agents.test.tsx reads (21.3).
+        let table: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/interpreters.json"))
+                .expect("the interpreter table parses");
+        let names = |key: &str| -> Vec<String> {
+            table[key]
+                .as_array()
+                .expect("a list of names")
+                .iter()
+                .map(|name| name.as_str().expect("a name").to_owned())
+                .collect()
+        };
+        for name in names("interpreters") {
+            assert!(is_interpreter(&name), "{name} is an interpreter");
+            assert_eq!(
+                Agent::of_command(&format!("{name} /x/bin/claude")),
+                Some(Agent::Claude),
+                "{name} is looked past"
+            );
+        }
+        for name in names("notInterpreters") {
+            assert!(!is_interpreter(&name), "{name} is no interpreter");
+            assert_eq!(Agent::of_command(&format!("{name} /x/bin/claude")), None);
+        }
     }
 
     #[test]
