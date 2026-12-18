@@ -1682,6 +1682,40 @@ mod tests {
         end(&terminal);
     }
 
+    /// A replace that keeps the record, its old shell still running the
+    /// agent, lets its claim go: once that shell has gone, a later resume
+    /// of the same id resumes the agent (LC-291a 17.1).
+    #[test]
+    fn a_replace_that_keeps_a_running_record_leaves_it_to_resume_later() {
+        let host = host_with_cat();
+        let old = TerminalId("t9".into());
+        let mut running = std::process::Command::new("/bin/sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
+        let shell = ProcessIdentity::of(running.id()).unwrap();
+        host.records
+            .lock()
+            .unwrap()
+            .note(records::Event {
+                shell: Some(shell),
+                ..started(&old)
+            })
+            .unwrap();
+        let (first, resumed) = host.replace(resuming(&old)).unwrap();
+        assert!(resumed.is_none(), "an agent was resumed beside its shell");
+        assert!(host.records.lock().unwrap().get(&old).is_some());
+        running.kill().unwrap();
+        running.wait().unwrap();
+        let (second, resumed) = host.replace(resuming(&old)).unwrap();
+        assert!(
+            resumed.is_some(),
+            "the kept record's claim was never let go"
+        );
+        end(&first);
+        end(&second);
+    }
+
     /// LC-291a 15.4, through `replace`: a Stop between the new shell
     /// starting and the carry leaves no record behind.
     #[test]
