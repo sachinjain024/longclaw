@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T12:25:59.926Z
+updated_at: 2026-12-18T12:34:29.002Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -39,6 +39,8 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.7 #181 Nit: a 93-character line left in D3 by the round 1 fix, and the launch_frame paragraph breaks mid-sentence ('Larger than the / display. Smaller than the / minimum.'); re-wrap both at 80 with 9.4 (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:246, :466-468) <!-- longclaw:item=ck_e905de43 -->
 - [ ] 9.8 #181 Optional: D3's frame does not say whether width/height are the outer frame or the content size; the builder's inner_size is content size while D4's 'title bar included' needs the outer height, so a mix-up grows the window by a title bar per relaunch or overflows the usable area; say which (e.g. outer frame stored, builder given outer minus the title bar) and add a launch_frame/store row that round-trips twice without drift (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:229, :271-272, :314-315) <!-- longclaw:item=ck_6a10b181 -->
 - [ ] 9.9 #181 Optional: building main with create:false and a hand-made WebviewWindowBuilder drops dragDropEnabled:false (tauri.conf.json:27), the title and the minimum; name WebviewWindowBuilder::from_config(app, &app.config().app.windows[0]) overriding only position, inner_size and visible(false), and quote probe:drag with the relaunch matrix (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:312-316) <!-- longclaw:item=ck_43380daa -->
+- [ ] 9.10 #181 Consider: D4.1's first-launch 1180×780 frame is never clamped, since D4.3's clamp only applies to a restored frame; on a small main display (e.g. 1280×800 with the Dock, ~705pt usable height) the un-zoomed frame the green button returns to and D5 records does not fit the usable area; put it through D4.3 steps 2-3 (clamp, move inside) before zooming and add a launch_frame row 'no record, small main display → clamped, zoomed' (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:256-260, :68-69) <!-- longclaw:item=ck_78e89308 -->
+- [ ] 9.11 #181 Nit: a 111-character line and two mid-sentence breaks left by the round 3 and 4 edits; fold into 9.7's re-wrap (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:611, :367-369, :545-547) <!-- longclaw:item=ck_7cbbc1e0 -->
 
 ## Ticket References
 
@@ -204,6 +206,23 @@ changes:
     to: "9.8 #181 Optional: D3's frame does not say whether width/height are the outer frame or the content size; the builder's inner_size is content size while D4's 'title bar included' needs the outer height, so a mix-up grows the window by a title bar per relaunch or overflows the usable area; say which (e.g. outer frame stored, builder given outer minus the title bar) and add a launch_frame/store row that round-trips twice without drift (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:229, :271-272, :314-315)"
   - field: checklist.ck_43380daa.added
     to: "9.9 #181 Optional: building main with create:false and a hand-made WebviewWindowBuilder drops dragDropEnabled:false (tauri.conf.json:27), the title and the minimum; name WebviewWindowBuilder::from_config(app, &app.config().app.windows[0]) overriding only position, inner_size and visible(false), and quote probe:drag with the relaunch matrix (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:312-316)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d7f74d35
+kind: update
+occurred_at: 2026-12-18T12:34:29.002Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_78e89308.added
+    to: "9.10 #181 Consider: D4.1's first-launch 1180×780 frame is never clamped, since D4.3's clamp only applies to a restored frame; on a small main display (e.g. 1280×800 with the Dock, ~705pt usable height) the un-zoomed frame the green button returns to and D5 records does not fit the usable area; put it through D4.3 steps 2-3 (clamp, move inside) before zooming and add a launch_frame row 'no record, small main display → clamped, zoomed' (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:256-260, :68-69)"
+  - field: checklist.ck_7cbbc1e0.added
+    to: "9.11 #181 Nit: a 111-character line and two mid-sentence breaks left by the round 3 and 4 edits; fold into 9.7's re-wrap (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:611, :367-369, :545-547)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
