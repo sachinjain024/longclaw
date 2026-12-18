@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T17:58:00.757Z
+updated_at: 2026-12-18T18:09:49.347Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -103,6 +103,9 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.60 #206 Optional: of the five close paths 9.56 sends through cancelRestore, only ⌘W has a case (column close, header close, banner close, pane close untested) <!-- longclaw:item=ck_b667dbd6 -->
 - [ ] 9.61 #206 Nit: the 'unreadable' 9.14 case cannot fail differently from 'deleted', because the degraded row has no id (App.rail.test.tsx:4444) <!-- longclaw:item=ck_a7ca4410 -->
 - [ ] 9.62 #206 Consider: the restored dock's focus is checked only negatively (not in the dock); assert focus is in the terminal pane, as 9.57 asks for 3.2 (App.rail.test.tsx:4342) <!-- longclaw:item=ck_4a65feac -->
+- [ ] 9.63 #207 Nit: keyboard-focus-map.md:64 says 'first drawn card', but on the list surface it is the first row; say 'card/row' and re-pin <!-- longclaw:item=ck_d3180085 -->
+- [ ] 9.64 #207 Nit: the states.md:85 'Never' sentence chains two 'or's; split or reword <!-- longclaw:item=ck_468d6712 -->
+- [ ] 9.65 #207 Nit: 9.15 is now moot and could be checked off as overtaken, as 9.16 was <!-- longclaw:item=ck_e3d6aedc -->
 
 ## Ticket References
 
@@ -1519,6 +1522,25 @@ changes:
   - field: checklist.ck_a2b5e581.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1dc7ad30
+kind: update
+occurred_at: 2026-12-18T18:09:49.347Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d3180085.added
+    to: "9.63 #207 Nit: keyboard-focus-map.md:64 says 'first drawn card', but on the list surface it is the first row; say 'card/row' and re-pin"
+  - field: checklist.ck_468d6712.added
+    to: "9.64 #207 Nit: the states.md:85 'Never' sentence chains two 'or's; split or reword"
+  - field: checklist.ck_e3d6aedc.added
+    to: "9.65 #207 Nit: 9.15 is now moot and could be checked off as overtaken, as 9.16 was"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
