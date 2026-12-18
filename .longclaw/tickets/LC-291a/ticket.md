@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T07:22:35.127Z
+updated_at: 2026-12-18T07:27:10.052Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -582,6 +582,9 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 15.4 #161 FYI: replace() carries a resumed record onto the new terminal outside the terminals lock, so a Stop in that window can bring the record back, the same race as 10.1 on a narrower path; pre-existing (terminal-host/src/host.rs:681-684) <!-- longclaw:item=ck_91fcd1e7 -->
 - [x] 16.1 #162 Optional: two code comments still call copy unapproved that this PR records as approved (apps/desktop/src/terminalClose.ts:136-138 "not yet approved (checklist 7.1a)", apps/desktop/src/TerminalBanner.tsx:13 "for review in 6.3a") <!-- longclaw:item=ck_5058b96e -->
 - [x] 16.2 #162 Nit: docs/specs/LC-291a-terminals.md:590 runs to ~100 columns where the paragraph wraps at ~76 <!-- longclaw:item=ck_33e575f4 -->
+- [ ] 18.1 #175 Consider: audit:network --terminals teardown sleeps a fixed 3s after SIGTERM and never confirms the app exited before booting out the host labels; a future graceful-quit handler slower than 3s would bring back 12.4's race unseen; wait for the child's exit event bounded by 3s and warn when it does not come (apps/desktop/perf/network-audit.mjs:1150-1153) <!-- longclaw:item=ck_87bf6840 -->
+- [ ] 18.2 #175 Nit: assert_shell_lost also passes on the adoption row alone, which fails on receiver regressions unrelated to the staged close-before-send; both quoted runs failed on the shell row, so the assert could require it alone (apps/desktop/src-tauri/terminal-host/tests/terminal_probe.rs:777-782) <!-- longclaw:item=ck_0bcaf9b4 -->
+- [ ] 18.3 #175 FYI: the 12.8 late-judgement loopback row stays loopback with or without the external-only guard, so only the host row tests it; fine as a whole-sample fixture (apps/desktop/perf/network-audit.mjs:699-702) <!-- longclaw:item=ck_97ea763f -->
 
 ## Ticket References
 
@@ -4365,6 +4368,25 @@ changes:
   - field: checklist.ck_ad69765a.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5fdb70d2
+kind: update
+occurred_at: 2026-12-18T07:27:10.052Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_87bf6840.added
+    to: "18.1 #175 Consider: audit:network --terminals teardown sleeps a fixed 3s after SIGTERM and never confirms the app exited before booting out the host labels; a future graceful-quit handler slower than 3s would bring back 12.4's race unseen; wait for the child's exit event bounded by 3s and warn when it does not come (apps/desktop/perf/network-audit.mjs:1150-1153)"
+  - field: checklist.ck_0bcaf9b4.added
+    to: "18.2 #175 Nit: assert_shell_lost also passes on the adoption row alone, which fails on receiver regressions unrelated to the staged close-before-send; both quoted runs failed on the shell row, so the assert could require it alone (apps/desktop/src-tauri/terminal-host/tests/terminal_probe.rs:777-782)"
+  - field: checklist.ck_97ea763f.added
+    to: "18.3 #175 FYI: the 12.8 late-judgement loopback row stays loopback with or without the external-only guard, so only the host row tests it; fine as a whole-sample fixture (apps/desktop/perf/network-audit.mjs:699-702)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
