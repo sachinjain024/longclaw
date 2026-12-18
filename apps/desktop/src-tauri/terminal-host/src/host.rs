@@ -112,6 +112,8 @@ pub fn serve(listener: &UnixListener, options: Options, adopted: Vec<Adoption>) 
         next_id: AtomicU64::new(next_id),
         next_connection: AtomicU64::new(1),
         handing_off: AtomicBool::new(false),
+        #[cfg(test)]
+        before_carry: Mutex::new(None),
     });
     for adoption in adopted {
         host.adopt(adoption)?;
@@ -137,18 +139,26 @@ struct Host {
     /// takes it (LC-291a 15.1).
     terminals: Mutex<HashMap<TerminalId, Arc<Terminal>>>,
     /// Each terminal's agent. When both are needed, `records` is taken
-    /// first and `terminals` under it, only to look a terminal up
-    /// ([`Host::records_while_held`]); nothing takes `records` while
-    /// holding `terminals`. A terminal leaves `terminals` before its record
-    /// is retired, so a write under `records` that found it held is always
-    /// followed by that retire.
+    /// first and `terminals` under it, only for a look-up or to take a
+    /// terminal out ([`Host::records_while_held`], [`Host::take_out`]);
+    /// nothing takes `records` while holding `terminals`. A terminal leaves
+    /// `terminals` and its record is retired in one step under `records`,
+    /// so whoever holds `records` sees a terminal either held or gone with
+    /// its record, never gone with its record still there.
     records: Mutex<Records>,
     next_id: AtomicU64,
     next_connection: AtomicU64,
     /// Set, under the `terminals` lock, while a handoff runs: no terminal is
     /// created meanwhile, since the new host would never hear of it.
     handing_off: AtomicBool,
+    /// What lands in `replace` between starting the new shell and carrying
+    /// the resumed record onto it, once: a test's Stop (LC-291a 15.4).
+    #[cfg(test)]
+    before_carry: BeforeCarry,
 }
+
+#[cfg(test)]
+type BeforeCarry = Mutex<Option<Box<dyn FnOnce(&Host, &TerminalId) + Send>>>;
 
 struct Terminal {
     id: TerminalId,
@@ -541,19 +551,11 @@ impl Host {
             }
             Request::Clear { id } => self.terminal(&id)?.clear(),
             Request::Close { id } => {
-                let terminal = {
-                    let mut terminals = self.terminals.lock().unwrap();
-                    if self.handing_off.load(Ordering::SeqCst) {
-                        return Err(handing_off());
-                    }
-                    terminals.remove(&id)
-                };
-                // Out of the map first, then retired, and never under the
-                // terminals lock (see `Host::records`). A terminal the host
-                // no longer holds — its shell went with a crash or a reboot —
-                // may still have a record.
-                self.retire(&id);
-                let terminal = terminal.ok_or_else(|| unknown(&id))?;
+                // A terminal the host no longer holds — its shell went with
+                // a crash or a reboot — may still have a record.
+                let terminal = self
+                    .take_out(|terminals| (terminals.remove(&id), vec![id.clone()]))?
+                    .ok_or_else(|| unknown(&id))?;
                 let processes = terminal.close();
                 // The answer does not wait on the grace: the terminal has
                 // already left the list, and its exit follows on its stream.
@@ -561,16 +563,11 @@ impl Host {
                 let _ = sender.send((Message::Closed { id }, Vec::new()));
             }
             Request::Stop => {
-                let closing: Vec<Arc<Terminal>> = {
-                    let mut terminals = self.terminals.lock().unwrap();
-                    if self.handing_off.load(Ordering::SeqCst) {
-                        return Err(handing_off());
-                    }
-                    terminals.drain().map(|(_, terminal)| terminal).collect()
-                };
-                for terminal in &closing {
-                    self.retire(&terminal.id);
-                }
+                let closing: Vec<Arc<Terminal>> = self.take_out(|terminals| {
+                    let closing: Vec<_> = terminals.drain().map(|(_, terminal)| terminal).collect();
+                    let ids = closing.iter().map(|terminal| terminal.id.clone()).collect();
+                    (closing, ids)
+                })?;
                 let processes: Vec<_> = closing.iter().flat_map(|t| t.close()).collect();
                 jobs::finish(&processes, jobs::GRACE);
                 let _ = sender.send((Message::Stopped, Vec::new()));
@@ -643,6 +640,32 @@ impl Host {
         (records, held)
     }
 
+    /// Take terminals out of the map with `take`, which also names the
+    /// records to retire, and retire them before anyone else holds the
+    /// records (see `Host::records`): a look-up under the records lock never
+    /// finds a terminal gone while its record is still there, which `replace`
+    /// would resume (LC-291a 15.4). The terminals lock is let go before the
+    /// records are written.
+    fn take_out<T>(
+        &self,
+        take: impl FnOnce(&mut HashMap<TerminalId, Arc<Terminal>>) -> (T, Vec<TerminalId>),
+    ) -> Result<T, HostError> {
+        let mut records = self.records.lock().unwrap();
+        let (taken, retiring) = {
+            let mut terminals = self.terminals.lock().unwrap();
+            if self.handing_off.load(Ordering::SeqCst) {
+                return Err(handing_off());
+            }
+            take(&mut terminals)
+        };
+        for id in &retiring {
+            if let Err(error) = records.retire(id) {
+                eprintln!("longclaw-terminal-host: the agent records were not saved: {error}");
+            }
+        }
+        Ok(taken)
+    }
+
     /// Move terminal `old`'s record onto `new`, the shell resuming its agent
     /// (6.3), while `new` is still held. A Stop or a close that took `new`
     /// out first has ended the agent there, so `old`'s record goes rather
@@ -688,15 +711,24 @@ impl Host {
         } = new;
         let size = valid(size)?;
         // A shell the host still holds is not replaced here: its record is
-        // its own, and closing it retires that.
-        let replaces = replaces.filter(|old| !self.terminals.lock().unwrap().contains_key(old));
-        let resuming = replaces.as_ref().filter(|_| resume).and_then(|old| {
-            self.records
-                .lock()
-                .unwrap()
-                .get(old)
-                .and_then(records::AgentRecord::resume)
-        });
+        // its own, and closing it retires that. Looked up with the record,
+        // so a close in progress is seen either holding the shell or done
+        // with its record, never between (see `Host::records`).
+        let (replaces, resuming) = match replaces {
+            Some(old) => {
+                let (records, held) = self.records_while_held(&old);
+                if held {
+                    (None, None)
+                } else {
+                    let resuming = records
+                        .get(&old)
+                        .filter(|_| resume)
+                        .and_then(records::AgentRecord::resume);
+                    (Some(old), resuming)
+                }
+            }
+            None => (None, None),
+        };
         // The session's folder, while it is one; else the project's root.
         let folder = resuming
             .as_ref()
@@ -713,6 +745,10 @@ impl Host {
                 let line = format!("{}\r", resume.command);
                 if let Err(error) = (&*terminal.master).write_all(line.as_bytes()) {
                     eprintln!("longclaw-terminal-host: the resume of {old} was not typed: {error}");
+                }
+                #[cfg(test)]
+                if let Some(meanwhile) = self.before_carry.lock().unwrap().take() {
+                    meanwhile(self, &terminal.id);
                 }
                 self.carry_held(&old, &terminal.id, Some(terminal.shell))
             }
@@ -1308,6 +1344,7 @@ mod tests {
             next_id: AtomicU64::new(1),
             next_connection: AtomicU64::new(1),
             handing_off: AtomicBool::new(false),
+            before_carry: Mutex::new(None),
         }
     }
 
@@ -1342,11 +1379,11 @@ mod tests {
         }
     }
 
-    /// What `Request::Close` and `Request::Stop` do: out of the map, then
-    /// retired.
+    /// What `Request::Close` and `Request::Stop` do to the map and the
+    /// records.
     fn close(host: &Host, id: &TerminalId) {
-        host.terminals.lock().unwrap().remove(id);
-        host.retire(id);
+        host.take_out(|terminals| (terminals.remove(id), vec![id.clone()]))
+            .unwrap();
     }
 
     #[test]
@@ -1426,14 +1463,6 @@ mod tests {
         drop(saving);
         noting.join().unwrap().unwrap();
         assert!(host.records.lock().unwrap().get(&id).is_some());
-        // And what a note writes under: the records, with the terminals free.
-        let (records, held) = host.records_while_held(&id);
-        assert!(held);
-        assert!(
-            host.terminals.try_lock().is_ok(),
-            "the terminals lock was held across a note's write"
-        );
-        drop(records);
     }
 
     /// A record for `old`, a terminal the host no longer holds, with an
@@ -1477,8 +1506,8 @@ mod tests {
         assert!(records.get(&old).is_none());
     }
 
-    /// Stops racing a resume's carry: whichever wins, no record outlives the
-    /// terminal it names.
+    /// Stops racing a resume's carry, started together: whichever wins, no
+    /// record outlives the terminal it names, and the resumed one is gone.
     #[test]
     fn no_record_outlives_a_terminal_stopped_while_its_resume_is_carried() {
         for round in 0..50 {
@@ -1487,17 +1516,123 @@ mod tests {
             let new = TerminalId(format!("t{round}"));
             resumable(&host, &old);
             hold(&host, &new);
+            let start = Arc::new(std::sync::Barrier::new(2));
             let carrying = {
                 let host = Arc::clone(&host);
+                let start = Arc::clone(&start);
                 let (old, new) = (old.clone(), new.clone());
-                thread::spawn(move || host.carry_held(&old, &new, None).unwrap())
+                thread::spawn(move || {
+                    start.wait();
+                    host.carry_held(&old, &new, None).unwrap();
+                })
             };
+            start.wait();
             close(&host, &new);
             carrying.join().unwrap();
+            let records = host.records.lock().unwrap();
             assert!(
-                host.records.lock().unwrap().get(&new).is_none(),
+                records.get(&new).is_none(),
                 "round {round}: a stopped terminal's record came back"
             );
+            assert!(
+                records.get(&old).is_none(),
+                "round {round}: the resumed record was left to resume again"
+            );
+        }
+    }
+
+    /// A host whose shells are `cat`: typing a resume runs nothing.
+    fn host_with_cat() -> Host {
+        let mut host = host();
+        host.options.shell = Some(PathBuf::from("/bin/cat"));
+        host
+    }
+
+    fn resuming(old: &TerminalId) -> NewTerminal {
+        NewTerminal {
+            size: Size { cols: 80, rows: 24 },
+            cwd: None,
+            cli_dir: None,
+            ticket: None,
+            floor: None,
+            replaces: Some(old.clone()),
+            resume: true,
+        }
+    }
+
+    fn end(terminal: &Terminal) {
+        jobs::finish(&terminal.close(), jobs::GRACE);
+    }
+
+    /// `replace` itself carries a resumed record onto the shell it started.
+    #[test]
+    fn replace_carries_the_resumed_record_onto_its_new_shell() {
+        let host = host_with_cat();
+        // Not `t1`, the id the new shell gets.
+        let old = TerminalId("t9".into());
+        resumable(&host, &old);
+        let (terminal, resumed) = host.replace(resuming(&old)).unwrap();
+        assert!(resumed.is_some());
+        {
+            let records = host.records.lock().unwrap();
+            assert!(records.get(&terminal.id).is_some());
+            assert!(records.get(&old).is_none());
+        }
+        end(&terminal);
+    }
+
+    /// LC-291a 15.4, through `replace`: a Stop between the new shell
+    /// starting and the carry leaves no record behind.
+    #[test]
+    fn a_stop_inside_replace_before_its_carry_leaves_no_record() {
+        let host = host_with_cat();
+        // Not `t1`, the id the new shell gets.
+        let old = TerminalId("t9".into());
+        resumable(&host, &old);
+        *host.before_carry.lock().unwrap() = Some(Box::new(|host: &Host, new: &TerminalId| {
+            close(host, new);
+        }));
+        let (terminal, _) = host.replace(resuming(&old)).unwrap();
+        {
+            let records = host.records.lock().unwrap();
+            assert!(
+                records.get(&terminal.id).is_none(),
+                "a stopped terminal's record came back"
+            );
+            assert!(records.get(&old).is_none());
+        }
+        end(&terminal);
+    }
+
+    /// Closes racing a look-up under the records lock, as `replace` makes:
+    /// a terminal is never seen gone while its record is still there, which
+    /// `replace` would resume into a second shell.
+    #[test]
+    fn a_closing_terminal_is_never_seen_gone_with_its_record() {
+        for round in 0..50 {
+            let host = Arc::new(host());
+            let id = TerminalId(format!("t{round}"));
+            hold(&host, &id);
+            host.note_held(started(&id)).unwrap();
+            let start = Arc::new(std::sync::Barrier::new(2));
+            let looking = {
+                let host = Arc::clone(&host);
+                let start = Arc::clone(&start);
+                let id = id.clone();
+                thread::spawn(move || {
+                    start.wait();
+                    for _ in 0..200 {
+                        let (records, held) = host.records_while_held(&id);
+                        assert!(
+                            held || records.get(&id).is_none(),
+                            "round {round}: the terminal was gone with its record"
+                        );
+                    }
+                })
+            };
+            start.wait();
+            close(&host, &id);
+            looking.join().unwrap();
         }
     }
 }
