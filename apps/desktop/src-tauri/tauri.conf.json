@@ -18,6 +18,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "LongClaw",
         "width": 1180,
         "height": 780,
