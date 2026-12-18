@@ -351,14 +351,28 @@ impl Agent {
     }
 
     /// The agent a foreground command line runs, when its program is one of
-    /// the agents' commands: `claude --resume s1` is Claude Code. Anything
-    /// else — a shell, `node`, a script — names no agent.
+    /// the agents' commands: `claude --resume s1` is Claude Code. An
+    /// interpreter is looked past to its script (19.1): Codex and Gemini CLI
+    /// run as `node …/bin/codex` and `node …/gemini.js`, so the first word
+    /// is `node`. Anything else — a shell, `npm run dev`, a script that is
+    /// not an agent's — names no agent. The app's table of agents
+    /// (`agents.tsx`) reads a command line the same way.
     pub fn of_command(command: &str) -> Option<Agent> {
-        let program = command.split_whitespace().next()?;
-        let program = program.rsplit('/').next().unwrap_or(program);
-        Agent::ALL
-            .into_iter()
-            .find(|agent| agent.command() == program)
+        let named = |program: &str| {
+            Agent::ALL
+                .into_iter()
+                .find(|agent| agent.command() == program)
+        };
+        let mut words = command.split_whitespace();
+        let program = last_part(words.next()?);
+        if let Some(agent) = named(program) {
+            return Some(agent);
+        }
+        if !is_interpreter(program) {
+            return None;
+        }
+        let script = words.find(|word| !word.starts_with('-'))?;
+        named(script_name(script))
     }
 
     /// Whether this agent's hook can be believed about a terminal whose
@@ -402,6 +416,32 @@ impl Agent {
             Agent::Antigravity => None,
         }
     }
+}
+
+/// A path's last part: `/opt/homebrew/bin/node` is `node`.
+fn last_part(word: &str) -> &str {
+    word.rsplit('/').next().unwrap_or(word)
+}
+
+/// Whether `program` runs a script an agent may be: `node`, `bun`,
+/// `python3.12`.
+fn is_interpreter(program: &str) -> bool {
+    if matches!(program, "node" | "nodejs" | "bun") {
+        return true;
+    }
+    let Some(version) = program.strip_prefix("python") else {
+        return false;
+    };
+    version.chars().all(|c| c.is_ascii_digit() || c == '.')
+}
+
+/// A script's name: its path's last part, without its extension.
+fn script_name(word: &str) -> &str {
+    let base = last_part(word);
+    [".js", ".mjs", ".cjs", ".ts", ".py"]
+        .into_iter()
+        .find_map(|extension| base.strip_suffix(extension))
+        .unwrap_or(base)
 }
 
 /// The longest session id put into a resume command. Every agent's is a UUID
@@ -603,6 +643,35 @@ mod tests {
     }
 
     #[test]
+    fn an_agent_run_by_an_interpreter_is_known_by_its_script() {
+        // npm's link for the bin, as zsh runs it through its shebang.
+        assert_eq!(
+            Agent::of_command("node /Users/me/.nvm/versions/node/v22/bin/codex"),
+            Some(Agent::Codex)
+        );
+        assert_eq!(
+            Agent::of_command("node /opt/homebrew/lib/node_modules/@openai/codex/bin/codex.js"),
+            Some(Agent::Codex)
+        );
+        assert_eq!(
+            Agent::of_command("node --max-old-space-size=8192 /opt/gemini-cli/bundle/gemini.js"),
+            Some(Agent::Gemini)
+        );
+        assert_eq!(Agent::of_command("bun /x/grok.ts"), Some(Agent::Grok));
+        assert_eq!(
+            Agent::of_command("python3.12 /x/bin/claude"),
+            Some(Agent::Claude)
+        );
+        // A script that is no agent's, an interpreter alone, a REPL.
+        assert_eq!(Agent::of_command("node /opt/gemini/cli.js"), None);
+        assert_eq!(Agent::of_command("node"), None);
+        assert_eq!(Agent::of_command("node -i"), None);
+        // Only an interpreter is looked past.
+        assert_eq!(Agent::of_command("vim codex.js"), None);
+        assert_eq!(Agent::of_command("pythonista codex"), None);
+    }
+
+    #[test]
     fn a_hook_is_believed_unless_another_agent_is_in_front() {
         // Grok runs LongClaw's Claude Code hook too: it is not Claude's turn.
         assert!(!Agent::Claude.reports_on(Some("grok")));
@@ -612,6 +681,9 @@ mod tests {
         assert!(Agent::Claude.reports_on(Some("zsh")));
         assert!(Agent::Gemini.reports_on(Some("node /opt/gemini/cli.js")));
         assert!(Agent::Codex.reports_on(None));
+        // Gemini CLI in front, run by node: a Claude event is not its.
+        assert!(!Agent::Claude.reports_on(Some("node /opt/bin/gemini")));
+        assert!(Agent::Gemini.reports_on(Some("node /opt/bin/gemini")));
     }
 
     #[test]

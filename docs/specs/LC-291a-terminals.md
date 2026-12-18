@@ -546,8 +546,8 @@ checklist as a small pie.
 
 ### Status
 
-- **Agent marks.** A known agent is recognised from the foreground process's name,
-  so its mark shows even without a hook.
+- **Agent marks.** A known agent is recognised from the foreground process's name, or its script's under `node`, `bun` or `python` (`node …/codex.js`),
+  so its mark shows even without a hook. One table holds them (19.1, `agents.tsx`).
 - **Agent states come only from hook events.** The event map, with each adapter
   translating its agent's own event names into it:
   - `SessionStart` (any source) records a session, and `SessionEnd` retires it;
