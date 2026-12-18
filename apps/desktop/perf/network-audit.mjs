@@ -162,6 +162,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
+import { waitForExit } from "./childExit.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appRoot = resolve(here, "..");
@@ -1148,7 +1149,21 @@ async function main() {
   let survivors = [];
   if (child) {
     child.kill("SIGTERM");
-    await new Promise((done) => setTimeout(done, 3_000));
+    // Wait for the app's own exit as well as the helpers' grace (LC-291a
+    // 18.1). The bootout below must not run while the app is alive, or its
+    // client can relaunch the host in the gap (12.4). The app ends on SIGTERM
+    // at once today; a graceful-quit handler slower than this bound would
+    // bring the race back, so say so rather than let it pass unseen.
+    const [exited] = await Promise.all([
+      waitForExit(child, 3_000),
+      new Promise((done) => setTimeout(done, 3_000)),
+    ]);
+    if (!exited)
+      console.error(
+        `network-audit: the app (pid ${appPid}) had not exited 3s after SIGTERM;\n` +
+          `  booting out the host jobs anyway, and the app may launch the host again.\n` +
+          `  A host left loaded afterwards is this race, not the app's doing.`,
+      );
     const alive = webkitHelpers();
     survivors = helperPids.filter((pid) => alive.has(pid));
   }
