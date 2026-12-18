@@ -563,11 +563,7 @@ impl Host {
                 let _ = sender.send((Message::Closed { id }, Vec::new()));
             }
             Request::Stop => {
-                let closing: Vec<Arc<Terminal>> = self.take_out(|terminals| {
-                    let closing: Vec<_> = terminals.drain().map(|(_, terminal)| terminal).collect();
-                    let ids = closing.iter().map(|terminal| terminal.id.clone()).collect();
-                    (closing, ids)
-                })?;
+                let closing = self.stop_all()?;
                 let processes: Vec<_> = closing.iter().flat_map(|t| t.close()).collect();
                 jobs::finish(&processes, jobs::GRACE);
                 let _ = sender.send((Message::Stopped, Vec::new()));
@@ -664,6 +660,16 @@ impl Host {
             }
         }
         Ok(taken)
+    }
+
+    /// What _Stop_ takes from the map: every terminal, each record retired
+    /// with it. Their shells are the caller's to end.
+    fn stop_all(&self) -> Result<Vec<Arc<Terminal>>, HostError> {
+        self.take_out(|terminals| {
+            let closing: Vec<_> = terminals.drain().map(|(_, terminal)| terminal).collect();
+            let ids = closing.iter().map(|terminal| terminal.id.clone()).collect();
+            (closing, ids)
+        })
     }
 
     /// Move terminal `old`'s record onto `new`, the shell resuming its agent
@@ -1379,11 +1385,15 @@ mod tests {
         }
     }
 
-    /// What `Request::Close` and `Request::Stop` do to the map and the
-    /// records.
+    /// What `Request::Close` does to the map and the records.
     fn close(host: &Host, id: &TerminalId) {
         host.take_out(|terminals| (terminals.remove(id), vec![id.clone()]))
             .unwrap();
+    }
+
+    /// What `Request::Stop` does to the map and the records: every terminal.
+    fn stop(host: &Host) {
+        host.stop_all().unwrap();
     }
 
     #[test]
@@ -1395,6 +1405,23 @@ mod tests {
         assert!(host.records.lock().unwrap().get(&id).is_some());
         close(&host, &id);
         assert!(host.records.lock().unwrap().get(&id).is_none());
+    }
+
+    /// _Stop_ takes every terminal and retires each one's record with it.
+    #[test]
+    fn a_stop_retires_every_terminals_record() {
+        let host = host();
+        let ids = [TerminalId("t1".into()), TerminalId("t2".into())];
+        for id in &ids {
+            hold(&host, id);
+            host.note_held(started(id)).unwrap();
+        }
+        stop(&host);
+        assert!(host.terminals.lock().unwrap().is_empty());
+        let records = host.records.lock().unwrap();
+        for id in &ids {
+            assert!(records.get(id).is_none(), "{id}'s record outlived the Stop");
+        }
     }
 
     /// LC-291a 10.1: the event looked the terminal up, then a close landed
@@ -1456,6 +1483,11 @@ mod tests {
             thread::spawn(move || host.note_held(started(&id)))
         };
         thread::sleep(Duration::from_millis(100));
+        // Still waiting on the records, as the lock is looked at.
+        assert!(
+            !noting.is_finished(),
+            "the note did not wait on the records"
+        );
         assert!(
             host.terminals.try_lock().is_ok(),
             "a note waiting on the records held the terminals lock"
@@ -1481,7 +1513,7 @@ mod tests {
         let (old, new) = (TerminalId("t1".into()), TerminalId("t2".into()));
         resumable(&host, &old);
         hold(&host, &new);
-        close(&host, &new);
+        stop(&host);
         host.carry_held(&old, &new, None).unwrap();
         let records = host.records.lock().unwrap();
         assert!(
@@ -1527,7 +1559,7 @@ mod tests {
                 })
             };
             start.wait();
-            close(&host, &new);
+            stop(&host);
             carrying.join().unwrap();
             let records = host.records.lock().unwrap();
             assert!(
@@ -1589,8 +1621,8 @@ mod tests {
         // Not `t1`, the id the new shell gets.
         let old = TerminalId("t9".into());
         resumable(&host, &old);
-        *host.before_carry.lock().unwrap() = Some(Box::new(|host: &Host, new: &TerminalId| {
-            close(host, new);
+        *host.before_carry.lock().unwrap() = Some(Box::new(|host: &Host, _: &TerminalId| {
+            stop(host);
         }));
         let (terminal, _) = host.replace(resuming(&old)).unwrap();
         {

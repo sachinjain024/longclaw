@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T06:17:38.717Z
+updated_at: 2026-12-18T06:50:06.300Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -581,6 +581,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 15.4 #161 FYI: replace() carries a resumed record onto the new terminal outside the terminals lock, so a Stop in that window can bring the record back, the same race as 10.1 on a narrower path; pre-existing (terminal-host/src/host.rs:681-684) <!-- longclaw:item=ck_91fcd1e7 -->
 - [x] 16.1 #162 Optional: two code comments still call copy unapproved that this PR records as approved (apps/desktop/src/terminalClose.ts:136-138 "not yet approved (checklist 7.1a)", apps/desktop/src/TerminalBanner.tsx:13 "for review in 6.3a") <!-- longclaw:item=ck_5058b96e -->
 - [x] 16.2 #162 Nit: docs/specs/LC-291a-terminals.md:590 runs to ~100 columns where the paragraph wraps at ~76 <!-- longclaw:item=ck_33e575f4 -->
+- [ ] 17.1 #171 FYI: two simultaneous resume requests for the same old terminal both resume the agent in two shells, only one keeping the record; pre-existing, unreachable today since the crash banner offers each record once (terminal-host/src/host.rs:716-731) <!-- longclaw:item=ck_54bb3f93 -->
 
 ## Ticket References
 
@@ -4322,4 +4323,19 @@ changes:
 ### Claude Code updated this ticket
 
 3.7b checked by hand in the dev app (terminals on), 2026-12-18, on this repo's own board. Bug 1pt (LC-268q): a bug glyph in its label colour, then 1pt. Chore 3pt (LC-269s): a wrench, then 3pt. Points with no type (LC-261h): the row starts at 1pt with no gap, then 0/6 and an empty pie; its labels row sits below. Feature 3pt, done (LC-256a): a star, 3pt and 38/38 with no pie, then three labels shortened to fit. A card with a status row and labels is taller only by the extra row, and nothing clips. Changing a type to docs, or to a type the project names itself, draws the page glyph and the diamond. The type name's tooltip (title) did not show on hover; the user accepted this and skipped it, since the icon carries the name in its aria-label (card.type.aria). Passes.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_252f6876
+kind: update
+occurred_at: 2026-12-18T06:50:06.300Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_54bb3f93.added
+    to: "17.1 #171 FYI: two simultaneous resume requests for the same old terminal both resume the agent in two shells, only one keeping the record; pre-existing, unreachable today since the crash banner offers each record once (terminal-host/src/host.rs:716-731)"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
