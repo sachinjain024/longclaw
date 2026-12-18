@@ -768,6 +768,20 @@ fn probe_launchd_from_baseline() {
     );
 }
 
+/// The handover self-test's verdict (LC-291a 12.5): the sabotaged host must be
+/// caught by the row that watches the shell, not by any row at all. A finding
+/// from the hello checks alone would keep the inversion green if the old host
+/// stopped honouring `close-before-send`, and the probe would be blind to the
+/// one loss the self-test stages.
+fn assert_shell_lost(name: &str, findings: &[String]) {
+    let row = |start: &str| findings.iter().any(|f| f.starts_with(start));
+    assert!(
+        row("the shell survived") || row("the terminal kept its id"),
+        "self-test: {name}: the PTY was closed before sending and neither the shell-lost \
+         row nor the adoption row caught it: {findings:#?}"
+    );
+}
+
 #[test]
 #[ignore = "run by `npm run probe:terminal`"]
 fn probe_handover_from_baseline() {
@@ -777,11 +791,7 @@ fn probe_handover_from_baseline() {
         &build("LONGCLAW_PROBE_NEW_HOST"),
     );
     if self_test() {
-        assert!(
-            !findings.is_empty(),
-            "self-test: the baseline host closed the PTY before sending and the probe saw \
-             nothing wrong"
-        );
+        assert_shell_lost("handover-from-baseline", &findings);
         println!("self-test: the probe saw the shell lost from the baseline host, as it must");
     } else {
         assert!(
@@ -800,10 +810,7 @@ fn probe_handover() {
         &build("LONGCLAW_PROBE_NEW_HOST"),
     );
     if self_test() {
-        assert!(
-            !findings.is_empty(),
-            "self-test: the PTY was closed before sending and the probe saw nothing wrong"
-        );
+        assert_shell_lost("handover", &findings);
         println!("self-test: the probe saw the shell lost, as it must");
     } else {
         assert!(findings.is_empty(), "handover failed: {findings:#?}");

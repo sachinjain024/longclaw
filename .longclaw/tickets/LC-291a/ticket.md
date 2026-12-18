@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T07:10:49.217Z
+updated_at: 2026-12-18T07:22:35.127Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -565,12 +565,12 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 12.1 #157 Optional: a request queued behind Restart Terminals can start a receiver when no older host is left: the sidebar's poll blocks in hand_over while restart_host holds the lock, then runs try_hand_over once it is released as NotTried; if the webview's post-restart list reaches launch() first, launch() boots the receiver out, the queued call abandons, sets Failed, and the life.handover notice comes back over fresh shells on this version's host; in hand_over, after taking the lock, re-check that an older host still answers hello (else return Ok and let connect re-greet), and optionally hold launching across retire() and the wait for Gone (apps/desktop/src-tauri/src/terminal/client.rs:593-600, restart_host :508-524, launchd.rs:85-90) <!-- longclaw:item=ck_26735c89 -->
 - [x] 12.2 #157 Optional: the three new warning rows (life.handover.title, .body, .confirm) are in the copy deck but no scene draws the warning, so 7.1a's review reads the dialog's copy out of context; draw the confirm as a second handover state in scene H from the same COPY rows before 7.1a is reviewed (docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html:938-940) <!-- longclaw:item=ck_25106a1e -->
 - [x] 12.3 #157 Consider: after Restart Terminals' confirm the notice's button unmounts and focus falls to the body; land it on the column's terminal list or the first relaunched terminal, and give keyboard-focus-map.md a line either way so A21 can assert it (apps/desktop/src/terminalLifecycle.ts:1151, ProjectColumn.tsx) <!-- longclaw:item=ck_71f8812a -->
-- [ ] 12.4 #158 Optional: audit:network --terminals teardown boots out the host jobs before SIGTERMing the app, so the app's client can find the socket gone and launch io.longclaw.terminal-host again in the gap, leaving it loaded after the app is killed; kill the app and wait first, then boot out the labels not loaded at start (apps/desktop/perf/network-audit.mjs:1028-1050) <!-- longclaw:item=ck_4e9e803b -->
-- [ ] 12.5 #158 Consider: the handover-from-baseline self-test (and handover's) passes on any finding, so a hello-check failure could keep the inversion green if the baseline stopped honouring close-before-send; assert the shell-lost or adoption check specifically (apps/desktop/src-tauri/terminal-host/tests/terminal_probe.rs:780) <!-- longclaw:item=ck_f9fca60d -->
-- [ ] 12.6 #158 Nit: process.argv.includes("--terminals") is repeated where the TERMINALS constant exists or could be hoisted, and the launchctl bootout try/catch is written twice and could be one helper (apps/desktop/perf/network-audit.mjs:172,208,1031-1044,1411-1421) <!-- longclaw:item=ck_f0913d69 -->
+- [x] 12.4 #158 Optional: audit:network --terminals teardown boots out the host jobs before SIGTERMing the app, so the app's client can find the socket gone and launch io.longclaw.terminal-host again in the gap, leaving it loaded after the app is killed; kill the app and wait first, then boot out the labels not loaded at start (apps/desktop/perf/network-audit.mjs:1028-1050) <!-- longclaw:item=ck_4e9e803b -->
+- [x] 12.5 #158 Consider: the handover-from-baseline self-test (and handover's) passes on any finding, so a hello-check failure could keep the inversion green if the baseline stopped honouring close-before-send; assert the shell-lost or adoption check specifically (apps/desktop/src-tauri/terminal-host/tests/terminal_probe.rs:780) <!-- longclaw:item=ck_f9fca60d -->
+- [x] 12.6 #158 Nit: process.argv.includes("--terminals") is repeated where the TERMINALS constant exists or could be hoisted, and the launchctl bootout try/catch is written twice and could be one helper (apps/desktop/perf/network-audit.mjs:172,208,1031-1044,1411-1421) <!-- longclaw:item=ck_f0913d69 -->
 - [x] 12.7 #158 Nit: two blank lines inside existing lists, unrelated to 7.2 (docs/specs/LC-291a-terminals.md:529,600) <!-- longclaw:item=ck_45c9bc5d -->
-- [ ] 12.8 #160 Optional: the late re-judgement's external-only guard is untested; without it terminal-host rows would be reclassified and drop out of hostFindings, and --self-test-classify still passes; add a host row and a loopback row to the late-judgement case (network-audit.mjs:501) <!-- longclaw:item=ck_30ce6a92 -->
-- [ ] 12.9 #160 Consider: refreshSanctionedAddresses is fired every 500ms unawaited and dns.lookup runs on libuv's 4-thread pool, so slow DNS can queue lookups and delay the final awaited refresh; skip a refresh while one is in flight (network-audit.mjs:475, :961) <!-- longclaw:item=ck_ad69765a -->
+- [x] 12.8 #160 Optional: the late re-judgement's external-only guard is untested; without it terminal-host rows would be reclassified and drop out of hostFindings, and --self-test-classify still passes; add a host row and a loopback row to the late-judgement case (network-audit.mjs:501) <!-- longclaw:item=ck_30ce6a92 -->
+- [x] 12.9 #160 Consider: refreshSanctionedAddresses is fired every 500ms unawaited and dns.lookup runs on libuv's 4-thread pool, so slow DNS can queue lookups and delay the final awaited refresh; skip a refresh while one is in flight (network-audit.mjs:475, :961) <!-- longclaw:item=ck_ad69765a -->
 - [ ] 13.1 #165 Optional: the terminal surface has no error boundary, and the follow-up is only prose (ticket.md:4046) with no item or ticket tracking it; any other failure of the lazy terminal chunk (network or parse error, the next library to hit the override mistake) still unmounts the whole tree and blanks the window; decide the missing state and copy, then contain it <!-- longclaw:item=ck_6eeb1993 -->
 - [ ] 13.2 #165 Consider: the rewrite's lookbehind (?<=^|[;{}\s]) also accepts whitespace, so 'return o.toString=s;' or 'a = o.toString=s;' would be rewritten too and silently change value, since Object.defineProperty returns the object, and LEFTOVER would not catch it; drop \s (or allow only \n) so those fall through to the refusal; latent on an xterm upgrade, not a current bug (frozenPrototype.ts:52-58) <!-- longclaw:item=ck_06332b8c -->
 - [ ] 13.3 #165 Nit: { code: rewritten, map: null } tells Rollup the code did not move, but the rewrite lengthens a line of a minified one-line module, so dev source-map columns for xterm frames are off; use this.getCombinedSourcemap() or MagicString if it ever matters (frozenPrototype.ts:101) <!-- longclaw:item=ck_831db4b8 -->
@@ -4339,4 +4339,32 @@ changes:
 ### Claude Code updated this ticket
 
 10.11a: the user approved the copy 2026-12-18 as written for life.crash.resume.failed ("{agent} couldn't be resumed, so this terminal has a new shell instead.").
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_46f5c81a
+kind: update
+occurred_at: 2026-12-18T07:22:35.127Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_4e9e803b.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_f9fca60d.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_f0913d69.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_30ce6a92.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_ad69765a.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
