@@ -63,6 +63,11 @@ export type AgentId =
   | "droid"
   | "kiro";
 
+// DeepSeek is left out (21.4). Its first-party CLI, `dsh` (DeepSeek Harness,
+// @deepseek-ai/dsh), is a browser-first harness in developer preview with no
+// interactive terminal mode; add it once one ships. `dsh` is also the old
+// distributed shell, so its row will need a `takes`. The community DeepSeek
+// CLIs (`deepcode`, `deepseek-tui`, `deepseek`) are not first-party.
 export const AGENTS: readonly KnownAgent[] = [
   {
     id: "claude",
