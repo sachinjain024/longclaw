@@ -485,24 +485,23 @@ impl Host {
                 self.terminal(&id)?.resize(valid(size)?)?;
             }
             Request::List => {
-                let (mut terminals, at_prompt, held): (
-                    Vec<TerminalInfo>,
-                    Vec<TerminalId>,
-                    HashSet<TerminalId>,
-                ) = {
-                    let held = self.terminals.lock().unwrap();
-                    let infos = held.values().map(|terminal| terminal.info()).collect();
-                    let at_prompt = held
-                        .values()
-                        .filter(|terminal| terminal.shell_in_front())
-                        .map(|terminal| terminal.id.clone())
-                        .collect();
-                    (infos, at_prompt, held.keys().cloned().collect())
-                };
+                let live = self.terminals.lock().unwrap();
+                let mut terminals: Vec<_> = live.values().map(|terminal| terminal.info()).collect();
+                let held: HashSet<_> = live.keys().cloned().collect();
+                // Take both locks in note_held order. A newer hook must not
+                // slip between sampling the foreground and clearing a status.
                 let mut records = self.records.lock().unwrap();
-                // A shell back in front of its agent: the agent's status is
-                // over (6.2), whatever its hook last said.
-                for id in &at_prompt {
+                let stale: Vec<_> = live
+                    .values()
+                    .filter(|terminal| {
+                        records.get(&terminal.id).is_some_and(|record| {
+                            record.status.is_some() && terminal.status_is_stale(record.status_group)
+                        })
+                    })
+                    .map(|terminal| terminal.id.clone())
+                    .collect();
+                drop(live);
+                for id in &stale {
                     if let Err(error) = records.quiet(id) {
                         eprintln!(
                             "longclaw-terminal-host: the agent records were not saved: {error}"
@@ -577,7 +576,9 @@ impl Host {
                 let shell = terminal.shell;
                 // Another agent's hook firing inside this one (spec § Agents,
                 // 6.2): Grok runs Claude Code's hooks as well as its own.
-                if !agent.reports_on(terminal.foreground_command().as_deref()) {
+                let group = foreground::group(&terminal.master);
+                let command = group.and_then(|group| foreground::of(group).command);
+                if !agent.reports_on(command.as_deref()) {
                     let _ = sender.send((Message::AgentNoted { id }, Vec::new()));
                     return Ok(());
                 }
@@ -588,6 +589,7 @@ impl Host {
                     session_id,
                     cwd,
                     shell: Some(shell),
+                    group,
                 })?;
                 let _ = sender.send((Message::AgentNoted { id }, Vec::new()));
             }
@@ -1037,18 +1039,13 @@ impl Terminal {
         pty::resize(&self.master, size).map_err(|error| io_error(&self.id, "resize", error))
     }
 
-    /// Whether the shell itself is in the foreground: at its prompt, with
-    /// any job it started finished or in the background.
-    fn shell_in_front(&self) -> bool {
+    /// A list can miss the prompt entirely between jobs. If the hook's
+    /// group was unknown, we can still recognize the shell at its prompt.
+    fn status_is_stale(&self, owner: Option<libc::pid_t>) -> bool {
         self.state.lock().unwrap().exit.is_none()
-            && foreground::group(&self.master) == Some(self.shell.pid as libc::pid_t)
-    }
-
-    /// The command line of the process in the foreground now, while the
-    /// shell lives.
-    fn foreground_command(&self) -> Option<String> {
-        let group = foreground::group(&self.master)?;
-        foreground::of(group).command
+            && foreground::group(&self.master).is_some_and(|group| {
+                group == self.shell.pid as libc::pid_t || owner.is_some_and(|id| id != group)
+            })
     }
 
     fn info(&self) -> TerminalInfo {
@@ -1302,6 +1299,7 @@ mod tests {
             session_id: Some("s1".into()),
             cwd: None,
             shell: None,
+            group: None,
         }
     }
 

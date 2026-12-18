@@ -59,7 +59,7 @@ fn set_aside(folder: &Path) -> PathBuf {
         .unwrap_or_else(|| folder.join(INVALID))
 }
 
-/// The document's version. A change to its shape raises it.
+/// The document's version. Incompatible changes raise it.
 const VERSION: u32 = 1;
 
 /// The longest session id kept. Every agent's is a UUID or close to one; a
@@ -81,6 +81,10 @@ pub struct AgentRecord {
     pub cwd: Option<PathBuf>,
     #[serde(default)]
     pub status: Option<AgentStatus>,
+    /// The foreground job that reported this status, across host handoffs.
+    /// Older hosts ignore the field and leave it absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status_group: Option<libc::pid_t>,
     /// The shell the agent ran under, so a later host can tell whether it is
     /// still there: a resume is only ever for a terminal whose shell is gone.
     #[serde(default)]
@@ -133,6 +137,7 @@ pub struct Event {
     pub event: AgentEvent,
     pub session_id: Option<String>,
     pub cwd: Option<PathBuf>,
+    pub group: Option<libc::pid_t>,
     /// The terminal's shell now.
     pub shell: Option<ProcessIdentity>,
 }
@@ -240,6 +245,7 @@ impl Records {
             session_id,
             cwd,
             shell,
+            group,
         } = event;
         let session_id = session_id
             .filter(|_| agent.resumable())
@@ -253,6 +259,7 @@ impl Records {
                 session_id,
                 cwd,
                 status: None,
+                status_group: None,
                 shell,
             }),
             AgentEvent::SessionEnd => {
@@ -278,9 +285,11 @@ impl Records {
                     session_id: None,
                     cwd: None,
                     status: None,
+                    status_group: None,
                     shell,
                 });
                 record.status = Some(status);
+                record.status_group = group;
                 // The latest event's session is the one running.
                 if session_id.is_some() {
                     record.session_id = session_id;
@@ -304,7 +313,7 @@ impl Records {
         self.save()
     }
 
-    /// The shell is back in front of terminal `terminal`'s agent (6.2): the
+    /// Another job or the shell is in front of `terminal`'s agent (6.2): the
     /// agent quit, or was put in the background, so what it last said is no
     /// longer true of the terminal. Its status goes; the record, and the
     /// session a resume names, stay. An agent that quit without a session
@@ -314,6 +323,7 @@ impl Records {
         match self.records.get_mut(terminal) {
             Some(record) if record.status.is_some() => {
                 record.status = None;
+                record.status_group = None;
                 self.save()
             }
             _ => Ok(()),
@@ -345,6 +355,7 @@ impl Records {
         };
         record.terminal = to.clone();
         record.status = None;
+        record.status_group = None;
         record.shell = shell;
         self.records.insert(to.clone(), record);
         self.save()
@@ -408,6 +419,7 @@ mod tests {
             event,
             session_id: session.map(str::to_owned),
             cwd: Some(PathBuf::from("/p")),
+            group: None,
             shell: Some(ProcessIdentity {
                 pid: 42,
                 start_time: 7,
