@@ -76,12 +76,15 @@ Your session acts as the coordinator and does not write code. For each step it:
 2. starts a new reviewer subagent each round, which reviews the PR without
    knowing how the code was written and posts its verdict as a PR comment;
 3. sends the findings back to the builder, which fixes every Critical and
-   Required one or disagrees with evidence, and records each Optional,
-   Consider and Nit finding as an unchecked ticket checklist item
-   (`6.1 #147 Optional: …`) to be shipped together later as one cleanup
-   step, until a review approves the current head with no Critical or
-   Required finding open, up to `max-rounds` rounds. A push after approval
-   that only records those items needs no new review;
+   Required one or disagrees with evidence. For the first `polish-rounds`
+   rounds (three by default) it fixes the Optional, Consider and Nit
+   findings too; after that it records each as an unchecked ticket checklist
+   item (`6.1 #147 Optional: …`) to be shipped together later as one cleanup
+   step (one outside the step's scope, or raised again after a Disagree, is
+   recorded at once). This goes on until a review approves the current head
+   with no Critical or Required finding open (and, within those first
+   rounds, no smaller one), up to `max-rounds` rounds. A push after
+   approval that only records those items needs no new review;
 4. waits for green CI, squash-merges, and moves on with a new builder. If CI
    failed only for an infrastructure reason (no runner, quota, a GitHub API
    outage) and the local gate passed on that head, it merges without
