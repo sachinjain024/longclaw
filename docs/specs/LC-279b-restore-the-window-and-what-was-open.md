@@ -306,36 +306,53 @@ run in that order on macOS with the `tao 0.35.3` this build pins (Cargo.lock).
 ordered front at 1180×780 and then move, resize and animate its zoom. Every
 first launch zooms (D4.1), so every first launch would flash.
 
-**The order this spec requires**, each step settled from the crate source
-except where marked:
+**The order this spec requires.** One rule for every launch: build hidden,
+zoom if zoomed, then show from the main dispatch queue. Each step is settled
+from the pinned source (`tauri-runtime-wry 2.11.4`, `tao 0.35.3`,
+`dispatch2 0.3.1`, all in Cargo.lock) except where marked:
 
-1. **The window is built in `setup`, not declared.** The `main` entry in
+1. **The window is built in `setup`, hidden.** The `main` entry in
    `tauri.conf.json` gets `"create": false`, and `setup` builds it with
    `WebviewWindowBuilder`, giving the builder the decided frame (`position`,
-   `inner_size`, the minimum) and `visible(false)`. tao turns a builder's
-   position and size into the rect `initWithContentRect:` is called with
-   (`tao/src/platform_impl/macos/window.rs`, `create_window`), so the frame is
-   the window's from construction, with nothing queued. The builder's
-   `maximized(true)` is not used: tao applies it with `set_maximized` after
-   ordering the window front (`window.rs`, `UnownedWindow::new`).
-2. **Not zoomed:** show and focus the window right after it is built. Nothing
-   is queued, so the first frame on screen is the decided one.
-3. **Zoomed** (every first launch, and a zoomed restore): call `maximize()`,
-   which queues the native `zoom:` on the main dispatch queue, then enqueue
-   the show on **the same queue** after it, through the window's `NSWindow`
-   (`ns_window()`) and `dispatch2::DispatchQueue::main().exec_async`. The
-   main queue is serial and first in, first out, so the show runs after the
-   zoom. `dispatch2` is already in the build through tao; the step declares it
-   directly. Tauri's `run_on_main_thread` is not used for this: it goes
-   through the event loop, and its order against the dispatch queue is not
-   something the source promises.
+   `inner_size`, the minimum) and `visible(false)`. The size is the window's
+   from construction: tao passes the builder's size, and its position as the
+   content origin, to `initWithContentRect:` (`tao/.../macos/window.rs`,
+   `create_window`). **The position is not final at construction.** Because
+   that origin is the content's and the title bar is added above it,
+   `tauri-runtime-wry`'s `create_window` calls `set_outer_position` with the
+   builder's position right after building (`tauri-runtime-wry/src/lib.rs`,
+   "On macOS, `with_position` uses the content origin"), and tao queues that
+   move on the main dispatch queue (`set_frame_top_left_point_async`,
+   `util/async.rs`). Until it runs, the window sits about one title bar
+   higher than decided. The builder's `maximized(true)` is not used either:
+   tao applies it with `set_maximized` after ordering the window front
+   (`window.rs`, `UnownedWindow::new`).
+2. **Zoomed** (every first launch, and a zoomed restore): call `maximize()`.
+   tao queues the native `zoom:` on the same main dispatch queue
+   (`set_maximized_async`), behind the move.
+3. **Then the show, queued, in every case.** `setup` enqueues one block with
+   `dispatch2::DispatchQueue::main().exec_async`, behind the move and, if
+   there is one, the zoom. The main queue is serial and first in, first out,
+   so the block runs after both. The block calls Tauri's own `show()` and
+   `set_focus()` on the window: it runs on the main thread, where
+   `tauri-runtime-wry`'s `send_user_message` handles the message inline, and
+   tao's `set_visible(true)` and `set_focus` are synchronous
+   (`make_key_and_order_front_sync`). That keeps tao's show and activation
+   path and needs no `unsafe` Objective-C. `dispatch2` is already in the build
+   through tao; the step declares it directly. A show called straight after
+   the build, even for a window that is not zoomed, would order the window
+   front before the queued move and show it jump by a title bar. Tauri's
+   `run_on_main_thread` is not used to queue the show: it goes through the
+   event loop, and its order against the dispatch queue is not something the
+   source promises.
 4. **To verify on a packaged build, with a fallback.** Two things cannot be
    settled from the source: that `zoom:` on a window not yet ordered front
    takes the zoomed frame without an animation that shows, and that it records
    the pre-zoom frame so the green button returns to it. If either fails, the
    fallback for a zoomed launch is to build the window at the display's usable
-   area (step 1's frame is the zoomed frame) and show it at once. For a
-   titled, resizable window tao's `is_zoomed` asks AppKit's `isZoomed`
+   area (step 1's frame is the zoomed frame), skip `maximize()`, and show it by
+   the same queued block as step 3, so it too lands after Tauri's queued move.
+   For a titled, resizable window tao's `is_zoomed` asks AppKit's `isZoomed`
    (`window.rs`), so whether that window then reads as zoomed is part of the
    same packaged check. The un-zoomed frame stays in our record (D3), and the
    step says in its PR what the green button does then.
@@ -345,9 +362,10 @@ React's first render today, it shows at the restored frame.
 
 **Failure still shows a window.** If anything in the restore fails (no monitors
 reported, the decided frame refused), the window is built visible at the
-configured 1180×780 with nothing queued. If building the window fails, it is
-built again from those defaults. And a zoomed launch whose queued show has not
-run within one second of `setup` is shown then, from a timer, so a queued call
+configured 1180×780 with no position, so `tauri-runtime-wry` queues no move.
+If building the window fails, it is built again from those defaults. And a
+launch whose queued show has not run within one second of `setup` is shown
+then, from a timer, so a queued call
 that never runs cannot leave the app with no window. Not showing the window is
 the one failure worse than a wrong frame.
 
@@ -588,9 +606,9 @@ Taken here, with the sensible default, for the reviewer to confirm or overturn:
   by the display's origin change, clamped, and moved wholly inside its usable
   area, so there is no separate reachability test.
 - **Window writes are debounced at 500ms and are silent on failure** (D5).
-- **The window is built in `setup` at its frame, hidden, and shown after any
-  queued zoom on the same dispatch queue** (D6), because tao queues frame
-  changes and shows synchronously. Two parts are verified on a packaged build,
+- **The window is built in `setup` at its frame, hidden, and always shown from
+  the main dispatch queue, behind Tauri's queued move and any zoom** (D6),
+  because Tauri and tao queue frame changes and show synchronously. Two parts are verified on a packaged build,
   with a fallback.
 - **Board's open ticket and the dock are per project, by ticket id, restored at
   launch only** (D7, D8). This answers the report's "per project?" question.

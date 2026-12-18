@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T12:16:42.034Z
+updated_at: 2026-12-18T12:25:59.926Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -37,6 +37,8 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.5 #181 Consider: D8 excludes a ticket whose card the restored filter hides, but today a panel stays open when a filter hides its card (openRow is found in the unfiltered tickets, App.tsx:657), so 'filter on, panel open, quit' does not come back, short of the criterion 'reopens the ticket panel that was open at quit'; keep the rule and say so in the decisions, or restore it anyway with Esc doing what focusCard does today for an undrawn card. Owner's call (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:340-346, :429) <!-- longclaw:item=ck_0ef2de62 -->
 - [ ] 9.6 #181 Optional: the Solution's 'A saved frame that can no longer be reached falls back to the first-launch frame' contradicts D4 since c77fb35 (only a missing display or record falls back); reword to 'A saved display that is gone falls back to the first-launch frame' (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:42-43) <!-- longclaw:item=ck_392ece14 -->
 - [ ] 9.7 #181 Nit: a 93-character line left in D3 by the round 1 fix, and the launch_frame paragraph breaks mid-sentence ('Larger than the / display. Smaller than the / minimum.'); re-wrap both at 80 with 9.4 (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:246, :466-468) <!-- longclaw:item=ck_e905de43 -->
+- [ ] 9.8 #181 Optional: D3's frame does not say whether width/height are the outer frame or the content size; the builder's inner_size is content size while D4's 'title bar included' needs the outer height, so a mix-up grows the window by a title bar per relaunch or overflows the usable area; say which (e.g. outer frame stored, builder given outer minus the title bar) and add a launch_frame/store row that round-trips twice without drift (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:229, :271-272, :314-315) <!-- longclaw:item=ck_6a10b181 -->
+- [ ] 9.9 #181 Optional: building main with create:false and a hand-made WebviewWindowBuilder drops dragDropEnabled:false (tauri.conf.json:27), the title and the minimum; name WebviewWindowBuilder::from_config(app, &app.config().app.windows[0]) overriding only position, inner_size and visible(false), and quote probe:drag with the relaunch matrix (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:312-316) <!-- longclaw:item=ck_43380daa -->
 
 ## Ticket References
 
@@ -185,6 +187,23 @@ changes:
     to: "9.6 #181 Optional: the Solution's 'A saved frame that can no longer be reached falls back to the first-launch frame' contradicts D4 since c77fb35 (only a missing display or record falls back); reword to 'A saved display that is gone falls back to the first-launch frame' (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:42-43)"
   - field: checklist.ck_e905de43.added
     to: "9.7 #181 Nit: a 93-character line left in D3 by the round 1 fix, and the launch_frame paragraph breaks mid-sentence ('Larger than the / display. Smaller than the / minimum.'); re-wrap both at 80 with 9.4 (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:246, :466-468)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d1e92666
+kind: update
+occurred_at: 2026-12-18T12:25:59.926Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6a10b181.added
+    to: "9.8 #181 Optional: D3's frame does not say whether width/height are the outer frame or the content size; the builder's inner_size is content size while D4's 'title bar included' needs the outer height, so a mix-up grows the window by a title bar per relaunch or overflows the usable area; say which (e.g. outer frame stored, builder given outer minus the title bar) and add a launch_frame/store row that round-trips twice without drift (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:229, :271-272, :314-315)"
+  - field: checklist.ck_43380daa.added
+    to: "9.9 #181 Optional: building main with create:false and a hand-made WebviewWindowBuilder drops dragDropEnabled:false (tauri.conf.json:27), the title and the minimum; name WebviewWindowBuilder::from_config(app, &app.config().app.windows[0]) overriding only position, inner_size and visible(false), and quote probe:drag with the relaunch matrix (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:312-316)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
