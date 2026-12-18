@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T15:11:48.263Z
+updated_at: 2026-12-18T15:16:49.201Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -83,6 +83,9 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.41 #195 Optional: an immediate un-zoom write also becomes the settled frame (the first frame of the un-zoom animation), so a second zoom within 500ms saves a frame the window never rested at; update settled only on debounced writes (window_state.rs:445) <!-- longclaw:item=ck_d1f80ee5 -->
 - [ ] 9.42 #195 Optional: the decision that a move <500ms before a zoom is lost contradicts spec D3 (:286-288) and lives only in a code comment and the PR body; put it in the spec <!-- longclaw:item=ck_61bd45bc -->
 - [ ] 9.43 #195 Consider: a window built at the defaults (D6 fallback) and zoomed within 500ms of its first move saves a near-full-size frame as not zoomed (window_state.rs:405) <!-- longclaw:item=ck_8d7235ec -->
+- [ ] 9.44 #196 Optional: openDockedTicket and dockBeside close Board's panel without clearing openTicketId, so (TERMINALS on) docking X then closing the dock, or relaunching too narrow to dock, makes 3.2 reopen X though nothing was open at quit; clear it there or add the clause and a test to 3.3 (App.tsx:893, :909) <!-- longclaw:item=ck_31fcc6e5 -->
+- [ ] 9.45 #196 Nit: a provisional row (still being created) is indexed with id "" and its card is clickable, so openTicketId "" can be written against D7's non-empty rule; require a non-empty id or reuse isTicketId (App.tsx:981) <!-- longclaw:item=ck_90ecc297 -->
+- [ ] 9.46 #196 FYI for 2.2: closeTicket clears the record even with no panel open; with no reachable project, projects[0] becomes active without loadProject and ⌘, or a settings section then clears its record — 2.2 decides whether that is the person acting first <!-- longclaw:item=ck_69a66ddf -->
 
 ## Ticket References
 
@@ -1116,6 +1119,51 @@ changes:
   - field: checklist.ck_73d95c31.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_65d317c1
+kind: update
+occurred_at: 2026-12-18T15:16:49.147Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_31fcc6e5.added
+    to: "9.44 #196 Optional: openDockedTicket and dockBeside close Board's panel without clearing openTicketId, so (TERMINALS on) docking X then closing the dock, or relaunching too narrow to dock, makes 3.2 reopen X though nothing was open at quit; clear it there or add the clause and a test to 3.3 (App.tsx:893, :909)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7f98d1c4
+kind: update
+occurred_at: 2026-12-18T15:16:49.174Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_90ecc297.added
+    to: "9.45 #196 Nit: a provisional row (still being created) is indexed with id \"\" and its card is clickable, so openTicketId \"\" can be written against D7's non-empty rule; require a non-empty id or reuse isTicketId (App.tsx:981)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d8244d6c
+kind: update
+occurred_at: 2026-12-18T15:16:49.201Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_69a66ddf.added
+    to: "9.46 #196 FYI for 2.2: closeTicket clears the record even with no panel open; with no reachable project, projects[0] becomes active without loadProject and ⌘, or a settings section then clears its record — 2.2 decides whether that is the person acting first"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
