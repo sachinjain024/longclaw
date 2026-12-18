@@ -85,6 +85,26 @@ describe("xterm under Tauri's freezePrototype", () => {
     );
   });
 
+  it.each([
+    ["a return", "function f(o,s){return o.toString=s;}"],
+    ["an assignment's value", "function f(o,s){let a;a = o.toString=s;}"],
+    ["an argument", "g(o, o.toString=s);"],
+  ])("refuses %s rather than change its value to the object", (_, code) => {
+    expect(() => rewriteFrozenPrototypeAssignments(code, "fixture")).toThrow(
+      /fixture: .*throws under Tauri's freezePrototype/,
+    );
+  });
+
+  it.each([
+    ["the start of the module", "o.toString=s;"],
+    ["a `;`", "x();o.toString=s;"],
+    ["a `{`", "{o.toString=s}"],
+  ])("still rewrites a statement after %s", (_, code) => {
+    expect(rewriteFrozenPrototypeAssignments(code, "fixture")).toContain(
+      'Object.defineProperty(o,"toString",{value:s,',
+    );
+  });
+
   it("refuses a module with an assignment it cannot rewrite", () => {
     expect(() =>
       rewriteFrozenPrototypeAssignments("a.b.valueOf=function(){};", "fixture"),

@@ -52,9 +52,13 @@ const NAMES = PROTOTYPE_NAMES.join("|");
  * `target.name = value;` where both sides are identifiers, as a compiled
  * namespace writes it. Only a statement-position assignment is rewritten,
  * since `Object.defineProperty` returns the object rather than the value.
+ * Statement position means after `;`, `{` or `}` and never after whitespace:
+ * `return o.toString=s;` and `a = o.toString=s;` would return or assign the
+ * object instead, so they fall through to `LEFTOVER` and fail the build
+ * (LC-291a 13.2). xterm's two shapes follow a `}`.
  */
 const ASSIGNMENT = new RegExp(
-  `(?<=^|[;{}\\s])([A-Za-z_$][\\w$]*)\\.(${NAMES})=([A-Za-z_$][\\w$]*)(?=[;}\\n])`,
+  `(?<=^|[;{}])([A-Za-z_$][\\w$]*)\\.(${NAMES})=([A-Za-z_$][\\w$]*)(?=[;}\\n])`,
   "g",
 );
 
