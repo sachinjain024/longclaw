@@ -32,11 +32,13 @@ export interface KnownAgent {
   /** The program names that start it, as the foreground's first word reads. */
   commands: readonly string[];
   /**
-   * The script an interpreter runs it as, by its file name without the
-   * extension: `node …/codex.js`. A command name is always one too, since an
-   * npm bin is a link named for the command (`node …/bin/codex`).
+   * Any other script an interpreter runs it as, by its file name without the
+   * extension: Crush's `node …/run-crush.js`. A command name is always one
+   * already and is not repeated here, since an npm bin is a link named for
+   * the command (`node …/bin/codex`) and its file is often named so too
+   * (`node …/codex.js`). Absent, its commands are its only scripts.
    */
-  scripts: readonly string[];
+  scripts?: readonly string[];
   /**
    * For a name another program shares: whether a command line whose first
    * argument is `first` (`undefined` when it has none) is this agent's
@@ -68,7 +70,6 @@ export const AGENTS: readonly KnownAgent[] = [
     // A native binary (~/.local/bin/claude); @anthropic-ai/claude-code's bin
     // is a native executable too.
     commands: ["claude"],
-    scripts: ["claude"],
     mark: (
       <path d="M8 2.5v3.5M8 10v3.5M2.5 8H6M10 8h3.5M4.1 4.1l2.5 2.5M9.4 9.4l2.5 2.5M4.1 11.9l2.5-2.5M9.4 6.6l2.5-2.5" />
     ),
@@ -78,7 +79,6 @@ export const AGENTS: readonly KnownAgent[] = [
     name: "Codex",
     // @openai/codex: bin `codex` → bin/codex.js, run by node.
     commands: ["codex"],
-    scripts: ["codex"],
     mark: (
       <>
         <path d="M8 1.8l5.4 3.1v6.2L8 14.2l-5.4-3.1V4.9z" />
@@ -91,7 +91,6 @@ export const AGENTS: readonly KnownAgent[] = [
     name: "Grok",
     // A native binary, ~/.grok/bin/grok (10.5).
     commands: ["grok"],
-    scripts: ["grok"],
     mark: (
       <>
         <circle cx="8" cy="8" r="5.5" />
@@ -104,7 +103,6 @@ export const AGENTS: readonly KnownAgent[] = [
     name: "Gemini CLI",
     // @google/gemini-cli: bin `gemini` → bundle/gemini.js, run by node.
     commands: ["gemini"],
-    scripts: ["gemini"],
     mark: (
       <path d="M8 2c.6 3.2 2.8 5.4 6 6-3.2.6-5.4 2.8-6 6-.6-3.2-2.8-5.4-6-6 3.2-.6 5.4-2.8 6-6z" />
     ),
@@ -114,7 +112,6 @@ export const AGENTS: readonly KnownAgent[] = [
     name: "Antigravity",
     // A native binary, ~/.local/bin/agy.
     commands: ["agy"],
-    scripts: [],
     mark: <path d="M3 13L8 3l5 10M5.2 9h5.6" />,
   },
   {
@@ -123,7 +120,6 @@ export const AGENTS: readonly KnownAgent[] = [
     // cursor.com/install links both `agent` and `cursor-agent`; `agent` is
     // too common a word to take for Cursor's, so only the long name counts.
     commands: ["cursor-agent"],
-    scripts: ["cursor-agent"],
     mark: (
       <>
         <path d="M8 1.8l5.4 3.1v6.2L8 14.2l-5.4-3.1V4.9z" />
@@ -136,7 +132,6 @@ export const AGENTS: readonly KnownAgent[] = [
     name: "OpenCode",
     // opencode-ai: bin `opencode`, a native executable.
     commands: ["opencode"],
-    scripts: ["opencode"],
     mark: <path d="M5.5 3H3.5v10h2M10.5 3h2v10h-2M7 10.5h2" />,
   },
   {
@@ -144,7 +139,6 @@ export const AGENTS: readonly KnownAgent[] = [
     name: "MiniMax Code",
     // @minimax-ai/code: bin `mcode` → cli.js, run by node.
     commands: ["mcode"],
-    scripts: ["mcode"],
     mark: <path d="M2.5 12.5v-9L8 9.5l5.5-6v9" />,
   },
   {
@@ -159,7 +153,6 @@ export const AGENTS: readonly KnownAgent[] = [
     // stays GitHub's: the mark is decoration, and the row still names the
     // command.
     commands: ["copilot"],
-    scripts: ["copilot"],
     takes: (first) => !AWS_COPILOT.has(first ?? ""),
     mark: (
       <>
@@ -180,7 +173,6 @@ export const AGENTS: readonly KnownAgent[] = [
     // `amp` cannot be told apart and stays Amp's, the far commoner of the
     // two: brew counts ~560 editor installs a year.
     commands: ["amp"],
-    scripts: ["amp"],
     takes: (first) => !first || !/[./~]/.test(first),
     mark: <path d="M9.2 1.8L4 9h4l-1.2 5.2L12 7H8z" />,
   },
@@ -189,7 +181,6 @@ export const AGENTS: readonly KnownAgent[] = [
     name: "Aider",
     // aider-chat (PyPI): the `aider` script, run by its venv's python.
     commands: ["aider"],
-    scripts: ["aider"],
     mark: <path d="M3 13l.9-3.4 7-7 2.5 2.5-7 7zM9.4 4.1l2.5 2.5" />,
   },
   {
@@ -197,7 +188,6 @@ export const AGENTS: readonly KnownAgent[] = [
     name: "Qwen Code",
     // @qwen-code/qwen-code: bin `qwen` → cli-entry.js, run by node.
     commands: ["qwen"],
-    scripts: ["qwen"],
     mark: (
       <>
         <rect x="2.5" y="2.5" width="10" height="10" rx="3.5" />
@@ -216,7 +206,6 @@ export const AGENTS: readonly KnownAgent[] = [
     // the migration tool's commands and drivers are none of Goose's, so only
     // a bare `goose` or one of Goose's own subcommands counts.
     commands: ["goose"],
-    scripts: ["goose"],
     takes: (first) => first === undefined || GOOSE.has(first),
     mark: (
       <>
@@ -231,7 +220,7 @@ export const AGENTS: readonly KnownAgent[] = [
     // @charmland/crush: bin `crush` → run-crush.js, which starts the native
     // binary; brew installs the binary as `crush` itself.
     commands: ["crush"],
-    scripts: ["crush", "run-crush"],
+    scripts: ["run-crush"],
     mark: (
       <path d="M8 13.2S2.5 9.8 2.5 6.2a2.8 2.8 0 0 1 5.5-.8 2.8 2.8 0 0 1 5.5.8c0 3.6-5.5 7-5.5 7z" />
     ),
@@ -241,7 +230,6 @@ export const AGENTS: readonly KnownAgent[] = [
     name: "Factory Droid",
     // @factory/cli (and `droid` on npm): bin `droid`.
     commands: ["droid"],
-    scripts: ["droid"],
     mark: (
       <>
         <rect x="3" y="5" width="10" height="8" rx="2" />
@@ -254,7 +242,6 @@ export const AGENTS: readonly KnownAgent[] = [
     name: "Kiro",
     // kiro.dev/docs/cli: `kiro-cli`, alone or as `kiro-cli chat`.
     commands: ["kiro-cli"],
-    scripts: [],
     mark: (
       <>
         <path d="M3.5 13.5V7.5a4.5 4.5 0 0 1 9 0v6l-1.5-1.2-1.5 1.2L8 12.3l-1.5 1.2L5 12.3z" />
@@ -351,7 +338,7 @@ export function agentOf(
   if (at < 0) return undefined;
   const name = scriptName(words[at]);
   const scripted = AGENTS.find(
-    (agent) => agent.commands.includes(name) || agent.scripts.includes(name),
+    (agent) => agent.commands.includes(name) || agent.scripts?.includes(name),
   );
   return scripted && takes(scripted, words[at + 1]);
 }

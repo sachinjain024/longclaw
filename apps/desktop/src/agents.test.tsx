@@ -36,6 +36,9 @@ describe("the agents a foreground names (LC-291a 19.1)", () => {
     ).toBe("gemini");
     expect(id("node /usr/local/bin/qwen")).toBe("qwen");
     expect(id("node /x/@charmland/crush/run-crush.js")).toBe("crush");
+    // A row with no extra scripts is known by its command's script (21.2).
+    expect(id("node /x/@factory/cli/bin/droid")).toBe("droid");
+    expect(id("node /x/cursor-agent.js")).toBe("cursor");
     expect(id("bun /x/bin/opencode")).toBe("opencode");
     expect(id("bun /x/grok.ts")).toBe("grok");
     expect(id("python3.12 /Users/me/.local/bin/aider")).toBe("aider");
