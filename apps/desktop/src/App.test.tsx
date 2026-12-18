@@ -52,11 +52,14 @@ vi.mock("./api", () => ({
   homeDir: vi.fn(),
   installCommandLine: vi.fn(),
   listProjects: vi.fn(),
+  // Never called in a release build (LC-279b 3.1): mocked so a call is seen.
+  listTerminals: vi.fn(),
   listenForProjectEvents: vi.fn(),
   moveProjectAfter: vi.fn(),
   openProject: vi.fn(),
   readPreferences: vi.fn(),
   readTicket: vi.fn(),
+  readTerminalStore: vi.fn(),
   openAttachment: vi.fn(),
   revealAttachment: vi.fn(),
   attachSource: vi.fn(),
@@ -5162,6 +5165,41 @@ describe("what was open: the restore (LC-279b D8)", () => {
 
     expect(anyPanel()).toBeNull();
     expect(workspace()).toEqual({ view: "list" });
+  });
+
+  it("opens on Board in a release build, whatever terminal tab was remembered (LC-279b 3.1, D9)", async () => {
+    // What a terminals build left behind on the same machine: this project
+    // on a terminal tab, with a shell the host still holds.
+    vi.mocked(api.readTerminalStore).mockResolvedValue({
+      version: 1,
+      projects: {
+        [project.id]: {
+          selected: "t1",
+          terminals: [
+            {
+              id: "t1",
+              name: "dev server",
+              ticket: null,
+              ticketName: null,
+              dead: false,
+              layout: { kind: "pane", id: "t1" },
+            },
+          ],
+        },
+      },
+    });
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    await quitWith({ view: "board" });
+    await launch([row("LC-1")]);
+    await settle();
+
+    expect(screen.getByRole("button", { name: "Board", pressed: true }));
+    expect(card("LC-1")).toBeTruthy();
+    // The store is never read, so nothing it remembers can come back.
+    expect(api.readTerminalStore).not.toHaveBeenCalled();
+    expect(api.listTerminals).not.toHaveBeenCalled();
+    expect(screen.queryByText("dev server")).toBeNull();
+    expect(document.querySelector(".terminal-row")).toBeNull();
   });
 });
 

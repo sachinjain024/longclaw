@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T16:39:54.728Z
+updated_at: 2026-12-18T16:42:10.043Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -572,7 +572,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 12.8 #160 Optional: the late re-judgement's external-only guard is untested; without it terminal-host rows would be reclassified and drop out of hostFindings, and --self-test-classify still passes; add a host row and a loopback row to the late-judgement case (network-audit.mjs:501) <!-- longclaw:item=ck_30ce6a92 -->
 - [x] 12.9 #160 Consider: refreshSanctionedAddresses is fired every 500ms unawaited and dns.lookup runs on libuv's 4-thread pool, so slow DNS can queue lookups and delay the final awaited refresh; skip a refresh while one is in flight (network-audit.mjs:475, :961) <!-- longclaw:item=ck_ad69765a -->
 - [ ] 13.1 #165 Optional: the terminal surface has no error boundary, and the follow-up is only prose (ticket.md:4046) with no item or ticket tracking it; any other failure of the lazy terminal chunk (network or parse error, the next library to hit the override mistake) still unmounts the whole tree and blanks the window; decide the missing state and copy, then contain it <!-- longclaw:item=ck_6eeb1993 -->
-- [ ] 13.2 #165 Consider: the rewrite's lookbehind (?<=^|[;{}\s]) also accepts whitespace, so 'return o.toString=s;' or 'a = o.toString=s;' would be rewritten too and silently change value, since Object.defineProperty returns the object, and LEFTOVER would not catch it; drop \s (or allow only \n) so those fall through to the refusal; latent on an xterm upgrade, not a current bug (frozenPrototype.ts:52-58) <!-- longclaw:item=ck_06332b8c -->
+- [x] 13.2 #165 Consider: the rewrite's lookbehind (?<=^|[;{}\s]) also accepts whitespace, so 'return o.toString=s;' or 'a = o.toString=s;' would be rewritten too and silently change value, since Object.defineProperty returns the object, and LEFTOVER would not catch it; drop \s (or allow only \n) so those fall through to the refusal; latent on an xterm upgrade, not a current bug (frozenPrototype.ts:52-58) <!-- longclaw:item=ck_06332b8c -->
 - [x] 13.3 #165 Nit: { code: rewritten, map: null } tells Rollup the code did not move, but the rewrite lengthens a line of a minified one-line module, so dev source-map columns for xterm frames are off; use this.getCombinedSourcemap() or MagicString if it ever matters (frozenPrototype.ts:101) <!-- longclaw:item=ck_831db4b8 -->
 - [x] 14.1 #163 Consider: the flag that lands focus after Restart Terminals clears only when every reconnecting terminal finishes or the handover fails again; a terminal whose project is gone from projects waits forever (terminalLifecycle.ts:969-972), so the flag can stay set and move focus at a later empty reconnecting set; clear it once the person moves focus after the confirm, or when the restart's own batch has started (apps/desktop/src/App.tsx:531-553) <!-- longclaw:item=ck_3332f123 -->
 - [x] 14.2 #163 FYI: ⌘T, split or restart pressed before the terminal store is read now waits for it with nothing on screen; a local read that both paths end, so the delay is tiny (apps/desktop/src/terminalLifecycle.ts:303) <!-- longclaw:item=ck_f1690f0b -->
@@ -587,7 +587,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 17.3 #171 Nit: the comment in hand_over ('Only a socket proven gone or served by this build says so') is stale since a newer host answering also means nothing to hand over (src/terminal/client.rs:636-638) <!-- longclaw:item=ck_9db4ad59 -->
 - [x] 17.4 #171 Optional: the 14.1 landing's ignore-focus-inside-a-dialog rule is untested (replacing it with false keeps App.rail.test.tsx green) and [role="dialog"] matches every dialog, not just the restart warning; scope it to the warning and add a test that tabs to the warning's Cancel between confirm and answer (apps/desktop/src/App.tsx:556-560) <!-- longclaw:item=ck_1eb085b6 -->
 - [ ] 18.1 #175 Consider: audit:network --terminals teardown sleeps a fixed 3s after SIGTERM and never confirms the app exited before booting out the host labels; a future graceful-quit handler slower than 3s would bring back 12.4's race unseen; wait for the child's exit event bounded by 3s and warn when it does not come (apps/desktop/perf/network-audit.mjs:1150-1153) <!-- longclaw:item=ck_87bf6840 -->
-- [ ] 18.2 #175 Nit: assert_shell_lost also passes on the adoption row alone, which fails on receiver regressions unrelated to the staged close-before-send; both quoted runs failed on the shell row, so the assert could require it alone (apps/desktop/src-tauri/terminal-host/tests/terminal_probe.rs:777-782) <!-- longclaw:item=ck_0bcaf9b4 -->
+- [x] 18.2 #175 Nit: assert_shell_lost also passes on the adoption row alone, which fails on receiver regressions unrelated to the staged close-before-send; both quoted runs failed on the shell row, so the assert could require it alone (apps/desktop/src-tauri/terminal-host/tests/terminal_probe.rs:777-782) <!-- longclaw:item=ck_0bcaf9b4 -->
 - [x] 18.3 #175 FYI: the 12.8 late-judgement loopback row stays loopback with or without the external-only guard, so only the host row tests it; fine as a whole-sample fixture (apps/desktop/perf/network-audit.mjs:699-702) <!-- longclaw:item=ck_97ea763f -->
 - [x] 19.1 Agents: the running agent's own mark leads the terminal row, the terminal header and the palette's Tabs row, the terminal glyph otherwise (ticket § Agent integration, spec story 52; never built: TerminalList.tsx always draws ›_). Known from the foreground process, with no hook needed, so it shows in a ticket terminal whose name is fixed. Match past an interpreter: codex and gemini run as node …/codex.js and node …/gemini.js, so the first word of argv is node (protocol.rs Agent::of_command reads only that word, so reports_on cannot name them either). One table, easy to extend, per agent: id, display name, the command names and script names that identify it, and its mark as SVG. Start with Claude Code, Codex, Grok, Gemini CLI, Antigravity (agy), Cursor (cursor-agent), OpenCode, MiniMax, DeepSeek, GitHub Copilot CLI, Amp, Aider, Qwen Code, Goose, Crush, Factory Droid and Kiro; check each command name against a real install or its docs. Modelled on Orca, which swaps the row icon for the agent's while it runs <!-- longclaw:item=ck_6b05ecc8 -->
 - [x] 19.2 Agents: npm run dev installs the agent hooks by default, pointed at its own target/debug/longclaw, reversing 10.4's default; LONGCLAW_DEV_AGENT_HOOKS=0 opts out (hooks.rs hook_target, CONTRIBUTING.md, spec § Agents) <!-- longclaw:item=ck_3e3c1aa9 -->
@@ -5172,6 +5172,22 @@ changes:
 <!-- /longclaw:event -->
 
 <!-- longclaw:event
+id: evt_a6fcb6ba
+kind: update
+occurred_at: 2026-12-18T15:49:14.357Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_06332b8c.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
 id: evt_b434a7d3
 kind: update
 occurred_at: 2026-12-18T15:52:14.275Z
@@ -5277,6 +5293,22 @@ changes:
 ### Claude Code updated this ticket
 
 10.10 fixed 2026-12-18. The review's resume: false was not possible as written: the store did not record stopped, and a new shell given the id would have retired the agent's record. The terminal store now keeps each project's stopped panes (store.rs ProjectTerminalState.stopped, omitted when empty, so a pre-10.10 build reads and ignores it). A launch brings a pane stored stopped back stopped, with the host's Resume {agent} offer, and relaunches only the rest. A pane that could not be started again (unstarted) is not written as stopped, and Restart Terminals still starts everything again. Spec § Resume after a reboot says so. Tests: store.rs contract and refusal, terminalStore.test.ts, and two terminalLifecycle.test.ts cases, each red with its half of the fix removed.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e1fd2866
+kind: update
+occurred_at: 2026-12-18T16:42:10.043Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_0bcaf9b4.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
 
 <!-- longclaw:event
