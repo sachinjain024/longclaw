@@ -5095,6 +5095,75 @@ describe("what was open: the restore (LC-279b D8)", () => {
     },
   );
 
+  /**
+   * LC-279b 9.47, the owner's call of 2026-12-18: a keystroke in the filter
+   * field before the snapshot is the person starting, as the palette is, and
+   * the restore stands down; focus merely landing there is not.
+   */
+  async function launchHeld() {
+    let answer: (
+      snapshot: Awaited<ReturnType<typeof api.openProject>>,
+    ) => void = () => {};
+    vi.mocked(api.listProjects).mockResolvedValue([project]);
+    vi.mocked(api.openProject).mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    vi.mocked(api.readTicket).mockImplementation(async (_project, key) =>
+      detail(key),
+    );
+    render(<App />);
+    await waitFor(() => expect(api.openProject).toHaveBeenCalled());
+    const field =
+      await screen.findByLabelText<HTMLInputElement>("Filter tickets");
+    return {
+      field,
+      answer: async () => {
+        answer({
+          project,
+          tickets: [row("LC-1")],
+          generation: 1,
+          rebuiltInMs: 1,
+          sequence: 1,
+        });
+        await waitFor(() =>
+          expect(document.querySelector("[data-ticket-key]")).not.toBeNull(),
+        );
+        await settle();
+      },
+    };
+  }
+
+  it("lets a keystroke in the filter field before the snapshot win, and clears the record (9.47)", async () => {
+    await quitWith({ openTicketId: "id-LC-1" });
+    const { field, answer } = await launchHeld();
+
+    field.focus();
+    fireEvent.keyDown(field, { key: "k" });
+    fireEvent.change(field, { target: { value: "k" } });
+    await answer();
+
+    expect(anyPanel()).toBeNull();
+    expect(document.activeElement).toBe(field);
+    await waitFor(() => expect(recorded()).toBeUndefined());
+  });
+
+  it("is not cancelled by focus merely landing in the filter field (9.47)", async () => {
+    await quitWith({ openTicketId: "id-LC-1" });
+    const { field, answer } = await launchHeld();
+
+    field.focus();
+    // Tab and a bare modifier type nothing: leaving the field is not typing.
+    fireEvent.keyDown(field, { key: "Shift" });
+    fireEvent.keyDown(field, { key: "Tab", shiftKey: true });
+    await answer();
+
+    const open = await screen.findByRole("complementary", {
+      name: "Ticket LC-1",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(open));
+    expect(recorded()).toBe("id-LC-1");
+  });
+
   it("opens nothing over an unreachable project, and keeps the record", async () => {
     await quitWith({ openTicketId: "id-LC-1" });
     vi.mocked(api.listProjects).mockResolvedValue([
