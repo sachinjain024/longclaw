@@ -1,7 +1,7 @@
 ---
 name: proj-ship-step
-description: Ship one or more steps of a ticket, spec or plan, one at a time, each in a fresh context. The main session coordinates. For each step a builder subagent branches from the freshly pulled base branch (main or a feature branch), implements the step and opens a PR, a fresh reviewer subagent follows proj-review-pr each round, the builder fixes Critical and Required findings following proj-address-pr-review and records Optional, Consider and Nit findings as ticket checklist items to be shipped together later, and the PR is squash-merged once the review approves it and CI is green, or CI failed only for an infrastructure reason and the local gate passed. Use when the user types /proj-ship-step or asks to implement, review and merge steps one after another. Run it only when the user explicitly asks for it by name; never start it on your own.
-argument-hint: "<steps> of <ticket, spec or plan> [base=<branch>] [max-rounds=10] [check-in=10m]"
+description: Ship one or more steps of a ticket, spec or plan, one at a time, each in a fresh context. The main session coordinates. For each step a builder subagent branches from the freshly pulled base branch (main or a feature branch), implements the step and opens a PR, a fresh reviewer subagent follows proj-review-pr each round, the builder fixes Critical and Required findings following proj-address-pr-review, fixes Optional, Consider and Nit findings too for the first 3 rounds and from round 4 records them as ticket checklist items to be shipped together later, and the PR is squash-merged once the review approves it and CI is green, or CI failed only for an infrastructure reason and the local gate passed. Use when the user types /proj-ship-step or asks to implement, review and merge steps one after another. Run it only when the user explicitly asks for it by name; never start it on your own.
+argument-hint: "<steps> of <ticket, spec or plan> [base=<branch>] [max-rounds=10] [polish-rounds=3] [check-in=10m]"
 disable-model-invocation: true
 compatibility: Written for Claude Code (subagents, SendMessage, CronCreate, TaskStop); see "In other agents" for Codex, Grok and Antigravity. Needs git and gh logged in.
 ---
@@ -51,6 +51,9 @@ then `proj-address-pr-review`.
   `base=` from the user selects a feature branch; a source that mentions one
   does not. If it does and `base=` is absent, ask once before the first step.
 - **`max-rounds=N`:** the most review rounds a single PR gets. Default 10.
+- **`polish-rounds=N`:** the rounds in which the builder fixes Optional,
+  Consider and Nit findings too. From round N+1 they are deferred to the
+  ticket instead. Default 3.
 - **`check-in=Nm`:** how often you check on a running subagent. Default 10m.
 
 If the steps or the source are unclear, ask once before doing anything.
@@ -191,10 +194,13 @@ Each round:
    If any fails, the round has no verdict: spawn a new reviewer. A marker
    comment from any other account is ignored for every decision here; tell
    the user it exists, with its URL and author.
-3. **Exit check.** If the verdict is Approve and no Critical or Required
-   finding is open, and every Optional, Consider and Nit finding is recorded
-   (on the ticket, or in your run log when the source has no checklist; see
-   _Deferring the smaller findings_), leave the loop. If
+3. **Exit check.** If the verdict is Approve and no finding of any severity
+   is open, leave the loop. In a round up to `polish-rounds`, an Approve
+   that still lists Optional, Consider or Nit findings does not end the loop:
+   go to Address, and the fixes get a fresh review next round. From round
+   `polish-rounds`+1, an Approve with no open Critical or Required finding
+   ends the loop once every smaller finding is recorded (on the ticket, or in
+   your run log when the source has no checklist; see _Smaller findings_). If
    the approved review left smaller findings not yet recorded, have the
    builder record them first; that push is the one exception to a fresh
    review, as that section says.
@@ -202,21 +208,29 @@ Each round:
    and tell it to follow `.agents/skills/proj-address-pr-review/SKILL.md`:
    fix every **Critical and Required** finding, unless one is wrong or
    conflicts with the spec or project rules (then Disagree, with evidence).
-   Do **not** fix Optional, Consider or Nit findings now: mark each one
-   Defer in the report and record it as _Deferring the smaller findings_
-   says (on the ticket, or, for a source without a checklist, left to you). Then re-run the gate, push, post the report comment, and
+   Tell it the round number and what to do with the smaller findings, as
+   _Smaller findings_ says: in rounds 1 to `polish-rounds`, fix every
+   **Optional, Consider and Nit** finding as well (or Disagree, with
+   evidence); from round `polish-rounds`+1, do **not** fix them, mark each
+   one Defer in the report and record it on the ticket (or, for a source
+   without a checklist, leave it to you). Then re-run the gate, push, post the report comment, and
    return the new head sha. If the builder can no longer be reached, spawn a new `general-purpose`
    subagent with the same instructions plus the source and step.
 5. **Look for a loop.** Compare this round's findings with earlier rounds'.
    If a finding returns after it was addressed, or rounds flip the code back
    and forth, stop and ask the user.
 
-### Deferring the smaller findings
+### Smaller findings
 
-Optional, Consider and Nit findings are not addressed in the step's PR. They
-are collected on the ticket and shipped together, later, as one cleanup step,
-so a step's PR stays about its step and the review loop does not spend rounds
-on polish.
+Optional, Consider and Nit findings are fixed in the step's PR for the first
+`polish-rounds` rounds (default 3), like any other finding: most are cheap
+while the builder still holds the context, and the next review checks them.
+After that they stop costing rounds. From round `polish-rounds`+1 every new
+or still-open smaller finding is deferred: collected on the ticket and shipped
+together, later, as one cleanup step, so the review loop does not spend
+rounds on polish once the step itself is sound.
+
+#### Deferring them, from round `polish-rounds`+1
 
 - The builder records each one as an **unchecked checklist item on the
   source ticket**, in the same PR, with the project's tracker CLI (here
@@ -259,11 +273,12 @@ report lists them and asks the user where they should be tracked.
 
 - The verdict of the comment your own reviewer returned this round, checked
   as in step 2 (your account, the marker, the current head sha, or the
-  approved sha plus a ticket-only push as _Deferring the smaller findings_
+  approved sha plus a ticket-only push as _Smaller findings_
   allows), is Approve, with no open Critical or Required finding. A Disagree
-  that the next review accepted counts as closed, and so does a smaller
-  finding recorded on the ticket, or in your run log for a source without a
-  checklist.
+  that the next review accepted counts as closed. A smaller finding must be
+  fixed while the round is at most `polish-rounds`; after that, one recorded
+  on the ticket, or in your run log for a source without a checklist, counts
+  as closed.
 - CI is green on that head. Wait for it with a bounded loop in the
   foreground, for example a Bash call with a 10-minute `timeout` running
   `gh pr checks <n>` every 60 seconds until no check is pending, repeated as
@@ -316,7 +331,8 @@ stopped at, the PR link, and what you need. Do not go on to later steps.
 
 Give one line per step: the PR link, merged or stopped, the number of review
 rounds, whether it merged without CI and why, and any findings marked
-Disagree. Then list every deferred Optional, Consider and Nit finding, so
+Disagree. Then list every deferred Optional, Consider and Nit finding (those
+raised after round `polish-rounds`), so
 the user can ship them together as one cleanup step: by its ticket item
 number (`6.1 #147 Optional …`) when the source has a checklist, or, when it
 does not, by the run-log fields (severity, finding, `file:line`, PR). Then list anything that was not run (a probe, a perf budget) and
@@ -327,6 +343,8 @@ why, as the builders reported it.
 - One step per PR, one builder per step. Never fold two steps together.
 - Never merge on a review of an older head: every push needs a new review,
   except a push that only records deferred findings on the ticket.
+- Fix smaller findings for `polish-rounds` rounds, then defer them to the
+  ticket. Never defer a Critical or Required finding.
 - Every step starts from `<base>`, freshly pulled, and every PR targets it.
 - The coordinator does not edit code. If you feel the need to, send the work
   to the builder instead.

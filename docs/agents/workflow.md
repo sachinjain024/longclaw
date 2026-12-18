@@ -126,10 +126,12 @@ subagent branches from the base branch, freshly pulled (`main`, or a feature
 branch named with `base=`), implements only that step, runs `npm run verify`
 and the probes AGENTS.md requires, and opens a PR against that base. A new
 reviewer subagent runs `proj-review-pr` each round. The builder answers each
-round with `proj-address-pr-review`, fixing Critical and Required findings and
-recording Optional, Consider and Nit ones as ticket rows (`6.1 #147
-Optional: …`) to ship together later, until a review approves the current
-head with no Critical or Required finding open. A push after approval that
+round with `proj-address-pr-review`, fixing Critical and Required findings.
+It fixes Optional, Consider and Nit findings too for the first three rounds
+(`polish-rounds=3`); from round four it records them as ticket rows (`6.1 #147
+Optional: …`) to ship together later instead. The loop ends when a review
+approves the current head with no Critical or Required finding open, and,
+within the first three rounds, no smaller one either. A push after approval that
 only records those rows needs no new review. Then, once CI is green, the
 coordinator squash-merges and moves on; CI that failed only for an
 infrastructure reason does not hold the merge when the local gate passed on
