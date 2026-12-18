@@ -257,6 +257,86 @@ describe("useTerminalLifecycle", () => {
     });
   });
 
+  // A crash the app saw, then ⌘Q without choosing (10.10): the next launch
+  // must offer the resume again, not start the agent on its own, since after
+  // a crash a resume is offered, never automatic.
+  it("writes a shell that went with a crashed host as stopped", async () => {
+    vi.mocked(api.readTerminalStore).mockResolvedValue(stored("t1", "t2"));
+    vi.mocked(api.listTerminals).mockResolvedValue([
+      summary("t1"),
+      summary("t2"),
+    ]);
+    const { result } = lifecycle();
+    await waitFor(() => expect(result.current.shells.reattaching.size).toBe(0));
+
+    vi.mocked(api.listTerminals).mockResolvedValue([summary("t1")]);
+    act(() => result.current.actions.paneLost("t2"));
+    await waitFor(() =>
+      expect(result.current.shells.hostlessIds.has("t2")).toBe(true),
+    );
+    await waitFor(() =>
+      expect(api.writeTerminalStore).toHaveBeenLastCalledWith({
+        ...stored("t1", "t2"),
+        projects: {
+          [alpha.id]: {
+            ...stored("t1", "t2").projects[alpha.id]!,
+            stopped: ["t2"],
+          },
+        },
+      }),
+    );
+  });
+
+  it("brings a shell the store says stopped back stopped, offering a resume, and starts only the others", async () => {
+    const document = stored("t1", "t2");
+    document.projects[alpha.id]!.stopped = ["t1"];
+    vi.mocked(api.readTerminalStore).mockResolvedValue(document);
+    vi.mocked(api.listTerminals).mockResolvedValue([]);
+    vi.mocked(api.resumableTerminals).mockResolvedValue([
+      { id: "t1", agent: "codex" },
+      { id: "t2", agent: "claude" },
+    ]);
+    vi.mocked(api.createTerminal).mockResolvedValue({
+      id: "fresh",
+      pid: 4242,
+      resumed: "claude",
+    });
+    const { result } = lifecycle();
+
+    await waitFor(() =>
+      expect(result.current.view.terminalRows.map((row) => row.id)).toEqual([
+        "t1",
+        "fresh",
+      ]),
+    );
+    await waitFor(() =>
+      expect(result.current.shells.resumable.get("t1")).toBe("codex"),
+    );
+    expect(result.current.view.terminalRows[0].state).toEqual({
+      kind: "stopped",
+    });
+    expect(result.current.shells.hostlessIds.has("t1")).toBe(true);
+    expect(result.current.shells.reattaching.size).toBe(0);
+    // Only t2, which went while the app was closed, is started again, with
+    // its agent resumed as after a reboot.
+    expect(api.createTerminal).toHaveBeenCalledTimes(1);
+    expect(api.createTerminal).toHaveBeenCalledWith(
+      alpha.id,
+      expect.anything(),
+      undefined,
+      expect.any(Number),
+      { replaces: "t2", resume: true },
+    );
+    expect(result.current.shells.resumedIn.get("fresh")).toBe("claude");
+    // Still stopped, so a second quit keeps offering it.
+    await waitFor(() =>
+      expect(
+        vi.mocked(api.writeTerminalStore).mock.lastCall?.[0].projects[alpha.id]
+          ?.stopped,
+      ).toEqual(["t1"]),
+    );
+  });
+
   it("asks before closing a terminal that runs something, and closes it on confirm", async () => {
     vi.mocked(api.readTerminalStore).mockResolvedValue(stored("t1", "t2"));
     vi.mocked(api.listTerminals).mockResolvedValue([

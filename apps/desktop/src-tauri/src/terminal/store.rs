@@ -76,6 +76,13 @@ pub struct ProjectTerminalState {
     /// In sidebar order.
     #[serde(default)]
     pub terminals: Vec<StoredTerminal>,
+    /// The panes whose shell went with a crashed host while the app was open
+    /// (LC-291a 10.10), each a leaf of one of `terminals`. The next launch
+    /// brings them back stopped, offering a resume, rather than starting
+    /// them again: after a crash a resume is offered, never automatic. A
+    /// pre-10.10 build ignores it and relaunches them, as it always did.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stopped: Vec<String>,
 }
 
 /// One sidebar row.
@@ -176,8 +183,8 @@ impl TerminalStoreDocument {
     /// Refuses a document the app could not read back: one of another
     /// version, a terminal or a pane listed twice, an unsplit terminal whose
     /// pane is not its own id (which a pre-5.1 build would misread), a
-    /// focused pane its terminal does not hold, or a split that leaves a
-    /// child no room.
+    /// focused pane its terminal does not hold, a split that leaves a child
+    /// no room, or a stopped pane its project does not hold.
     fn check(&self) -> AppResult<()> {
         if self.version != STORE_VERSION {
             return Err(invalid(format!(
@@ -224,6 +231,17 @@ impl TerminalStoreDocument {
                             "The terminal {leaf} is listed twice in the layout."
                         )));
                     }
+                }
+            }
+            for pane in &state.stopped {
+                let held = state
+                    .terminals
+                    .iter()
+                    .any(|terminal| terminal.layout.leaves().contains(&pane.as_str()));
+                if !held {
+                    return Err(invalid(format!(
+                        "The terminal {pane} is stopped in the layout, which does not hold it."
+                    )));
                 }
             }
         }
@@ -363,6 +381,7 @@ mod tests {
                         focused: Some("t4".to_owned()),
                     },
                 ],
+                stopped: vec!["t4".to_owned()],
             },
         );
         TerminalStoreDocument {
@@ -460,6 +479,7 @@ mod tests {
             ProjectTerminalState {
                 selected: None,
                 terminals: vec![again],
+                stopped: Vec::new(),
             },
         );
         assert!(store.write(twice).is_err());
@@ -521,9 +541,43 @@ mod tests {
                     },
                     focused: None,
                 }],
+                stopped: Vec::new(),
             },
         );
         assert!(store.write(twice).is_err());
+    }
+
+    /// A store written before 10.10 has no `stopped`, and reads as nothing
+    /// stopped; one with nothing stopped is written without it, so a
+    /// pre-10.10 build reads exactly what it wrote.
+    #[test]
+    fn a_store_with_nothing_stopped_reads_and_writes_without_it() {
+        let document: TerminalStoreDocument = serde_json::from_value(serde_json::json!({
+            "version": 1,
+            "projects": { "p": { "selected": null, "terminals": [
+                { "id": "t1", "name": null, "ticket": null, "ticketName": null,
+                  "dead": false, "layout": { "kind": "pane", "id": "t1" } }
+            ] } }
+        }))
+        .unwrap();
+        document.check().unwrap();
+        assert!(document.projects["p"].stopped.is_empty());
+        let json = serde_json::to_value(&document.projects["p"]).unwrap();
+        assert!(json.get("stopped").is_none());
+    }
+
+    #[test]
+    fn a_stopped_pane_its_project_does_not_hold_is_refused() {
+        let dir = temp();
+        let store = TerminalStore::load(dir.path());
+        let mut stray = sample();
+        stray
+            .projects
+            .get_mut("project-1")
+            .unwrap()
+            .stopped
+            .push("t9".to_owned());
+        assert!(store.write(stray).is_err());
     }
 
     /// The pane a terminal was started with can be closed out of its split,

@@ -65,6 +65,7 @@ import {
   replaceTerminal,
   rowOfPane,
   splitTerminal as withSplit,
+  storedStoppedIds,
   storedTerminalIds,
   toStoreDocument,
   withFocusedPane,
@@ -410,6 +411,35 @@ export function useTerminalLifecycle({
     },
     [stopped, hostless, renewed, lost, unstarted],
   );
+  /**
+   * Which of `ids`, just found stopped, the host could resume an agent on
+   * (6.3), for each one's banner to offer. A host that cannot say offers
+   * nothing, and Restart Shell is still there.
+   */
+  const offerResume = useCallback(
+    (ids: readonly string[]) => {
+      void resumableTerminals().then(
+        (list) => {
+          const offered = list.filter(({ id }) => ids.includes(id));
+          if (offered.length === 0) return;
+          setResumable((current) => {
+            const next = new Map(current);
+            for (const { id, agent } of offered)
+              if (stopped.has(id)) next.set(id, agent);
+            return next;
+          });
+        },
+        () => {},
+      );
+    },
+    [stopped],
+  );
+  /**
+   * The panes the store said had stopped with a crashed host before the app
+   * last quit (10.10), until the host's list settles them. They are written
+   * back meanwhile, so a quit before the host answers does not forget them.
+   */
+  const storedStopped = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
     if (!TERMINALS) return;
     let live = true;
@@ -424,9 +454,24 @@ export function useTerminalLifecycle({
           const gone = notHeld(terminalsNow.current, held).filter(({ id }) =>
             stored.includes(id),
           );
+          // A shell that had already stopped with a crashed host when the
+          // app quit comes back as it was left: stopped, offering a resume
+          // (10.10). After a crash a resume is offered, never automatic, and
+          // only what the app did not see go is started again.
+          const carried = storedStopped.current;
+          storedStopped.current = new Set();
+          const stillStopped = gone
+            .filter(({ id }) => carried.has(id))
+            .map(({ id }) => id);
+          const again = gone.filter(({ id }) => !carried.has(id));
+          if (stillStopped.length > 0) {
+            stopped.change(stillStopped);
+            hostless.change(stillStopped);
+            offerResume(stillStopped);
+          }
           // What the host lost stays reconnecting until it is settled (4.2).
-          setReattaching(new Set(gone.map(({ id }) => id)));
-          setRelaunch(gone);
+          setReattaching(new Set(again.map(({ id }) => id)));
+          setRelaunch(again);
         },
         (error) => {
           if (!live) return;
@@ -455,6 +500,7 @@ export function useTerminalLifecycle({
       (document) => {
         if (!live) return;
         const stored = fromStoreDocument(document);
+        storedStopped.current = new Set(storedStoppedIds(document));
         setTerminals((current) => withStored(stored, current));
         setStoreLoaded(true);
         storeRead.settle();
@@ -498,8 +544,13 @@ export function useTerminalLifecycle({
   );
   useEffect(() => {
     if (!TERMINALS || !storeLoaded) return;
-    writeStore(toStoreDocument(terminals));
-  }, [terminals, storeLoaded, writeStore]);
+    // A shell that could not be started again stopped with no crash, so the
+    // next launch tries it again (10.10).
+    const crashed = [...stoppedIds, ...storedStopped.current].filter(
+      (id) => !unstartedIds.has(id),
+    );
+    writeStore(toStoreDocument(terminals, new Set(crashed)));
+  }, [terminals, stoppedIds, unstartedIds, storeLoaded, writeStore]);
   const tabs = project ? terminals[project.id] : undefined;
   const selectedTerminal = TERMINALS ? tabs?.selected : undefined;
   const selectTab = useCallback(
@@ -1064,22 +1115,8 @@ export function useTerminalLifecycle({
       // any pane mounted for it later attaches nothing (`TerminalPane`).
       stopped.change(gone);
       hostless.change(gone);
-      // Which of them the host could resume an agent on (6.3), for each
-      // one's banner to offer. A host that cannot say offers nothing, and
-      // Restart Shell is still there.
-      void resumableTerminals().then(
-        (list) => {
-          const offered = list.filter(({ id }) => gone.includes(id));
-          if (offered.length === 0) return;
-          setResumable((current) => {
-            const next = new Map(current);
-            for (const { id, agent } of offered)
-              if (stopped.has(id)) next.set(id, agent);
-            return next;
-          });
-        },
-        () => {},
-      );
+      // Which of them the host could resume an agent on (6.3).
+      offerResume(gone);
       // A shell that went while its project's folder is missing is dead,
       // and stays dead once the folder is found (3.9).
       setTerminals((current) => {
@@ -1102,7 +1139,7 @@ export function useTerminalLifecycle({
         return next;
       });
     },
-    [stopped, hostless, setTerminals],
+    [stopped, hostless, offerResume, setTerminals],
   );
   markGoneNow.current = markGone;
   const askLost = useCallback(() => {
@@ -1197,6 +1234,8 @@ export function useTerminalLifecycle({
         (list) => {
           setRestartingHost(undefined);
           setHandoverFailed(false);
+          // Every terminal starts again, as the human asked (10.10).
+          storedStopped.current = new Set();
           const held = new Set(list.map((summary) => summary.id));
           const gone = notHeld(terminalsNow.current, held);
           setReattaching(new Set(gone.map(({ id }) => id)));

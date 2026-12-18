@@ -108,7 +108,9 @@ struct Adapter {
     /// The events the hook is registered for, in the agent's own names
     /// (`hook.rs` maps them). Each with a _needs you_ also has the event
     /// after a tool runs, which is _working_ again: a tool that ran was let
-    /// through, so an approval is no longer waiting (10.6).
+    /// through, so an approval is no longer waiting (10.6). It has no
+    /// matcher on purpose: any tool can be the one that asked, so a matcher
+    /// would leave the bell up after some tool or name them all (11.4).
     events: &'static [&'static str],
     shape: Shape,
     /// The file is LongClaw's alone (Grok's `hooks/longclaw.json`), so

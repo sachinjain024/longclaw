@@ -1,3 +1,4 @@
+import MagicString from "magic-string";
 import type { Plugin } from "vite";
 
 /**
@@ -62,19 +63,22 @@ const ASSIGNMENT = new RegExp(
 const LEFTOVER = new RegExp(`\\.(?:${NAMES})\\s*=(?![=>])`);
 
 /**
- * Rewrites one module's source. Returns the new source, or `null` when there
- * was nothing to rewrite; throws when an assignment is left that would throw
- * under a frozen `Object.prototype`.
+ * Rewrites one module's source in place, so each rewrite carries its own
+ * place in the source map. Returns `null` when there was nothing to rewrite;
+ * throws when an assignment is left that would throw under a frozen
+ * `Object.prototype`.
  */
-export function rewriteFrozenPrototypeAssignments(
-  code: string,
-  id: string,
-): string | null {
-  const rewritten = code.replace(
-    ASSIGNMENT,
-    (_, target: string, name: string, value: string) =>
+function rewrite(code: string, id: string): MagicString | null {
+  const source = new MagicString(code);
+  for (const match of code.matchAll(ASSIGNMENT)) {
+    const [whole, target, name, value] = match;
+    source.overwrite(
+      match.index,
+      match.index + whole.length,
       `Object.defineProperty(${target},"${name}",{value:${value},writable:true,enumerable:true,configurable:true})`,
-  );
+    );
+  }
+  const rewritten = source.toString();
   const leftover = LEFTOVER.exec(rewritten);
   if (leftover) {
     const at = leftover.index;
@@ -84,7 +88,37 @@ export function rewriteFrozenPrototypeAssignments(
         "freezePrototype; extend frozenPrototype.ts to rewrite it (LC-291a 7.2c)",
     );
   }
-  return rewritten === code ? null : rewritten;
+  return source.hasChanged() ? source : null;
+}
+
+/**
+ * Rewrites one module's source. Returns the new source, or `null` when there
+ * was nothing to rewrite; throws when an assignment is left that would throw
+ * under a frozen `Object.prototype`.
+ */
+export function rewriteFrozenPrototypeAssignments(
+  code: string,
+  id: string,
+): string | null {
+  return rewrite(code, id)?.toString() ?? null;
+}
+
+/**
+ * The plugin's transform: the rewritten source and a map back to the
+ * module's own. Each rewrite lengthens a line of a minified one-line module,
+ * so a `null` map would shift every column after it, and a breakpoint or a
+ * stack frame in xterm would point at the wrong code in `npm run dev`
+ * (LC-291a 13.3). `boundary` maps each word rather than each character,
+ * which is enough for a frame and keeps a large module's map small.
+ */
+export function transformFrozenPrototype(code: string, id: string) {
+  const source = rewrite(code, id);
+  return source === null
+    ? null
+    : {
+        code: source.toString(),
+        map: source.generateMap({ hires: "boundary", source: id }),
+      };
 }
 
 export function frozenPrototype(): Plugin {
@@ -97,8 +131,7 @@ export function frozenPrototype(): Plugin {
     config: () => ({ optimizeDeps: { exclude: XTERM_PACKAGES } }),
     transform(code, id) {
       if (!XTERM_MODULE.test(id)) return null;
-      const rewritten = rewriteFrozenPrototypeAssignments(code, id);
-      return rewritten === null ? null : { code: rewritten, map: null };
+      return transformFrozenPrototype(code, id);
     },
   };
 }
