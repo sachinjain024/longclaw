@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T06:41:26.331Z
+updated_at: 2026-12-18T07:10:49.217Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -315,7 +315,7 @@ The prototype review ran on PR #113 and settled on 2026-12-03 with all twelve sc
 
 ## Copy deck
 
-The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (approved 2026-12-16) and one refusal added in 3.7 (approved 2026-12-16), two status rows added in 3.8 (approved 2026-12-16) and two rows added in 3.9 (approved 2026-12-16) and one toast added in 4.1 (`life.store.failed`, approved 2026-12-17), and in 4.2 a changed `life.reboot.shell` and one new error, `life.crash.log.nohome` (approved 2026-12-17, the error as changed in that review), and one button added in 5.1's review (`gone.close.pane`, approved 2026-12-17), and in 6.3 a changed `life.reboot.agent` (approved 2026-12-17), and in 7.1 a changed `life.handover.action` and three new rows for its warning, `life.handover.title`, `.body` and `.confirm` (approved 2026-12-17), and one aria-label added in 10.7 (`settings.agents.switch.aria.status`, approved 2026-12-17), and in 10.11 one toast, `life.crash.resume.failed` (**not yet approved**, checklist 10.11a): 168 rows in all, including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
+The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane menu's three toasts added in 3.3, the scrollback search's nine strings added in 3.5 (approved 2026-12-16) and one refusal added in 3.7 (approved 2026-12-16), two status rows added in 3.8 (approved 2026-12-16) and two rows added in 3.9 (approved 2026-12-16) and one toast added in 4.1 (`life.store.failed`, approved 2026-12-17), and in 4.2 a changed `life.reboot.shell` and one new error, `life.crash.log.nohome` (approved 2026-12-17, the error as changed in that review), and one button added in 5.1's review (`gone.close.pane`, approved 2026-12-17), and in 6.3 a changed `life.reboot.agent` (approved 2026-12-17), and in 7.1 a changed `life.handover.action` and three new rows for its warning, `life.handover.title`, `.body` and `.confirm` (approved 2026-12-17), and one aria-label added in 10.7 (`settings.agents.switch.aria.status`, approved 2026-12-17), and in 10.11 one toast, `life.crash.resume.failed` (approved 2026-12-18): 168 rows in all, including the existing neighbours kept for tone. `{name}`-style holes are filled at run time. Rules: `docs/design/copy-guidelines.md`.
 
 | id | kind | where | text | status |
 | --- | --- | --- | --- | --- |
@@ -458,7 +458,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `life.reconnecting` | note | Terminal pane while the app reattaches after launch, and after the host's end of a pane's stream closes until the host says whether it still holds the shell (4.2) | Reconnecting to your terminals… | new |
 | `life.crash` | banner | Top of each pane whose shell died with the terminal host; also, without Show Log, a terminal the host lost while LongClaw was closed whose new shell could not be started (4.2, approved 2026-12-17) | This terminal's shell stopped unexpectedly. | new |
 | `life.crash.resume` | button | Crash banner, first, where the host holds a live record of the stopped terminal's agent (6.3) | Resume {agent} | new |
-| `life.crash.resume.failed` | toast | After _Resume {agent}_ on the crash banner, when the host could no longer resume the agent (its record stopped being live between the banner showing and the press) and started a plain shell in its place (added in 10.11, **not yet approved**, checklist 10.11a) | {agent} couldn't be resumed, so this terminal has a new shell instead. | new |
+| `life.crash.resume.failed` | toast | After _Resume {agent}_ on the crash banner, when the host could no longer resume the agent (its record stopped being live between the banner showing and the press) and started a plain shell in its place (added in 10.11, approved 2026-12-18) | {agent} couldn't be resumed, so this terminal has a new shell instead. | new |
 | `life.crash.restart` | button | Crash banner | Restart Shell | new |
 | `life.crash.log` | button | Crash banner | Show Log | new |
 | `life.crash.log.nohome` | error | Show Log, on a Mac that gives the account no home folder (added in 4.2; changed and approved 2026-12-17); a log macOS will not open says the shared `macOS would not open host.log.` | Terminals need a home directory but macOS didn't give anything. | new |
@@ -552,7 +552,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 10.9 #152 Nit: the "Two copies of the app" bullet was spliced into "The file" bullet, so the switch-off sentences sit under the wrong heading (docs/specs/LC-291a-terminals.md:640) <!-- longclaw:item=ck_d180e37b -->
 - [ ] 10.10 #153 Optional: a crash the app saw, then ⌘Q without choosing, resumes the agent automatically on relaunch (the stopped terminal goes through the relaunch path with resume), against the spec's "After a crash, resume is offered, not automatic" (docs/specs/LC-291a-terminals.md:549), and life.reboot.agent then says the shell stopped while LongClaw was closed; record it in the spec and 6.3a's decision, or pass resume: false on relaunch for a terminal the store already had as stopped or host-less when the app quit (apps/desktop/src/terminalLifecycle.ts:909) <!-- longclaw:item=ck_a35564d6 -->
 - [x] 10.11 #153 Consider: resumePane gives no word when Resume {agent} produces a plain shell (the record stopped being live between the banner showing and the press, created.resumed absent); a note, or keeping the banner up (apps/desktop/src/terminalLifecycle.ts:815) <!-- longclaw:item=ck_9a2bc65e -->
-- [ ] 10.11a Terminals: copy review of life.crash.resume.failed (new in 10.11: the toast after Resume {agent} when the host could no longer resume the agent and started a plain shell); needs the user's approval before the flag lifts <!-- longclaw:item=ck_24360905 -->
+- [x] 10.11a Terminals: copy review of life.crash.resume.failed (new in 10.11: the toast after Resume {agent} when the host could no longer resume the agent and started a plain shell); needs the user's approval before the flag lifts <!-- longclaw:item=ck_24360905 -->
 - [ ] 10.12 #153 Consider: resumableTerminals() is asked once, right after the list that found the shells gone, and the host offers a resume only once the old shell's pid and start time are gone (records.rs:85), so a shell still exiting from its SIGHUP at that moment is never offered a resume and nothing asks again; inferred, not reproduced (apps/desktop/src/terminalLifecycle.ts:975) <!-- longclaw:item=ck_e1a59042 -->
 - [x] 10.13 #153 Nit: the resume line is typed into the PTY before the login shell has read its profile, so a profile that reads stdin (an update prompt, read) would swallow the command; worth one line in the spec's decision list (apps/desktop/src-tauri/terminal-host/src/host.rs:663) <!-- longclaw:item=ck_c9feddf9 -->
 - [x] 10.14 #153 Nit: Request::Create's parameters are passed one by one through three signatures, two now needing #[allow(clippy::too_many_arguments)], and HostClient::resumable duplicates list's Request::List round trip; a struct, or one list call (apps/desktop/src-tauri/src/terminal/client.rs:152, terminal-host/src/host.rs:631, src-tauri/src/terminal/commands.rs:62) <!-- longclaw:item=ck_bef9c03a -->
@@ -4321,4 +4321,22 @@ changes:
 3.7c done, 2026-12-18. The cost was the project rail's scroller, not the card rows and not the ticket count. Bisected over perf:board's scroll with the flag on: the card rows forced off (CARD_ROWS false) still 22 / 41; the board's terminalMenu prop removed 22 / 38; the rail swapped for an empty .project-rail 18 / 19; the rail with no projects 18 / 19. The rail never re-rendered or mutated during a scroll (5 renders at load, none after; a MutationObserver saw nothing under it), so the cost was WebKit's alone: a run with CSS injected at load showed .rail-list's overflow-y: auto is what costs, and overflow: visible, contain: paint or will-change: transform each took scroll back to 17 / 19. The fix is contain: paint on .rail-list (styles.css), which keeps the rail scrolling and changes nothing drawn, since a scroller already clips at the same edge. Correction to 3.7a: the 600-ticket floor looked unaffected because its first column runs out after 35 scroll frames, not because the cost grows with the ticket count.
 
 After, at 60 Hz, 5,000 tickets, p50 / p95 / max (floor p50 / p95). perf:board, flag on, two runs, within budget: ArrowDown 14 / 16 / 17–19 (13–14 / 15–16); scroll 18 / 20 / 20–28 (18 / 19); filter 15 / 29–31 / 34–37 (16 / 27–29); external write → paint 14 / 16 / 23–25 (15 / 17–18). perf:list, flag on, within budget: ArrowDown 14 / 18 / 25 (14 / 19); scroll 17 / 20 / 23 (17 / 19); filter 15 / 25 / 28 (16 / 25); external write → paint 14 / 16 / 20 (14 / 17). perf:board, flag off, unchanged: ArrowDown 14 / 16 / 20; scroll 17 / 20 / 20; filter 15 / 31 / 32; external write → paint 16 / 17 / 25.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_05628a75
+kind: update
+occurred_at: 2026-12-18T07:10:49.217Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_24360905.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+10.11a: the user approved the copy 2026-12-18 as written for life.crash.resume.failed ("{agent} couldn't be resumed, so this terminal has a new shell instead.").
 <!-- /longclaw:event -->
