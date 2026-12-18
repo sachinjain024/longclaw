@@ -358,6 +358,16 @@ impl Agent {
     /// Anything else — a shell, `npm run dev`, a script that is not an
     /// agent's — names no agent. The app's table of agents (`agents.tsx`)
     /// reads a command line the same way, with the same interpreters.
+    ///
+    /// Only the first argument after an interpreter that is not a flag is
+    /// read, so a flag's value given as its own word is taken for the
+    /// script: `python -W ignore …/claude` and `node -r dotenv/config
+    /// …/codex.js` name no agent, and the hook is believed (21.5). That is
+    /// deliberate: which flags take a value differs per interpreter and
+    /// version, and an agent missed here only leaves [`Agent::reports_on`]
+    /// trusting the hook, where a wrong one would make it refuse a true
+    /// report. `agentOf` has the same limit; both suites pin it from
+    /// `tests/fixtures/interpreters.json`.
     pub fn of_command(command: &str) -> Option<Agent> {
         let named = |program: &str| {
             Agent::ALL
@@ -708,6 +718,31 @@ mod tests {
             assert!(!is_interpreter(&name), "{name} is no interpreter");
             assert_eq!(Agent::of_command(&format!("{name} /x/bin/claude")), None);
         }
+    }
+
+    #[test]
+    fn a_flags_separate_value_is_not_skipped_as_the_app_does_not() {
+        // The same lines agents.test.tsx reads (21.5): each names an agent
+        // without its flag, and none with it.
+        let table: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/interpreters.json"))
+                .expect("the interpreter table parses");
+        let lines = table["flagValuesNotSkipped"]
+            .as_array()
+            .expect("a list of command lines");
+        assert!(!lines.is_empty());
+        for line in lines {
+            let command = line.as_str().expect("a command line");
+            let words: Vec<&str> = command.split_whitespace().collect();
+            let bare = format!("{} {}", words[0], words[words.len() - 1]);
+            assert!(Agent::of_command(&bare).is_some(), "{bare} names an agent");
+            assert_eq!(Agent::of_command(command), None, "{command}");
+        }
+        // A flag and its value in one word is skipped.
+        assert_eq!(
+            Agent::of_command("node --require=dotenv/config /x/bin/codex.js"),
+            Some(Agent::Codex)
+        );
     }
 
     #[test]

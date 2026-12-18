@@ -332,6 +332,15 @@ function scriptName(word: string): string {
  * matched by its own name; an interpreter is looked past, to the first
  * argument that is not one of its flags, matched by its script name. The
  * argument after either is checked against the row's `takes`.
+ *
+ * A flag's value is not skipped, so a value given as its own word is taken
+ * for the script: `python -W ignore -m aider` and `node -r dotenv/config
+ * …/codex.js` name no agent, and fall back to the hook's agent or the
+ * terminal glyph (21.5). `--require=dotenv/config` is one word and is
+ * skipped. That is deliberate: which flags take a value differs per
+ * interpreter and version, and a missed agent only falls back, where a wrong
+ * one would be shown. `is_interpreter`'s caller in protocol.rs has the same
+ * limit, and both suites pin it from `interpreters.json`.
  */
 export function agentOf(
   command: string | null | undefined,

@@ -22,5 +22,13 @@
     "deno",
     "pip3",
     "ruby"
+  ],
+  "_flagValues": "Command lines that name no agent, although the script at their end is one: only the first argument after an interpreter that is not a flag is read, so a flag's separate value is taken for the script (LC-291a 21.5). They fall back to the hook's agent or the terminal glyph. Both suites check that the interpreter and the last word alone are recognised, then that the whole line is not.",
+  "flagValuesNotSkipped": [
+    "node -r dotenv/config /x/bin/codex.js",
+    "node --require dotenv/config /x/bin/codex.js",
+    "node --import tsx /x/bin/gemini.js",
+    "python -W ignore /x/bin/claude",
+    "python3 -X utf8 /x/bin/claude"
   ]
 }
