@@ -1089,6 +1089,34 @@ fn a_terminals_agent_status_follows_its_hooks_and_is_listed() {
 }
 
 #[test]
+fn the_next_job_does_not_inherit_a_status_between_lists() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    let mut typing = host.client();
+    typing.attach(&id);
+    typing.type_line(&id, "sleep 30");
+    listed_when(&host, &id, |info| {
+        info.command.as_deref() == Some("sleep 30")
+    });
+    let event = json!({"session_id": "s-1", "cwd": "/work", "hook_event_name": "Notification"});
+    assert_eq!(hook(&host, &id, "claude", event), Outcome::Noted);
+    assert_eq!(
+        agent_of(&mut client, &id).unwrap().status,
+        Some(AgentStatus::NeedsYou)
+    );
+
+    // Observe the new job by its output, without listing at the prompt.
+    typing.input(&id, b"\x03");
+    typing.type_line(&id, "sh -c 'echo next-$((40+2)); exec sleep 30'");
+    typing.output_until("next-42");
+    let agent = agent_of(&mut client, &id).expect("the session stays resumable");
+    assert_eq!(agent.status, None);
+    assert_eq!(agent.session_id.as_deref(), Some("s-1"));
+    assert_eq!(Records::open(&host.dir).get(&id).unwrap().status, None);
+}
+
+#[test]
 fn an_event_for_a_terminal_the_host_does_not_hold_is_refused() {
     let host = Host::start();
     let outcome = hook(
@@ -1153,6 +1181,7 @@ fn closing_a_terminal_or_a_new_shell_under_its_id_retires_its_record() {
             event: AgentEvent::SessionStart,
             session_id: Some("old".into()),
             cwd: None,
+            group: None,
             shell: None,
         })
         .unwrap();
@@ -1277,6 +1306,7 @@ fn a_resume_is_refused_for_a_live_shell_an_unfit_session_and_a_status_only_agent
                 event: AgentEvent::SessionStart,
                 session_id: Some(session.into()),
                 cwd: Some(scratch.clone()),
+                group: None,
                 shell,
             })
             .unwrap();

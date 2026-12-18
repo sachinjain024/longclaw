@@ -548,7 +548,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 10.5 #152 Optional: whether Grok runs user-level Claude Code hooks is unverified, and reports_on refuses a Claude event when the foreground is node …/grok or bun … (docs/specs/LC-291a-terminals.md:594, terminal-host/src/protocol.rs reports_on); verify on a real install before the flag lifts <!-- longclaw:item=ck_e78d6ae6 -->
 - [x] 10.6 #152 Consider: after a permission is approved the bell stays until Stop (apps/desktop/src-tauri/src/terminal/hooks.rs:119 event lists, terminal-host/src/hook.rs); register a tool-use event (PreToolUse/PostToolUse, Gemini BeforeTool) mapped to working <!-- longclaw:item=ck_434c4116 -->
 - [x] 10.7 #152 Nit: settings.agents.switch.aria says "Resume Antigravity…" though Antigravity cannot be resumed (apps/desktop/src/AgentsPane.tsx:51); add a copy-deck .status variant for status-only agents <!-- longclaw:item=ck_c86d7c4b -->
-- [ ] 10.8 #152 Optional: stale status cleared only inside List, so a chained or quickly typed next command keeps the agent's last status (needs-you bell, badge); track the foreground process group per event and drop status when it changes (terminal-host/src/host.rs:500) <!-- longclaw:item=ck_752c47b4 -->
+- [x] 10.8 #152 Optional: stale status cleared only inside List, so a chained or quickly typed next command keeps the agent's last status (needs-you bell, badge); track the foreground process group per event and drop status when it changes (terminal-host/src/host.rs:500) <!-- longclaw:item=ck_752c47b4 -->
 - [x] 10.9 #152 Nit: the "Two copies of the app" bullet was spliced into "The file" bullet, so the switch-off sentences sit under the wrong heading (docs/specs/LC-291a-terminals.md:640) <!-- longclaw:item=ck_d180e37b -->
 - [ ] 10.10 #153 Optional: a crash the app saw, then ⌘Q without choosing, resumes the agent automatically on relaunch (the stopped terminal goes through the relaunch path with resume), against the spec's "After a crash, resume is offered, not automatic" (docs/specs/LC-291a-terminals.md:549), and life.reboot.agent then says the shell stopped while LongClaw was closed; record it in the spec and 6.3a's decision, or pass resume: false on relaunch for a terminal the store already had as stopped or host-less when the app quit (apps/desktop/src/terminalLifecycle.ts:909) <!-- longclaw:item=ck_a35564d6 -->
 - [x] 10.11 #153 Consider: resumePane gives no word when Resume {agent} produces a plain shell (the record stopped being live between the banner showing and the press, created.resumed absent); a note, or keeping the banner up (apps/desktop/src/terminalLifecycle.ts:815) <!-- longclaw:item=ck_9a2bc65e -->
@@ -4539,6 +4539,22 @@ changes:
     to: "18.3 #175 FYI: the 12.8 late-judgement loopback row stays loopback with or without the external-only guard, so only the host row tests it; fine as a whole-sample fixture (apps/desktop/perf/network-audit.mjs:699-702)"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d4f80495
+kind: update
+occurred_at: 2026-12-18T07:45:11.607Z
+actor:
+  type: agent
+  id: codex
+  name: Codex
+changes:
+  - field: checklist.ck_752c47b4.checked
+    from: "false"
+    to: "true"
+-->
+### Codex updated this ticket
 <!-- /longclaw:event -->
 
 <!-- longclaw:event

@@ -1403,7 +1403,9 @@ mod tests {
     /// never answered, as a host busy for longer than a client waits.
     fn older_host_stalling(dir: &Path, stall: Option<usize>) -> mpsc::Sender<()> {
         fake_host(dir, move |nth| {
-            (!stall.is_some_and(|stall| stall as u64 == nth)).then_some(PROTOCOL_VERSION - 1)
+            stall
+                .is_none_or(|stall| stall as u64 != nth)
+                .then_some(PROTOCOL_VERSION - 1)
         })
     }
 
