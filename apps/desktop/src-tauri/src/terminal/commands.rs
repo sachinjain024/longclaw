@@ -13,11 +13,11 @@
 use std::sync::Arc;
 
 use longclaw_terminal_host::agent::default_dir;
-use longclaw_terminal_host::protocol::{NewTerminal, Size, TerminalId};
+use longclaw_terminal_host::protocol::{Size, TerminalId};
 use tauri::ipc::Channel;
 use tauri::State;
 
-use super::client::{CreatedTerminal, HostClient, ResumableTerminal, TerminalSummary};
+use super::client::{CreatedTerminal, HostClient, NewShell, ResumableTerminal, TerminalSummary};
 use super::hooks::{AgentHookRow, AgentHooks, AgentId};
 use super::launchd::{boot_out_every_job, LaunchdJobs};
 use super::store::{TerminalStore, TerminalStoreDocument};
@@ -60,7 +60,7 @@ impl Terminals {
 /// holds a live record for it.
 ///
 /// Its parameters are the webview's `invoke` arguments, one by one, so they
-/// stay that many: the host's half takes them as one [`NewTerminal`].
+/// stay that many: the host's half takes them as one [`NewShell`].
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn terminal_create(
@@ -87,10 +87,9 @@ pub async fn terminal_create(
     }
     let ticket = ticket_for_shell(ticket)?;
     run_off_thread(move || {
-        client.create_in_place(NewTerminal {
+        client.create_in_place(NewShell {
             size: Size { cols, rows },
             cwd: Some(project.root_path.into()),
-            cli_dir: None,
             ticket,
             floor,
             replaces: replaces.map(TerminalId),

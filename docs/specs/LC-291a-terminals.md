@@ -526,7 +526,6 @@ checklist as a small pie.
   hangs up its shells, and starts each terminal again as a new shell in its
   place on this version's host, with no note (decided in 7.1). An agent with
   a live record is resumed in it, as after a reboot.
-
 - **No loopback HTTP anywhere.** Only Unix sockets.
 
 ### The shell and its environment
@@ -587,10 +586,10 @@ Support/io.longclaw.desktop/terminal-host`. `terminals` lists each
   profile and waits in the tty until something reads it, so a profile that
   reads standard input itself (an update prompt, a `read`) takes the line as
   its answer and the agent is not resumed; this is known and not guarded
-  against (`terminal-host/src/host.rs`, `replace`). The session id is never put into a command line
-  unchecked: it must be ASCII letters, digits, `-`, `_`, `.` or `:`, start
-  with a letter or digit, and be at most 256 characters, and it is
-  single-quoted besides. Otherwise the old record is retired, unless its
+  against (`terminal-host/src/host.rs`, `replace`). The session id is never
+  put into a command line unchecked: it must be ASCII letters, digits, `-`,
+  `_`, `.` or `:`, start with a letter or digit, and be at most 256
+  characters, and it is single-quoted besides. Otherwise the old record is retired, unless its
   shell is still running. The app asks to resume every stopped terminal it
   relaunches at launch, and offers _Resume {agent}_ on a crash banner for
   each terminal `terminals`' `resumable` names, first, before _Restart
@@ -601,7 +600,6 @@ Support/io.longclaw.desktop/terminal-host`. `terminals` lists each
   app was closed is resumed automatically too, and the note says only that
   the shell stopped while LongClaw was closed (`life.reboot.agent`, changed
   in 6.3 and approved 2026-12-17 in 6.3a).
-
 - **Without a hook** (Cursor, or a switched-off hook), a known agent gets its mark
   and a still dotted circle while it runs, and nothing else. After a logout or
   reboot it comes back as a plain shell; LongClaw never picks a session id.

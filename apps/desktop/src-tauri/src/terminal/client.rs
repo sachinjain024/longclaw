@@ -49,6 +49,20 @@ use serde::Serialize;
 use super::TerminalFrame;
 use crate::core::{AppError, AppResult, ErrorCode};
 
+/// The shell [`HostClient::create_in_place`] asks the host for: a
+/// [`NewTerminal`] but for its `cli_dir`, which is the client's to fill with
+/// this bundle's folder (LC-291a 15.3), so no caller passes one only to have
+/// it replaced.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewShell {
+    pub size: Size,
+    pub cwd: Option<PathBuf>,
+    pub ticket: Option<String>,
+    pub floor: Option<u64>,
+    pub replaces: Option<TerminalId>,
+    pub resume: bool,
+}
+
 /// How long a host the client started has to answer.
 const LAUNCH_PATIENCE: Duration = Duration::from_secs(5);
 /// How long a host has to answer `hello` or a request.
@@ -229,10 +243,9 @@ impl HostClient {
         ticket: Option<String>,
         floor: Option<u64>,
     ) -> AppResult<CreatedTerminal> {
-        self.create_in_place(NewTerminal {
+        self.create_in_place(NewShell {
             size,
             cwd,
-            cli_dir: None,
             ticket,
             floor,
             replaces: None,
@@ -243,14 +256,30 @@ impl HostClient {
     /// [`create`](Self::create), as `new` asks (LC-291a 6.3): in the place
     /// of terminal `new.replaces`, which the host no longer holds, resuming
     /// its agent with `new.resume` when the host holds a live record for it,
-    /// and otherwise forgetting the record. `new.cli_dir` is the client's to
-    /// fill: whatever is passed is replaced with this bundle's folder.
-    pub fn create_in_place(&self, mut new: NewTerminal) -> AppResult<CreatedTerminal> {
+    /// and otherwise forgetting the record. The request's `cliDir` is this
+    /// bundle's folder, which the client fills itself.
+    pub fn create_in_place(&self, new: NewShell) -> AppResult<CreatedTerminal> {
         valid(new.size)?;
-        // A shell still works without the bundle on PATH.
-        new.cli_dir = std::env::current_exe()
-            .ok()
-            .and_then(|exe| exe.parent().map(Path::to_path_buf));
+        let NewShell {
+            size,
+            cwd,
+            ticket,
+            floor,
+            replaces,
+            resume,
+        } = new;
+        let new = NewTerminal {
+            size,
+            cwd,
+            // A shell still works without the bundle on PATH.
+            cli_dir: std::env::current_exe()
+                .ok()
+                .and_then(|exe| exe.parent().map(Path::to_path_buf)),
+            ticket,
+            floor,
+            replaces,
+            resume,
+        };
         let mut stream = self.connect()?;
         send(&mut stream, &Request::Create(new), b"")?;
         match answer(&mut stream)? {

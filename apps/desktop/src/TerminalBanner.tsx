@@ -10,7 +10,7 @@ const STOPPED = "This terminal's shell stopped unexpectedly.";
 const RENEWED =
   "The shell here stopped while LongClaw was closed, so this is a new one.";
 
-/** `life.reboot.agent` (changed in 6.3, for review in 6.3a). */
+/** `life.reboot.agent` (changed in 6.3, approved in 6.3a). */
 const resumedNote = (agent: string) =>
   `The shell here stopped while LongClaw was closed, so ${agent} was resumed in a new one.`;
 
