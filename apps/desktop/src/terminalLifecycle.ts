@@ -204,7 +204,7 @@ function withoutKey<V>(
   return next;
 }
 
-/** `life.crash.resume.failed` (added in 10.11, for review in 10.11a). */
+/** `life.crash.resume.failed` (added in 10.11, approved 2026-12-18). */
 const notResumed = (agent: string) =>
   `${agent} couldn't be resumed, so this terminal has a new shell instead.`;
 
