@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T17:36:46.225Z
+updated_at: 2026-12-18T17:55:06.269Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -99,6 +99,10 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [x] 9.56 #204 Optional: closing an idle shell before the first snapshot changes the tab without cancelling the restore (no warning, so closing is never set); the selection falls to Board and the restore opens the panel and keeps the record, against D8; send that close through cancelRestore (App.tsx:1301, pane close buttons :3652, :3690) <!-- longclaw:item=ck_a17f332f -->
 - [ ] 9.57 #204 Consider: 3.2's done-when says the terminal tab is "showing and focused", but the restore cases assert only that focus is not in the panel and the pane's data-active; assert focus is in the pane <!-- longclaw:item=ck_8dcdb9ac -->
 - [ ] 9.58 #204 Nit: 9.48 has a case only for ⌘T; the column's + and the palette's New Terminal also go through newTerminalByPerson with no case <!-- longclaw:item=ck_ad84d611 -->
+- [ ] 9.59 #206 Optional: six of the eight paths that now go through undock() have no test that the record is cleared: opening the docked ticket on Board, a project switch, ⌘,, archiving the docked ticket, and both settings-section paths (App.tsx:1086, :1244, :1439, :2913, :3214, :3946) <!-- longclaw:item=ck_b29f8b38 -->
+- [ ] 9.60 #206 Optional: of the five close paths 9.56 sends through cancelRestore, only ⌘W has a case (column close, header close, banner close, pane close untested) <!-- longclaw:item=ck_b667dbd6 -->
+- [ ] 9.61 #206 Nit: the 'unreadable' 9.14 case cannot fail differently from 'deleted', because the degraded row has no id (App.rail.test.tsx:4444) <!-- longclaw:item=ck_a7ca4410 -->
+- [ ] 9.62 #206 Consider: the restored dock's focus is checked only negatively (not in the dock); assert focus is in the terminal pane, as 9.57 asks for 3.2 (App.rail.test.tsx:4342) <!-- longclaw:item=ck_4a65feac -->
 
 ## Ticket References
 
@@ -1446,6 +1450,27 @@ changes:
   - field: checklist.ck_a17f332f.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_48786ed8
+kind: update
+occurred_at: 2026-12-18T17:55:06.269Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b29f8b38.added
+    to: "9.59 #206 Optional: six of the eight paths that now go through undock() have no test that the record is cleared: opening the docked ticket on Board, a project switch, ⌘,, archiving the docked ticket, and both settings-section paths (App.tsx:1086, :1244, :1439, :2913, :3214, :3946)"
+  - field: checklist.ck_b667dbd6.added
+    to: "9.60 #206 Optional: of the five close paths 9.56 sends through cancelRestore, only ⌘W has a case (column close, header close, banner close, pane close untested)"
+  - field: checklist.ck_a7ca4410.added
+    to: "9.61 #206 Nit: the 'unreadable' 9.14 case cannot fail differently from 'deleted', because the degraded row has no id (App.rail.test.tsx:4444)"
+  - field: checklist.ck_4a65feac.added
+    to: "9.62 #206 Consider: the restored dock's focus is checked only negatively (not in the dock); assert focus is in the terminal pane, as 9.57 asks for 3.2 (App.rail.test.tsx:4342)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
