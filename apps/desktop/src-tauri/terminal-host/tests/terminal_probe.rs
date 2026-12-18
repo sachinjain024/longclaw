@@ -768,17 +768,19 @@ fn probe_launchd_from_baseline() {
     );
 }
 
-/// The handover self-test's verdict (LC-291a 12.5): the sabotaged host must be
-/// caught by the row that watches the shell, not by any row at all. A finding
-/// from the hello checks alone would keep the inversion green if the old host
-/// stopped honouring `close-before-send`, and the probe would be blind to the
-/// one loss the self-test stages.
+/// The handover self-test's verdict (LC-291a 12.5, 18.2): the sabotaged host
+/// must be caught by the row that watches the shell, not by any row at all. A
+/// finding from the hello checks alone would keep the inversion green if the
+/// old host stopped honouring `close-before-send`, and the probe would be blind
+/// to the one loss the self-test stages. The adoption row (`the terminal kept
+/// its id`) is not enough either: it also fails when the receiver drops or
+/// re-keys a terminal it was handed, which has nothing to do with the staged
+/// close, so it is left to say what it says and only the shell row counts.
 fn assert_shell_lost(name: &str, findings: &[String]) {
-    let row = |start: &str| findings.iter().any(|f| f.starts_with(start));
     assert!(
-        row("the shell survived") || row("the terminal kept its id"),
-        "self-test: {name}: the PTY was closed before sending and neither the shell-lost \
-         row nor the adoption row caught it: {findings:#?}"
+        findings.iter().any(|f| f.starts_with("the shell survived")),
+        "self-test: {name}: the PTY was closed before sending and the shell-lost row \
+         did not catch it: {findings:#?}"
     );
 }
 
