@@ -15,7 +15,10 @@ import type { TerminalState } from "./terminalStatus";
  * the statuses give it, the command names that start it, the script names an
  * interpreter runs it as, and its mark. Every command name was checked
  * against a real install or the agent's own package or docs (the PR for 19.1
- * lists how); a name that could not be is left out rather than guessed.
+ * lists how); a name that could not be is left out rather than guessed. A
+ * name another common program also installs is narrowed by the argument
+ * after it where the two can be told apart that way (21.1), and the row says
+ * what is left that cannot be.
  *
  * The marks are LongClaw's own line drawings, not the vendors' logos: one
  * stroke weight on a 16-unit grid, drawn in `currentColor`, so they take the
@@ -34,6 +37,12 @@ export interface KnownAgent {
    * npm bin is a link named for the command (`node …/bin/codex`).
    */
   scripts: readonly string[];
+  /**
+   * For a name another program shares: whether a command line whose first
+   * argument is `first` (`undefined` when it has none) is this agent's
+   * rather than the other's. Absent, every one is.
+   */
+  takes?: (first: string | undefined) => boolean;
   /** The mark's drawing, inside a 16×16 viewBox. */
   mark: ReactNode;
 }
@@ -141,9 +150,17 @@ export const AGENTS: readonly KnownAgent[] = [
   {
     id: "copilot",
     name: "GitHub Copilot CLI",
-    // @github/copilot: bin `copilot` → npm-loader.js, run by node.
+    // @github/copilot: bin `copilot` → npm-loader.js, run by node; brew's
+    // copilot-cli cask installs a native `copilot`. AWS Copilot CLI's binary
+    // is `copilot` too, and its long runs (`copilot deploy`, `svc logs`,
+    // `run local`) would show this mark, so its own subcommands are refused.
+    // GitHub's flags take values (`--model gpt-5`), so only a refusal can
+    // work here. What both name (`app`, `init`, `version`, `completion`)
+    // stays GitHub's: the mark is decoration, and the row still names the
+    // command.
     commands: ["copilot"],
     scripts: ["copilot"],
+    takes: (first) => !AWS_COPILOT.has(first ?? ""),
     mark: (
       <>
         <circle cx="5" cy="8.5" r="2.5" />
@@ -155,9 +172,16 @@ export const AGENTS: readonly KnownAgent[] = [
   {
     id: "amp",
     name: "Amp",
-    // @ampcode/cli: bin `amp`, a native executable.
+    // @ampcode/cli: bin `amp`, a native executable (@sourcegraph/amp's was
+    // dist/main.js, run by node, until mid-2026). The amp text editor
+    // (amp.rs, brew `amp`) is `amp` too, run as `amp [path]`; Amp's first
+    // argument is a flag or a subcommand (`-x`, `login`, `threads`), which
+    // never holds a `/`, `.` or `~`, so one that does is the editor's. A bare
+    // `amp` cannot be told apart and stays Amp's, the far commoner of the
+    // two: brew counts ~560 editor installs a year.
     commands: ["amp"],
     scripts: ["amp"],
+    takes: (first) => !first || !/[./~]/.test(first),
     mark: <path d="M9.2 1.8L4 9h4l-1.2 5.2L12 7H8z" />,
   },
   {
@@ -185,9 +209,15 @@ export const AGENTS: readonly KnownAgent[] = [
     id: "goose",
     name: "Goose",
     // block/goose: the install script puts a native `goose` binary in
-    // ~/.local/bin.
+    // ~/.local/bin; brew's block-goose-cli does too. pressly/goose, the
+    // database migration tool, is `goose` as well (brew `goose`, or `go
+    // install`), and its runs (`goose up`, `goose -dir db postgres … up`)
+    // would show this mark. Goose takes no flag before its subcommand, and
+    // the migration tool's commands and drivers are none of Goose's, so only
+    // a bare `goose` or one of Goose's own subcommands counts.
     commands: ["goose"],
     scripts: ["goose"],
+    takes: (first) => first === undefined || GOOSE.has(first),
     mark: (
       <>
         <path d="M7 9V4.5a2.2 2.2 0 0 1 4.4 0v.2l2.3.9-2.3.9v3a4 4 0 0 1-4 4H2.5C2.5 11 4.5 9 7 9z" />
@@ -234,6 +264,53 @@ export const AGENTS: readonly KnownAgent[] = [
   },
 ];
 
+/**
+ * AWS Copilot CLI's subcommands that GitHub Copilot CLI has no command of its
+ * own for (aws/copilot-cli cmd/copilot/main.go; docs.github.com, Copilot CLI
+ * command reference). Its local run is `copilot run local`, two words, and
+ * GitHub's only `run` is `copilot workflow run`, so `run` alone is AWS's.
+ */
+const AWS_COPILOT = new Set([
+  "docs",
+  "env",
+  "svc",
+  "job",
+  "task",
+  "run",
+  "storage",
+  "secret",
+  "pipeline",
+  "deploy",
+]);
+
+/** Goose's subcommands and their aliases (block/goose, goose-cli's cli.rs). */
+const GOOSE = new Set([
+  "configure",
+  "info",
+  "doctor",
+  "mcp",
+  "acp",
+  "roam",
+  "serve",
+  "session",
+  "s",
+  "run",
+  "recipe",
+  "skills",
+  "plugin",
+  "schedule",
+  "sched",
+  "gateway",
+  "gw",
+  "update",
+  "term",
+  "local-models",
+  "lm",
+  "completion",
+  "validate-extensions",
+  "mcp-probe",
+]);
+
 const BY_ID = new Map(AGENTS.map((agent) => [agent.id, agent]));
 
 /** The agent with id `id`. */
@@ -258,7 +335,8 @@ function scriptName(word: string): string {
  * The agent a foreground command line runs (`zsh`, `claude --resume s1`,
  * `node /opt/…/codex.js`), or `undefined` when it runs none. The program is
  * matched by its own name; an interpreter is looked past, to the first
- * argument that is not one of its flags, matched by its script name.
+ * argument that is not one of its flags, matched by its script name. The
+ * argument after either is checked against the row's `takes`.
  */
 export function agentOf(
   command: string | null | undefined,
@@ -267,14 +345,23 @@ export function agentOf(
   if (!words[0]) return undefined;
   const program = words[0].slice(words[0].lastIndexOf("/") + 1);
   const named = AGENTS.find((agent) => agent.commands.includes(program));
-  if (named) return named;
+  if (named) return takes(named, words[1]);
   if (!INTERPRETER.test(program)) return undefined;
-  const script = words.slice(1).find((word) => !word.startsWith("-"));
-  if (!script) return undefined;
-  const name = scriptName(script);
-  return AGENTS.find(
+  const at = words.findIndex((word, i) => i > 0 && !word.startsWith("-"));
+  if (at < 0) return undefined;
+  const name = scriptName(words[at]);
+  const scripted = AGENTS.find(
     (agent) => agent.commands.includes(name) || agent.scripts.includes(name),
   );
+  return scripted && takes(scripted, words[at + 1]);
+}
+
+/** `agent`, unless the argument after its command says it is another's. */
+function takes(
+  agent: KnownAgent,
+  first: string | undefined,
+): KnownAgent | undefined {
+  return (agent.takes?.(first) ?? true) ? agent : undefined;
 }
 
 /**
