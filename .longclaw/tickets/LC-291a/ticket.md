@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T10:56:22.900Z
+updated_at: 2026-12-18T10:58:05.830Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -352,7 +352,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 | `term.row.aria` | aria-label | A terminal row | {name}, {status} | new |
 | `live.needs` | live region | Polite announcement when an agent stops for input | {name}: {agent} needs your input | new |
 | `live.exited` | live region | Polite announcement when a shell exits | {name}: the shell exited with code {code} | new |
-| `term.name.auto` | name pattern | A terminal's automatic name | {dir} · {command} | new |
+| `term.name.auto` | name pattern | A terminal's automatic name; the folder names it only when there is no command (changed in 19.3, approved 2026-12-18) | {command} | new |
 | `term.name.ticket` | name pattern | A terminal started from a ticket | {key} · {title} | new |
 | `term.name.ticket.n` | name pattern | A ticket's second and later terminals | {key} · {title} {n} | new |
 | `term.header.name.title` | title | The terminal's name in its header | Double-click to rename | new |
@@ -591,6 +591,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 18.3 #175 FYI: the 12.8 late-judgement loopback row stays loopback with or without the external-only guard, so only the host row tests it; fine as a whole-sample fixture (apps/desktop/perf/network-audit.mjs:699-702) <!-- longclaw:item=ck_97ea763f -->
 - [ ] 19.1 Agents: the running agent's own mark leads the terminal row, the terminal header and the palette's Tabs row, the terminal glyph otherwise (ticket § Agent integration, spec story 52; never built: TerminalList.tsx always draws ›_). Known from the foreground process, with no hook needed, so it shows in a ticket terminal whose name is fixed. Match past an interpreter: codex and gemini run as node …/codex.js and node …/gemini.js, so the first word of argv is node (protocol.rs Agent::of_command reads only that word, so reports_on cannot name them either). One table, easy to extend, per agent: id, display name, the command names and script names that identify it, and its mark as SVG. Start with Claude Code, Codex, Grok, Gemini CLI, Antigravity (agy), Cursor (cursor-agent), OpenCode, MiniMax, DeepSeek, GitHub Copilot CLI, Amp, Aider, Qwen Code, Goose, Crush, Factory Droid and Kiro; check each command name against a real install or its docs. Modelled on Orca, which swaps the row icon for the agent's while it runs <!-- longclaw:item=ck_6b05ecc8 -->
 - [x] 19.2 Agents: npm run dev installs the agent hooks by default, pointed at its own target/debug/longclaw, reversing 10.4's default; LONGCLAW_DEV_AGENT_HOOKS=0 opts out (hooks.rs hook_target, CONTRIBUTING.md, spec § Agents) <!-- longclaw:item=ck_3e3c1aa9 -->
+- [x] 19.3 Terminals: the automatic name is the command alone (zsh, npm run dev), not {dir} · {command}; the folder names a terminal only when there is no command (term.name.auto, terminalNames.ts) <!-- longclaw:item=ck_9df3b679 -->
 
 ## Ticket References
 
@@ -4633,4 +4634,37 @@ changes:
 ### Claude Code updated this ticket
 
 19.2 at the user's request, 2026-12-18: a dev build should show the agents' statuses, as the installed app does. The trade-off 10.4 avoided is accepted. Hooks from a worktree point at its target/debug/longclaw, so they are stale once the worktree is deleted, until the next launch of any copy (the installed app, or another npm run dev) points them at its own.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9e361827
+kind: update
+occurred_at: 2026-12-18T10:58:05.769Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_9df3b679.added
+    to: "19.3 Terminals: the automatic name is the command alone (zsh, npm run dev), not {dir} · {command}; the folder names a terminal only when there is no command (term.name.auto, terminalNames.ts)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1dad1f1d
+kind: update
+occurred_at: 2026-12-18T10:58:05.830Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_9df3b679.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+19.3 at the user's request, 2026-12-18: the 'longclaw · ' prefix takes the sidebar's width and adds nothing, since a project's terminals nearly always sit in the project's own folder. term.name.auto becomes {command}, approved by the user. The deck row, the spec's story 23, copy-guidelines.md's middle-dot example and the prototype's copy object are updated to match. A title still wins over the command, and a given or ticket name is still fixed. Two terminals running the same command now share a name; renaming one tells them apart.
 <!-- /longclaw:event -->

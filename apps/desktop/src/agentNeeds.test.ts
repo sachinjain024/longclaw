@@ -63,8 +63,8 @@ describe("the agents that need you (LC-291a 6.2)", () => {
   it("says live.needs once, for each agent that starts to wait", () => {
     const panes = needingPanes(terminals, summaries);
     expect(newlyNeeding(new Set(["t1"]), panes, terminals, summaries)).toEqual([
-      "t2 · claude: Gemini CLI needs your input",
-      "t3 · claude: Grok needs your input",
+      "claude: Gemini CLI needs your input",
+      "claude: Grok needs your input",
     ]);
     expect(
       newlyNeeding(new Set(["t1", "t3", "t4"]), panes, terminals, summaries),

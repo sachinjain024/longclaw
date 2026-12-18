@@ -20,9 +20,9 @@ const summary = (over: Partial<TerminalSummary> = {}): TerminalSummary => ({
 });
 
 describe("a terminal's automatic name (copy deck term.name.auto)", () => {
-  it("is the folder and the command, as terminal_list answers them", () => {
+  it("is the command alone, as terminal_list answers it", () => {
     const [running] = contract.terminalList;
-    expect(automaticName(running)).toBe("longclaw · npm run dev");
+    expect(automaticName(running)).toBe("npm run dev");
   });
 
   it("follows the shell's title when the shell sets one", () => {
@@ -38,19 +38,20 @@ describe("a terminal's automatic name (copy deck term.name.auto)", () => {
   it("ignores a title that is only space", () => {
     expect(
       automaticName(summary({ title: "  ", cwd: "/p/app", command: "zsh" })),
-    ).toBe("app · zsh");
+    ).toBe("zsh");
   });
 
-  it("names the folder by its last part, and the root as itself", () => {
+  it("leaves the folder out while there is a command (19.3)", () => {
     expect(
       automaticName(summary({ cwd: "/Users/me/longclaw/", command: "zsh" })),
-    ).toBe("longclaw · zsh");
-    expect(automaticName(summary({ cwd: "/", command: "zsh" }))).toBe(
-      "/ · zsh",
-    );
+    ).toBe("zsh");
   });
 
-  it("makes do with whichever half it has", () => {
+  it("names the folder, by its last part, only without a command", () => {
+    expect(automaticName(summary({ cwd: "/Users/me/longclaw/" }))).toBe(
+      "longclaw",
+    );
+    expect(automaticName(summary({ cwd: "/" }))).toBe("/");
     expect(automaticName(summary({ cwd: "/p/app" }))).toBe("app");
     expect(automaticName(summary({ command: "zsh" }))).toBe("zsh");
   });
@@ -72,7 +73,7 @@ describe("a terminal's name", () => {
   });
 
   it("is the automatic one when none was given", () => {
-    expect(terminalName(undefined, running)).toBe("app · npm run dev");
+    expect(terminalName(undefined, running)).toBe("npm run dev");
   });
 });
 

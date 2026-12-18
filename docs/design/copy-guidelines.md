@@ -41,9 +41,8 @@ The row reads `Rename`, never `Rename…`; `Check for updates`, never
 
 **No em dash (`—`) in interface text or in headlines**, and no `--` standing in
 for one. Use a full stop, a colon, a comma or parentheses. Where two parts of a
-name sit side by side, use a middle dot: a terminal's automatic name is
-`longclaw · npm run dev`, as a ticket's terminal is `LC-291a · title`. Settled
-in LC-291a's review.
+name sit side by side, use a middle dot: a ticket's terminal is
+`LC-291a · title`. Settled in LC-291a's review.
 
 ## Warnings stay generic
 

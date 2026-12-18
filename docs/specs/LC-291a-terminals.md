@@ -138,9 +138,9 @@ checklist as a small pie.
     holds `.longclaw/`), so that I start where the project's files are.
 22. As a palette user, I want the palette's _New terminal_ row enabled, so that
     the command that has been disabled since v0 finally works.
-23. As a developer, I want a terminal named automatically from its folder and
-    command (`longclaw · npm run dev`), following the shell's title, so that I can
-    tell terminals apart without naming them.
+23. As a developer, I want a terminal named automatically from its command
+    (`npm run dev`, or `zsh` at a prompt), following the shell's title, so that
+    I can tell terminals apart without naming them, in a narrow sidebar.
 24. As someone organising my terminals, I want to rename one inline by
     double-clicking, pressing Return on it, or choosing _Rename_, so that renaming
     is quick and never opens a dialog.

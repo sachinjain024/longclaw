@@ -48,7 +48,7 @@ export type ProjectTerminals = {
   /**
    * The name a ticket's terminal was started with, `KEY · title` or with its
    * number (3.7). It stands in for the automatic name, so a rename emptied
-   * or typed back gives this name back rather than `{dir} · {command}`, and
+   * or typed back gives this name back rather than the command, and
    * the number stays held until the terminal closes.
    */
   ticketNames?: Record<string, string>;
