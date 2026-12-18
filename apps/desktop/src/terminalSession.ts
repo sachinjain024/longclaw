@@ -102,7 +102,7 @@ export function terminalSession(
   };
 
   return {
-    attach(onFrame) {
+    attach(onFrame, after) {
       if (!attachable()) {
         onFrame({ event: "lost" });
         return () => {};
@@ -120,7 +120,9 @@ export function terminalSession(
             })
           : Promise.resolve(undefined);
       const terminals = attachesTo(ipc);
-      const before = terminals.get(id);
+      const previous = terminals.get(id);
+      // Queue input and resizes even while a hidden tab waits its turn.
+      const before = after ? Promise.all([previous, after]) : previous;
       const attachment: {
         live: boolean;
         queue: Promise<number | undefined>;
