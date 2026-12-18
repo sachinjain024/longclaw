@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T17:00:16.766Z
+updated_at: 2026-12-18T17:20:32.443Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -96,6 +96,9 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [ ] 9.53 #200 Optional: the hand-run row says add 3.1a before 3.2 but 3.2's row never says to wait for it (ticket.md:39, :94) <!-- longclaw:item=ck_158b1021 -->
 - [ ] 9.54 #200 Nit: the hand-run row is labelled '3.1 by hand' (clashes with 3.1; others are 9.35–9.39) and should say to rerun npm run dev with the tree unchanged, since a rebuilt host takes the 7.1 handover path <!-- longclaw:item=ck_06bfef08 -->
 - [ ] 9.55 #200 FYI: 9.12 is checked because its branch was not taken; if the hand run fails, 3.1a needs a case that fails the way the app does <!-- longclaw:item=ck_a4aa1df7 -->
+- [ ] 9.56 #204 Optional: closing an idle shell before the first snapshot changes the tab without cancelling the restore (no warning, so closing is never set); the selection falls to Board and the restore opens the panel and keeps the record, against D8; send that close through cancelRestore (App.tsx:1301, pane close buttons :3652, :3690) <!-- longclaw:item=ck_a17f332f -->
+- [ ] 9.57 #204 Consider: 3.2's done-when says the terminal tab is "showing and focused", but the restore cases assert only that focus is not in the panel and the pane's data-active; assert focus is in the pane <!-- longclaw:item=ck_8dcdb9ac -->
+- [ ] 9.58 #204 Nit: 9.48 has a case only for ⌘T; the column's + and the palette's New Terminal also go through newTerminalByPerson with no case <!-- longclaw:item=ck_ad84d611 -->
 
 ## Ticket References
 
@@ -1373,6 +1376,51 @@ changes:
   - field: checklist.ck_2ae84257.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a88e972b
+kind: update
+occurred_at: 2026-12-18T17:20:26.531Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_a17f332f.added
+    to: "9.56 #204 Optional: closing an idle shell before the first snapshot changes the tab without cancelling the restore (no warning, so closing is never set); the selection falls to Board and the restore opens the panel and keeps the record, against D8; send that close through cancelRestore (App.tsx:1301, pane close buttons :3652, :3690)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_34bd3f3e
+kind: update
+occurred_at: 2026-12-18T17:20:32.417Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_8dcdb9ac.added
+    to: "9.57 #204 Consider: 3.2's done-when says the terminal tab is \"showing and focused\", but the restore cases assert only that focus is not in the panel and the pane's data-active; assert focus is in the pane"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c0bb6f39
+kind: update
+occurred_at: 2026-12-18T17:20:32.443Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_ad84d611.added
+    to: "9.58 #204 Nit: 9.48 has a case only for ⌘T; the column's + and the palette's New Terminal also go through newTerminalByPerson with no case"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
