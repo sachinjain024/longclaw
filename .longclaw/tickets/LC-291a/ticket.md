@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-18T13:44:37.035Z
+updated_at: 2026-12-18T13:53:50.038Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -602,6 +602,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [ ] 22.1 #183 Consider: Amp's takes tests a flag for /, . or ~ too, so amp --settings-file=~/x loses the mark; count a first word starting with - as Amp's, and note that a dot-less path (amp Makefile) keeps it (apps/desktop/src/agents.tsx:184) <!-- longclaw:item=ck_9d3c76cc -->
 - [ ] 22.2 #183 FYI: GOOSE is an allowlist that follows block/goose's cli.rs, so a new Goose subcommand loses the mark without a failing test; say so in the row's comment and update the list when Goose adds one (apps/desktop/src/agents.tsx:287) <!-- longclaw:item=ck_210de00b -->
 - [ ] 22.3 #188 Nit: of_command's doc comment links to the private is_interpreter, which cargo doc warns on (rustdoc::private_intra_doc_links); drop the link brackets (terminal-host/src/protocol.rs:357) <!-- longclaw:item=ck_2cd612a2 -->
+- [ ] 22.4 #189 Nit: the ticked 21.4 still says DeepSeek is out because it has no first-party CLI, which #189 showed is no longer true; reword it to the real reason, that dsh has no interactive terminal mode yet (ticket.md, item 21.4) <!-- longclaw:item=ck_145add85 -->
 
 ## Ticket References
 
@@ -5007,4 +5008,19 @@ changes:
 ### Claude Code updated this ticket
 
 21.4 done, 2026-12-18. DeepSeek stays out of the agent table, with the reason recorded beside it in apps/desktop/src/agents.tsx. DeepSeek now publishes a first-party CLI: dsh, DeepSeek Harness (github.com/deepseek-ai/deepseek-harness, npm @deepseek-ai/dsh, bin dsh -> lib/bin.js, 0.3.0-rc.4, a developer preview). It is browser-first (dsh web), and its shipped profiles are web, headless, acp, sdk, sdk-preset, sdk-minimal and cua-mcp (docs/cli-help.md, packages/util/official-bundles/README.md), with no interactive terminal profile; add it once one ships. dsh is also the old distributed shell, so a future row needs a takes narrowing. deepseek-ai/dsh-superagent-prototype calls itself not an official product. Community CLIs are excluded as not first-party: deepcode (@vegamo/deepcode-cli), deepseek-tui (Hmbown/DeepSeek-TUI), deepseek (PyPI deepseek-agent).
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_51ae3cfe
+kind: update
+occurred_at: 2026-12-18T13:53:50.038Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_145add85.added
+    to: "22.4 #189 Nit: the ticked 21.4 still says DeepSeek is out because it has no first-party CLI, which #189 showed is no longer true; reword it to the real reason, that dsh has no interactive terminal mode yet (ticket.md, item 21.4)"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
