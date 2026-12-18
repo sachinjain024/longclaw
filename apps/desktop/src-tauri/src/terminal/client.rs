@@ -693,11 +693,19 @@ impl HostClient {
         )
     }
 
-    /// Whether the older host `greet` met is proven no longer there: the
-    /// socket is gone, or this build's host serves it now. A host that did
-    /// not answer is not one of these.
+    /// Whether the older host `greet` met is no longer there to hand over
+    /// from. A host that answers is judged by its version: this build's, or
+    /// a newer one, which is never handed to an older build (see
+    /// [`other_version`]), leaves nothing to hand over, and the next
+    /// greeting says which. Only a host that did not answer falls back on
+    /// the socket: proven gone, or else tried (LC-291a 15.2).
     fn nothing_to_hand_over(&self) -> bool {
-        probe(&self.dir) == HostState::Gone || self.serves_this_version()
+        match self.hello_now() {
+            Some(HostHello {
+                protocol_version, ..
+            }) => protocol_version >= PROTOCOL_VERSION,
+            None => probe(&self.dir) == HostState::Gone,
+        }
     }
 
     /// What the host on the socket answers `hello` with now, if one does.
@@ -1394,7 +1402,19 @@ mod tests {
     /// An older host whose `stall`th hello (from 0), if any, is read and
     /// never answered, as a host busy for longer than a client waits.
     fn older_host_stalling(dir: &Path, stall: Option<usize>) -> mpsc::Sender<()> {
+        fake_host(dir, move |nth| {
+            (!stall.is_some_and(|stall| stall as u64 == nth)).then_some(PROTOCOL_VERSION - 1)
+        })
+    }
+
+    /// A host that answers its `nth` hello (from 0) with the version
+    /// `answer` gives, or, given none, reads it and never answers.
+    fn fake_host(
+        dir: &Path,
+        answer: impl Fn(u64) -> Option<u32> + Send + Sync + 'static,
+    ) -> mpsc::Sender<()> {
         std::fs::create_dir_all(dir).unwrap();
+        let answer = Arc::new(answer);
         let hellos = Arc::new(AtomicU64::new(0));
         let listener = std::os::unix::net::UnixListener::bind(dir.join(SOCKET)).unwrap();
         listener.set_nonblocking(true).unwrap();
@@ -1407,16 +1427,17 @@ mod tests {
                 Ok((mut stream, _)) => {
                     stream.set_nonblocking(false).unwrap();
                     let hellos = Arc::clone(&hellos);
+                    let answer = Arc::clone(&answer);
                     thread::spawn(move || {
                         while let Ok(Some(frame)) = read_frame(&mut stream) {
                             if let Ok(Request::Hello { .. }) = frame.decode::<Request>() {
                                 let nth = hellos.fetch_add(1, Ordering::SeqCst);
-                                if stall.is_some_and(|stall| stall as u64 == nth) {
+                                let Some(protocol_version) = answer(nth) else {
                                     thread::sleep(ANSWER_PATIENCE + Duration::from_secs(1));
                                     return;
-                                }
+                                };
                                 let hello = Message::Hello {
-                                    protocol_version: PROTOCOL_VERSION - 1,
+                                    protocol_version,
                                     handoff: false,
                                 };
                                 let _ = write_frame(&mut stream, &hello, b"");
@@ -1537,6 +1558,44 @@ mod tests {
         let terminal = client.create(SIZE, None, None, None).unwrap();
         assert!(client.list().unwrap().iter().any(|t| t.id == terminal.id));
         assert_eq!(*asked.lock().unwrap(), ["start_receiver", "handed_over"]);
+    }
+
+    /// A newer build's host took the socket between `greet` meeting the
+    /// older one and the handover: it is never handed to this older build.
+    /// No receiver is started, and the request says the host is another
+    /// version's, not that a handover failed.
+    #[test]
+    fn a_newer_host_met_at_the_handover_is_not_handed_over_from() {
+        let dir = folder();
+        let host = fake_host(&dir, |nth| {
+            Some(if nth == 0 {
+                PROTOCOL_VERSION - 1
+            } else {
+                PROTOCOL_VERSION + 1
+            })
+        });
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let jobs = FakeJobs {
+            dir: dir.clone(),
+            takes_over: true,
+            older: Mutex::new(Some(host)),
+            asked: Arc::clone(&asked),
+            retire_gate: Mutex::new(None),
+        };
+        let client = HostClient::with_jobs(dir, Box::new(jobs));
+        let error = client.list().unwrap_err();
+        assert_eq!(error.code, ErrorCode::UnsupportedVersion);
+        assert_eq!(error.context.get("handover"), None);
+        assert_eq!(
+            error.context.get("hostProtocol"),
+            Some(&(PROTOCOL_VERSION + 1).to_string())
+        );
+        assert!(
+            asked.lock().unwrap().is_empty(),
+            "{:?}",
+            asked.lock().unwrap()
+        );
+        assert_eq!(*client.handover.lock().unwrap(), Handover::NotTried);
     }
 
     #[test]
