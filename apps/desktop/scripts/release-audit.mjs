@@ -215,7 +215,7 @@ const SANCTIONED_ROOT = "tauri-plugin-updater";
 const CRATE_ROOT = "longclaw-desktop";
 
 /**
- * The client the app declares, and the only crate `CRATE_ROOT` may hold.
+ * The only HTTP client the app may declare.
  *
  * Everything under it — the TLS stack, the connection pool, the runtime — is
  * permitted under this name rather than under either root, because it arrives
@@ -274,7 +274,7 @@ const NETWORK_CAPABLE = new Map(
       [APP_CLIENT, [SANCTIONED_ROOT, CRATE_ROOT]],
       // Its stack, which arrives under the client in both paths. Naming the
       // client rather than adding `CRATE_ROOT` to each is what keeps the rule
-      // narrow: `rustls` directly under the app is still a finding.
+      // narrow. The shared provider is checked separately below (LC-298t).
       ...[
         "h2",
         "hyper",
@@ -320,7 +320,7 @@ const FROZEN_NETWORK_CRATES = [
  *
  * This is the control that makes "a second caller, not a second road" a fact
  * rather than an intention. reqwest's defaults are `default-tls`, `charset`,
- * `http2` and `system-proxy`; `tauri-plugin-updater` turns none of them on, so
+ * `http2` and `system-proxy`; the updater enables only the last, so
  * an ordinary `reqwest = "0.13"` here would pull `h2` and `encoding_rs` into a
  * binary that has never had them — and `h2` is on the list above. The feature
  * union has to stay exactly what the updater already asked for, and the only
@@ -353,7 +353,36 @@ if (SELF_TEST) {
     ...names,
   ];
 
+  const provider = "rustls v0.23.45|ring,std,tls12";
   const cases = [
+    {
+      what: "the updater's ring provider initialized before either request",
+      rows: rows(
+        [1, "rustls", provider],
+        [2, "rustls-webpki"],
+        [1, SANCTIONED_ROOT],
+        [2, "rustls", provider],
+      ),
+      red: false,
+    },
+    {
+      what: "a second rustls version",
+      rows: rows(
+        [1, "rustls", "rustls v0.23.44|ring,std,tls12"],
+        [1, SANCTIONED_ROOT],
+        [2, "rustls", provider],
+      ),
+      red: true,
+    },
+    {
+      what: "an additional TLS provider even on the shared version",
+      rows: rows(
+        [1, "rustls", "rustls v0.23.45|aws_lc_rs,ring,std,tls12"],
+        [1, SANCTIONED_ROOT],
+        [2, "rustls", "rustls v0.23.45|aws_lc_rs,ring,std,tls12"],
+      ),
+      red: true,
+    },
     {
       what: "the narrow shape ADR 0014 describes",
       rows: rows(
@@ -404,7 +433,7 @@ if (SELF_TEST) {
       red: true,
     },
     {
-      what: "the stack loose under the app rather than under its client",
+      what: "a provider the updater does not declare",
       rows: rows([1, SANCTIONED_ROOT], [2, APP_CLIENT], [1, "rustls"]),
       red: true,
     },
@@ -655,6 +684,8 @@ function hostGraphRows() {
         "--prefix",
         "depth",
         "--no-dedupe",
+        "--format",
+        "{p}|{f}",
       ],
       {
         cwd: join(appRoot, "src-tauri"),
@@ -665,8 +696,8 @@ function hostGraphRows() {
     );
     const rows = [];
     for (const line of output.split("\n")) {
-      const match = /^(\d+)(\S+)/.exec(line);
-      if (match) rows.push([Number(match[1]), match[2]]);
+      const match = /^(\d+)((\S+).*)/.exec(line);
+      if (match) rows.push([Number(match[1]), match[3], match[2]]);
     }
     return rows;
   } catch (error) {
@@ -689,7 +720,18 @@ function networkArrivalFindings(rows) {
   let sanctionedSeen = false;
   const reported = new Set();
 
-  for (const [depth, crate] of rows) {
+  // LC-298t: only the exact provider the updater already uses can also
+  // appear directly under the app. Cargo unifies features, so compare the
+  // resolved package and freeze the union, regardless of declaration order.
+  const updaterTls = new Set();
+  let direct;
+  for (const [depth, crate, build] of rows) {
+    if (depth === 1) direct = crate;
+    if (depth === 2 && direct === SANCTIONED_ROOT && crate === "rustls")
+      updaterTls.add(build);
+  }
+
+  for (const [depth, crate, build] of rows) {
     ancestry.length = depth;
     ancestry[depth] = crate;
     if (crate === SANCTIONED_ROOT) sanctionedSeen = true;
@@ -703,6 +745,15 @@ function networkArrivalFindings(rows) {
     const admits = (under) =>
       under === CRATE_ROOT ? through.length === 1 : through.includes(under);
     if (permitted.some(admits)) continue;
+    if (
+      depth === 1 &&
+      crate === "rustls" &&
+      build?.endsWith("|ring,std,tls12") &&
+      updaterTls.has(build)
+    )
+      continue;
+    if (depth === 2 && through[1] === "rustls" && crate === "rustls-webpki")
+      continue;
     reported.add(crate);
     found.push(
       `network-capable crate ${crate} arrives outside ${permitted.join(" or ")}: ${ancestry
@@ -1134,5 +1185,5 @@ report({
   remedy:
     "release boundary violation(s) — the v0 boundary is docs/acceptance/release-candidate.md:",
   clean:
-    "narrow Tauri capabilities, every network-capable crate arriving under the sanctioned updater dependency or the one client the app declares beside it, that client declared with no feature the updater did not already ask for, the frozen set of network-capable crates unchanged, update endpoints and the star count's two constants on sanctioned hosts only and naming the repository the frontend does, no telemetry dependency, no network, process or update-path call anywhere else in shipped source, no release path that turns the terminals flag on, and no terminal host in the release graph",
+    "narrow Tauri capabilities, every network-capable crate arriving under the updater, the shared client or the updater's exact ring provider, that client declared with no feature the updater did not already ask for, the frozen set of network-capable crates unchanged, update endpoints and the star count's two constants on sanctioned hosts only and naming the repository the frontend does, no telemetry dependency, no network, process or update-path call anywhere else in shipped source, no release path that turns the terminals flag on, and no terminal host in the release graph",
 });

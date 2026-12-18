@@ -98,7 +98,7 @@ added with this decision, and each is inverted by `--self-test`:
 1. **The client's features are frozen.** `reqwest` is now a direct dependency,
    declared `default-features = false` with only what `tauri-plugin-updater`
    already asked for. This is not tidiness. reqwest's defaults are `default-tls`,
-   `charset`, `http2` and `system-proxy`; the updater turns none of them on, so
+   `charset`, `http2` and `system-proxy`; the updater enables only the last, so
    an ordinary `reqwest = "0.13"` would pull `h2` and `encoding_rs` into a binary
    that has never had them — and `h2` is on the audit's own list of crates that
    must not arrive. `release-audit.mjs` reads the declaration and fails on
@@ -116,8 +116,17 @@ added with this decision, and each is inverted by `--self-test`:
    root of every ancestry, so permitting it the way `tauri-plugin-updater` is
    permitted would have allowed the client at any depth under the app — which is
    no rule at all. Permitted *there* means declared there: depth one, nothing
-   deeper. The stack under the client is permitted under the client, so `rustls`
-   loose under the app is still a finding.
+   deeper. The TLS provider exception below follows the same depth rule.
+
+**LC-298t amendment, 2026-12-18.** The app also declares the updater's
+`rustls` with defaults off and only `ring`. The updater installs its provider
+inside an update check. It exposes no separate initializer, and a check can
+be disabled or run after the star count. With `reqwest/rustls-no-provider`,
+the star client must install that same provider if it runs first. This does
+not initiate a check or change certificate verification. The audit admits
+that direct edge only for the updater's exact resolved package with the
+existing `ring,std,tls12` features and allows its `rustls-webpki` child.
+Other routes and the frozen set of crates remain guarded.
 
 And two that already existed now cover one more thing:
 
