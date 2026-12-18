@@ -35,7 +35,10 @@ export interface TerminalSize {
 /** What a pane talks to: one terminal in the host, through the app's Rust side. */
 export interface TerminalSession {
   /** Starts the pane's stream. Returns the function that stops it. */
-  attach(onFrame: (frame: TerminalFrame) => void): () => void;
+  attach(
+    onFrame: (frame: TerminalFrame) => void,
+    after?: Promise<unknown>,
+  ): () => void;
   /** Bytes for the shell, as typed or pasted. */
   input(bytes: Uint8Array): void;
   /** The pane's new size, after a fit. */
@@ -77,7 +80,11 @@ export interface FramePlayer {
  * fit runs once it is drawn. `output` and `exit` need no such care: the
  * host sends them for the size it was last told.
  */
-export function framePlayer(target: FrameTarget, fit: () => void): FramePlayer {
+export function framePlayer(
+  target: FrameTarget,
+  fit: () => void,
+  snapshotDrawn?: () => void,
+): FramePlayer {
   let drawing = 0;
   return {
     play(frame) {
@@ -88,7 +95,10 @@ export function framePlayer(target: FrameTarget, fit: () => void): FramePlayer {
           target.resize(frame.data.cols, frame.data.rows);
           target.write(Uint8Array.from(frame.data.bytes), () => {
             drawing -= 1;
-            if (drawing === 0) fit();
+            if (drawing === 0) {
+              fit();
+              snapshotDrawn?.();
+            }
           });
           return "open";
         case "output":

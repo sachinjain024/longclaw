@@ -324,6 +324,10 @@ console.log(
 
 const over = [];
 if (!host.ok) over.push("the host half (above)");
+if (view.reattach.earlyHidden)
+  over.push(
+    `${view.reattach.earlyHidden} hidden panes attached before the shown snapshot was drawn`,
+  );
 if (view.reattach.shownPainted > SHOWN_BUDGET_MS)
   over.push(`the shown pane painted after ${SHOWN_BUDGET_MS} ms`);
 if (view.reattach.all > ALL_BUDGET_MS)

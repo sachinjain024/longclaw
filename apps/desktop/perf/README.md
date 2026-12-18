@@ -238,15 +238,16 @@ at a time (PR #125). It runs in two halves. The host half,
 `src-tauri/tests/terminal_performance.rs`, drives a release host process
 through the app's own `HostClient` and serializes every frame as the pane's
 Channel does: 20 terminals filled past the 10,000-line scrollback are left by
-one client and attached at once by the next, as a project's panes are at
-launch; keys are typed at a bash prompt one at a time and in a 100 keys/s
+one client and attached at once by the next to measure host capacity; keys are typed at a bash prompt one at a time and in a 100 keys/s
 burst sent one command at a time; and 400,000 lines of output (about 27 MB)
 are timed to the Channel. The webview half, `terminal-trace.tsx`, mounts 20 real
 `TerminalView`s over the real `terminalSession` (one shown, the rest
 `hidden`, as in `App`) with only the IPC stubbed. Each pane is handed the
 snapshot the host half took, as Channel JSON, with a device-attributes query
 at its end, so xterm's answer through the pane's input says the snapshot is
-drawn without instrumenting the product. Keys are typed with real key events
+drawn without instrumenting the product. The stub answers each attach
+independently and fails the run if a hidden pane attaches before the shown
+pane answers that query. Keys are typed with real key events
 through the session's queue, the stub answering after the host half's own
 input round trip and echoing after its echo, and output frames of the host
 half's average size are timed through the shown pane.
