@@ -282,6 +282,9 @@ const crossfade = (() => {
 
 const TerminalPane = loadTerminalPane ? lazy(loadTerminalPane) : null;
 
+/** Keys that are only ever half of a chord: pressed alone, nothing is typed. */
+const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
+
 export function App() {
   const projects = useLongClawStore((state) => state.projects);
   const activeProjectId = useLongClawStore((state) => state.activeProjectId);
@@ -486,6 +489,7 @@ export function App() {
       needsSaid,
       handoverFailed,
       restartingHost,
+      storeRead,
     },
     shells: {
       reattaching,
@@ -969,6 +973,39 @@ export function App() {
   /** The panel's key as last set, for the callbacks below (LC-279b 9.46). */
   const selectedKeyNow = useRef(selectedKey);
   selectedKeyNow.current = selectedKey;
+  /**
+   * Drops the launch's restore. What the record names was not open when the
+   * person took over, so it is cleared too, unless they opened a panel in it,
+   * which wrote its own id.
+   */
+  const cancelRestore = useCallback(() => {
+    const pending = restorePending.current;
+    if (pending === undefined) return;
+    restorePending.current = undefined;
+    if (
+      pending === useLongClawStore.getState().activeProjectId &&
+      selectedKeyNow.current !== undefined
+    )
+      return;
+    setProjectWorkspaces((current) =>
+      current[pending]?.openTicketId === undefined
+        ? current
+        : {
+            ...current,
+            [pending]: { ...current[pending], openTicketId: undefined },
+          },
+    );
+  }, []);
+  /**
+   * A terminal the person starts is their first action too (LC-279b 9.48):
+   * it changes the tab as picking one does, so the restore stands down and
+   * the record goes with it, rather than reopening, at the next launch, a
+   * panel that was never open this session.
+   */
+  const newTerminalByPerson = useCallback(() => {
+    cancelRestore();
+    newTerminal();
+  }, [cancelRestore, newTerminal]);
   const openTicket = useCallback(
     (key: string) => {
       // Board and ⌘K change the tab. The terminal keeps running, and a dock
@@ -1226,7 +1263,7 @@ export function App() {
         project
       ) {
         event.preventDefault();
-        if (!event.repeat) newTerminal();
+        if (!event.repeat) newTerminalByPerson();
         return;
       }
       // ⌥⌘Q from anywhere, a pane included: the page takes it before the
@@ -1414,7 +1451,7 @@ export function App() {
   }, [
     clearFilter,
     closing,
-    newTerminal,
+    newTerminalByPerson,
     quitStop,
     requestClosePane,
     splitTerminal,
@@ -1446,15 +1483,21 @@ export function App() {
   /**
    * What the person has put up before the launch's snapshot arrived: a panel,
    * a create surface, the palette, a menu or a dialog. Any of them means they
-   * have started, and the restore stands down (LC-279b D8). The app's own
-   * offers — the command line, an update — are not on this list.
+   * have started, and the restore stands down (LC-279b D8). The terminals'
+   * own warnings — ⌥⌘Q's, a close's, _Restart Terminals_' — are dialogs the
+   * person asked for, and a panel opened under one would take focus out of
+   * it (rule 5; 9.51). The app's own offers — the command line, an update —
+   * are not on this list.
    */
   const personActed =
     appLayerOpen ||
     selectedKey !== undefined ||
     quickCreateOpen ||
     removingProject !== undefined ||
-    pendingCreate !== undefined;
+    pendingCreate !== undefined ||
+    quitStop !== undefined ||
+    closing !== undefined ||
+    restartingHost !== undefined;
   /**
    * A modal the app raised on its own, with nobody having asked. The one that
    * can be up at launch is the command-line offer (LC-233); the other modals
@@ -1464,29 +1507,6 @@ export function App() {
    * out of it, and runs once it is answered (review round 1 of LC-279b 2.2).
    */
   const appModalUp = offeringCommandLine && commandLine !== undefined;
-  /**
-   * Drops the launch's restore. What the record names was not open when the
-   * person took over, so it is cleared too, unless they opened a panel in it,
-   * which wrote its own id.
-   */
-  const cancelRestore = useCallback(() => {
-    const pending = restorePending.current;
-    if (pending === undefined) return;
-    restorePending.current = undefined;
-    if (
-      pending === useLongClawStore.getState().activeProjectId &&
-      selectedKeyNow.current !== undefined
-    )
-      return;
-    setProjectWorkspaces((current) =>
-      current[pending]?.openTicketId === undefined
-        ? current
-        : {
-            ...current,
-            [pending]: { ...current[pending], openTicketId: undefined },
-          },
-    );
-  }, []);
   /**
    * The restore itself (LC-279b D8). It waits for the launch project's first
    * snapshot, because the id is resolved against its rows: by id, so a
@@ -1506,6 +1526,10 @@ export function App() {
       return;
     }
     if (activeProjectId !== pending || !boardLoaded || appModalUp) return;
+    // In a terminals build, which tab is showing decides how the panel opens,
+    // and the store says which: the restore waits for its read as well as for
+    // the snapshot, whichever lands last (LC-279b D9, 9.50).
+    if (TERMINALS && !storeRead) return;
     restorePending.current = undefined;
     const id = projectWorkspaces[pending]?.openTicketId;
     if (id === undefined) return;
@@ -1516,20 +1540,28 @@ export function App() {
       updateWorkspace({ openTicketId: undefined });
       return;
     }
-    // Behind a terminal tab `openTicket` would take the person off it; that
-    // restore is LC-279b 3.2's, so the record is left for it.
-    if (TERMINALS && selectedTerminal !== undefined) return;
+    if (TERMINALS && selectedTerminal !== undefined) {
+      // Behind a terminal tab `openTicket` would take the person off it, with
+      // its `selectTab()`. Board's panel is set as it was, behind the tab, and
+      // focus stays with the terminal (LC-279b D8, D9 step 4).
+      selectedKeyNow.current = row.key;
+      setSelectedKey(row.key);
+      reviewTicket(row.key);
+      return;
+    }
     openTicket(row.key);
   }, [
     personActed,
     activeProjectId,
     boardLoaded,
     appModalUp,
+    storeRead,
     tickets,
     projectWorkspaces,
     selectedTerminal,
     cancelRestore,
     openTicket,
+    reviewTicket,
     updateWorkspace,
   ]);
   /** A tab the person picks is their first action too (D8). */
@@ -3117,7 +3149,7 @@ export function App() {
             <ProjectColumn
               projectName={project.name}
               unreachable={unreachable}
-              onNewTerminal={newTerminal}
+              onNewTerminal={newTerminalByPerson}
               terminals={terminalRows}
               selected={selectedTerminal}
               onSelect={selectTabByPerson}
@@ -3376,6 +3408,19 @@ export function App() {
                             onChange={(event) =>
                               setFilterQuery(event.target.value)
                             }
+                            // A keystroke here before the launch's snapshot
+                            // is the person starting, and the restore stands
+                            // down as for the palette, rather than opening a
+                            // panel that takes focus mid-word. Focus landing
+                            // here is not one, so Tab and a bare modifier are
+                            // not (LC-279b 9.47, the owner's call).
+                            onKeyDown={(event) => {
+                              if (
+                                event.key !== "Tab" &&
+                                !MODIFIER_KEYS.has(event.key)
+                              )
+                                cancelRestore();
+                            }}
                           />
                           <kbd
                             className="kbd-chip filter-kbd"
@@ -3722,7 +3767,9 @@ export function App() {
                 // Its own gate, not `S`/`P`'s: ⌘L follows the tab switch's rule.
                 dockCloseActive={docked && !hidden && !appLayerOpen}
                 terminalMenu={TERMINALS ? terminalMenuFor(panelKey) : undefined}
-                focusOnOpen={docked ? dockTakesFocus : true}
+                // Board's panel set behind a terminal tab, as a restart does,
+                // leaves focus with the terminal (LC-279b D9).
+                focusOnOpen={docked ? dockTakesFocus : !hidden}
                 onClose={() =>
                   docked ? closeDockedTicket() : closeTicket(panelKey)
                 }
@@ -3961,7 +4008,7 @@ export function App() {
               TERMINALS
                 ? () => {
                     dismissPalette();
-                    newTerminal();
+                    newTerminalByPerson();
                   }
                 : undefined
             }
