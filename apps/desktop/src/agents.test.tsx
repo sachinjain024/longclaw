@@ -55,6 +55,42 @@ describe("the agents a foreground names (LC-291a 19.1)", () => {
     expect(id(null)).toBeUndefined();
   });
 
+  it("tells an agent from another program that shares its name (21.1)", () => {
+    // Goose, bare or by one of its own subcommands, against pressly/goose's
+    // migrations, with or without the driver and flags before the command.
+    expect(id("goose")).toBe("goose");
+    expect(id("goose s")).toBe("goose");
+    expect(id("goose run -t hello")).toBe("goose");
+    expect(id("/Users/me/.local/bin/goose session --resume")).toBe("goose");
+    expect(id("goose up")).toBeUndefined();
+    expect(id("goose status")).toBeUndefined();
+    expect(id("goose create add_users sql")).toBeUndefined();
+    expect(id("goose postgres user=me dbname=app up")).toBeUndefined();
+    expect(id("goose -dir db/migrations sqlite3 ./app.db up")).toBeUndefined();
+    // GitHub Copilot CLI, flags and all, against AWS Copilot CLI's own
+    // subcommands; what both name stays GitHub's.
+    expect(id("copilot --model gpt-5")).toBe("copilot");
+    expect(id("copilot -p deploy the app")).toBe("copilot");
+    expect(id("copilot --resume")).toBe("copilot");
+    expect(id("node /opt/homebrew/bin/copilot --continue")).toBe("copilot");
+    expect(id("copilot init")).toBe("copilot");
+    expect(id("copilot deploy")).toBeUndefined();
+    expect(id("copilot svc logs --follow")).toBeUndefined();
+    expect(id("copilot run-local")).toBeUndefined();
+    expect(id("/usr/local/bin/copilot pipeline deploy")).toBeUndefined();
+    // Amp, by flag or subcommand, against the amp editor opening a path; a
+    // bare `amp` stays Amp's.
+    expect(id("amp -x summarize this repo")).toBe("amp");
+    expect(id("amp --executor runner:mac-mini")).toBe("amp");
+    expect(id("amp login")).toBe("amp");
+    expect(id("node /Users/me/.nvm/versions/node/v22/bin/amp")).toBe("amp");
+    expect(id("amp .")).toBeUndefined();
+    expect(id("amp src/main.rs")).toBeUndefined();
+    expect(id("amp README.md")).toBeUndefined();
+    expect(id("amp ~")).toBeUndefined();
+    expect(id("node /x/bin/amp ./notes")).toBeUndefined();
+  });
+
   it("is one table: every id once, every command once", () => {
     const ids = AGENTS.map((agent) => agent.id);
     expect(new Set(ids).size).toBe(ids.length);
