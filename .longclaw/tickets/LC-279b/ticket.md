@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T13:22:58.965Z
+updated_at: 2026-12-18T13:27:05.922Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -30,7 +30,7 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [x] 0.1 Spec: docs/specs/LC-279b-restore-the-window-and-what-was-open.md, reviewed over five rounds and recorded as this ticket's reference (PR #181) <!-- longclaw:item=ck_0f7b2b6d -->
 - [x] 0.2 Plan: numbered steps (this PR) <!-- longclaw:item=ck_0391376c -->
 - [x] 0.3 Spec cleanup, before any code: settle the review follow-ups in the spec and check them off. 9.1 the exit write (name the run-event callback; write from CloseRequested/ExitRequested or the last recorded frame, since the window may be gone by RunEvent::Exit); 9.2 the report's questions the spec cites; 9.3 which display a window spanning two is saved against; 9.5 the user's decision of 2026-12-18 (a restart reopens Board's panel even when the restored filter hides its card; archived still does not): D8, the criteria, the stories, the decisions list and the App cases drop the filter exclusion, and say where Esc puts focus when the card is not drawn; 9.6 the Solution's fallback sentence; 9.8 whether the stored frame is the outer frame or the content size, and what the builder is given, with a launch_frame/store row that round-trips twice without drift; 9.9 WebviewWindowBuilder::from_config(app, &app.config().app.windows[0]) overriding only position, inner_size and visible(false), so dragDropEnabled:false, the title and the minimum survive; 9.10 the first-launch 1180x780 frame goes through D4.3's clamp and move-inside before zooming, with its launch_frame row; 9.4, 9.7 and 9.11 re-wrapped at 80. Spec and ticket only; citations:check <!-- longclaw:item=ck_c205c1bc -->
-- [ ] 1.1 Window: the pure decision and the store, no wiring. launch_frame(saved, displays, minimum) -> Launch and the window-state.json store (app data folder, atomic_write, an unparsable file moved aside, never fails to load) in a desktop-crate module whose header carries D2's paragraph; done when cargo test passes the spec's launch_frame table as 0.3 leaves it (including 9.3's spanning row, 9.8's two-round-trip row and 9.10's small-main-display row) and the store cases preferences.rs has (second load is a relaunch, moved aside, a failed write does not panic) <!-- longclaw:item=ck_030d7443 -->
+- [x] 1.1 Window: the pure decision and the store, no wiring. launch_frame(saved, displays, minimum) -> Launch and the window-state.json store (app data folder, atomic_write, an unparsable file moved aside, never fails to load) in a desktop-crate module whose header carries D2's paragraph; done when cargo test passes the spec's launch_frame table as 0.3 leaves it (including 9.3's spanning row, 9.8's two-round-trip row and 9.10's small-main-display row) and the store cases preferences.rs has (second load is a relaunch, moved aside, a failed write does not panic) <!-- longclaw:item=ck_030d7443 -->
 - [ ] 1.2 Window: launch from the record (D4, D6). main gets create:false and is built in setup by from_config (0.3, 9.9) hidden at the decided frame, maximize() if zoomed, then shown and focused from one block queued on the main dispatch queue; D6's failure paths (no monitors or a refused frame -> visible 1180x780 with no position, a failed build rebuilt from defaults, a show not run within 1s shown by a timer); the LONGCLAW_LOCAL_DIAGNOSTIC window_shown line. Done when the packaged relaunch matrix (build:app, throwaway HOME, seeded window-state.json) is quoted for first launch filling the main display zoomed, a seeded plain and zoomed restore, a missing display falling back, and no flash (screencapture -v stepped frame by frame, window_shown frame equal to the decided one), with D6 step 4's two zoom checks and its fallback if needed; probe:drag and perf:startup quoted <!-- longclaw:item=ck_599aaa77 -->
 - [ ] 1.3 Window: write the record (D5). Debounced 500ms on move and resize, never while zoomed or full screen; at once on zoom, un-zoom and entering full screen (saved as zoomed); on quit through the run-event path 0.3 names (9.1); a failed write logged and dropped, never in the UI. Done when unit tests cover the debounce (fake clock if it is more than a timer) and the zoomed skip, and the packaged matrix is quoted for move and resize -> same frame, zoom -> zoomed with the green button returning to the saved frame, full screen -> zoomed and not in a Space, external display unplugged while quit -> main display filled, and kill -9 after a move -> the moved frame <!-- longclaw:item=ck_984f6d9c -->
 - [ ] 2.1 What was open: the record (D7). ProjectWorkspace gains openTicketId and dockedTicketId, adopt() keeping each only as a non-empty string; Board's panel opening and closing writes and clears openTicketId through updateWorkspace (never for a degraded row). Done when devicePreferences.test.ts covers the two fields kept and dropped, and an App case sees opening and closing a panel write and clear openTicketId in the document handed to writePreferences <!-- longclaw:item=ck_73d95c31 -->
@@ -913,6 +913,22 @@ changes:
     to: "9.22 #185 Optional: title_bar is read whenever a record is taken, including on entering full screen, where outer−inner height is likely 0, so the next launch grows by one title bar; measure title_bar only with a normal-window frame, or print it in the packaged full-screen row; 1.3 carries it (spec :274-275, :354)"
   - field: checklist.ck_53193e83.added
     to: "9.23 #185 Nit: story 11 still says Esc returns to its card without the filter case (spec :156-158)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_78d4f4f5
+kind: update
+occurred_at: 2026-12-18T13:27:05.922Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_030d7443.checked
+    from: "false"
+    to: "true"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
