@@ -244,13 +244,28 @@ export interface TerminalStoreDocument {
   version: 1;
   projects: Record<
     string,
-    { selected: string | null; terminals: StoredTerminal[] }
+    {
+      selected: string | null;
+      terminals: StoredTerminal[];
+      /**
+       * The panes whose shell went with a crashed host while the app was
+       * open (LC-291a 10.10): the next launch brings them back stopped,
+       * offering a resume, rather than starting them again. Absent when
+       * there are none, as a pre-10.10 build wrote it.
+       */
+      stopped?: string[];
+    }
   >;
 }
 
-/** The sidebar's terminals, as the document keeps them. */
+/**
+ * The sidebar's terminals, as the document keeps them, with which of their
+ * panes stopped with a crashed host (10.10). A stopped pane no row holds any
+ * more is left out.
+ */
 export function toStoreDocument(
   terminals: Record<string, ProjectTerminals>,
+  stopped: ReadonlySet<string> = new Set(),
 ): TerminalStoreDocument {
   const projects: TerminalStoreDocument["projects"] = {};
   for (const [projectId, group] of Object.entries(terminals)) {
@@ -265,7 +280,9 @@ export function toStoreDocument(
       const layout = group.layouts?.[id];
       return layout?.kind === "pane" ? layout.id : id;
     };
+    const stoppedPanes = groupPaneIds(group).filter((id) => stopped.has(id));
     projects[projectId] = {
+      ...(stoppedPanes.length > 0 && { stopped: stoppedPanes }),
       selected: group.selected === undefined ? null : storedId(group.selected),
       terminals: group.ids.map((row) => {
         const id = storedId(row);
@@ -366,6 +383,13 @@ export function fromStoreDocument(
     terminals[projectId] = group;
   }
   return terminals;
+}
+
+/** The panes the document says stopped with a crashed host (10.10). */
+export function storedStoppedIds(document: TerminalStoreDocument): string[] {
+  return Object.values(document.projects).flatMap(
+    (state) => state.stopped ?? [],
+  );
 }
 
 /**

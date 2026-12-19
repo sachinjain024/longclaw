@@ -599,7 +599,11 @@ Support/io.longclaw.desktop/terminal-host`. `terminals` lists each
   not see from a restart of the Mac, so a crash while the app was closed is
   resumed automatically too, and the note says only that the shell stopped
   while LongClaw was closed (`life.reboot.agent`, changed in 6.3 and approved
-  2026-12-17 in 6.3a).
+  2026-12-17 in 6.3a). A crash the app did see is another matter (10.10): the
+  store keeps each project's `stopped` panes, so a quit before choosing
+  brings them back at the next launch as they were left, stopped and
+  offering _Resume {agent}_, and only the rest are started again.
+  _Restart Terminals_ (7.1) still starts every one again, as asked.
 - **Without a hook** (Cursor, or a switched-off hook), a known agent gets its mark
   and a still dotted circle while it runs, and nothing else. After a logout or
   reboot it comes back as a plain shell; LongClaw never picks a session id.

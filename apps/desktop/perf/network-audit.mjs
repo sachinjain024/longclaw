@@ -701,6 +701,8 @@ function runClassifierSelfTest() {
   // guard is for: classify would now call its peer the update check, and a
   // row reclassified out of `host` drops out of hostFindings. The loopback row
   // stays `loopback` either way; it is here so the case reads a whole sample.
+  // Only a kind assigned outside classify, as `host` is, can be changed by a
+  // missing guard, so a new kind of that sort needs its own row here.
   const notExternal = (kind, command, name, peer) => ({
     process: command,
     name,

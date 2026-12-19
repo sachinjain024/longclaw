@@ -10,6 +10,7 @@ import {
   replaceTerminal,
   rowOfPane,
   splitTerminal,
+  storedStoppedIds,
   storedTerminalIds,
   toStoreDocument,
   withFocusedPane,
@@ -68,7 +69,22 @@ describe("the TerminalStore's document (LC-291a 4.1)", () => {
   });
 
   it("writes the sidebar's terminals as the fixture Rust reads", () => {
-    expect(toStoreDocument(held)).toEqual(fixture);
+    expect(toStoreDocument(held, new Set(["t4"]))).toEqual(fixture);
+  });
+
+  // A crash the app saw, then a quit (10.10): the next launch must know the
+  // shell had already stopped, or it starts it again and resumes its agent.
+  it("keeps which panes stopped with a crashed host, and only panes it holds", () => {
+    expect(storedStoppedIds(fixture)).toEqual(["t4"]);
+    const document = toStoreDocument(held, new Set(["t2", "t9"]));
+    expect(document.projects["project-1"]!.stopped).toEqual(["t2"]);
+    expect(storedStoppedIds(document)).toEqual(["t2"]);
+  });
+
+  it("writes nothing stopped as a pre-10.10 build wrote it", () => {
+    const document = toStoreDocument(held);
+    expect(document.projects["project-1"]).not.toHaveProperty("stopped");
+    expect(storedStoppedIds(document)).toEqual([]);
   });
 
   it("keeps Board as the last tab, and a project with no terminals at all", () => {

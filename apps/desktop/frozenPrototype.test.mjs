@@ -16,7 +16,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { rewriteFrozenPrototypeAssignments } from "./frozenPrototype";
+import { decode } from "@jridgewell/sourcemap-codec";
+import {
+  rewriteFrozenPrototypeAssignments,
+  transformFrozenPrototype,
+} from "./frozenPrototype";
 
 const require = createRequire(import.meta.url);
 const scratch = mkdtempSync(join(tmpdir(), "longclaw-frozen-prototype-"));
@@ -27,6 +31,24 @@ function esmSource(name) {
   const manifest = require.resolve(`${name}/package.json`);
   const { module } = JSON.parse(readFileSync(manifest, "utf8"));
   return readFileSync(join(manifest, "..", module), "utf8");
+}
+
+/** `index` in `text` as a zero-based line and column. */
+function lineColumn(text, index) {
+  const before = text.slice(0, index).split("\n");
+  return [before.length - 1, before[before.length - 1].length];
+}
+
+/**
+ * Where `map` says the generated `index` came from, as a line and column of
+ * the original: the nearest segment at or before it on its line, moved on by
+ * the distance between them.
+ */
+function originalOf(map, generated, index) {
+  const [line, column] = lineColumn(generated, index);
+  const segments = decode(map.mappings)[line];
+  const segment = segments.filter((s) => s[0] <= column).at(-1);
+  return [segment[2], segment[3] + column - segment[0]];
 }
 
 /** Imports `code` with the prototype frozen; the error's message, or null. */
@@ -137,4 +159,29 @@ describe("xterm under Tauri's freezePrototype", () => {
       rewriteFrozenPrototypeAssignments("a.b.valueOf=function(){};", "fixture"),
     ).toThrow(/fixture: .*throws under Tauri's freezePrototype/);
   });
+
+  // A `null` map told the dev server the code had not moved, so every column
+  // after a rewrite pointed past the code it named (13.3).
+  it("maps code after a rewrite back to where it was", () => {
+    const code = "(o=>{function s(){}o.toString=s;o.fromString=t})(Q||(Q={}));";
+    const { code: out, map } = transformFrozenPrototype(code, "fixture");
+    expect(originalOf(map, out, out.indexOf("o.fromString"))).toEqual([
+      0,
+      code.indexOf("o.fromString"),
+    ]);
+  });
+
+  it.each(["@xterm/xterm", "@xterm/addon-webgl"])(
+    "%s keeps its columns after the rewrite",
+    (name) => {
+      const code = esmSource(name);
+      const { code: out, map } = transformFrozenPrototype(code, name);
+      const after =
+        out.lastIndexOf("configurable:true})") + "configurable:true})".length;
+      const tail = out.slice(after, after + 60);
+      const was = code.lastIndexOf(tail);
+      expect(was).toBeGreaterThan(-1);
+      expect(originalOf(map, out, after)).toEqual(lineColumn(code, was));
+    },
+  );
 });
