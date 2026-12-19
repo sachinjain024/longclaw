@@ -209,3 +209,30 @@ changes:
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b51fbca9
+kind: comment
+occurred_at: 2026-12-19T07:16:51.958Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**2.1 re-run under the p95 check (2026-12-19), Claude Code.** Both runs are over budget. Every launch rendered 5 rows, so the measurement itself is sound.
+
+**`main` at `4f13dc9`**, which includes #209. Fresh `CI=true build:app`, then `npm run perf:startup` twice with no manual launch. Before running, I waited only for the build's load to drop below 8. Each run used its own throwaway home.
+
+| Run | Load at start | Samples, ms | First | Warm p50 / p95 / min / max (n=20) | Verdict |
+|---|---:|---|---:|---|---|
+| 1 | 8.0 | 2040.18, 860.04, 843.64, 889.14, 688, 834.8, 772.52, 754.78, 702.53, 702.07, 821.45, 768.19, 778.5, 722.01, 694.71, 726.36, 710.28, 723.93, 786.18, 750.77, 1011.3 | 2040 | 755 / 889 / 688 / 1011 | over (warm p95, first) |
+| 2 | 10.0 | 803.81, 806.97, 746.45, 751, 721.92, 745.68, 729.78, 762.28, 765.28, 882.64, 750.43, 759.78, 798.85, 700.6, 748.9, 742.08, 778.87, 734.36, 703, 722.74, 752.94 | 804 (already warm) | 749 / 807 / 701 / 883 | over (warm p95) |
+
+**The machine, not the app.** Warm medians earlier today on essentially the same code were 608–673 ms. The only commit since, #208, is terminal-host code that isn't in this bundle. Run 2 is tight (701–883 ms) but its whole range sits about 80–140 ms higher. The load was 8–10 during the runs and back to 16.7 immediately after. Brave, Orca, `corebrightnessd` and `appstoreagent` were using the most CPU. Earlier the same day, with the load at 88, a run under the new check measured warm p95 701 ms when things were calmer and 841 ms when they weren't.
+
+**What this means for 2.1.**
+- **First launch:** the first launch after a fresh build has measured 1716, 2040 and 2085 ms, so it won't pass. That's WebKit loading from disk, not our binary (see the earlier comment). Whether to hold this sample to the 1,500 ms cold budget is still an open decision. The harness itself prints that it is "NOT a cold-boot number".
+- **Warm p95:** it passes only on a genuinely idle machine. A fair reading needs browsers and other apps closed and Spotlight finished, ideally right after a restart. Until then, 2.1 stays unchecked.
+<!-- /longclaw:event -->
