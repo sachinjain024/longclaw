@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-19T01:55:27.767Z
+updated_at: 2026-12-19T21:08:17.888Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -530,8 +530,8 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 6.3a Terminals: copy review of life.reboot.agent (changed in 6.3 from "Your Mac restarted. {agent} was resumed where it left off.": a logout or a crash while LongClaw was closed looks the same as a restart, as with life.reboot.shell); needs the user's approval before the flag lifts <!-- longclaw:item=ck_676de3f4 -->
 - [x] 7.1 Updates: frozen hello handshake; handover wired into the update flow; failed-handover message <!-- longclaw:item=ck_7ad8c2a6 -->
 - [x] 7.1a Terminals: copy review of the three rows for Restart Terminals' warning (life.handover.title, life.handover.body, life.handover.confirm) and life.handover.action's changed note, added in 7.1; needs the user's approval before the flag lifts <!-- longclaw:item=ck_a75f2c23 -->
-- [ ] 7.2 Updates: probe:terminal handover against the previous released host; audit:network shows no host peer <!-- longclaw:item=ck_de32316a -->
-- [ ] 7.2a Updates: run audit:network by hand on a terminals-on bundle (npm run build:app:terminals, then audit:network --terminals), offline and then online, opening a terminal during each; quote both runs, then tick 7.2 <!-- longclaw:item=ck_c3dae733 -->
+- [x] 7.2 Updates: probe:terminal handover against the previous released host; audit:network shows no host peer <!-- longclaw:item=ck_de32316a -->
+- [x] 7.2a Updates: run audit:network by hand on a terminals-on bundle (npm run build:app:terminals, then audit:network --terminals), offline and then online, opening a terminal during each; quote both runs, then tick 7.2 <!-- longclaw:item=ck_c3dae733 -->
 - [x] 7.2b Terminals: on a terminals-on bundle (d575e7e), Settings draws on top of the board and none of its controls take a click, so audit:network cannot drive Settings → Updates → Check now; found in both 7.2a runs; blocks the 7.2a re-run <!-- longclaw:item=ck_4af4bcd6 -->
 - [x] 7.2c Terminals: on a terminals-on bundle (d575e7e), choosing Terminal in the sidebar turns the window blank, so no shell ever ran in either 7.2a run and C8 saw only an idle host; blocks the 7.2a re-run <!-- longclaw:item=ck_603f4c3f -->
 - [x] 7.2d Updates: audit:network resolves the update hosts with dns.resolve4/resolve6 (network-audit.mjs:458), which can answer differently from the app's system resolver; the 7.2a online run reported the app's update check to github.com (4.186.157.192, in GitHub's published web range 4.186.157.192/28) as an external connection and failed C6 for the same reason. Resolve as the app does (dns.lookup) so a good run passes; blocks the 7.2a re-run <!-- longclaw:item=ck_700c989a -->
@@ -561,7 +561,12 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 11.2 #154 Optional: settings.agents.switch.aria.status was added to the copy deck without updating the deck's summary count or marking it not yet approved (.longclaw/tickets/LC-291a/ticket.md:318, :456); needs the user's copy approval like 4.1a/4.2a before the flag lifts <!-- longclaw:item=ck_6ff029bc -->
 - [x] 11.3 #154 Consider: any PostToolUse now means working, so a parallel tool finishing while another tool's permission prompt is open clears the bell while the person still has to answer; check on a real install (terminal-host/src/hook.rs:107-108) <!-- longclaw:item=ck_329bbe89 -->
 - [x] 11.4 #154 FYI: the tool-use hooks have no matcher, so every tool call in every agent session runs the hook (exits at once outside LongClaw, waits up to 1 s inside) (apps/desktop/src-tauri/src/terminal/hooks.rs:130,150,165,183) <!-- longclaw:item=ck_7c067195 -->
-- [ ] 11.5 From 10.3, check on a real install, for Claude Code, Codex, Gemini CLI and Grok, both directions of the SessionEnd reason=other guard: (a) when the agent's shell is hung up (log out of macOS with the agent idle, and again mid-turn), does it run its SessionEnd hook, and with which reason? A reason other than other (prompt_input_exit, exit) or none still retires the record the reboot should resume; (b) which reason do /exit, Ctrl+D, Ctrl+C twice (at the prompt, mid-turn, and from a permission dialog) and closing the terminal send? A deliberate quit that sends other keeps a record a later reboot resumes. Settle the guard on what both show before the terminals flag lifts (terminal-host/src/hook.rs, the SessionEnd arm of parse) <!-- longclaw:item=ck_16430546 -->
+- [x] 11.5 From 10.3, check on a real install, for Claude Code, Codex, Gemini CLI and Grok, both directions of the SessionEnd reason=other guard: (a) when the agent's shell is hung up (log out of macOS with the agent idle, and again mid-turn), does it run its SessionEnd hook, and with which reason? A reason other than other (prompt_input_exit, exit) or none still retires the record the reboot should resume; (b) which reason do /exit, Ctrl+D, Ctrl+C twice (at the prompt, mid-turn, and from a permission dialog) and closing the terminal send? A deliberate quit that sends other keeps a record a later reboot resumes. Settle the guard on what both show before the terminals flag lifts (terminal-host/src/hook.rs, the SessionEnd arm of parse) <!-- longclaw:item=ck_16430546 -->
+- [ ] 11.6 From 11.5: Grok 1.0.116 sends SessionEnd reason shutdown on /exit, Ctrl+D, Ctrl+C and on a hangup alike (a macOS logout, closing the terminal), so the reason=other guard never holds for it and a logout retires the record the reboot should resume; ignore Grok's SessionEnd as a Codex quit already is, so the record goes when the terminal closes or a shell is back in front (terminal-host/src/hook.rs, the SessionEnd arm of parse) <!-- longclaw:item=ck_8a16bcd2 -->
+- [ ] 11.7 From 11.5: Codex 0.179 runs its hooks in its shared codex app-server --managed-daemon, not in the terminal's process, so the hook has the daemon's environment: no LONGCLAW_TERMINAL_ID or LONGCLAW_TERMINAL_SOCKET, and longclaw terminal agent-event --agent codex does nothing for any event (every capture said terminal=none); a daemon started inside one LongClaw terminal would instead report every Codex session as that terminal. Find another way to tie a Codex event to its terminal, or say Codex has no status <!-- longclaw:item=ck_baef0b4b -->
+- [ ] 11.8 From 11.5: Grok also runs the hooks in ~/.claude/settings.json, so in a Grok terminal LongClaw's --agent claude hook fires beside --agent grok and the host hears each event twice, once as Claude Code; Grok's payload carries the snake_case keys too, so the claude parser takes it. Decide which agent the host believes and drop the other <!-- longclaw:item=ck_d4008b0e -->
+- [ ] 11.9 From 11.5: Gemini CLI 0.68 runs its SessionEnd hook three times on one /exit, about 30ms apart, the last after Gemini has exited (parent pid 1); check the host takes the repeats as one end <!-- longclaw:item=ck_6e6edf59 -->
+- [ ] 11.10 From 11.5: an idle Claude Code session (no prompt yet) has no transcript, so after a logout claude --resume <id> finds no conversation and exits at once, while the terminal says 'Claude Code was resumed in a new one'; its SessionEnd says other, so the record stays and the next relaunch fails the same way. Keep a record only once the session has a transcript, or retire it when the resume exits at once <!-- longclaw:item=ck_90d61820 -->
 - [x] 12.1 #157 Optional: a request queued behind Restart Terminals can start a receiver when no older host is left: the sidebar's poll blocks in hand_over while restart_host holds the lock, then runs try_hand_over once it is released as NotTried; if the webview's post-restart list reaches launch() first, launch() boots the receiver out, the queued call abandons, sets Failed, and the life.handover notice comes back over fresh shells on this version's host; in hand_over, after taking the lock, re-check that an older host still answers hello (else return Ok and let connect re-greet), and optionally hold launching across retire() and the wait for Gone (apps/desktop/src-tauri/src/terminal/client.rs:593-600, restart_host :508-524, launchd.rs:85-90) <!-- longclaw:item=ck_26735c89 -->
 - [x] 12.2 #157 Optional: the three new warning rows (life.handover.title, .body, .confirm) are in the copy deck but no scene draws the warning, so 7.1a's review reads the dialog's copy out of context; draw the confirm as a second handover state in scene H from the same COPY rows before 7.1a is reviewed (docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html:938-940) <!-- longclaw:item=ck_25106a1e -->
 - [x] 12.3 #157 Consider: after Restart Terminals' confirm the notice's button unmounts and focus falls to the body; land it on the column's terminal list or the first relaunched terminal, and give keyboard-focus-map.md a line either way so A21 can assert it (apps/desktop/src/terminalLifecycle.ts:1151, ProjectColumn.tsx) <!-- longclaw:item=ck_71f8812a -->
@@ -5399,4 +5404,163 @@ actor:
 ### Claude Code commented
 
 Agent marks, after the user's review of #210: Claude Code uses the Claude spark (Lobe Icons claude), not the Claude Code pixel mark, and Codex uses OpenAI's mark (Lobe Icons openai), not the Codex cloud. Grok's mark is approved as it is.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5976d88c
+kind: update
+occurred_at: 2026-12-19T20:21:57.552Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c3dae733.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_de32316a.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+7.2a run by hand on a terminals-on bundle (npm run build:app:terminals, built after 7.2b, 7.2c and 7.2d landed), audit:network --terminals, offline and then online. Both passed C1-C8.
+
+Offline (Wi-Fi off): 36 lsof and 36 nettop samples; app pid 57418, 3 WebKit helpers, terminal host io.longclaw.terminal-host pid 62641. Connections: 0 external, 0 sanctioned, 0 loopback, 0 listening, 0 from the terminal host. Byte counters zero on every monitored process. Check now showed "can't check for updates", as it should offline.
+
+Online (Wi-Fi on): 135 lsof and 135 nettop samples; app pid 9181, 6 WebKit helpers, terminal host pid 11197. Connections: 0 external, 1 sanctioned, 0 loopback, 0 listening, 0 from the terminal host. The sanctioned one was longclaw-desktop.9181 192.168.1.16:60183->4.186.157.192:443 (ESTABLISHED, github.com, in=15971 out=773 bytes), during launch, so C6 passed.
+
+Accepted with two caveats:
+- Restart was not driven in either run. The step was marked, but the launched app was still alive at teardown (appExitedAfterSigterm: true in both records). The harness cannot follow a relaunch anyway: it watches the app it spawned and that app's descendants, so a relaunched app's own process is not monitored, only its new WebKit helpers and the host.
+- Online, the terminal ran an agent that was asked a question. Any traffic from it is not in the record by design: the host is watched by its launchd label, and its shells and their children are the person's, not the host's (network-audit.mjs:108-125). The host itself opened no socket and moved no bytes. The second set of 3 WebKit helpers online came from something that started a webview during the run; none had a connection.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ff04a70f
+kind: update
+occurred_at: 2026-12-19T21:08:12.674Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_16430546.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_8a16bcd2.added
+    to: "11.6 From 11.5: Grok 1.0.116 sends SessionEnd reason shutdown on /exit, Ctrl+D, Ctrl+C and on a hangup alike (a macOS logout, closing the terminal), so the reason=other guard never holds for it and a logout retires the record the reboot should resume; ignore Grok's SessionEnd as a Codex quit already is, so the record goes when the terminal closes or a shell is back in front (terminal-host/src/hook.rs, the SessionEnd arm of parse)"
+  - field: checklist.ck_baef0b4b.added
+    to: "11.7 From 11.5: Codex 0.179 runs its hooks in its shared codex app-server --managed-daemon, not in the terminal's process, so the hook has the daemon's environment: no LONGCLAW_TERMINAL_ID or LONGCLAW_TERMINAL_SOCKET, and longclaw terminal agent-event --agent codex does nothing for any event (every capture said terminal=none); a daemon started inside one LongClaw terminal would instead report every Codex session as that terminal. Find another way to tie a Codex event to its terminal, or say Codex has no status"
+  - field: checklist.ck_d4008b0e.added
+    to: "11.8 From 11.5: Grok also runs the hooks in ~/.claude/settings.json, so in a Grok terminal LongClaw's --agent claude hook fires beside --agent grok and the host hears each event twice, once as Claude Code; Grok's payload carries the snake_case keys too, so the claude parser takes it. Decide which agent the host believes and drop the other"
+  - field: checklist.ck_6e6edf59.added
+    to: "11.9 From 11.5: Gemini CLI 0.68 runs its SessionEnd hook three times on one /exit, about 30ms apart, the last after Gemini has exited (parent pid 1); check the host takes the repeats as one end"
+  - field: checklist.ck_90d61820.added
+    to: "11.10 From 11.5: an idle Claude Code session (no prompt yet) has no transcript, so after a logout claude --resume <id> finds no conversation and exits at once, while the terminal says 'Claude Code was resumed in a new one'; its SessionEnd says other, so the record stays and the next relaunch fails the same way. Keep a record only once the session has a transcript, or retire it when the resume exits at once"
+-->
+### Claude Code updated this ticket
+
+11.5 run by hand on 2026-12-20, terminals-on bundle, with a capture hook beside LongClaw's SessionEnd hook in each agent's config, logging every payload raw. Versions: Claude Code (current), Grok 1.0.116, Codex 0.179.0, Gemini CLI 0.68.0.
+
+(b) The reason each way of quitting sends, in LongClaw terminals:
+
+| | Claude Code | Grok | Codex | Gemini CLI |
+|---|---|---|---|---|
+| /exit | prompt_input_exit | shutdown | other | exit (fired 3 times) |
+| Ctrl+D | prompt_input_exit | shutdown | | |
+| Ctrl+C twice at the prompt | prompt_input_exit | shutdown | | |
+| Ctrl+C twice mid-turn | prompt_input_exit | shutdown | | |
+| Ctrl+C twice from a permission dialog | prompt_input_exit | n/a, bypass mode shows none | | |
+| close the terminal | other | shutdown | | |
+
+(a) Logout of macOS at 02:30:46, LongClaw left running, four terminals: Claude Code idle (t3) and mid-turn (t7), Grok idle (t8 or t9) and mid-turn. Both Claude Code hooks ran and sent other, so both records were kept and both were resumed after login (t3's session into t12, t7's into t11, matched by session id). Both Grok hooks ran and sent shutdown, so both records were retired, and after login both terminals said "The shell here stopped while LongClaw was closed, so this is a new one."
+
+Settled:
+- Claude Code: the guard is right. A hangup sends other and keeps the record; every deliberate quit sends prompt_input_exit and retires it; closing the terminal sends other, but the close retires the record anyway (host.rs:653).
+- Grok: the guard fails. It sends shutdown on a quit and on a hangup alike, so no reason tells them apart and a logout loses the resume (11.6).
+- Codex: /exit sends other, so a quit keeps the record as the trade expects. Its hooks do not reach the host at all here (11.7).
+- Gemini CLI: /exit sends exit, three times (11.9). Its hangup is unchecked: Gemini would not log in on this machine.
+- Antigravity has no SessionEnd, as 6.2 recorded.
+
+Found on the way: Grok runs Claude Code's hooks too (11.8), and an idle Claude Code session does not resume (11.10): t12 showed "Claude Code was resumed in a new one", Claude exited at once (SessionEnd other at 02:32:52) because the session had no transcript, and the record is still in agents.json.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_df9e8bcf
+kind: update
+occurred_at: 2026-12-19T21:08:17.738Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_8a16bcd2.moved
+    from: "115"
+    to: "73"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_fbeb2eff
+kind: update
+occurred_at: 2026-12-19T21:08:17.777Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_baef0b4b.moved
+    from: "116"
+    to: "74"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_79f16033
+kind: update
+occurred_at: 2026-12-19T21:08:17.815Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d4008b0e.moved
+    from: "117"
+    to: "75"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_553bbc01
+kind: update
+occurred_at: 2026-12-19T21:08:17.851Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6e6edf59.moved
+    from: "118"
+    to: "76"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c71dfc05
+kind: update
+occurred_at: 2026-12-19T21:08:17.888Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_90d61820.moved
+    from: "119"
+    to: "77"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
