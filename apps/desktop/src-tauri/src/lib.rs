@@ -11,7 +11,6 @@ mod preferences;
 #[cfg(target_os = "macos")]
 pub mod privileged;
 mod registry;
-#[cfg(feature = "terminals")]
 pub mod terminal;
 pub mod update;
 mod update_plugin;
@@ -1141,18 +1140,15 @@ pub fn run() {
             app.manage(Zoom::default());
             // The host client (LC-291a). Always managed: without a folder for
             // the host's socket, each terminal command says so itself.
-            #[cfg(feature = "terminals")]
             app.manage(terminal::commands::Terminals::for_this_user());
             // Where each project's terminals were left (LC-291a 4.1), beside
             // the registry in Application Support.
-            #[cfg(feature = "terminals")]
             app.manage(Arc::new(terminal::store::TerminalStore::load(
                 &app_data_dir,
             )));
             // The agents' hooks (LC-291a 6.2): checked and repaired now, off
             // the main thread, and again whenever an agent's settings file
             // changes while the app runs.
-            #[cfg(feature = "terminals")]
             {
                 let hooks = Arc::new(terminal::hooks::AgentHooks::for_this_app(&app_data_dir));
                 app.manage(hooks.clone());
@@ -1170,7 +1166,6 @@ pub fn run() {
             {
                 let menu = zoom::menu_with_zoom(app.handle())?;
                 // ⌘W is the terminal's, and ⌥⌘Q stops them (LC-291a 3.6).
-                #[cfg(feature = "terminals")]
                 let menu = terminal::menu::with_terminals(app.handle(), menu)?;
                 app.set_menu(menu)?;
             }
@@ -1182,7 +1177,7 @@ pub fn run() {
         // Where the window is, written as it moves (LC-279b, D5).
         .on_window_event(window_record::on_window_event)
         .on_menu_event(|app, event| {
-            #[cfg(all(feature = "terminals", target_os = "macos"))]
+            #[cfg(target_os = "macos")]
             terminal::menu::on_menu_event(app, &event);
             zoom::on_menu_event(app, event);
         })
@@ -1229,39 +1224,22 @@ pub fn run() {
             edit_ticket,
             create_ticket,
             stream_probe,
-            #[cfg(feature = "terminals")]
             terminal::commands::terminal_create,
-            #[cfg(feature = "terminals")]
             terminal::commands::terminal_list,
-            #[cfg(feature = "terminals")]
             terminal::commands::terminal_resumable,
-            #[cfg(feature = "terminals")]
             terminal::commands::terminal_clear,
-            #[cfg(feature = "terminals")]
             terminal::commands::terminal_attach,
-            #[cfg(feature = "terminals")]
             terminal::commands::terminal_input,
-            #[cfg(feature = "terminals")]
             terminal::commands::terminal_resize,
-            #[cfg(feature = "terminals")]
             terminal::commands::terminal_detach,
-            #[cfg(feature = "terminals")]
             terminal::commands::terminal_open_link,
-            #[cfg(feature = "terminals")]
             terminal::commands::terminal_close,
-            #[cfg(feature = "terminals")]
             terminal::commands::terminal_quit_and_stop,
-            #[cfg(feature = "terminals")]
             terminal::commands::terminal_restart_host,
-            #[cfg(feature = "terminals")]
             terminal::commands::terminal_store_read,
-            #[cfg(feature = "terminals")]
             terminal::commands::terminal_store_write,
-            #[cfg(feature = "terminals")]
             terminal::commands::terminal_show_log,
-            #[cfg(feature = "terminals")]
             terminal::commands::agent_hooks_read,
-            #[cfg(feature = "terminals")]
             terminal::commands::agent_hooks_set,
             report_visible_ui,
             read_preferences,

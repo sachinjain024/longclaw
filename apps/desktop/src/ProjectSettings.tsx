@@ -61,7 +61,6 @@ import { ThemePicker, type ThemeOption } from "./ThemePicker";
 import { STATUSES } from "./tickets";
 import { UpdatesSection } from "./UpdatesPane";
 import { AgentsSection } from "./AgentsPane";
-import { TERMINALS } from "./features";
 import { UPDATE_COPY } from "./updates";
 import type {
   CommandLineStatus,
@@ -113,7 +112,7 @@ export function ProjectSettings(props: {
   onTheme: (theme: string) => void;
   onLocate: () => void;
   onRemove: () => void;
-  /** What removing closes, with the terminals flag on (LC-291a 3.9). */
+  /** What removing closes (LC-291a 3.9). */
   removeTerminals?: ComponentProps<typeof RemoveProjectConfirm>["terminals"];
   /**
    * A write to the project file, acknowledged the way every other write in the
@@ -270,7 +269,7 @@ export function ProjectSettings(props: {
             {props.section === "updates" && (
               <UpdatesSection status={props.update} onStatus={props.onUpdate} />
             )}
-            {TERMINALS && props.section === "agents" && <AgentsSection />}
+            {props.section === "agents" && <AgentsSection />}
             {props.section === "danger" && (
               <DangerSection
                 removeButton={removeButton}

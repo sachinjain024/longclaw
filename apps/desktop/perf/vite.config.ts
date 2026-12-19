@@ -2,7 +2,6 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { buildFlags } from "../buildFlags";
 import { frozenPrototype } from "../frozenPrototype";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -16,7 +15,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   root: here,
   plugins: [frozenPrototype(), react()],
-  define: buildFlags(),
   resolve: {
     alias: {
       "@tauri-apps/api/core": resolve(here, "stubs/core.ts"),

@@ -35,7 +35,7 @@ pub struct LaunchdJobs {
 
 /// This build's host, installed: its copy's path, and the support folder.
 fn installed() -> io::Result<(PathBuf, PathBuf)> {
-    let build = std::env::current_exe()?.with_file_name("longclaw-terminal-host");
+    let build = std::env::current_exe()?.with_file_name("longclaw-host");
     if !build.is_file() {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,

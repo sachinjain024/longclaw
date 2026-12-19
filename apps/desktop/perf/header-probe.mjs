@@ -658,9 +658,7 @@ async function probe(browser, px) {
 
 /**
  * The terminal header is one row at every width the window can be (LC-291a
- * 3.4). It is only in a build with the terminals flag on, so the content-header
- * run above stays the release shape. `LONGCLAW_TERMINALS=1` (npm run
- * probe:header:terminals) is this pass.
+ * 3.4), measured after the content header at the same widths.
  *
  * `--self-test` lets the actions wrap onto a second line. A run that stays
  * green under that is not measuring the row.
@@ -773,22 +771,12 @@ async function main() {
   preview = await startPreview();
   const browser = await webkit.launch();
   try {
-    if (process.env.LONGCLAW_TERMINALS === "1") {
+    // The content header, then the terminal header (LC-291a 3.4): both are
+    // in every build since terminals launched (8.3).
+    for (const run of [probe, probeTerminalHeader])
       for (const px of WIDTHS) {
         try {
-          await probeTerminalHeader(browser, px);
-        } catch (error) {
-          check(
-            `the ${px}px run completed`,
-            false,
-            String(error?.message ?? error),
-          );
-        }
-      }
-    } else
-      for (const px of WIDTHS) {
-        try {
-          await probe(browser, px);
+          await run(browser, px);
         } catch (error) {
           check(
             `the ${px}px run completed`,
@@ -818,20 +806,13 @@ async function main() {
   const total = results.reduce((sum, row) => sum + row.checks.length, 0);
   console.log(`\n  ${total - failed}/${total} checks passed`);
 
-  if (SELF_TEST && process.env.LONGCLAW_TERMINALS === "1") {
-    const everRed = results.some((row) =>
-      row.checks.some(
-        (item) =>
-          item.name.startsWith("the terminal header is one row") && !item.ok,
-      ),
-    );
-    console.log(
-      everRed
-        ? "\n  SELF-TEST ok — the terminal header wrapped, and the probe saw it"
-        : "\n  SELF-TEST FAILED — the terminal header stayed one row with wrapping forced",
-    );
-    process.exit(everRed ? 0 : 1);
-  }
+  // The terminal header's inversion: its actions free to wrap.
+  const terminalRed = results.some((row) =>
+    row.checks.some(
+      (item) =>
+        item.name.startsWith("the terminal header is one row") && !item.ok,
+    ),
+  );
   if (SELF_TEST) {
     // Inverted: every check the pre-fix rules answer for must go red, or one of
     // those rules is doing nothing. Counting the failures cannot see that — a
@@ -849,7 +830,9 @@ async function main() {
     // here: neither is evidence the rule meant to break it does anything.
     const blind = INVERTED_CHECKS.filter((name) => !everRed.has(name));
     const uncovered = [...names].filter(
-      (name) => !INVERTED_CHECKS.includes(name),
+      (name) =>
+        !INVERTED_CHECKS.includes(name) &&
+        !name.startsWith("the terminal header is one row"),
     );
     if (uncovered.length > 0)
       console.log(
@@ -863,7 +846,12 @@ async function main() {
         : `\n  SELF-TEST FAILED — ${blind.length} of ${INVERTED_CHECKS.length} rules inverted nothing:\n` +
             blind.map((name) => `    ${name}`).join("\n"),
     );
-    process.exit(blind.length === 0 ? 0 : 1);
+    console.log(
+      terminalRed
+        ? "\n  SELF-TEST ok — the terminal header wrapped, and the probe saw it"
+        : "\n  SELF-TEST FAILED — the terminal header stayed one row with wrapping forced",
+    );
+    process.exit(blind.length === 0 && terminalRed ? 0 : 1);
   }
   process.exit(failed > 0 ? 1 : 0);
 }

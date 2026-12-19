@@ -19,8 +19,6 @@ import type { TerminalStoreDocument } from "./terminalStore";
 import type { AppError, ProjectReference } from "./types";
 import { useTerminalLifecycle } from "./terminalLifecycle";
 
-vi.mock("./features", () => ({ TERMINALS: true, loadTerminalPane: null }));
-
 vi.mock("./api", () => ({
   closeTerminal: vi.fn(async () => {}),
   createTerminal: vi.fn(),

@@ -1167,7 +1167,6 @@ fn reference_without_its_arguments_says_how_it_is_called() {
 /// terminal's environment. Unlike the commands above it is run as a
 /// subprocess, because what it must never do — print on standard output, or
 /// exit non-zero — is exactly what an agent reads of it.
-#[cfg(feature = "terminals")]
 mod agent_event {
     use std::io::Write;
     use std::os::unix::net::UnixListener;

@@ -9,6 +9,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConfirmDialog, RemoveProjectConfirm } from "./ConfirmDialog";
+import { REMOVE_COPY } from "./terminalClose";
 import type { ProjectReference } from "./types";
 
 afterEach(cleanup);
@@ -97,14 +98,14 @@ describe("the confirm a destructive action goes behind", () => {
   });
 });
 
-describe("Remove from app with the terminals flag on (LC-291a 3.9)", () => {
+describe("Remove from app, and the terminals it closes (LC-291a 3.9)", () => {
   const project = {
     id: "p1",
     name: "Alpha",
     rootPath: "/tmp/Alpha",
   } as ProjectReference;
 
-  it("keeps today's body when the flag is off", () => {
+  it("says the files stay when it is handed no terminals at all", () => {
     render(
       <RemoveProjectConfirm
         project={project}
@@ -113,7 +114,7 @@ describe("Remove from app with the terminals flag on (LC-291a 3.9)", () => {
       />,
     );
     const dialog = screen.getByRole("dialog");
-    expect(dialog.textContent).toContain("stay on disk, untouched");
+    expect(dialog.textContent).toContain(REMOVE_COPY.body);
     expect(dialog.textContent).not.toContain("active terminals");
   });
 

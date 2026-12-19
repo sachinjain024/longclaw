@@ -101,14 +101,10 @@
  *   npm run audit:network -- --self-test       # inject a peer, expect the run to go red
  *   npm run audit:network -- --self-test-classify   # the classifier inversion alone,
  *                                              # which needs no bundle and no operator
- *   npm run audit:network -- --terminals       # a bundle built with terminals on
- *                                              # (`npm run build:app:terminals`), and
- *                                              # its terminal host watched too
  *   npm run audit:network -- --self-test-host  # the host half's inversion, which needs
  *                                              # no bundle and no operator
  *
- * **The terminal host (LC-291a 7.2).** With `--terminals` the run also watches
- * the terminal host, which the spec promises adds no peer: it speaks only on
+ * **The terminal host (LC-291a 7.2).** The run also watches the terminal host, which the spec promises adds no peer: it speaks only on
  * its Unix socket. The host is a LaunchAgent, not the app's child, so neither
  * `descendants()` nor the launch window would ever see it, and a run that did
  * not look for it would report its silence for free. It is found the way the
@@ -120,7 +116,7 @@
  * fails the run if no host was ever seen, which is why the operator's steps
  * gain one that opens a terminal.
  *
- * Three cautions, because the bundle is the real app with terminals on. The
+ * Three cautions, because the bundle is the real app, terminals and all. The
  * run refuses to start while either label is loaded — the app would use that
  * host, which this run did not start, and the jobs belong to a LongClaw you
  * are running. The host keeps its copy, plist and log in your real
@@ -134,7 +130,7 @@
  * its own, found by that label, sampled clean, and then loaded again with the
  * `open-peer` sabotage, which has it connect to a listener the harness owns.
  * The first must come back clean and the second red, through the same
- * judgement the live run uses. `--self-test --terminals` runs it first.
+ * judgement the live run uses. `--self-test` runs it first.
  *
  * **Three phases, and the release needs all three** (LC-256a, ADR 0014):
  *
@@ -168,12 +164,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const appRoot = resolve(here, "..");
 const repoRoot = resolve(here, "../../..");
 
-const TERMINALS = process.argv.includes("--terminals");
 const BINARY = join(
   appRoot,
-  TERMINALS
-    ? "src-tauri/target/terminals/release/bundle/macos/LongClaw.app/Contents/MacOS/longclaw-desktop"
-    : "src-tauri/target/release/bundle/macos/LongClaw.app/Contents/MacOS/longclaw-desktop",
+  "src-tauri/target/release/bundle/macos/LongClaw.app/Contents/MacOS/longclaw-desktop",
 );
 const OUT = join(appRoot, "dist-network-audit");
 
@@ -206,7 +199,7 @@ const STEPS = [
   "archive a ticket",
   "search and filter",
   "open Settings, then Updates, and press Check now",
-  ...(TERMINALS ? ["open a terminal and run a command in it"] : []),
+  "open a terminal and run a command in it",
   "restart the app",
 ];
 
@@ -900,8 +893,8 @@ async function main() {
 
   // The app would use a host already loaded, which this run did not start
   // and cannot vouch for, and those jobs are a LongClaw you are running.
-  const loadedAtStart = TERMINALS ? loadedLabels(HOST_LABELS) : [];
-  if (TERMINALS && !ATTACH && loadedAtStart.length > 0) {
+  const loadedAtStart = loadedLabels(HOST_LABELS);
+  if (!ATTACH && loadedAtStart.length > 0) {
     console.error(
       `network-audit: a terminal host job is loaded already (${loadedAtStart.join(", ")}).\n` +
         `  The audited app would use that host, which this run did not start. Quit the\n` +
@@ -994,7 +987,7 @@ async function main() {
     const monitored = new Set([...own]);
     for (const pid of attributed.keys())
       if (helpers.has(pid)) monitored.add(pid);
-    hostsNow = TERMINALS ? hostPids(HOST_LABELS) : new Map();
+    hostsNow = hostPids(HOST_LABELS);
     for (const [pid, label] of hostsNow) {
       hostsSeen.set(pid, label);
       monitored.add(pid);
@@ -1166,11 +1159,9 @@ async function main() {
       console.error(
         `network-audit: the app (pid ${appPid}) had not exited 3s after SIGTERM,\n` +
           `  so its WebKit helpers may still be alive and fail C4.` +
-          (TERMINALS
-            ? `\n  Booting out the host jobs anyway. The app's client may launch the host\n` +
-              `  again, so a host left loaded afterwards is that relaunch, not a host\n` +
-              `  that ignored the bootout.`
-            : ""),
+          `\n  Booting out the host jobs anyway. The app's client may launch the host\n` +
+          `  again, so a host left loaded afterwards is that relaunch, not a host\n` +
+          `  that ignored the bootout.`,
       );
     const alive = webkitHelpers();
     survivors = helperPids.filter((pid) => alive.has(pid));
@@ -1181,7 +1172,7 @@ async function main() {
   // client found the socket gone in the gap before SIGTERM and launched the
   // host again, which then outlived the app it was launched for.
   const bootedOut = [];
-  if (TERMINALS && !ATTACH) {
+  if (!ATTACH) {
     for (const label of loadedLabels(HOST_LABELS)) {
       if (loadedAtStart.includes(label)) continue;
       if (bootoutJob(label)) bootedOut.push(label);
@@ -1290,10 +1281,9 @@ async function main() {
          watched nothing, whatever it reports. */
       id: "C8",
       name: "the terminal host was seen running, found by its launchd label",
-      ok: !TERMINALS || hostsSeen.size > 0,
-      detail: !TERMINALS
-        ? "not applicable without --terminals; the release bundle has no terminal host"
-        : hostsSeen.size > 0
+      ok: hostsSeen.size > 0,
+      detail:
+        hostsSeen.size > 0
           ? `watched ${[...hostsSeen].map(([pid, label]) => `${label} pid ${pid}`).join(", ")}`
           : `no job under ${HOST_LABELS.join(" or ")} ran a host — open a terminal during the run, or this says nothing about the host`,
     },
@@ -1343,7 +1333,6 @@ async function main() {
     sanctionedAddresses: [...sanctionedAddresses],
     counters: moved,
     controlBytes,
-    terminals: TERMINALS,
     hosts: Object.fromEntries(hostsSeen),
     // false: the app was still alive when C4 sampled its helpers and any host
     // bootout ran (LC-291a 18.1); null in --attach mode.
@@ -1361,12 +1350,8 @@ async function main() {
   console.log(
     `monitored: app pid ${appPid} plus ${helperPids.length} WebKit helper(s) — ${
       [...attributed.values()].join(", ") || "none"
-    }${
-      TERMINALS
-        ? `, plus ${hostsSeen.size} terminal host(s) by launchd label — ${
-            [...hostsSeen.values()].join(", ") || "none"
-          }`
-        : ""
+    }, plus ${hostsSeen.size} terminal host(s) by launchd label — ${
+      [...hostsSeen.values()].join(", ") || "none"
     }\n`,
   );
 
@@ -1376,9 +1361,7 @@ async function main() {
   }
 
   console.log(
-    `\nconnections: ${external.length} external, ${sanctioned.length} sanctioned update check, ${loopback.length} loopback, ${listening.length} listening${
-      TERMINALS ? `, ${hostRows.length} from the terminal host` : ""
-    }`,
+    `\nconnections: ${external.length} external, ${sanctioned.length} sanctioned update check, ${loopback.length} loopback, ${listening.length} listening, ${hostRows.length} from the terminal host`,
   );
   for (const row of [
     ...hostRows,
@@ -1468,9 +1451,7 @@ async function main() {
         : `Exactly the update check ADR 0014 sanctions was observed (${sanctioned.length} connection(s) to ${ALLOWED_UPDATE_HOSTS.join(" or ")}), and no other peer.`;
     console.log(
       confirmed.length > 0
-        ? `\n${quiet}${
-            TERMINALS ? " The terminal host added no peer." : ""
-          } Controls C1-C8 passed, so the silence is` +
+        ? `\n${quiet} The terminal host added no peer. Controls C1-C8 passed, so the silence is` +
             ` evidence rather than an unread probe.\nDriven through: ${confirmed.join("; ")}.` +
             (confirmed.length < STEPS.length
               ? `\nNOT driven, and therefore not covered: ${STEPS.filter((name) => !confirmed.includes(name)).join("; ")}.`
@@ -1572,10 +1553,7 @@ ${environment}\t<key>RunAtLoad</key>
  */
 async function hostSelfTest() {
   const host = resolve(
-    argument(
-      "host",
-      join(appRoot, "src-tauri/target/debug/longclaw-terminal-host"),
-    ),
+    argument("host", join(appRoot, "src-tauri/target/debug/longclaw-host")),
   );
   if (!existsSync(host)) {
     console.error(
@@ -1633,5 +1611,5 @@ if (process.argv.includes("--self-test-host")) {
   await hostSelfTest();
   process.exit(0);
 }
-if (SELF_TEST && TERMINALS) await hostSelfTest();
+if (SELF_TEST) await hostSelfTest();
 await main();

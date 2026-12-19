@@ -47,11 +47,6 @@ import {
   type TicketTerminalMenu,
 } from "./ticketTerminalMenu";
 
-vi.mock("./features", () => ({
-  TERMINALS: true,
-  loadTerminalPane: () => import("./TerminalPane"),
-}));
-
 /**
  * The pane, stood in for: xterm.js needs a real WebKit (`npm run matrix`).
  * What the app hands it — its name, and its handle — is what is asserted.

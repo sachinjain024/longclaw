@@ -15,6 +15,7 @@
 
 pub mod agent;
 pub mod claim;
+pub mod entry;
 pub mod foreground;
 pub mod handoff;
 pub mod hello;

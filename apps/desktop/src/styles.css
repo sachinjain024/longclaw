@@ -6625,7 +6625,7 @@ html.theme-transition *::after {
   /* The last column counted from the end, not the third from the start: the
      rail adds a column to the shell (`.app-shell.has-rail`), and the third is
      then the board's. Every template the shell has ends in an `auto` for it. Placed there, the panel drew in the board's cell and the
-     board took every click on it (LC-291a 7.2b; `a11y:audit:terminals` A22). */
+     board took every click on it (LC-291a 7.2b; `a11y:audit` A22). */
   grid-area: 1 / -2;
   display: flex;
   min-height: 0;

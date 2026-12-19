@@ -25,8 +25,6 @@
 //! Ignored by default: `perf/terminal-trace.mjs` builds the host and passes it
 //! in `LONGCLAW_PERF_HOST`. `LONGCLAW_PERF_SNAPSHOT_OUT` names a file for one
 //! reattach snapshot's bytes, which the webview half replays.
-#![cfg(feature = "terminals")]
-
 use std::path::PathBuf;
 use std::process::{Child, Command};
 use std::sync::mpsc::{self, Receiver};

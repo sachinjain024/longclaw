@@ -916,8 +916,8 @@ library, and it is checked in a real WebKit by the gates below.
   handover checks the old host answers `hello` from a version that can hand
   over, no newer than the receiver's. The pin moves to a release tag once a
   release ships terminals, and with each release after that changes the host.
-  `audit:network -- --terminals` audits a bundle built with terminals on
-  (`build:app:terminals`) and watches the host too, found by its two launchd
+  `audit:network` audits the release bundle and, since 8.3, the host it
+  carries, found by its two launchd
   labels, since it is not the app's child: any inet socket of the host's is a
   finding, loopback included, and control C8 fails a run that never saw a
   host. `--self-test-host` loads a debug host under a label of its own, clean

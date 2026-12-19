@@ -45,9 +45,9 @@ import { fileURLToPath } from "node:url";
 
 /**
  * The host an update hands over from, for the -from-baseline cases (LC-291a
- * 7.2). No release has shipped a terminal host — release builds compile the
- * `terminals` feature out — so there is no released host to hand over from
- * yet. Until there is, this is 7.1's merge (#157), the first host with the
+ * 7.2). No release had shipped a terminal host before terminals launched
+ * (8.3), so there was no released host to hand over from. Until v0.5.0's is
+ * pinned, this is 7.1's merge (#157), the first host with the
  * frozen `hello`, which every later host must still hand over from.
  *
  * **Move it to a release tag** once a release ships terminals: the baseline

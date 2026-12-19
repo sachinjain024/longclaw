@@ -859,9 +859,9 @@ function CardFooter({ row }: { row: CardCopy }) {
 }
 
 /**
- * The rebuilt rows (LC-291a 3.7, behind the `terminals` flag): the status row
- * and the labels row, each only when it has something in it. A card with
- * neither keeps today's empty 20px row, so its height does not move.
+ * The rebuilt rows (LC-291a 3.7): the status row and the labels row, each only
+ * when it has something in it. A card with neither keeps the footer's 20px
+ * row, so its height does not move.
  */
 function CardRows({ row }: { row: CardCopy }) {
   const status = row.status;
@@ -895,7 +895,14 @@ function CardRows({ row }: { row: CardCopy }) {
           ))}
         </span>
       )}
-      {!status && row.labels.length === 0 && <span className="ticket-meta" />}
+      {/* A card with neither keeps the footer's one row: empty, or, on a file
+          that will not parse, what is wrong with it (`needs repair`, `newer
+          format`), which the old footer said and this row must keep saying. */}
+      {!status && row.labels.length === 0 && (
+        <span className="ticket-meta">
+          {row.meta && <span className="fraction">{row.meta}</span>}
+        </span>
+      )}
     </>
   );
 }

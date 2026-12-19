@@ -1,5 +1,4 @@
-//! The app's side of a terminal (LC-291a, checklist 3.1), behind the
-//! `terminals` feature: the frame a pane's output reaches the webview in, the
+//! The app's side of a terminal (LC-291a, checklist 3.1): the frame a pane's output reaches the webview in, the
 //! host client that fills it (`client.rs`), the commands over both
 //! (`commands.rs`), the native menu's Close Window and Quit and Stop All
 //! Terminals (`menu.rs`), the per-machine layout the app reopens with

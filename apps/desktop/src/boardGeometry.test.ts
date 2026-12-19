@@ -100,7 +100,10 @@ describe("a column's card strides", () => {
       },
     };
 
-    expect(cardStrides(tickets, {}, NOW, properties)).toEqual([
+    // The old card's properties row, passed by hand: `CARD_ROWS` has been on
+    // since terminals launched (LC-291a 8.3), and the old shape goes with
+    // LC-291a's follow-up.
+    expect(cardStrides(tickets, {}, NOW, properties, false)).toEqual([
       CARD_STRIDE,
       CARD_STRIDE_PROPERTIES,
       // A due date and nothing else: the key row carries it, so this card is
@@ -130,7 +133,7 @@ describe("a column's card strides", () => {
       type: { enabled: true, values: {} },
     };
 
-    expect(cardStrides(tickets, marks, NOW, properties)).toEqual([
+    expect(cardStrides(tickets, marks, NOW, properties, false)).toEqual([
       ACKNOWLEDGED_CARD_STRIDE_PROPERTIES,
     ]);
   });
