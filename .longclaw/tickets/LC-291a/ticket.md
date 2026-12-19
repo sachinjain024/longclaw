@@ -5386,3 +5386,17 @@ actor:
 
 Agent marks: the stand-ins from the prototype (19.1) read as other things at 14px; Grok's was a circle with a slash, the sign for stop. Settled with the user 2026-12-19: every agent uses its vendor's real mark, monochrome in currentColor. 13 come from Lobe Icons 1.107.0 (MIT, notice in agents.tsx): Claude Code, Codex, Grok, Gemini CLI, Antigravity, Cursor, OpenCode, MiniMax, GitHub Copilot, Amp, Qwen, Goose, Kiro. Aider, Crush and Factory Droid are in neither Lobe Icons nor Simple Icons and keep their stand-ins. Grok's real mark is itself a ring with a diagonal sweep, so it still echoes a slashed circle at 14px.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5471edd9
+kind: comment
+occurred_at: 2026-12-19T08:39:38.005Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Agent marks, after the user's review of #210: Claude Code uses the Claude spark (Lobe Icons claude), not the Claude Code pixel mark, and Codex uses OpenAI's mark (Lobe Icons openai), not the Codex cloud. Grok's mark is approved as it is.
+<!-- /longclaw:event -->
