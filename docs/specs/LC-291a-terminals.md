@@ -718,7 +718,10 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
   Codex and Grok, `PostToolUseFailure` for Claude Code and Grok (Codex's
   `PostToolUse` follows a failed command too), and Gemini CLI's `AfterTool`.
   The event before a tool runs (`PreToolUse`, Gemini CLI's `BeforeTool`) is not
-  used: it comes before the permission prompt, so it cannot clear it. Sources:
+  used: it comes before the permission prompt, so it cannot clear it. Only the
+  main thread's tools count (11.3): a Claude Code subagent's tool events carry
+  an `agent_id` and are ignored, because a background subagent keeps running
+  while the main thread waits on a prompt. Sources:
   [Claude Code hooks](https://code.claude.com/docs/en/hooks),
   [Codex hooks](https://learn.chatgpt.com/docs/hooks), and the Grok and Gemini
   CLI references above.
