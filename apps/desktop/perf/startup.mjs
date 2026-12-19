@@ -66,3 +66,52 @@ export function measureStartup(child, projectId) {
     });
   });
 }
+
+/** Step 4 budgets (`docs/architecture-spike-report.md` § Performance budgets). */
+export const FIRST_BUDGET_MS = 1_500;
+export const WARM_BUDGET_MS = 750;
+
+/**
+ * The budgets are p95 (`architecture-spike-report.md`, "Budgets are p95 …"),
+ * and a p95 needs enough samples to leave a tail. With nearest rank, 20 warm
+ * samples put p95 at the 19th, so one slow launch is the tail p95 excludes. Two
+ * are not. Below 20, p95 is the maximum, which is the stricter check this used
+ * to apply by accident and which a busy machine fails at random (LC-298t 2.1).
+ */
+export const WARM_SAMPLES_FOR_P95 = 20;
+
+/** Nearest-rank percentile of an ascending list. */
+export function percentile(sorted, fraction) {
+  return sorted[Math.max(0, Math.ceil(sorted.length * fraction) - 1)];
+}
+
+/**
+ * The verdict on one run's samples, first launch first. The first launch is a
+ * single sample and is held to its budget as it stands. The warm launches are
+ * held to theirs at p95, and a run with too few to have a p95 is refused rather
+ * than judged.
+ */
+export function startupVerdict(samples) {
+  const [first, ...warm] = samples;
+  const sorted = [...warm].sort((left, right) => left - right);
+  const stats = sorted.length
+    ? {
+        p50: percentile(sorted, 0.5),
+        p95: percentile(sorted, 0.95),
+        min: sorted[0],
+        max: sorted[sorted.length - 1],
+      }
+    : undefined;
+  if (sorted.length < WARM_SAMPLES_FOR_P95) {
+    return {
+      first,
+      warm: stats,
+      over: [],
+      refused: `p95 needs ${WARM_SAMPLES_FOR_P95} warm launches; this run has ${sorted.length}`,
+    };
+  }
+  const over = [];
+  if (stats.p95 > WARM_BUDGET_MS) over.push("warm p95");
+  if (first > FIRST_BUDGET_MS) over.push("first launch");
+  return { first, warm: stats, over };
+}

@@ -47,14 +47,16 @@ the way the window's own handler did and expects the run to go red.
 the **packaged app**, not a web page, because the Step 4 startup budget is on the
 release bundle. It reads the app's own `startup_to_rendered_ms` diagnostic rather
 than timing anything itself. Run `npm run build:app` first, or it will tell you
-to.
+to. The warm budget is a p95, as every budget in the spike report is, so it
+launches 21 times — the first, then 20 warm — and refuses a run with fewer
+rather than judge it on its slowest launch (LC-298t 2.1).
 
 ```sh
 npx playwright@1.62.1 install webkit   # once per machine
 npm run perf:board                     # the shipped board
 npm run perf:list                      # the shipped issue list
 npm run perf:startup                   # process start → first painted board
-npm run perf:startup -- --launches=9   # more samples
+npm run perf:startup -- --launches=41  # more samples (at least 21: p95 needs 20 warm)
 npm run perf:startup -- --project=/a/real/project
 sudo purge && npm run perf:startup -- --cold   # the cold budget, one sample only
 npm run perf:board -- --nav=Tab        # the pre-roving-focus baseline

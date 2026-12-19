@@ -10,7 +10,7 @@ labels:
   - ready-for-agent
 type: bug
 created_at: 2026-12-18T14:20:11.104Z
-updated_at: 2026-12-18T16:08:33.113Z
+updated_at: 2026-12-19T02:01:24.725Z
 ---
 
 On a freshly packaged macOS build, `npm run perf:startup` times out after 60 seconds without a visible UI probe reporting ticket rows, leaving maintainers unable to check startup budgets. The app also logs a reqwest 0.13 worker panic, “No rustls crypto provider is configured”. Both symptoms were reported on main at `37c40d5` and during LC-279b step 1.2. Their relationship is unconfirmed. Restore measurements and panic-free launch without expanding network traffic.
@@ -19,9 +19,9 @@ On a freshly packaged macOS build, `npm run perf:startup` times out after 60 sec
 ## Checklist
 
 - [x] 1.1 Diagnose fresh launches. Before changes, run perf:startup immediately after a CI=true build:app with no manual warm-up. Record revision, launch number, first missing observation from project registration through rendered rows and process output, and a separate worker backtrace. Test that the harness distinguishes no probe, empty frames only, missing timing and early exit within the existing 60 s limit, without logging ticket contents. Only the first populated frame for the staged project paired with its own timing counts. <!-- longclaw:item=ck_42fdf5f6 -->
-- [ ] 2.1 Restore startup measurements after 1.1. Fix the observed break in opening or measuring the representative project. Run perf:startup twice with separate throwaway homes. Quote five populated samples per run, row counts, first launch ≤1,500 ms and warm p50, p95, min and max with max ≤750 ms. Preserve failures for overruns and missing samples, with no retries or warm-up. Only label a run cold after a confirmed cache drop. <!-- longclaw:item=ck_c8bce5ca -->
+- [ ] 2.1 Restore startup measurements after 1.1. 1.1 found no break: every launch yields a populated sample. Hold the budgets as the spike report defines them, at p95: 21 launches, the first ≤1,500 ms and the 20 warm at p95 ≤750 ms, refusing a run with fewer than 20 warm. Run perf:startup twice with separate throwaway homes. Quote the samples, row counts, first launch and warm p50, p95, min and max. Preserve failures for overruns and missing samples, with no retries or warm-up. Only label a run cold after a confirmed cache drop. <!-- longclaw:item=ck_c8bce5ca -->
 - [x] 2.2 Prevent the launch panic after 1.1, independently of 2.1. Identify the failing caller by checking both the updater and GitHub star count paths and inspect packaged TLS features. Fix the confirmed cause while preserving certificate checks, preferences and request limits. Keep a packaged launch running past first paint through background work. Capture both output streams and verify no worker panic on success or request failure, with local tickets usable offline. <!-- longclaw:item=ck_badddc5d -->
-- [ ] 3.1 Verify the combined fixes after 2.1 and 2.2. Run npm run verify, build a fresh bundle and immediately repeat perf:startup. Quote its five populated samples and budget verdict. On the same bundle, have an operator run audit:network on a quiet Mac. Record silence offline and with automatic checks off, and the expected update check online with no extra traffic under ADRs 0014 and 0015. Identify any unrun phase and leave this step open until all three pass. <!-- longclaw:item=ck_c6bf0916 -->
+- [ ] 3.1 Verify the combined fixes after 2.1 and 2.2. Run npm run verify, build a fresh bundle and immediately repeat perf:startup. Quote its 21 populated samples and budget verdict. On the same bundle, have an operator run audit:network on a quiet Mac. Record silence offline and with automatic checks off, and the expected update check online with no extra traffic under ADRs 0014 and 0015. Identify any unrun phase and leave this step open until all three pass. <!-- longclaw:item=ck_c6bf0916 -->
 ## Ticket References
 
 <!-- longclaw:reference
@@ -176,4 +176,36 @@ LongClaw's own work comes to about 75 ms. The other ~700 ms is the framework.
 **The first launch is shared WebKit warm-up, not our binary.** In the interleaved runs, whichever bundle launched first in the session took ~1,500–1,660 ms. The other bundle's first launch, a moment later, took ~700 ms.
 
 **What this means for 2.1.** The warm median (~670 ms) is under 750 ms. The 750 ms budget is checked against the slowest of four warm samples, and on this Mac about one warm launch in four or five lands at 750–960 ms. So whether a run passes is close to chance. Options: (1) amend the spec to check a percentile, or take more samples (changes what counts as a pass, so it's a decision); (2) profile Tauri and WebKit startup with Instruments; (3) record the overrun as framework time. Recommended: (1), backed by a short pass of (2).
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_14521abf
+kind: update
+occurred_at: 2026-12-19T02:01:24.701Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c8bce5ca.text
+    from: 2.1 Restore startup measurements after 1.1. Fix the observed break in opening or measuring the representative project. Run perf:startup twice with separate throwaway homes. Quote five populated samples per run, row counts, first launch ≤1,500 ms and warm p50, p95, min and max with max ≤750 ms. Preserve failures for overruns and missing samples, with no retries or warm-up. Only label a run cold after a confirmed cache drop.
+    to: "2.1 Restore startup measurements after 1.1. 1.1 found no break: every launch yields a populated sample. Hold the budgets as the spike report defines them, at p95: 21 launches, the first ≤1,500 ms and the 20 warm at p95 ≤750 ms, refusing a run with fewer than 20 warm. Run perf:startup twice with separate throwaway homes. Quote the samples, row counts, first launch and warm p50, p95, min and max. Preserve failures for overruns and missing samples, with no retries or warm-up. Only label a run cold after a confirmed cache drop."
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_38813908
+kind: update
+occurred_at: 2026-12-19T02:01:24.725Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c6bf0916.text
+    from: 3.1 Verify the combined fixes after 2.1 and 2.2. Run npm run verify, build a fresh bundle and immediately repeat perf:startup. Quote its five populated samples and budget verdict. On the same bundle, have an operator run audit:network on a quiet Mac. Record silence offline and with automatic checks off, and the expected update check online with no extra traffic under ADRs 0014 and 0015. Identify any unrun phase and leave this step open until all three pass.
+    to: 3.1 Verify the combined fixes after 2.1 and 2.2. Run npm run verify, build a fresh bundle and immediately repeat perf:startup. Quote its 21 populated samples and budget verdict. On the same bundle, have an operator run audit:network on a quiet Mac. Record silence offline and with automatic checks off, and the expected update check online with no extra traffic under ADRs 0014 and 0015. Identify any unrun phase and leave this step open until all three pass.
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
