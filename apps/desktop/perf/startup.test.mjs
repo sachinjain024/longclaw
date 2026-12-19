@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { afterEach, expect, test, vi } from "vitest";
-import { measureStartup } from "./startup.mjs";
+import { measureStartup, percentile, startupVerdict } from "./startup.mjs";
 
 function launch() {
   vi.useFakeTimers();
@@ -69,4 +69,38 @@ test("early exit reports the exit code before the deadline", async () => {
   child.emit("close", 17, null);
   vi.advanceTimersByTime(60000);
   await expect(result).rejects.toThrow(/early exit.*17/);
+});
+
+const warm = (count, ms) => Array.from({ length: count }, () => ms);
+
+test("the warm budget is held at p95, so one slow launch in twenty is the tail", () => {
+  const verdict = startupVerdict([1200, ...warm(19, 700), 960]);
+  expect(verdict.warm).toEqual({ p50: 700, p95: 700, min: 700, max: 960 });
+  expect(verdict.over).toEqual([]);
+});
+
+test("two slow launches in twenty put p95 over the warm budget", () => {
+  const verdict = startupVerdict([1200, ...warm(18, 700), 760, 960]);
+  expect(verdict.warm.p95).toBe(760);
+  expect(verdict.over).toEqual(["warm p95"]);
+});
+
+test("the first launch is one sample, held to its own budget", () => {
+  expect(startupVerdict([1501, ...warm(20, 700)]).over).toEqual([
+    "first launch",
+  ]);
+  expect(startupVerdict([1500, ...warm(20, 750)]).over).toEqual([]);
+});
+
+test("a run with too few warm launches for a p95 is refused, not judged", () => {
+  const verdict = startupVerdict([900, ...warm(4, 700)]);
+  expect(verdict.refused).toMatch(/20 warm launches.*has 4/);
+  expect(verdict.over).toEqual([]);
+});
+
+test("nearest-rank percentiles", () => {
+  const sorted = Array.from({ length: 20 }, (_, index) => index + 1);
+  expect(percentile(sorted, 0.5)).toBe(10);
+  expect(percentile(sorted, 0.95)).toBe(19);
+  expect(percentile([5], 0.95)).toBe(5);
 });

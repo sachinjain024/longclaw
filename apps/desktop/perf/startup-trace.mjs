@@ -33,17 +33,32 @@
  * asserted so a reader of the record knows which it is. Only the first sample
  * of such a run is cold; every launch after it has paged the binary back in.
  *
+ * **On the verdict.** The budgets are p95 (`docs/architecture-spike-report.md`
+ * § Performance budgets). The warm launches are held to theirs at p95, which
+ * takes at least 20 of them, so a run with fewer is refused rather than judged.
+ * The first launch is one sample and is held to its budget as it stands. Before
+ * LC-298t 2.1 this took five launches and held the slowest warm one to 750 ms:
+ * stricter than the budget, and on a developer Mac about one warm launch in
+ * four or five lands over it with nothing changed, so the same bundle passed or
+ * failed by chance.
+ *
  * Usage, from `apps/desktop` — the repo-root wrapper is
  * `npm --prefix apps/desktop run perf:startup`, and npm swallows arguments
  * passed through it, so a flag given at the root is silently ignored rather
  * than rejected:
- *   npm run perf:startup                  # 5 launches against the small fixture
- *   npm run perf:startup -- --launches=9
+ *   npm run perf:startup                  # 21 launches: the first, then 20 warm
+ *   npm run perf:startup -- --launches=41
  *   npm run perf:startup -- --project=/path/to/a/real/project
  *   sudo purge && npm run perf:startup -- --cold   # the cold budget
  */
 
-import { measureStartup } from "./startup.mjs";
+import {
+  FIRST_BUDGET_MS,
+  measureStartup,
+  startupVerdict,
+  WARM_BUDGET_MS,
+  WARM_SAMPLES_FOR_P95,
+} from "./startup.mjs";
 import { spawn } from "node:child_process";
 import {
   cpSync,
@@ -68,16 +83,12 @@ const BINARY = join(
   "src-tauri/target/release/bundle/macos/LongClaw.app/Contents/MacOS/longclaw-desktop",
 );
 
-/** Step 4 budgets (`docs/architecture-spike-report.md` § Performance budgets). */
-const COLD_BUDGET_MS = 1_500;
-const WARM_BUDGET_MS = 750;
-
 const argument = (name, fallback) => {
   const hit = process.argv.find((value) => value.startsWith(`--${name}=`));
   return hit ? hit.slice(name.length + 3) : fallback;
 };
 
-const LAUNCHES = Number(argument("launches", "5"));
+const LAUNCHES = Number(argument("launches", String(WARM_SAMPLES_FOR_P95 + 1)));
 /** The operator asserting they dropped the page cache immediately before this run. */
 const COLD = process.argv.includes("--cold");
 const PROJECT = resolve(
@@ -141,13 +152,17 @@ function launch(home, projectId) {
   return measureStartup(child, projectId);
 }
 
-const percentile = (sorted, fraction) =>
-  sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))];
-
 async function main() {
   if (!existsSync(BINARY)) {
     console.error(
       `startup-trace: no packaged app at\n  ${BINARY}\nRun npm run build:app first — this budget is on the release bundle.`,
+    );
+    process.exit(1);
+  }
+
+  if (!(LAUNCHES > WARM_SAMPLES_FOR_P95)) {
+    console.error(
+      `startup-trace: --launches=${LAUNCHES} leaves fewer than ${WARM_SAMPLES_FOR_P95} warm launches, and the warm budget is a p95. Use at least ${WARM_SAMPLES_FOR_P95 + 1}.`,
     );
     process.exit(1);
   }
@@ -171,41 +186,44 @@ async function main() {
   }
 
   const samples = runs.map((run) => run.ms);
-  const [first, ...warm] = samples;
-  const sorted = [...warm].sort((left, right) => left - right);
+  const verdict = startupVerdict(samples);
   const round = (value) => Math.round(value * 100) / 100;
 
   const build = statSync(BINARY).mtime.toISOString();
   console.log(
-    `\nPERF-STARTUP project=${PROJECT} rows_rendered=${runs[0].rows} launches=${samples.length} bundle_built=${build}`,
+    `\nPERF-STARTUP project=${PROJECT} rows_rendered=${runs.map((run) => run.rows).join(",")} launches=${samples.length} bundle_built=${build}`,
   );
   console.log(`samples ms: ${samples.map(round).join(", ")}`);
   console.log(
     COLD
-      ? `cold: ${round(first)} ms  (first launch, page cache asserted dropped via --cold; budget ≤ ${COLD_BUDGET_MS}ms)`
-      : `first launch of this run: ${round(first)} ms  (NOT a cold-boot number — see the docblock)`,
+      ? `cold: ${round(verdict.first)} ms  (first launch, page cache asserted dropped via --cold; budget ≤ ${FIRST_BUDGET_MS}ms)`
+      : `first launch of this run: ${round(verdict.first)} ms  (NOT a cold-boot number — see the docblock)`,
   );
-  if (warm.length > 0) {
+  if (verdict.warm) {
+    const { p50, p95, min, max } = verdict.warm;
     console.log(
-      `warm: p50 ${round(percentile(sorted, 0.5))} ms, p95 ${round(percentile(sorted, 0.95))} ms, min ${round(sorted[0])} ms, max ${round(sorted[sorted.length - 1])} ms`,
+      `warm (n=${samples.length - 1}): p50 ${round(p50)} ms, p95 ${round(p95)} ms, min ${round(min)} ms, max ${round(max)} ms`,
     );
   }
 
-  const warmWorst = sorted[sorted.length - 1] ?? first;
-  const over = [];
-  if (warmWorst > WARM_BUDGET_MS)
-    over.push(`warm ${round(warmWorst)}ms > ${WARM_BUDGET_MS}ms`);
-  if (first > COLD_BUDGET_MS)
-    over.push(`first launch ${round(first)}ms > ${COLD_BUDGET_MS}ms`);
-
+  if (verdict.refused) {
+    console.log(`\nNO VERDICT: ${verdict.refused}`);
+    process.exitCode = 1;
+    return;
+  }
+  const over = verdict.over.map((which) =>
+    which === "warm p95"
+      ? `warm p95 ${round(verdict.warm.p95)}ms > ${WARM_BUDGET_MS}ms`
+      : `first launch ${round(verdict.first)}ms > ${FIRST_BUDGET_MS}ms`,
+  );
   if (over.length > 0) {
     console.log(`\nOVER BUDGET: ${over.join("; ")}`);
     process.exitCode = 1;
   } else {
     console.log(
       COLD
-        ? `\nwithin budget: cold ≤ ${COLD_BUDGET_MS}ms, warm ≤ ${WARM_BUDGET_MS}ms`
-        : `\nwithin budget: warm ≤ ${WARM_BUDGET_MS}ms, first launch ≤ ${COLD_BUDGET_MS}ms (cold budget, measured warm — an upper bound only)`,
+        ? `\nwithin budget: cold ≤ ${FIRST_BUDGET_MS}ms, warm p95 ≤ ${WARM_BUDGET_MS}ms`
+        : `\nwithin budget: warm p95 ≤ ${WARM_BUDGET_MS}ms, first launch ≤ ${FIRST_BUDGET_MS}ms (cold budget, measured warm — an upper bound only)`,
     );
   }
 }

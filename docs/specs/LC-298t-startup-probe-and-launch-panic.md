@@ -58,9 +58,17 @@ outcomes independently, even if one change restores both.
   Keep the 60-second limit. On failure distinguish no probe, empty frames only,
   a missing timing and early process exit using local diagnostics. Avoid
   printing ticket titles or project contents.
-- Keep the default five launches in one isolated home. Enforce 1,500 ms for
-  the first launch and 750 ms for the slowest warm launch. Only describe a run
-  as cold when the operator has explicitly confirmed a dropped page cache.
+- Launch in one isolated home: the first launch, then at least 20 warm ones,
+  21 by default. Enforce 1,500 ms for the first launch and 750 ms for the warm
+  launches' p95 (nearest rank), which is how the spike report defines every
+  budget. Refuse a run with fewer than 20 warm launches rather than judge it.
+  Only describe a run as cold when the operator has explicitly confirmed a
+  dropped page cache.
+- *Amended 2026-12-19 (2.1).* This replaced five launches held to the slowest
+  warm one. That was stricter than the documented p95, and on a developer Mac
+  about one warm launch in four or five lands over 750 ms with nothing changed,
+  so the same bundle passed or failed by chance. The budgets themselves are
+  unchanged. Measurements are in the ticket's 2.1 comment.
 
 ## Testing Decisions
 
@@ -73,7 +81,7 @@ change while the observable behavior stays the same.
    launch number, probe observations and panic evidence before changing the
    implementation. If intermittent, compare fresh and subsequent launches
    without discarding the first result.
-2. **Measure the populated board.** Repeat after the fix. Require five valid
+2. **Measure the populated board.** Repeat after the fix. Require 21 valid
    samples, rendered rows, the first timing, warm p50, p95, minimum and maximum,
    and the budget verdict. Report an overrun separately from missing data.
    Repeat with a fresh isolated home to check that saved state did not mask the
