@@ -1407,7 +1407,8 @@ async function auditZoom(browser) {
       [".filter-field", "Filter field"],
       ['.view-segment button[aria-pressed="true"]', "View segment"],
       [".ordering-control .menu-trigger", "Ordering"],
-      [".project-actions .ghost", "Open folder"],
+      // The footer's `Open folder` is the rail's + tile now (LC-291a 1.2).
+      [".rail-add", "Add a project"],
     ];
     const measured = await page.evaluate((controls) => {
       return controls.map(([selector, name]) => {
@@ -1724,11 +1725,10 @@ async function auditUpdates(browser) {
     // Walked rather than queried: the question is what a reader reaches and in
     // what order, and a selector answers neither.
     //
-    // LC-257s moved the link out of the side panel's footer, so it is no
-    // longer the stop after `Open folder`. What has to hold now is that it is
-    // *after* the footer pair and the header, and that the star is the stop
-    // immediately after it — which is also the only way this row sees the star
-    // at all.
+    // LC-257s moved the link out of the side panel's footer, and LC-291a 1.2
+    // put the footer's pair on the rail's + tile. What has to hold now is that it is *after* the rail
+    // and the header, and that the star is the stop immediately after it —
+    // which is also the only way this row sees the star at all.
     const stops = [];
     for (let press = 0; press < 32; press += 1) {
       await page.keyboard.press("Tab");
@@ -1738,10 +1738,13 @@ async function auditUpdates(browser) {
     }
     const linkAt = stops.findIndex((stop) => stop === LINK);
     const starAt = stops.findIndex((stop) => stop === STAR);
-    const openFolderAt = stops.findIndex((stop) => stop === "Open folder");
+    // The rail is one roving stop — the current project's tile, named with its
+    // `⌘n` — and the + tile is inside that group, not a stop of its own.
+    const railAt = stops.findIndex((stop) => /, ⌘\d$/.test(stop));
+    const headerAt = stops.findIndex((stop) => stop === "Filter tickets");
     check(
-      "the status bar's `Update` link is a Tab stop, after the footer pair and the header",
-      linkAt > 0 && openFolderAt >= 0 && linkAt > openFolderAt + 1,
+      "the status bar's `Update` link is a Tab stop, after the rail and the header",
+      railAt >= 0 && headerAt > railAt && linkAt > headerAt,
       `${stops.slice(Math.max(0, linkAt - 3), linkAt + 1).join(" → ")}`,
       "keyboard-focus-map.md:12,200 — the shell's order follows the DOM",
     );

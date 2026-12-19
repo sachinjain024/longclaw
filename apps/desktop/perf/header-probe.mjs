@@ -112,17 +112,14 @@ const SLOW_MS = 1_800;
  *   2. the identity block's disk row free to collapse, which is the same defect
  *      turned on its side — the project list moving down when a write starts
  *      and back up when it lands, on every write;
- *   3. the project list not scrolling inside its own box, which is LC-73's
- *      create pair walking off the foot of the window at enough projects;
+ *   3. the project column not scrolling inside its own box, which is LC-73's
+ *      create pair walking off the foot of the window, a column over now that
+ *      the pair is the rail's + tile;
  *   4. the gear back out of the flow of the name's row, floating over the
  *      block, where its 26px box hangs into the path's row against an 18px name
  *      line and takes the chip's last characters with it;
- *   5. the block inset from the rows it sits over, and its text column sizing
- *      to the project's name rather than to the panel, which is round 4's
- *      misalignment on both of its axes;
- *   6. the rows refusing to shrink below their own content, which is the same
- *      misalignment from the other side and only at the widths where the shell
- *      squeezes this panel;
+ *   5–6. (the block's alignment with the project rows' `⋮`, retired with
+ *      those rows when the project column replaced them — LC-291a 8.3);
  *   7. the path chip pinned to a fixed width instead of its column, which is
  *      the character cap it replaced — 140px of chip in a 165px column, the
  *      25px of empty the seventh derivation stopped deriving (round 5);
@@ -146,8 +143,6 @@ const PRE_FIX_CSS = `
   .project-nav { overflow-y: visible; min-height: auto; }
   .project-identity { padding-right: 4px; position: relative; }
   .identity-name .settings-button { position: absolute; top: 0; right: 0; }
-  .identity-text { flex: 0 1 auto; }
-  .project-section, .project-row { min-width: auto; }
   .project-identity .path-chip { max-width: 140px; }
   .project-identity .path-chip .head:not(:empty) + .tail { max-width: calc(100% - 4ch); }
 `;
@@ -169,9 +164,8 @@ const INVERTED_CHECKS = [
   "the header's control row does not break with the spinner up",
   "the identity block and the list hold still while writing",
   "the identity block and the list hold still with the spinner up",
-  "the project list scrolls and the pinned pair is inside the panel",
-  "the path fills its column to the rows' edge and clears the gear",
-  "the identity block is the rows' width and its gear is on their `⋮`",
+  "the project column scrolls inside the panel",
+  "the path fills its column to the column's edge and clears the gear",
   "every shape of path fills the chip without cutting one that fits",
 ];
 
@@ -306,19 +300,20 @@ async function probe(browser, px) {
     // no `overflow-y` and at the foot of a long list it left the window, and
     // LC-239w moves it back down on the strength of that one declaration. jsdom
     // renders no CSS, so this is the layer that can ask.
+    //
+    // The pinned pair is the rail's + tile since LC-291a 1.2, so what is left
+    // of that lesson is the column itself: it scrolls inside its own box, and
+    // a long list of terminals never pushes the panel past the window.
     const panel = await page.evaluate(() => {
-      const nav = document.querySelector(".project-nav");
-      const footer = document.querySelector(".side-panel-footer");
-      const pair = footer?.querySelector(".project-actions");
+      const nav = document.querySelector(".project-nav.project-column");
       const side = document.querySelector(".side-panel");
-      if (!nav || !pair || !side) return null;
+      if (!nav || !side) return null;
       const box = (element) => element.getBoundingClientRect();
       return {
         navScrolls: getComputedStyle(nav).overflowY === "auto",
         navShrinks: getComputedStyle(nav).minHeight === "0px",
-        // The pair is inside the panel it is pinned to, at every width.
-        pairInside: box(pair).bottom <= box(side).bottom + 1,
-        pairBottom: Math.round(box(pair).bottom),
+        navInside: box(nav).bottom <= box(side).bottom + 1,
+        navBottom: Math.round(box(nav).bottom),
         panelBottom: Math.round(box(side).bottom),
       };
     });
@@ -336,9 +331,7 @@ async function probe(browser, px) {
       const column = document.querySelector(".project-identity .identity-text");
       const head = document.querySelector(".project-identity .path-chip .head");
       const tail = document.querySelector(".project-identity .path-chip .tail");
-      const kebab = document.querySelector(".project-row .row-menu-button");
-      if (!txt || !chip || !gear || !column || !head || !tail || !kebab)
-        return null;
+      if (!txt || !chip || !gear || !column || !head || !tail) return null;
       const box = (element) => {
         const rect = element.getBoundingClientRect();
         return {
@@ -355,12 +348,12 @@ async function probe(browser, px) {
       // own elision made this arm vacuous and the rule behind it dead.
       const wants = head.scrollWidth + tail.scrollWidth;
       const mustFill = wants > column.clientWidth + 1;
-      // The reference edge is the rows' `⋮`, not the column's — the column is
-      // one of the boxes a defect moves, and this is the alignment the round-4
-      // and round-5 feedback both named. A path the panel can hold whole must
-      // *not* be stretched to it: the chip is a button, and a box wider than
-      // its text is a click on nothing that copies the path.
-      const edge = box(kebab).right;
+      // The reference edge was the rows' `⋮` until the project column replaced
+      // the project list (LC-291a 8.3); its rows have none, so the edge is the
+      // text column's own. A path the panel can hold whole must *not* be
+      // stretched to it: the chip is a button, and a box wider than its text
+      // is a click on nothing that copies the path.
+      const edge = box(column).right;
       return {
         text: txt.textContent,
         mustFill,
@@ -387,10 +380,10 @@ async function probe(browser, px) {
       };
     });
     check(
-      "the path fills its column to the rows' edge and clears the gear",
+      "the path fills its column to the column's edge and clears the gear",
       path && path.fills && path.clearsGear,
       path
-        ? `chip ends ${path.chipRight}, \u22ee at ${path.columnRight}` +
+        ? `chip ends ${path.chipRight}, column at ${path.columnRight}` +
             `${path.mustFill ? "" : " (fits whole, not stretched)"}` +
             `, gear ${path.clearsGear ? "clear" : "OVERLAPPED"}`
         : "no path chip",
@@ -451,47 +444,12 @@ async function probe(browser, px) {
         : "no path chip",
     );
 
-    // The identity block is the same width as the rows under it, and the gear
-    // ends where their `⋮` ends. Both are alignments between elements that
-    // share no rule and no parent — the arithmetic agreed on paper at every
-    // width and disagreed on screen at all of them, because the text column was
-    // sizing to the project's name rather than to the panel (LC-239w, round 4).
-    const aligned = await page.evaluate(() => {
-      const box = (selector) => {
-        const element = document.querySelector(selector);
-        if (!element) return null;
-        const rect = element.getBoundingClientRect();
-        return { left: Math.round(rect.left), right: Math.round(rect.right) };
-      };
-      const block = box(".project-identity");
-      const row = box(".project-row");
-      const gear = box(".project-identity .settings-button");
-      const kebab = box(".project-row .row-menu-button");
-      if (!block || !row || !gear || !kebab) return null;
-      return {
-        block,
-        row,
-        gear,
-        kebab,
-        sameBox: block.left === row.left && block.right === row.right,
-        sameEdge: gear.right === kebab.right,
-      };
-    });
     check(
-      "the identity block is the rows' width and its gear is on their `⋮`",
-      aligned && aligned.sameBox && aligned.sameEdge,
-      aligned
-        ? `block ${aligned.block.left}..${aligned.block.right} vs row ${aligned.row.left}..${aligned.row.right}, ` +
-            `gear ends ${aligned.gear.right} vs ⋮ ${aligned.kebab.right}`
-        : "no identity block or project row",
-    );
-
-    check(
-      "the project list scrolls and the pinned pair is inside the panel",
-      panel && panel.navScrolls && panel.navShrinks && panel.pairInside,
+      "the project column scrolls inside the panel",
+      panel && panel.navScrolls && panel.navShrinks && panel.navInside,
       panel
-        ? `overflow-y ${panel.navScrolls ? "auto" : "visible"}, min-height ${panel.navShrinks ? "0" : "auto"}, pair ends at ${panel.pairBottom} of ${panel.panelBottom}px`
-        : "no side panel",
+        ? `overflow-y ${panel.navScrolls ? "auto" : "visible"}, min-height ${panel.navShrinks ? "0" : "auto"}, column ends at ${panel.navBottom} of ${panel.panelBottom}px`
+        : "no project column",
     );
 
     const quiet = await measure(page);

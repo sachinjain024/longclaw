@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-19T21:19:15.535Z
+updated_at: 2026-12-19T22:18:22.305Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -537,7 +537,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 7.2d Updates: audit:network resolves the update hosts with dns.resolve4/resolve6 (network-audit.mjs:458), which can answer differently from the app's system resolver; the 7.2a online run reported the app's update check to github.com (4.186.157.192, in GitHub's published web range 4.186.157.192/28) as an external connection and failed C6 for the same reason. Resolve as the app does (dns.lookup) so a good run passes; blocks the 7.2a re-run <!-- longclaw:item=ck_700c989a -->
 - [ ] 8.1 Launch: lift the no-terminals rule (content brief §6, README, What is not here) <!-- longclaw:item=ck_48bf65b2 -->
 - [ ] 8.2 Launch: changelog entry, blog post, landing-page changes, and the terminals docs page explaining the agent hooks <!-- longclaw:item=ck_8518265c -->
-- [ ] 8.3 Launch: flip the flag defaults and delete the flag; perf:terminal numbers quoted <!-- longclaw:item=ck_c199e6ab -->
+- [x] 8.3 Launch: flip the flag defaults and delete the flag; perf:terminal numbers quoted <!-- longclaw:item=ck_c199e6ab -->
 - [ ] 8.4 Close the review, last on the PR once the spec and every slice have landed: delete docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html and move its README entry to the past prototypes, naming the last commit that holds the file <!-- longclaw:item=ck_6ac0b6f8 -->
 - [x] 9.1 #149 Nit: terminalChordsAct already requires selectedTerminal, so the guard at App.tsx:1108 checks it twice, and the inline comment at :1089-1091 repeats the helper's JSDoc <!-- longclaw:item=ck_5eda6dd8 -->
 - [x] 9.2 #149 Consider: before readTerminalStore answers, startShell (terminalLifecycle.ts:231) works out the floor without the stored rows, so a terminal started right after a reboot can get an id the store still names and be merged into a stored row by withStored (terminalStore.ts:376-402); gate new terminal, split and restart on storeLoaded, or include the stored ids in the floor <!-- longclaw:item=ck_db6d228c -->
@@ -5675,4 +5675,22 @@ actor:
 ### Claude Code commented
 
 Moved 13.1 to the fast follow-up LC-300i, with the 7.2c background in its description. It is no longer a gate on the launch items 8.1-8.4.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2f896ab5
+kind: update
+occurred_at: 2026-12-19T22:18:22.305Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c199e6ab.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+8.3 done on the LC-291a-8.3-launch-terminals PR. The flag is gone: no Cargo feature, no __LONGCLAW_TERMINALS__, no features.ts. The host ships in the bundle as Contents/MacOS/longclaw-host, signed with the app; binary-audit pins its socket API and ADR 0014 records the amendment. The old sidebar, the footer pair and the release-build restore path are deleted. At 980px and under the rail and project column are 56+164px, the old panel's 220px, because at 288px the content header overflowed at 760–800px (probe:header). perf:terminal, host: reattach each p95 47.7ms (budget 750), echo p95 1.21ms (budget 16.7), throughput 43.15 MB/s (budget 10). Webview: shown pane 305ms, all 20 panes 986ms, keydown to echo p95 39ms, throughput 22.73 MB/s. All within budget, but the webview half ran in Low Power Mode (33ms frames) and should be re-run on AC power.
 <!-- /longclaw:event -->
