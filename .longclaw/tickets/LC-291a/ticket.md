@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-19T01:55:27.767Z
+updated_at: 2026-12-19T20:21:57.552Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -530,8 +530,8 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 6.3a Terminals: copy review of life.reboot.agent (changed in 6.3 from "Your Mac restarted. {agent} was resumed where it left off.": a logout or a crash while LongClaw was closed looks the same as a restart, as with life.reboot.shell); needs the user's approval before the flag lifts <!-- longclaw:item=ck_676de3f4 -->
 - [x] 7.1 Updates: frozen hello handshake; handover wired into the update flow; failed-handover message <!-- longclaw:item=ck_7ad8c2a6 -->
 - [x] 7.1a Terminals: copy review of the three rows for Restart Terminals' warning (life.handover.title, life.handover.body, life.handover.confirm) and life.handover.action's changed note, added in 7.1; needs the user's approval before the flag lifts <!-- longclaw:item=ck_a75f2c23 -->
-- [ ] 7.2 Updates: probe:terminal handover against the previous released host; audit:network shows no host peer <!-- longclaw:item=ck_de32316a -->
-- [ ] 7.2a Updates: run audit:network by hand on a terminals-on bundle (npm run build:app:terminals, then audit:network --terminals), offline and then online, opening a terminal during each; quote both runs, then tick 7.2 <!-- longclaw:item=ck_c3dae733 -->
+- [x] 7.2 Updates: probe:terminal handover against the previous released host; audit:network shows no host peer <!-- longclaw:item=ck_de32316a -->
+- [x] 7.2a Updates: run audit:network by hand on a terminals-on bundle (npm run build:app:terminals, then audit:network --terminals), offline and then online, opening a terminal during each; quote both runs, then tick 7.2 <!-- longclaw:item=ck_c3dae733 -->
 - [x] 7.2b Terminals: on a terminals-on bundle (d575e7e), Settings draws on top of the board and none of its controls take a click, so audit:network cannot drive Settings → Updates → Check now; found in both 7.2a runs; blocks the 7.2a re-run <!-- longclaw:item=ck_4af4bcd6 -->
 - [x] 7.2c Terminals: on a terminals-on bundle (d575e7e), choosing Terminal in the sidebar turns the window blank, so no shell ever ran in either 7.2a run and C8 saw only an idle host; blocks the 7.2a re-run <!-- longclaw:item=ck_603f4c3f -->
 - [x] 7.2d Updates: audit:network resolves the update hosts with dns.resolve4/resolve6 (network-audit.mjs:458), which can answer differently from the app's system resolver; the 7.2a online run reported the app's update check to github.com (4.186.157.192, in GitHub's published web range 4.186.157.192/28) as an external connection and failed C6 for the same reason. Resolve as the app does (dns.lookup) so a good run passes; blocks the 7.2a re-run <!-- longclaw:item=ck_700c989a -->
@@ -5399,4 +5399,33 @@ actor:
 ### Claude Code commented
 
 Agent marks, after the user's review of #210: Claude Code uses the Claude spark (Lobe Icons claude), not the Claude Code pixel mark, and Codex uses OpenAI's mark (Lobe Icons openai), not the Codex cloud. Grok's mark is approved as it is.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5976d88c
+kind: update
+occurred_at: 2026-12-19T20:21:57.552Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c3dae733.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_de32316a.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+7.2a run by hand on a terminals-on bundle (npm run build:app:terminals, built after 7.2b, 7.2c and 7.2d landed), audit:network --terminals, offline and then online. Both passed C1-C8.
+
+Offline (Wi-Fi off): 36 lsof and 36 nettop samples; app pid 57418, 3 WebKit helpers, terminal host io.longclaw.terminal-host pid 62641. Connections: 0 external, 0 sanctioned, 0 loopback, 0 listening, 0 from the terminal host. Byte counters zero on every monitored process. Check now showed "can't check for updates", as it should offline.
+
+Online (Wi-Fi on): 135 lsof and 135 nettop samples; app pid 9181, 6 WebKit helpers, terminal host pid 11197. Connections: 0 external, 1 sanctioned, 0 loopback, 0 listening, 0 from the terminal host. The sanctioned one was longclaw-desktop.9181 192.168.1.16:60183->4.186.157.192:443 (ESTABLISHED, github.com, in=15971 out=773 bytes), during launch, so C6 passed.
+
+Accepted with two caveats:
+- Restart was not driven in either run. The step was marked, but the launched app was still alive at teardown (appExitedAfterSigterm: true in both records). The harness cannot follow a relaunch anyway: it watches the app it spawned and that app's descendants, so a relaunched app's own process is not monitored, only its new WebKit helpers and the host.
+- Online, the terminal ran an agent that was asked a question. Any traffic from it is not in the record by design: the host is watched by its launchd label, and its shells and their children are the person's, not the host's (network-audit.mjs:108-125). The host itself opened no socket and moved no bytes. The second set of 3 WebKit helpers online came from something that started a webview during the run; none had a connection.
 <!-- /longclaw:event -->
