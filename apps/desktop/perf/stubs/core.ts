@@ -448,7 +448,9 @@ export async function invoke<T>(
   command: string,
   args?: Record<string, unknown>,
 ): Promise<T> {
-  if (params.get("terminals") === "1") {
+  // The terminal host's commands, served on every run: the app has terminals
+  // in every build since LC-291a 8.3, and starts asking the host at launch.
+  {
     if (command === "terminal_restart_host") {
       handoverFailed = false;
       const counted = window as unknown as { restartHost?: number };

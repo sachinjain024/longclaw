@@ -101,8 +101,7 @@ describe("a column's card strides", () => {
     };
 
     // The old card's properties row, passed by hand: `CARD_ROWS` has been on
-    // since terminals launched (LC-291a 8.3), and the old shape goes with
-    // LC-291a's follow-up.
+    // since terminals launched (LC-291a 8.3), and LC-302k deletes the old shape.
     expect(cardStrides(tickets, {}, NOW, properties, false)).toEqual([
       CARD_STRIDE,
       CARD_STRIDE_PROPERTIES,

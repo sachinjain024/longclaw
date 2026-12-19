@@ -153,3 +153,24 @@ the three is deleted and each keeps a self-test that fails on the old broad clai
   extra click and buy the guarantee that no version change ever happens under an
   open ticket.
 - Rotating the updater key is out of scope and is not decided here.
+
+## Amendment: the terminal host's Unix socket (LC-291a 8.3, 2026-12-20)
+
+Terminals put a third process in the bundle, the terminal host
+(`Contents/MacOS/longclaw-host`), and give the CLI a socket call for the first
+time: `longclaw terminal agent-event`, which every agent's hook runs, connects
+to the host's socket in the user's own folder and hands it one event. Neither is
+a network connection — both are Unix-domain sockets that never leave the
+machine — and nothing above changes: no request, no peer, no name resolved.
+
+What changes is what the binary audit can say. A symbol table does not tell a
+Unix socket from an inet one, so _the CLI imports no socket call_ stopped being
+true and could not be kept by deleting the call. The audit keeps exact sets
+instead, as it already does for the window: the CLI's is five calls
+(`_socket`, `_connect`, `_setsockopt`, `_send`, `_recv`), the host's is a
+Unix-socket server's ten, and the window's is unchanged. What carries the claim
+is what is **absent** from them — `_getaddrinfo`, so no name is ever resolved,
+and `_sendto` and `_recvfrom` — and its self-test goes red when either binary
+gains name resolution or a network framework. The runtime network audit is the
+other half: it watches the host by its launchd labels and counts any inet socket
+of the host's as a finding, loopback included.

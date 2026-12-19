@@ -78,6 +78,7 @@ export const ACKNOWLEDGED_CARD_HEIGHT_PROPERTIES = 160;
  * the properties row costs is arithmetic, not a shared term: `card-height-guard`
  * adds each up from its own rows.
  */
+// Always on since terminals launched (LC-291a 8.3); LC-302k deletes the old card.
 export const CARD_ROWS: boolean = true;
 /** `--lc-size-board-card-two-rows`: a status row and a labels row. */
 export const CARD_HEIGHT_TWO_ROWS = 132;
