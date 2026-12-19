@@ -178,7 +178,8 @@ describe("the terminal glyph (19.1)", () => {
     expect(glyph().getAttribute("data-agent")).toBe("codex");
     expect(glyph().getAttribute("aria-hidden")).toBe("true");
     const svg = glyph().querySelector("svg")!;
-    expect(svg.getAttribute("stroke")).toBe("currentColor");
+    expect(svg.getAttribute("fill")).toBe("currentColor");
+    expect(svg.getAttribute("viewBox")).toBe("0 0 24 24");
   });
 
   it("draws every agent's mark in currentColor, with no colour of its own", () => {

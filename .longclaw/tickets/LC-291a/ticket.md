@@ -5372,3 +5372,31 @@ changes:
 
 11.3 reproduced on a real install, 2026-12-19, Claude Code 2.1.353 in npm run dev, manual permission mode. Two parallel tools in one message (sleep 15 and a Write) did not show it: the sleep was already finished above the Write prompt and the bell held until the prompt was answered; when the prompt appeared was not timed. A background subagent does overlap. A logging hook beside LongClaw's recorded PostToolUse Agent (main thread, no agent_id) at 06:56:48, Notification permission_prompt at 06:56:54, then PostToolUse Bash with agent_id a166234d… at 06:56:56, 07:03 and 07:09. The bell rang and the subagent's first sleep cleared it to working two seconds later, with the Write prompt still open. Fix: a Claude Code PostToolUse or PostToolUseFailure that carries agent_id is ignored (terminal-host/src/hook.rs). Trade-off: a prompt the subagent itself raises keeps the bell until the main thread's next event (the Agent tool returning, or Stop). Also seen: the permission_prompt Notification arrived about 6s after the turn began, so the bell lags the prompt by Claude Code's own delay.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9d06ba11
+kind: comment
+occurred_at: 2026-12-19T02:30:11.433Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Agent marks: the stand-ins from the prototype (19.1) read as other things at 14px; Grok's was a circle with a slash, the sign for stop. Settled with the user 2026-12-19: every agent uses its vendor's real mark, monochrome in currentColor. 13 come from Lobe Icons 1.107.0 (MIT, notice in agents.tsx): Claude Code, Codex, Grok, Gemini CLI, Antigravity, Cursor, OpenCode, MiniMax, GitHub Copilot, Amp, Qwen, Goose, Kiro. Aider, Crush and Factory Droid are in neither Lobe Icons nor Simple Icons and keep their stand-ins. Grok's real mark is itself a ring with a diagonal sweep, so it still echoes a slashed circle at 14px.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5471edd9
+kind: comment
+occurred_at: 2026-12-19T08:39:38.005Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Agent marks, after the user's review of #210: Claude Code uses the Claude spark (Lobe Icons claude), not the Claude Code pixel mark, and Codex uses OpenAI's mark (Lobe Icons openai), not the Codex cloud. Grok's mark is approved as it is.
+<!-- /longclaw:event -->
