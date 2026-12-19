@@ -1,0 +1,57 @@
+---
+format: longclaw.ticket/v1
+id: 0f176dda-0221-4514-94a7-e3370e275488
+key: LC-299b
+title: "Terminals fast-follow: agent hook gaps found by LC-291a's SessionEnd check"
+status: todo
+priority: p1
+labels:
+  - platform
+  - ready-for-agent
+created_at: 2026-12-19T21:13:49.037Z
+updated_at: 2026-12-19T21:13:49.037Z
+---
+
+Fast follow-up to LC-291a (terminals). Its hand check 11.5, run on 2026-12-20 on a terminals-on bundle, captured every SessionEnd payload each agent's hook received, for every way of quitting and for a macOS logout. The reason=other guard in `terminal-host/src/hook.rs` (LC-291a 10.3) holds for Claude Code, but the run found five gaps in how the agents' hooks reach the terminal host: Grok loses its resume on a logout, Codex's hooks never reach the host, Grok's events arrive twice, Gemini CLI ends three times, and an idle Claude Code session cannot be resumed. They do not block the slices already merged behind the `terminals` flag, but 1 should be settled before the flag lifts (LC-291a 8.3).
+
+## What 11.5 recorded
+
+Versions: Claude Code (current at the time), Grok 1.0.116, Codex 0.179.0, Gemini CLI 0.68.0. Antigravity has no SessionEnd.
+
+| | Claude Code | Grok | Codex | Gemini CLI |
+|---|---|---|---|---|
+| /exit | prompt_input_exit | shutdown | other | exit (fired 3 times) |
+| Ctrl+D | prompt_input_exit | shutdown | | |
+| Ctrl+C twice at the prompt | prompt_input_exit | shutdown | | |
+| Ctrl+C twice mid-turn | prompt_input_exit | shutdown | | |
+| Ctrl+C twice from a permission dialog | prompt_input_exit | none shown (bypass mode) | | |
+| close the terminal | other | shutdown | | |
+| macOS logout (idle and mid-turn) | other: kept, resumed | shutdown: retired, not resumed | | not checked: Gemini would not log in |
+
+The full run is LC-291a's 11.5 comment.
+
+## Reproducing
+
+Add a capture hook beside LongClaw's SessionEnd hook in the agent's config (`~/.claude/settings.json`, `~/.codex/hooks.json`, `~/.gemini/settings.json`, or a file of its own under `~/.grok/hooks/`) that appends the time, `$LONGCLAW_TERMINAL_ID` and its standard input to a log in the home folder, prints nothing and exits 0. Then run the agent in a LongClaw terminal and end it the way the item names. `~/Library/Application Support/io.longclaw.desktop/terminal-host/agents.json` shows which records survived.
+
+## Checklist
+
+- [ ] 1 Grok: Grok 1.0.116 sends SessionEnd reason shutdown on /exit, Ctrl+D, Ctrl+C and on a hangup alike (a macOS logout, closing the terminal), so the reason=other guard never holds for it and a logout retires the record the reboot should resume (both Grok terminals came back as 'this is a new one'). Ignore Grok's SessionEnd as a Codex quit already is, so the record goes when the terminal closes or a shell is back in front (terminal-host/src/hook.rs, the SessionEnd arm of parse). Settle before LC-291a lifts the terminals flag <!-- longclaw:item=ck_a5f62f01 -->
+- [ ] 2 Codex: Codex 0.179 runs its hooks in its shared codex app-server --managed-daemon (a process started once, here from an Orca pane), not in the terminal's process, so the hook has the daemon's environment: no LONGCLAW_TERMINAL_ID or LONGCLAW_TERMINAL_SOCKET, and longclaw terminal agent-event --agent codex does nothing for any event (every capture said terminal=none). A daemon started inside one LongClaw terminal would instead report every Codex session as that terminal. Find another way to tie a Codex event to its terminal (its payload has session_id and cwd), or say Codex has no status <!-- longclaw:item=ck_cb8a1e31 -->
+- [ ] 3 Grok also runs the hooks in ~/.claude/settings.json, so in a Grok terminal LongClaw's --agent claude hook fires beside --agent grok and the host hears each event twice, once as Claude Code, about 20ms apart. Grok's payload carries snake_case keys (hook_event_name, session_id) beside its camelCase ones, so the claude parser takes it. Decide which agent the host believes (the terminal's running command says grok) and drop the other <!-- longclaw:item=ck_0f9c8763 -->
+- [ ] 4 Gemini CLI 0.68 runs its SessionEnd hook three times on one /exit, about 30ms apart, the last after Gemini has exited (its parent pid is 1); check the host takes the repeats as one end and that an orphaned hook still reaches it <!-- longclaw:item=ck_407747d7 -->
+- [ ] 5 An idle Claude Code session (no prompt yet) has no transcript under ~/.claude/projects, so after a logout claude --resume <id> finds no conversation and exits at once, while the terminal says 'The shell here stopped while LongClaw was closed, so Claude Code was resumed in a new one.' Its SessionEnd says other, so the guard keeps the record and every later relaunch fails the same way. Keep a record only once the session has a transcript (SessionStart carries transcript_path), or retire it when the resume exits at once <!-- longclaw:item=ck_988c80d8 -->
+
+## Activity
+
+<!-- longclaw:event
+id: evt_00e8ac53
+kind: create
+occurred_at: 2026-12-19T21:13:49.037Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code created this ticket
+<!-- /longclaw:event -->
