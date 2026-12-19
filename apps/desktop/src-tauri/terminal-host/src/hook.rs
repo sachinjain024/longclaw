@@ -33,6 +33,16 @@
 //! permission prompt, so it cannot clear it. Codex's `PostToolUse` covers a
 //! command that failed as well, and it has no `PostToolUseFailure`.
 //!
+//! **Only the main thread's tools say so** (11.3). A Claude Code subagent
+//! runs its own tools, and its hook events carry an `agent_id` that the main
+//! thread's do not. A background subagent keeps running while the main
+//! thread waits on a permission prompt, so its next tool cleared the bell
+//! two seconds after it rang, with the prompt still open (checked on Claude
+//! Code 2.1.353). A subagent's `PostToolUse` and `PostToolUseFailure` are
+//! therefore ignored. A prompt the subagent itself raised then keeps the bell
+//! until the main thread's next event (the `Agent` tool returning, or
+//! `Stop`): a bell that stays too long, never one that goes too soon.
+//!
 //! Codex's turn-complete `notify` program is also understood: it is given its
 //! JSON as its last argument rather than on standard input, and its
 //! `agent-turn-complete` means _done_. Codex's hooks have no `Notification`:
@@ -250,6 +260,10 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
         }
         (Agent::Gemini, "AfterTool") => AgentEvent::Working,
         (Agent::Codex, "PermissionRequest") => AgentEvent::NeedsYou,
+        // A subagent's tool says nothing about the main thread's prompt (11.3).
+        (Agent::Claude, "PostToolUse" | "PostToolUseFailure") if text("agent_id").is_some() => {
+            return None
+        }
         (Agent::Claude | Agent::Codex | Agent::Grok, "PostToolUse") => AgentEvent::Working,
         (Agent::Claude | Agent::Grok, "PostToolUseFailure") => AgentEvent::Working,
         (Agent::Claude | Agent::Codex | Agent::Grok, "UserPromptSubmit") => AgentEvent::Working,
@@ -436,6 +450,21 @@ mod tests {
             AgentEvent::Working
         );
         assert_eq!(claude("PreToolUse"), None);
+        // A subagent's tool is not the person's answer: a background one
+        // keeps running while the main thread's prompt waits (11.3).
+        let subagent = |name: &str| {
+            parse(
+                Agent::Claude,
+                &json!({ "session_id": "s", "hook_event_name": name, "agent_id": "a1", "tool_name": "Bash" }),
+            )
+        };
+        assert_eq!(subagent("PostToolUse"), None);
+        assert_eq!(subagent("PostToolUseFailure"), None);
+        assert_eq!(
+            subagent("Notification").unwrap().event,
+            AgentEvent::NeedsYou
+        );
+        assert_eq!(subagent("Stop").unwrap().event, AgentEvent::Done);
 
         // Grok's payload is camelCase, and snake_case means nothing to it.
         assert_eq!(
