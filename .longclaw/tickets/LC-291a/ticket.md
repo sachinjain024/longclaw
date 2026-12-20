@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-20T03:13:45.707Z
+updated_at: 2026-12-20T03:26:35.085Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -536,7 +536,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 7.2b Terminals: on a terminals-on bundle (d575e7e), Settings draws on top of the board and none of its controls take a click, so audit:network cannot drive Settings → Updates → Check now; found in both 7.2a runs; blocks the 7.2a re-run <!-- longclaw:item=ck_4af4bcd6 -->
 - [x] 7.2c Terminals: on a terminals-on bundle (d575e7e), choosing Terminal in the sidebar turns the window blank, so no shell ever ran in either 7.2a run and C8 saw only an idle host; blocks the 7.2a re-run <!-- longclaw:item=ck_603f4c3f -->
 - [x] 7.2d Updates: audit:network resolves the update hosts with dns.resolve4/resolve6 (network-audit.mjs:458), which can answer differently from the app's system resolver; the 7.2a online run reported the app's update check to github.com (4.186.157.192, in GitHub's published web range 4.186.157.192/28) as an external connection and failed C6 for the same reason. Resolve as the app does (dns.lookup) so a good run passes; blocks the 7.2a re-run <!-- longclaw:item=ck_700c989a -->
-- [ ] 8.1 Launch: lift the no-terminals rule (content brief §6, README, What is not here) <!-- longclaw:item=ck_48bf65b2 -->
+- [x] 8.1 Launch: lift the no-terminals rule (content brief §6, README, What is not here) <!-- longclaw:item=ck_48bf65b2 -->
 - [x] 8.3 Launch: flip the flag defaults and delete the flag; perf:terminal numbers quoted <!-- longclaw:item=ck_c199e6ab -->
 - [ ] 8.4 Close the review, last on the PR once the spec and every slice have landed: delete docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html and move its README entry to the past prototypes, naming the last commit that holds the file <!-- longclaw:item=ck_6ac0b6f8 -->
 - [x] 9.1 #149 Nit: terminalChordsAct already requires selectedTerminal, so the guard at App.tsx:1108 checks it twice, and the inline comment at :1089-1091 repeats the helper's JSDoc <!-- longclaw:item=ck_5eda6dd8 -->
@@ -5738,4 +5738,22 @@ changes:
   - field: description
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_44522e7e
+kind: update
+occurred_at: 2026-12-20T03:26:35.085Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_48bf65b2.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+8.1 done: lifted the no-terminals rule in AGENTS.md, website-content-brief.md §6, apps/website/README.md and the website-change skill, and dropped the 'no terminals' line from docs/user-guide.md. The site still says nothing about terminals: no release up to 0.4.0 carries them, so the rule that replaces it is the release one (describe them once the download does, LC-303m). Past release notes keep their What is not here bullet, which is true of those releases.
 <!-- /longclaw:event -->
