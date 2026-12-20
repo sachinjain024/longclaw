@@ -635,7 +635,6 @@ async function probeTerminalHeader(browser, px) {
   try {
     const query = new URLSearchParams({
       tickets: "4",
-      terminals: "1",
     });
     await page.goto(`${preview.origin}/?${query}`, { waitUntil: "load" });
     await page.waitForFunction(
