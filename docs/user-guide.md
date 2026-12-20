@@ -223,5 +223,5 @@ reporting a problem, this is the output worth pasting.
 
 v0 is deliberately small. There is no sync, no teams, no accounts, and no
 cross-platform builds — those are later phases and are not partially present
-here. What you get is the local loop: you plan, agents
-execute, and the ticket record is shared between you.
+here. What you get is the local loop: you plan, agents execute, and the ticket
+record is shared between you.
