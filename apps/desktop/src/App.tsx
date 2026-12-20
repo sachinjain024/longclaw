@@ -34,7 +34,6 @@ import {
   removeProject,
   reportVisibleUi,
   searchTickets,
-  setProjectStarred,
   updateProjectName,
   updateProjectTheme,
   updateStatus,
@@ -139,7 +138,7 @@ import { ProjectRail } from "./ProjectRail";
 import { ProjectSettings } from "./ProjectSettings";
 import { QuickCreate } from "./QuickCreate";
 import type { FocusRequest } from "./rovingFocus";
-import { ProjectMenu, SettingsMenu } from "./SettingsMenu";
+import { SettingsMenu } from "./SettingsMenu";
 import { LANDING_SECTION, type SettingsSection } from "./settingsSections";
 import type { TicketMove } from "./ticketMove";
 import { useLongClawStore } from "./state";
@@ -408,26 +407,9 @@ export function App() {
   const settingsOpen = settingsSection !== undefined;
   /** The gear's dropdown, which stands between the gear and the panel now. */
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
-  /**
-   * The side-panel row whose `⋮` is open, and the button it hangs off.
-   *
-   * The **id**, not the project: this menu writes to the project it is open on
-   * and stays up while the write lands, so a captured `ProjectReference` would
-   * be a snapshot of the project as it was before its own edits. The theme
-   * check would sit on the preset you just replaced, the star row would go on
-   * offering `Unstar project` after unstarring — and, worse than either,
-   * `toggleStar` reads `starred` off what it is handed, so a second press
-   * would re-send the same value instead of putting it back.
-   */
-  const [projectMenu, setProjectMenu] = useState<{
-    projectId: string;
-    anchor: HTMLElement;
-  }>();
-  /** A removal raised from the `⋮` menu, waiting on the confirm that names it. */
-  const [removingProject, setRemovingProject] = useState<ProjectReference>();
   /* Settings' own **Remove from app** waits on its answer inside the panel
-     that offers it (`ProjectSettings.tsx`); the unreachable screen and the `⋮`
-     menu keep their own. All three raise the same `RemoveProjectConfirm`. */
+     that offers it (`ProjectSettings.tsx`); the unreachable screen keeps its
+     own. Both raise the same `RemoveProjectConfirm`. */
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteTicketKey, setPaletteTicketKey] = useState<string>();
   const [paletteSearchResults, setPaletteSearchResults] =
@@ -623,10 +605,6 @@ export function App() {
     terminals,
     endLanding,
   ]);
-  /** The project whose `⋮` menu is open, as the store holds it *now*. */
-  const menuProject = projects.find(
-    (item) => item.id === projectMenu?.projectId,
-  );
   /**
    * Whether the active project's rows are actually in hand.
    *
@@ -1174,21 +1152,11 @@ export function App() {
     };
   }
   /**
-   * The sidebar's **Local** list: the registry as the registry holds it, which
-   * is registration order (LC-259y). Nothing sorts it here — a second sort on
-   * this side is how the app came to draw a list it had persisted differently,
-   * `remember` writing byte order against this drawing locale order.
-   *
-   * The store's own array, so its identity is stable across a render the list
-   * did not change in — which the `⌘1`…`⌘9` handler depends on (LC-230).
-   */
-  const localProjects = projects;
-  /**
    * Which project each `⌘n` reaches, keyed by id rather than by position
-   * (LC-230). The number is the row's place in **Local**, which is the whole
-   * registry in draw order, and Starred is that same row pinned to the top
-   * rather than a second list — so it is looked up, not counted again, and a
-   * project shows one number wherever it is drawn.
+   * (LC-230). The number is the tile's place in the rail, which is the whole
+   * registry in registration order (LC-259y) — the store's own array, so its
+   * identity is stable across a render the list did not change in, which the
+   * `⌘1`…`⌘9` handler depends on.
    *
    * Keying by id is also what keeps the badge and the chord honest: both read
    * this, so a row cannot advertise a key that lands somewhere else.
@@ -1196,11 +1164,11 @@ export function App() {
   const projectChords = useMemo(
     () =>
       new Map(
-        localProjects
+        projects
           .slice(0, PROJECT_CHORD_COUNT)
           .map((project, index) => [project.id, index + 1] as const),
       ),
-    [localProjects],
+    [projects],
   );
 
   async function loadProject(projectId: string) {
@@ -1270,11 +1238,11 @@ export function App() {
    */
   useEffect(() => {
     /**
-     * The gear's menu or a row's `⋮` (LC-208). They are the ladder's *top*
-     * rung, and they stop their own `Esc` — but a rung still has to be counted
+     * The gear's menu (LC-208). It is the ladder's *top* rung, and it stops
+     * its own `Esc` — but a rung still has to be counted
      * here, because everything below reads this to stand down.
      */
-    const menuOpen = settingsMenuOpen || projectMenu !== undefined;
+    const menuOpen = settingsMenuOpen;
     /**
      * Everything standing *over* the board and holding focus. It is what `⌘F`
      * refuses to reach past, and what `⌘1`…`⌘9` refuses to switch out from
@@ -1414,9 +1382,8 @@ export function App() {
       if (isChord(event, ",")) {
         if (!project || paletteOpen || createSurface !== undefined) return;
         event.preventDefault();
-        // Whichever menu advertised the chord goes with the panel opening.
+        // The menu that advertised the chord goes with the panel opening.
         setSettingsMenuOpen(false);
-        setProjectMenu(undefined);
         closeTicket();
         undock();
         setSettingsSection((current) => current ?? LANDING_SECTION);
@@ -1433,12 +1400,9 @@ export function App() {
         return;
       }
       // `⌘1`…`⌘9` make the nth project active (`keyboard-focus-map.md:34`,
-      // LC-230). The number is the row's
-      // place in the sidebar's **Local** list, which is the whole registry in
-      // the order it is already drawn — so the chord and the badge count the
-      // same thing and cannot disagree. Starred is a second view of some of
-      // those projects rather than a second list, so a starred project carries
-      // one number and it is its Local row's.
+      // LC-230). The number is the tile's place in the rail, which is the
+      // whole registry in the order it is already drawn — so the chord and the
+      // badge count the same thing and cannot disagree.
       //
       // A chord, so it stays live inside a field where a single-key shortcut
       // stands down (`keyboard-focus-map.md:13-15`) — nothing in a text field
@@ -1452,7 +1416,7 @@ export function App() {
         if (overlayOpen) return;
         // Past the ninth row there is no chord and nothing to preventDefault
         // for: the press is unbound, not swallowed.
-        const target = localProjects[projectDigit - 1];
+        const target = projects[projectDigit - 1];
         if (!target) return;
         event.preventDefault();
         // `loadProject`, not `setActiveProjectId` — a panel open on another
@@ -1504,10 +1468,9 @@ export function App() {
     requestQuitAndStop,
     createSurface,
     filtering,
-    localProjects,
+    projects,
     paletteOpen,
     project,
-    projectMenu,
     selectedKey,
     selectedTerminal,
     settingsMenuOpen,
@@ -1523,7 +1486,6 @@ export function App() {
     createSurface !== undefined ||
     paletteOpen ||
     settingsMenuOpen ||
-    projectMenu !== undefined ||
     settingsOpen;
   /**
    * What the person has put up before the launch's snapshot arrived: a panel,
@@ -1539,7 +1501,6 @@ export function App() {
     selectedKey !== undefined ||
     dockedKey !== undefined ||
     quickCreateOpen ||
-    removingProject !== undefined ||
     pendingCreate !== undefined ||
     quitStop !== undefined ||
     closing !== undefined ||
@@ -2302,37 +2263,15 @@ export function App() {
   }
 
   /**
-   * What a move says, in the section the gesture happened in.
-   *
-   * `sectionMoveOf` is handed **Local** as well, because Starred draws some
-   * of the same rows and the place it decides is a place in Local either way —
-   * a row's number is its position there, wherever the row was dragged.
+   * What a move in the rail says. The rail is the whole registry, so the
+   * section `sectionMoveOf` is handed is the registry itself.
    */
-  function moveWithin(
-    section: ProjectReference[],
-    projectId: string,
-    landing: number,
-  ) {
-    const moving = localProjects.find((project) => project.id === projectId);
-    const decided = sectionMoveOf(
-      localProjects.map((project) => project.id),
-      section.map((project) => project.id),
-      projectId,
-      landing,
-    );
+  function moveWithin(projectId: string, landing: number) {
+    const moving = projects.find((project) => project.id === projectId);
+    const order = projects.map((project) => project.id);
+    const decided = sectionMoveOf(order, order, projectId, landing);
     if (!moving || !decided) return;
     void placeProject(moving, decided.move, decided.inverse);
-  }
-
-  async function toggleStar(project: ProjectReference) {
-    await writeProjectFile({
-      message: project.starred
-        ? `Unstarred ${project.name}`
-        : `Starred ${project.name}`,
-      write: () => setProjectStarred(project.id, !project.starred),
-      onWritten: upsertProject,
-      undo: () => void toggleStar({ ...project, starred: !project.starred }),
-    });
   }
 
   /**
@@ -2427,8 +2366,6 @@ export function App() {
       await removeProject(projectId);
       removeProjectReference(projectId);
       stopProjectTerminals(projectId);
-      setRemovingProject(undefined);
-      setProjectMenu(undefined);
       if (!wasOpen) {
         // The `⋮` this was raised from went with its row, so focus is placed
         // on the surface that is still there rather than left on `<body>`.
@@ -3045,17 +2982,15 @@ export function App() {
           showingDockedPanel && "has-docked-ticket",
         )}
       >
-        {/* LC-291a 1.1: the rail replaces the Starred and Local sections below,
-          as its own column of the shell. It is the Local list drawn narrow, so
-          it is handed the same chords and the same move. */}
+        {/* LC-291a 1.1: the rail replaced the sidebar's Starred and Local
+          sections, as its own column of the shell. It is the registry drawn
+          narrow, handed the chords and the move. */}
         <ProjectRail
-          projects={localProjects}
+          projects={projects}
           activeProjectId={activeProjectId}
           chords={projectChords}
           onOpen={(id) => void loadProject(id)}
-          onMove={(projectId, landing) =>
-            moveWithin(localProjects, projectId, landing)
-          }
+          onMove={(projectId, landing) => moveWithin(projectId, landing)}
           onCreateProject={() => setQuickCreateOpen(true)}
           onOpenFolder={openFolderOrOfferCreate}
           addRef={railAddButton}
@@ -3816,52 +3751,6 @@ export function App() {
           />
         )}
 
-        {/* The side panel's own settings reach (LC-208). It is built here rather
-          than inside `ProjectSection` so that one menu is open at a time across
-          both sections, and so its rows can reach `App`'s writes without the
-          list having to carry six more props per row. */}
-        {/* Read fresh on every render, so the menu's own writes are visible in
-          it. A project removed while its menu is up takes the menu with it,
-          which is the same answer by the same route. */}
-        {menuProject && projectMenu && (
-          <ProjectMenu
-            project={menuProject}
-            themes={THEMES}
-            appearance={appearance}
-            anchor={projectMenu.anchor}
-            onAppearance={setAppearance}
-            // The row's own project, which may not be the open one — a preset is
-            // visible from the sidebar without switching, since every row's dot
-            // carries its project's own theme.
-            onTheme={(theme) => void changeTheme(menuProject, theme)}
-            // A section, on the other hand, is about a project you are looking
-            // at: the panel shows the open project, so the row opens first and
-            // the section lands on it.
-            onOpenSection={(section) => {
-              if (menuProject.id !== activeProjectId)
-                void loadProject(menuProject.id);
-              closeTicket();
-              undock();
-              setSettingsSection(section);
-            }}
-            onStar={() => void toggleStar(menuProject)}
-            onRemove={() => setRemovingProject(menuProject)}
-            onClose={() => setProjectMenu(undefined)}
-          />
-        )}
-
-        {/* The `⋮` menu's removal, behind the confirm that names the path and
-          repeats the guarantee — the same one settings and the unreachable
-          screen raise (LC-144). */}
-        {removingProject && (
-          <RemoveProjectConfirm
-            project={removingProject}
-            terminals={removalTerminals(removingProject.id)}
-            onCancel={() => setRemovingProject(undefined)}
-            onConfirm={() => void forgetProject(removingProject.id)}
-          />
-        )}
-
         {/* ⌘W on a terminal running anything, and ⌥⌘Q with anything running
           (LC-291a 3.6, review of scene E). */}
         {closing && (
@@ -4048,7 +3937,7 @@ export function App() {
             // The project's rows, not the filtered ones: a key is what you type
             // to reach a ticket the surface behind the palette is not showing.
             tickets={tickets}
-            projects={localProjects}
+            projects={projects}
             appearance={appearance}
             themes={THEMES}
             ordering={ordering}
