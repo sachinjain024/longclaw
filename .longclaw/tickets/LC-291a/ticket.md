@@ -5710,3 +5710,17 @@ changes:
 
 Moved 8.2 (changelog, blog post, landing page and terminals docs page) to the fast follow-up LC-303m. It is no longer a gate on the launch: 8.1 and 8.4 remain.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5fa747c4
+kind: comment
+occurred_at: 2026-12-20T03:10:31.305Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+8.3 perf:terminal re-run with Low Power Mode off (60 Hz, 17ms frames; comparable). These numbers replace the earlier 30 Hz run's. Host: reattach each p95 74.5ms (budget 750), all 20 p95 77.86ms, echo p95 1.37ms (budget 16.7), throughput 42.63 MB/s (budget 10). Webview: shown pane 309ms (budget 750), all 20 panes 1018ms (budget 2500), keydown to echo p95 12ms one at a time and 17ms at 100 keys/s (budget 50), wait p95 1ms (budget 16.7), throughput 22.22 MB/s (budget 10). All within budget.
+<!-- /longclaw:event -->
