@@ -22,16 +22,6 @@ collected in one scene so the copy can be reviewed as copy rather than found
 scene by scene. The scenes and the deck render from the same object, so the two
 cannot drift. See `AGENTS.md` § UX prototypes for what belongs in it.
 
-- [`LC-291a-Terminals-And-Project-Rail.html`](LC-291a-Terminals-And-Project-Rail.html)
-  — terminals in the app: the two-column sidebar (a project rail of
-  theme-coloured tiles, then Board and Terminals as tabs), the terminal tab and
-  its splits, starting a terminal from a ticket, the row and pane menus, the ⌘W
-  and Quit and Stop warnings, the palette's Tabs group, opt-in agent hooks, and
-  the restart, crash, update and unreachable-project states, every kind of
-  board card measured with its new status row, and two open questions as
-  variants (spec: `.longclaw/tickets/LC-291a/ticket.md`; the spec
-  file follows the review).
-
 - [`LC-257s-GitHub-Star-Badge.html`](LC-257s-GitHub-Star-Badge.html)
   — five places a GitHub star control could stand, in two shapes (a solid
   pill and a labelled ghost), with the count states and a proposed floor under
@@ -54,10 +44,14 @@ cannot drift. See `AGENTS.md` § UX prototypes for what belongs in it.
   Read it for the shape, not for the rules: it predates the **copy deck**,
   which `AGENTS.md` has required since LC-249a and which a new prototype owes.
 
-Six others have been here and are not any more, all deleted when their
-tickets settled: LC-285r (installing `longclaw` through an administrator
-prompt — the decisions and the copy deck are in
-`.longclaw/tickets/LC-285r/ticket.md`, the design in
+Seven others have been here and are not any more, all deleted when their
+tickets settled: LC-291a (terminals: the project rail, the terminal tab and its
+splits, the menus, warnings and lifecycle states, and every board card with its
+status row, approved over twelve scenes — the decisions and the copy deck are in
+`.longclaw/tickets/LC-291a/ticket.md`, the design in
+`docs/specs/LC-291a-terminals.md`), at `7511358`; LC-285r (installing
+`longclaw` through an administrator prompt — the decisions and the copy deck
+are in `.longclaw/tickets/LC-285r/ticket.md`, the design in
 `docs/specs/LC-285r-install-the-command-with-an-administrator-prompt.md`), at
 `8ce54bc`; LC-206 (attachments and the References section, settled
 over four review rounds — the decisions and the copy deck are in

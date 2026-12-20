@@ -965,8 +965,8 @@ library, and it is checked in a real WebKit by the gates below.
 ## Further Notes
 
 - **Prototype.** `docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html`
-  draws every state in twelve approved scenes and stays until the last slice.
-  Checklist item 8.4 deletes it once this spec and every slice have landed.
+  drew every state in twelve approved scenes. Checklist item 8.4 deleted it once
+  this spec and every slice had landed; it is in the history at `7511358`.
 - **Copy.** The settled copy deck is in the ticket, under _Copy deck_. A string
   changed during the build goes through the deck and
   `docs/design/copy-guidelines.md` first.
