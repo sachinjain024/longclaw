@@ -96,8 +96,10 @@ are easy to break by accident:
   introduce a raw colour anywhere else.
 - **No screenshots and no raster product imagery.** The board, panel, file
   trees, terminal blocks and the owl mark are token-driven HTML, CSS and SVG.
-- **The copy may not oversell v0.1.0** — no terminals, sync, teams, accounts,
-  Windows, Linux, Intel, custom themes, or hard deletion. See
+- **The copy may not oversell the release behind Download** — no sync, teams,
+  accounts, Windows, Linux, Intel, custom themes, or hard deletion. Terminals
+  are no longer on that list (LC-291a), but the site describes them only once
+  the download carries them, and only as that release ships them. See
   `docs/design/website-content-brief.md` §6.
 - **`/roadmap` is designed but unpublished.** It is out of both navigations,
   the sitemap and the index. Linking it is a decision, not a fix.

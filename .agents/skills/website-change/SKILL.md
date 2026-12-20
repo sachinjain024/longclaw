@@ -31,8 +31,10 @@ npm run site:dev               # localhost:4321
    `src/components/product/`. This is what makes them theme-aware and crisp at
    any size. The only rasters the build emits are the social card and the touch
    icon, both generated from the same geometry.
-3. **The copy may not oversell v0.1.0.** No terminals, sync, teams, accounts,
-   Windows, Linux, Intel, custom themes or hard deletion.
+3. **The copy may not oversell the release behind Download.** No sync, teams,
+   accounts, Windows, Linux, Intel, custom themes or hard deletion. Terminals
+   left the list with LC-291a, but describe them only once the download carries
+   them, and only as that release ships them.
    `docs/design/website-content-brief.md` §6 is the list.
 4. **`/roadmap` is unpublished.** Out of both navigations, the sitemap and the
    index. Linking it is a decision, not a fix — see `roadmap-update`.
