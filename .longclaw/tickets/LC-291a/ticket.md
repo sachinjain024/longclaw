@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-20T02:40:55.361Z
+updated_at: 2026-12-20T03:13:45.707Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -20,6 +20,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
 - **One ticket, sliced in the checklist.** No sub-tickets. Each slice lands on `main` in its own PR.
 - **Behind a build-time `terminals` flag:** a Vite define on the frontend and an optional Cargo feature on the Rust side. Release builds compile the feature out entirely, including the terminal host binary. `npm run dev` turns it on. Shipping is flipping the defaults and deleting the flag.
 - **The new sidebar is behind the flag too.** If terminals never ship, nothing about the sidebar changes for users. Release builds keep today's sidebar (Starred included) until launch, so both sidebars live in the code until then.
+- **Launched in 8.3.** The two bullets above are how terminals were delivered and no longer describe the code: the flag and the old sidebar are deleted, and every build has terminals. The host ships in the bundle as `Contents/MacOS/longclaw-host`, signed with the app, and is installed as `longclaw-terminal-host`.
 - **Nothing is announced until the last slice.** The no-oversell rule (`website-content-brief.md` §6) holds until then.
 
 ## Sidebar: a Slack-style rail plus project options
@@ -5723,4 +5724,18 @@ actor:
 ### Claude Code commented
 
 8.3 perf:terminal re-run with Low Power Mode off (60 Hz, 17ms frames; comparable). These numbers replace the earlier 30 Hz run's. Host: reattach each p95 74.5ms (budget 750), all 20 p95 77.86ms, echo p95 1.37ms (budget 16.7), throughput 42.63 MB/s (budget 10). Webview: shown pane 309ms (budget 750), all 20 panes 1018ms (budget 2500), keydown to echo p95 12ms one at a time and 17ms at 100 keys/s (budget 50), wait p95 1ms (budget 16.7), throughput 22.22 MB/s (budget 10). All within budget.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_479d680c
+kind: update
+occurred_at: 2026-12-20T03:13:45.707Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->

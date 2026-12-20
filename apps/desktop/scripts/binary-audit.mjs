@@ -222,8 +222,9 @@ const BINARIES = [
     // the CLI links the same core so the write seams and the file format stay
     // in one implementation), and `security-framework-sys` declares its links
     // at link time whether or not a caller reaches them. Linking a framework is
-    // not calling one; the empty `socketApi` above is what says nothing is
-    // called, and it is stronger evidence than the framework line ever was.
+    // not calling one; the exact `socketApi` above, one Unix socket's five
+    // calls and no name resolution, is what says what is called, and it is
+    // stronger evidence than the framework line ever was.
     networkFrameworks: ["Security.framework", "SystemConfiguration.framework"],
     // And it must not contain the update path's own code.
     networkMarkers: [],
@@ -960,5 +961,5 @@ report({
   remedy:
     "finding(s) in the shipped binaries — the v0 boundary is docs/acceptance/release-candidate.md:",
   clean:
-    "no telemetry in either shipped binary, exactly the socket API and network frameworks ADR 0014 sanctions and no others, no socket call at all from the CLI, the update path present in the window, the manifest signed by the key the bundle carries, the CLI beside the window on the same architecture, and both the bundle and the DMG verifying, sealing what they should, carrying a Developer ID chain and the Hardened Runtime flag, accepted by Gatekeeper and with a notarization ticket stapled (controls passed; the webview is out of scope and stays a manual pass)",
+    "no telemetry in either shipped binary, exactly the socket API and network frameworks ADR 0014 sanctions and no others, only a Unix socket's five calls from the CLI and a Unix-socket server's ten from the terminal host, the update path present in the window, the manifest signed by the key the bundle carries, the CLI beside the window on the same architecture, and both the bundle and the DMG verifying, sealing what they should, carrying a Developer ID chain and the Hardened Runtime flag, accepted by Gatekeeper and with a notarization ticket stapled (controls passed; the webview is out of scope and stays a manual pass)",
 });
