@@ -7869,8 +7869,8 @@ html.theme-transition *::after {
 
 /* ------------------------------------------------- the project rail (LC-291a)
    `App` puts `has-rail` on the shell unconditionally since LC-291a 8.3. The
-   rules are the prototype's (`LC-291a-Terminals-And-Project-Rail.html`,
-   `<style id="proposed">`), tokens only.
+   rules are the prototype's (`LC-291a-Terminals-And-Project-Rail.html` at
+   `7511358`, `<style id="proposed">`), tokens only.
 
    The shell gains a column. The rail is fixed and narrow; the options column
    keeps the side panel's 240px less the 8px the rail's own border and gap

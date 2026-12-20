@@ -8,12 +8,12 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-20T03:26:35.085Z
+updated_at: 2026-12-20T04:00:43.767Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
 
-**Prototype:** `docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html`. Open it in a browser. It has 12 scenes, a copy deck and a Feedback scene that turns review notes into one Markdown block for this ticket.
+**Prototype:** `docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html`, deleted by 8.4 once every slice had landed; it is in the history at `7511358`. It had 12 scenes, a copy deck and a Feedback scene that turns review notes into one Markdown block for this ticket.
 
 ## Delivery
 
@@ -538,7 +538,7 @@ The settled deck from the prototype's `COPY.rows`, 143 strings, plus the pane me
 - [x] 7.2d Updates: audit:network resolves the update hosts with dns.resolve4/resolve6 (network-audit.mjs:458), which can answer differently from the app's system resolver; the 7.2a online run reported the app's update check to github.com (4.186.157.192, in GitHub's published web range 4.186.157.192/28) as an external connection and failed C6 for the same reason. Resolve as the app does (dns.lookup) so a good run passes; blocks the 7.2a re-run <!-- longclaw:item=ck_700c989a -->
 - [x] 8.1 Launch: lift the no-terminals rule (content brief §6, README, What is not here) <!-- longclaw:item=ck_48bf65b2 -->
 - [x] 8.3 Launch: flip the flag defaults and delete the flag; perf:terminal numbers quoted <!-- longclaw:item=ck_c199e6ab -->
-- [ ] 8.4 Close the review, last on the PR once the spec and every slice have landed: delete docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html and move its README entry to the past prototypes, naming the last commit that holds the file <!-- longclaw:item=ck_6ac0b6f8 -->
+- [x] 8.4 Close the review, last on the PR once the spec and every slice have landed: delete docs/ux/prototypes/LC-291a-Terminals-And-Project-Rail.html and move its README entry to the past prototypes, naming the last commit that holds the file <!-- longclaw:item=ck_6ac0b6f8 -->
 - [x] 9.1 #149 Nit: terminalChordsAct already requires selectedTerminal, so the guard at App.tsx:1108 checks it twice, and the inline comment at :1089-1091 repeats the helper's JSDoc <!-- longclaw:item=ck_5eda6dd8 -->
 - [x] 9.2 #149 Consider: before readTerminalStore answers, startShell (terminalLifecycle.ts:231) works out the floor without the stored rows, so a terminal started right after a reboot can get an id the store still names and be merged into a stored row by withStored (terminalStore.ts:376-402); gate new terminal, split and restart on storeLoaded, or include the stored ids in the floor <!-- longclaw:item=ck_db6d228c -->
 - [x] 10.1 #151 Optional: agentEvent checks the terminal under the terminals lock, drops it, then takes records, so a close landing in the gap retires the record and the event writes it back for a terminal that no longer exists; ids only rise, so nothing ever removes it, and it is the shape 6.3 resumes from (record present, shell gone); hold the terminals guard while noting, or re-check the terminal under the records lock (terminal-host/src/host.rs:541) <!-- longclaw:item=ck_3603f69c -->
@@ -5756,4 +5756,22 @@ changes:
 ### Claude Code updated this ticket
 
 8.1 done: lifted the no-terminals rule in AGENTS.md, website-content-brief.md §6, apps/website/README.md and the website-change skill, and dropped the 'no terminals' line from docs/user-guide.md. The site still says nothing about terminals: no release up to 0.4.0 carries them, so the rule that replaces it is the release one (describe them once the download does, LC-303m). Past release notes keep their What is not here bullet, which is true of those releases.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_90e40c0c
+kind: update
+occurred_at: 2026-12-20T04:00:43.767Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6ac0b6f8.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+8.4: the prototype is deleted, its README entry moved to the past prototypes at 7511358 (the last commit that changed it; main holds it unchanged up to c8ac37c). The settled copy deck and the review decisions stay in this ticket; the description's Prototype line, the spec's Further Notes and the rail's styles.css comment now point at that commit. Every checklist item is now settled.
 <!-- /longclaw:event -->
