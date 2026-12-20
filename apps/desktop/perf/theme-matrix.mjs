@@ -101,16 +101,11 @@ const BOARD_FEEDBACK = [
     action: "press",
   },
   {
-    // Resting on `surface` in light and `raised` in dark — the appearance where
-    // hovering to `wash` was a move to its own colour.
-    //
-    // The sidebar's `Create project`, not the header: LC-70 turned the header's
-    // `Star` / `Settings` text buttons into one gear icon button, and the only
-    // `.secondary` left there is the `DEV_CHROME`-gated Rebuild index button
-    // (`App.tsx:1212`, `devChrome.ts:8`), which a production harness build
-    // never renders. The probe matched nothing for two weeks and said so only
-    // after the `:has-text("Settings")` abort below stopped hiding it (LC-163).
-    selector: ".project-actions .secondary",
+    // The rail's + tile (LC-291a 1.2), which replaced the side panel's
+    // `Create project` / `Open folder` pair this probe watched since LC-163:
+    // transparent at rest, `raised-hover` under the pointer, and a hover that
+    // did not move it would be an add button that never answers.
+    selector: ".rail-add .project-tile",
     property: "background-color",
     action: "hover",
   },
@@ -132,19 +127,6 @@ const BOARD_FEEDBACK = [
     property: "border-top-color",
     action: "focus",
   },
-  {
-    // The `⋮` on a side-panel project row (LC-208). It is a control sitting
-    // inside a row that has a hover of its own, so its own hover has to be a
-    // visible step *above* the row's — they were both `line-soft`, which made
-    // pointing at the control look exactly like pointing at the row, and it
-    // was the first thing a person noticed about the menu.
-    selector: ".row-menu-button",
-    property: "background-color",
-    action: "hover",
-    // The two fills a project row can be wearing under it: `wash` when hovered
-    // and `accent-human-soft` when it is the open project.
-    distinctFromTokens: ["--lc-wash", "--lc-accent-human-soft"],
-  },
 ];
 
 const STATES = [
@@ -156,7 +138,9 @@ const STATES = [
       ".ticket-row.acknowledged-agent .actor",
       ".ticket-row.acknowledged-unknown .actor",
       ".board-column h3",
-      ".project-link strong",
+      // The project column's Board tab (LC-291a 1.3), which replaced the
+      // side panel's project rows as the list of where you can be.
+      ".tab-link .tab-name",
       // Was `.eyebrow` — the `LOCAL PROJECT` one, which the one-row header
       // dropped — then `.project-path`, until LC-68 made the path a chip, and
       // it left the header for the side panel's identity block with everything
@@ -976,7 +960,7 @@ try {
       await check(state("board"));
       for (const probe of BOARD_FEEDBACK) await feedback(probe);
 
-      await page.click('button:has-text("List")');
+      await page.click('.view-segment button:has-text("List")');
       await page.waitForSelector(".list-row");
       await check(state("list"));
       await feedback({
@@ -984,7 +968,7 @@ try {
         property: "background-color",
         action: "hover",
       });
-      await page.click('button:has-text("Board")');
+      await page.click('.view-segment button:has-text("Board")');
       await page.waitForSelector(".ticket-row");
 
       await page.click(".ticket-row");

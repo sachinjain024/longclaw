@@ -20,8 +20,8 @@
  * work without. If the controls fail, the run fails, whatever the forbidden list
  * says.
  *
- * **Two binaries, not one** (LC-233). `Contents/MacOS/` holds the window *and*
- * the `longclaw` CLI: `tauri build` compiles every `[[bin]]` this crate declares
+ * **Three binaries, not one** (LC-233, LC-291a 8.3). `Contents/MacOS/` holds
+ * the window, the `longclaw` CLI and the terminal host, `longclaw-host`: `tauri build` compiles every `[[bin]]` this crate declares
  * and the bundler seals each one into the app, which is how installing the app
  * installs the command. That was already true before LC-233 and nothing said
  * so, so nothing would have said so if it stopped being true — a `default-run`
@@ -206,20 +206,62 @@ const BINARIES = [
     why: "the CLI reads and writes ticket files",
     sourceSymbol: "longclaw_desktop_lib3cli",
     frameworks: [],
-    // **The CLI still imports no socket call at all**, which is the claim that
-    // matters and the one ADR 0014 keeps strict for it: it starts no updater
-    // and can make no connection.
-    socketApi: [],
+    // **Five calls, all of them one Unix socket** (LC-291a 8.3). Until
+    // terminals launched the CLI imported no socket call at all. Now
+    // `terminal agent-event`, the command every agent's hook runs, connects to
+    // the terminal host's socket in the user's own folder and sends it one
+    // event: `_socket`, `_connect`, `_setsockopt` for its timeouts, `_send` and
+    // `_recv`. A symbol table cannot tell a Unix socket from an inet one, so
+    // what keeps this local is the set itself — no `_getaddrinfo`, so no name
+    // resolution, and no `_sendto` or `_bind` — and `audit:network`, which
+    // watches the processes. It still starts no updater.
+    socketApi: ["_connect", "_recv", "_send", "_setsockopt", "_socket"],
     // It does link the two frameworks the window does, and that is not a
     // regression being tolerated — it is the shared library being honest. Both
     // binaries are built from one `longclaw_desktop_lib` on purpose (ADR 0011:
     // the CLI links the same core so the write seams and the file format stay
     // in one implementation), and `security-framework-sys` declares its links
     // at link time whether or not a caller reaches them. Linking a framework is
-    // not calling one; the empty `socketApi` above is what says nothing is
-    // called, and it is stronger evidence than the framework line ever was.
+    // not calling one; the exact `socketApi` above, one Unix socket's five
+    // calls and no name resolution, is what says what is called, and it is
+    // stronger evidence than the framework line ever was.
     networkFrameworks: ["Security.framework", "SystemConfiguration.framework"],
     // And it must not contain the update path's own code.
+    networkMarkers: [],
+    setsTheArchitecture: false,
+  },
+  {
+    name: "longclaw-host",
+    what: "the terminal host, which ships inside the app (LC-291a 8.3)",
+    // It opens a PTY and starts a login shell in it, and holds the one-host
+    // lock with `flock`: three things no other binary here does.
+    imports: ["_open", "_openpty", "_flock"],
+    why: "the host opens a PTY per terminal and holds its lock file",
+    sourceSymbol: "longclaw_terminal_host",
+    frameworks: [],
+    // **A Unix-socket server, and nothing else** (measured off a release
+    // build on 2026-12-20). `_socket`, `_bind`, `_listen` and `_accept` serve
+    // the app on the socket in the user's own folder; `_connect` is the
+    // handover's receiver reaching the old host; `_sendmsg` and `_recvmsg`
+    // carry the PTYs across that handover as `SCM_RIGHTS`; `_send`, `_recv`
+    // and `_setsockopt` are the stream itself. What is absent is what the
+    // spec's "it speaks only on its Unix socket" rests on: `_getaddrinfo`, so
+    // no name is ever resolved, and `_sendto` and `_recvfrom`. The debug
+    // build's `open-peer` sabotage (`entry.rs`), which opens a TCP connection
+    // for `audit:network --self-test-host`, is compiled out of this one.
+    socketApi: [
+      "_accept",
+      "_bind",
+      "_connect",
+      "_listen",
+      "_recv",
+      "_recvmsg",
+      "_send",
+      "_sendmsg",
+      "_setsockopt",
+      "_socket",
+    ],
+    networkFrameworks: [],
     networkMarkers: [],
     setsTheArchitecture: false,
   },
@@ -355,7 +397,7 @@ for (const binary of SELF_TEST ? [] : BINARIES) {
   }
 }
 
-/* Both bins come out of one `cargo build` for one target, so they agree by
+/* Every bin comes out of one `cargo build` for one target, so they agree by
    construction — which is exactly the kind of fact that stops holding quietly
    when someone adds a per-binary build step. The reference is the entry that
    declares itself the reference, rather than whichever one is written first. */
@@ -713,6 +755,7 @@ const MUST_NOT_FIRE = ["verify", "seal"];
 function networkShapeSelfTest() {
   const window_ = BINARIES.find((binary) => binary.name === "longclaw-desktop");
   const cli = BINARIES.find((binary) => binary.name === "longclaw");
+  const host = BINARIES.find((binary) => binary.name === "longclaw-host");
   const linked = (...names) =>
     names.map(
       (name) =>
@@ -728,10 +771,17 @@ function networkShapeSelfTest() {
       red: false,
     },
     {
-      what: "the CLI, which imports no socket call at all",
+      what: "the CLI, whose one socket is the terminal host's",
       binary: cli,
-      symbols: [],
+      symbols: cli.socketApi,
       libraries: linked("Security", "SystemConfiguration"),
+      red: false,
+    },
+    {
+      what: "the terminal host, serving its Unix socket",
+      binary: host,
+      symbols: host.socketApi,
+      libraries: [],
       red: false,
     },
     {
@@ -756,10 +806,31 @@ function networkShapeSelfTest() {
       red: true,
     },
     {
-      what: "the CLI having acquired a socket call",
+      what: "the CLI having acquired name resolution",
       binary: cli,
-      symbols: ["_connect"],
+      symbols: [...cli.socketApi, "_getaddrinfo"],
       libraries: linked("Security", "SystemConfiguration"),
+      red: true,
+    },
+    {
+      what: "the CLI linking the Network framework",
+      binary: cli,
+      symbols: cli.socketApi,
+      libraries: linked("Security", "SystemConfiguration", "Network"),
+      red: true,
+    },
+    {
+      what: "the terminal host resolving a name, which an inet peer needs",
+      binary: host,
+      symbols: [...host.socketApi, "_getaddrinfo"],
+      libraries: [],
+      red: true,
+    },
+    {
+      what: "the terminal host linking a network framework",
+      binary: host,
+      symbols: host.socketApi,
+      libraries: linked("Network"),
       red: true,
     },
   ];
@@ -890,5 +961,5 @@ report({
   remedy:
     "finding(s) in the shipped binaries — the v0 boundary is docs/acceptance/release-candidate.md:",
   clean:
-    "no telemetry in either shipped binary, exactly the socket API and network frameworks ADR 0014 sanctions and no others, no socket call at all from the CLI, the update path present in the window, the manifest signed by the key the bundle carries, the CLI beside the window on the same architecture, and both the bundle and the DMG verifying, sealing what they should, carrying a Developer ID chain and the Hardened Runtime flag, accepted by Gatekeeper and with a notarization ticket stapled (controls passed; the webview is out of scope and stays a manual pass)",
+    "no telemetry in either shipped binary, exactly the socket API and network frameworks ADR 0014 sanctions and no others, only a Unix socket's five calls from the CLI and a Unix-socket server's ten from the terminal host, the update path present in the window, the manifest signed by the key the bundle carries, the CLI beside the window on the same architecture, and both the bundle and the DMG verifying, sealing what they should, carrying a Developer ID chain and the Hardened Runtime flag, accepted by Gatekeeper and with a notarization ticket stapled (controls passed; the webview is out of scope and stays a manual pass)",
 });

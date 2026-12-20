@@ -200,42 +200,33 @@ export function ConfirmDialog(props: {
 export function RemoveProjectConfirm(props: {
   project: ProjectReference;
   /**
-   * With the terminals flag on (LC-291a 3.9), what removing will close: the
-   * project's live terminals, as `removalLines` gives them. Its presence is
-   * what switches the body to the copy settled in review of scene I
-   * (`remove.body`, `remove.terminals`); release builds pass nothing and keep
-   * today's.
+   * What removing will close (LC-291a 3.9): the project's live terminals, as
+   * `removalLines` gives them, in the copy settled in review of scene I
+   * (`remove.body`, `remove.terminals`). None, or nothing passed, says only
+   * that the files stay.
    */
   terminals?: { shown: readonly RunningLine[]; more: number };
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const terminals = props.terminals;
+  const terminals = props.terminals ?? { shown: [], more: 0 };
   return (
     <ConfirmDialog
       title={`Remove “${props.project.name}” from LongClaw?`}
       body={
-        terminals ? (
-          <>
-            <p>{REMOVE_COPY.body}</p>
-            {terminals.shown.length > 0 && (
-              <>
-                <p>{REMOVE_COPY.terminals}</p>
-                <RunningList
-                  lines={terminals.shown}
-                  more={terminals.more}
-                  moreText={REMOVE_COPY.more}
-                />
-              </>
-            )}
-          </>
-        ) : (
-          <p>
-            The folder <code>{props.project.rootPath}</code> and every ticket
-            file in it <strong>stay on disk, untouched</strong>. You can open it
-            again anytime.
-          </p>
-        )
+        <>
+          <p>{REMOVE_COPY.body}</p>
+          {terminals.shown.length > 0 && (
+            <>
+              <p>{REMOVE_COPY.terminals}</p>
+              <RunningList
+                lines={terminals.shown}
+                more={terminals.more}
+                moreText={REMOVE_COPY.more}
+              />
+            </>
+          )}
+        </>
       }
       confirmLabel="Remove from app"
       onConfirm={props.onConfirm}

@@ -974,27 +974,6 @@ describe("label chips on a card (V0-10)", () => {
 
     expect(chips("LC-1")).toEqual(["legacy-thing"]);
   });
-
-  it("stops at two chips, and at one beside a checklist fraction", () => {
-    // The footer never wraps (`screen-specs.md:169-170`).
-    const carrying = ["backend", "reliability", "docs"];
-    render(
-      board({
-        tickets: [
-          row({ key: "LC-1", labels: carrying, checklistCount: 0 }),
-          row({
-            key: "LC-2",
-            labels: carrying,
-            checkedCount: 1,
-            checklistCount: 3,
-          }),
-        ],
-      }),
-    );
-
-    expect(chips("LC-1")).toEqual(["Backend", "Reliability"]);
-    expect(chips("LC-2")).toEqual(["Backend"]);
-  });
 });
 
 describe("archived tickets never reach the board (V0-11)", () => {
@@ -1922,21 +1901,6 @@ describe("a card in a project that has turned properties on", () => {
     const bad = card({ due: "28 Sep 2026" }, withDue);
     expect(bad.querySelector(".due-chip")).toBeNull();
     expect(bad.textContent).not.toContain("28 Sep");
-  });
-
-  it("grows a second footer row for an estimate or a type, and only then", () => {
-    expect(
-      card({ due: "2026-09-11" }, withEverything).querySelector(".card-second"),
-    ).toBeNull();
-
-    const rich = card(
-      { estimate: "1.5d", type: "bug", due: "2026-09-11" },
-      withEverything,
-    );
-    const second = rich.querySelector(".card-second");
-    expect(second?.textContent).toContain("1.5d");
-    expect(second?.textContent).toContain("Bug");
-    expect(rich.classList.contains("has-properties")).toBe(true);
   });
 
   it("shows an estimate from another system rather than dropping it", () => {

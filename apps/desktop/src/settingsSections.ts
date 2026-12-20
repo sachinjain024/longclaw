@@ -1,5 +1,3 @@
-import { TERMINALS } from "./features";
-
 /**
  * The panes of the settings panel (LC-208), and what each is called in the two
  * places it is offered from.
@@ -72,11 +70,8 @@ export const SETTINGS_SECTIONS: SettingsSectionSpec[] = [
   // pane with no menu name.
   { id: "updates", navLabel: "Updates", menuLabel: "Updates" },
   // The third pane about the app rather than this project (LC-291a 6.2):
-  // the agents' hooks, which live in the user's own settings. Behind the
-  // terminals flag, with everything else the hooks serve.
-  ...(TERMINALS
-    ? [{ id: "agents" as const, navLabel: "Agents", menuLabel: "Agents" }]
-    : []),
+  // the agents' hooks, which live in the user's own settings.
+  { id: "agents", navLabel: "Agents", menuLabel: "Agents" },
   { id: "danger", navLabel: "Danger zone", menuLabel: "Danger zone" },
 ];
 

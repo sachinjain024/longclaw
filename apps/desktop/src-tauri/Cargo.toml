@@ -11,9 +11,7 @@ license = "MPL-2.0"
 # CLI is asked for by name (`--bin longclaw`).
 default-run = "longclaw-desktop"
 
-# The terminal host (LC-291a) is its own binary, so it is its own package. The
-# app depends on it only through the `terminals` feature, below, so a release
-# build does not compile it.
+# The terminal host (LC-291a) is its own binary, so it is its own package.
 [workspace]
 members = ["terminal-host"]
 
@@ -31,6 +29,15 @@ path = "src/main.rs"
 name = "longclaw"
 path = "src/bin/longclaw.rs"
 
+# The terminal host (LC-291a 8.3), declared here so the bundler seals and signs
+# it into `Contents/MacOS` as it does the CLI. Not `longclaw-terminal-host`:
+# the host's own package builds that name, and one name in two packages of a
+# workspace collides in `target/`. Its installed copy keeps the old name
+# (`agent::install`).
+[[bin]]
+name = "longclaw-host"
+path = "src/bin/longclaw-host.rs"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -38,18 +45,10 @@ tauri-build = { version = "2", features = [] }
 # Exposes `bundle_replace::probe`, which lets `npm run probe:update` refuse the
 # swap on a real built bundle (LC-267r). Never enabled by a build.
 update-probe = []
-# Terminals (LC-291a), built in slices behind this flag until launch. It gates
-# the terminal host binary, its commands and its dependencies, so a release
-# build compiles all of them out. `npm run dev` turns it on; launch makes it
-# the default and then deletes it. `release:audit` fails if a release build
-# would enable it. The host's own package is its optional dependency, so a
-# build without the feature does not compile it.
-terminals = ["dep:longclaw-terminal-host"]
 
 [dependencies]
-# The terminal host's protocol, for the host client (LC-291a). Only with the
-# `terminals` feature.
-longclaw-terminal-host = { path = "terminal-host", optional = true }
+# The terminal host's protocol, for the host client (LC-291a).
+longclaw-terminal-host = { path = "terminal-host" }
 chrono = { version = "0.4", features = ["serde"] }
 hex = "0.4"
 notify = "8"

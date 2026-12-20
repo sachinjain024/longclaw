@@ -32,7 +32,6 @@ import {
 } from "./api";
 import { reordered } from "./checklistOrder";
 import { normalizeError } from "./errors";
-import { TERMINALS } from "./features";
 import { useMutationStore } from "./mutations";
 import { MISSING_TERMINAL_FOLDER } from "./ProjectColumn";
 import { useLongClawStore } from "./state";
@@ -460,7 +459,6 @@ export function useTerminalLifecycle({
    */
   const storedStopped = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
-    if (!TERMINALS) return;
     let live = true;
     let retry: number | undefined;
     const reattach = (stored: readonly string[], attempt = 1) => {
@@ -561,7 +559,7 @@ export function useTerminalLifecycle({
     [],
   );
   useEffect(() => {
-    if (!TERMINALS || !storeLoaded) return;
+    if (!storeLoaded) return;
     // A shell that could not be started again stopped with no crash, so the
     // next launch tries it again (10.10).
     const crashed = [...stoppedIds, ...storedStopped.current].filter(
@@ -570,7 +568,7 @@ export function useTerminalLifecycle({
     writeStore(toStoreDocument(terminals, new Set(crashed)));
   }, [terminals, stoppedIds, unstartedIds, storeLoaded, writeStore]);
   const tabs = project ? terminals[project.id] : undefined;
-  const selectedTerminal = TERMINALS ? tabs?.selected : undefined;
+  const selectedTerminal = tabs?.selected;
   const selectTab = useCallback(
     (id?: string) => {
       if (!activeProjectId) return;
@@ -590,7 +588,7 @@ export function useTerminalLifecycle({
     (group) => group.ids.length > 0,
   );
   useEffect(() => {
-    if (!TERMINALS || !anyTerminals) return;
+    if (!anyTerminals) return;
     let live = true;
     const ask = () => {
       // What the sidebar held when it asked: a terminal started since may
@@ -629,7 +627,6 @@ export function useTerminalLifecycle({
    * state at once, so there is no frame in which a dead shell offers one.
    */
   useEffect(() => {
-    if (!TERMINALS) return;
     setTerminals((current) => {
       let next = current;
       for (const [projectId, group] of Object.entries(current)) {
@@ -775,7 +772,7 @@ export function useTerminalLifecycle({
    */
   const startTerminal = useCallback(
     (from?: { key: string; title: string }, then?: () => void) => {
-      if (!TERMINALS || !project) return;
+      if (!project) return;
       if (!project.reachable) {
         useMutationStore
           .getState()
@@ -881,11 +878,7 @@ export function useTerminalLifecycle({
       id: string,
       resume: boolean,
     ): Promise<CreatedTerminal | undefined> => {
-      if (
-        !TERMINALS ||
-        restartingIds.current.has(id) ||
-        closingIds.current.has(id)
-      )
+      if (restartingIds.current.has(id) || closingIds.current.has(id))
         return undefined;
       // As last changed, not as the render that handed out this callback
       // saw them: a Return can land after the terminal has closed.
@@ -1028,7 +1021,7 @@ export function useTerminalLifecycle({
    */
   const relaunching = useRef(new Set<string>());
   useEffect(() => {
-    if (!TERMINALS || relaunch.length === 0) return;
+    if (relaunch.length === 0) return;
     const waiting: Relaunch[] = [];
     const settled = (id: string) =>
       setReattaching((current) => {
@@ -1279,12 +1272,10 @@ export function useTerminalLifecycle({
   }, [setError]);
   /**
    * What _Remove from app_ says it will close (3.9): the project's live
-   * terminals, by the names the sidebar shows. Nothing with the flag off,
-   * which keeps the dialog's release body.
+   * terminals, by the names the sidebar shows.
    */
   const removalTerminals = useCallback(
     (projectId: string) => {
-      if (!TERMINALS) return undefined;
       const group = terminals[projectId];
       // A row once, by the pane that says most: one running something, or
       // else one still live (5.1).
@@ -1413,7 +1404,7 @@ export function useTerminalLifecycle({
   /** Asks first when any of `panes` runs anything, then closes them. */
   const closeAsking = useCallback(
     (row: string, panes: readonly string[], pane: boolean) => {
-      if (!TERMINALS || panes.some((id) => closingIds.current.has(id))) return;
+      if (panes.some((id) => closingIds.current.has(id))) return;
       for (const id of panes) closingIds.current.add(id);
       // Nothing runs on a shell the host no longer holds (4.2).
       const asked = panes.filter(hostHolds);
@@ -1504,7 +1495,7 @@ export function useTerminalLifecycle({
   const splittingIds = useRef(new Set<string>());
   const splitTerminal = useCallback(
     (direction: SplitDirection, row?: string) => {
-      if (!TERMINALS || !project) return;
+      if (!project) return;
       const projectId = project.id;
       const target = row ?? terminalsNow.current[projectId]?.selected;
       const group = terminalsNow.current[projectId];
@@ -1635,8 +1626,7 @@ export function useTerminalLifecycle({
       /** _Restart Terminals_' warning, while it is up. */
       restartingHost,
       /** Whether the store has been read, or failed to be: until then the
-       *  tab each project was on is not known (LC-279b 3.2, D9). Never set
-       *  in a build without terminals, which does not read it. */
+       *  tab each project was on is not known (LC-279b 3.2, D9). */
       storeRead: storeLoaded,
     },
     /** What is known of each shell beyond the host's list (4.1, 4.2). */

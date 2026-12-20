@@ -21,10 +21,9 @@
  * a pointer anywhere in a lifecycle step would make that step's pass meaningless.
  *
  * Usage:
- *   npm run a11y:audit                 # rows A1–A9 and A22, over the release build's sidebar
+ *   npm run a11y:audit                 # every row but A2 and A8, which the rail replaced
  *   npm run a11y:audit -- --only=A3    # one row while it is being written
  *   npm run a11y:audit -- --self-test  # break the build, expect the rows to fail
- *   npm run a11y:audit:terminals       # A10–A22, over a build with the terminals flag on
  */
 
 import { mkdirSync } from "node:fs";
@@ -52,18 +51,13 @@ const argument = (name, fallback) => {
  */
 const TICKETS = Number(argument("tickets", "600"));
 /**
- * Whether the bundle under test was built with LC-291a's `terminals` flag on.
- * The npm script builds and runs in one environment, so the variable that
- * turned the flag on for `vite build` is the one read here. A flag-on build
- * has the rail where A2 and A8 walk the Starred and Local rows, so it runs its
- * own rows, A10 to A21, a flag-off build runs A1 to A9, and both run A22.
+ * Every row by default. A1–A9 were written for the side panel the project rail
+ * replaced (LC-291a 8.3); the rows that walked its Starred and Local lists, A2
+ * and A8, gave way to the rail's own, A10 and A11.
  */
-const TERMINALS_BUILD = process.env.LONGCLAW_TERMINALS === "1";
 const ONLY = argument(
   "only",
-  TERMINALS_BUILD
-    ? "A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21,A22"
-    : "A1,A2,A3,A4,A5,A6,A7,A8,A9,A22",
+  "A1,A3,A4,A5,A6,A7,A9,A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21,A22",
 ).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
 /** 1440×900 is the matrix's window; halving the CSS viewport is A5's 200%. */
@@ -1413,7 +1407,8 @@ async function auditZoom(browser) {
       [".filter-field", "Filter field"],
       ['.view-segment button[aria-pressed="true"]', "View segment"],
       [".ordering-control .menu-trigger", "Ordering"],
-      [".project-actions .ghost", "Open folder"],
+      // The footer's `Open folder` is the rail's + tile now (LC-291a 1.2).
+      [".rail-add", "Add a project"],
     ];
     const measured = await page.evaluate((controls) => {
       return controls.map(([selector, name]) => {
@@ -1730,11 +1725,10 @@ async function auditUpdates(browser) {
     // Walked rather than queried: the question is what a reader reaches and in
     // what order, and a selector answers neither.
     //
-    // LC-257s moved the link out of the side panel's footer, so it is no
-    // longer the stop after `Open folder`. What has to hold now is that it is
-    // *after* the footer pair and the header, and that the star is the stop
-    // immediately after it — which is also the only way this row sees the star
-    // at all.
+    // LC-257s moved the link out of the side panel's footer, and LC-291a 1.2
+    // put the footer's pair on the rail's + tile. What has to hold now is that it is *after* the rail
+    // and the header, and that the star is the stop immediately after it —
+    // which is also the only way this row sees the star at all.
     const stops = [];
     for (let press = 0; press < 32; press += 1) {
       await page.keyboard.press("Tab");
@@ -1744,10 +1738,13 @@ async function auditUpdates(browser) {
     }
     const linkAt = stops.findIndex((stop) => stop === LINK);
     const starAt = stops.findIndex((stop) => stop === STAR);
-    const openFolderAt = stops.findIndex((stop) => stop === "Open folder");
+    // The rail is one roving stop — the current project's tile, named with its
+    // `⌘n` — and the + tile is inside that group, not a stop of its own.
+    const railAt = stops.findIndex((stop) => /, ⌘\d$/.test(stop));
+    const headerAt = stops.findIndex((stop) => stop === "Filter tickets");
     check(
-      "the status bar's `Update` link is a Tab stop, after the footer pair and the header",
-      linkAt > 0 && openFolderAt >= 0 && linkAt > openFolderAt + 1,
+      "the status bar's `Update` link is a Tab stop, after the rail and the header",
+      railAt >= 0 && headerAt > railAt && linkAt > headerAt,
       `${stops.slice(Math.max(0, linkAt - 3), linkAt + 1).join(" → ")}`,
       "keyboard-focus-map.md:12,200 — the shell's order follows the DOM",
     );
@@ -2290,25 +2287,24 @@ const tileName = (label) => label.split(",")[0];
 const where = (at) => at.label || at.text || at.className || at.tag;
 
 /**
- * Whether the bundle under test has the rail at all. A flag-off bundle would
- * fail every check below for a reason none of them names, so this says it once.
+ * Whether the bundle under test has the rail at all. One without it would fail
+ * every check below for a reason none of them names, so this says it once.
  */
-async function builtWithTerminals(page) {
+async function drawsTheRail(page) {
   const built = await page.evaluate(
     () => document.querySelector(".project-rail") !== null,
   );
   check(
-    "the bundle was built with the terminals flag on",
+    "the bundle draws the project rail",
     built,
-    built ? "" : "no .project-rail: run `npm run a11y:audit:terminals`",
+    built ? "" : "no .project-rail in the bundle under test",
   );
   return built;
 }
 
 /**
- * The rail walked with the keyboard alone, against a build with the
- * `terminals` flag on (`npm run a11y:audit:terminals`): the window's first stop
- * and one stop, its arrows, `⌥↑`, its + menu and the create form's Cancel, and
+ * The rail walked with the keyboard alone (LC-291a 1.1): the window's first
+ * stop and one stop, its arrows, `⌥↑`, its + menu and the create form's Cancel, and
  * the + keeping the stop when focus comes back to it from outside the rail.
  */
 async function auditRail(browser) {
@@ -2335,7 +2331,7 @@ async function auditRail(browser) {
       })),
     );
   try {
-    if (!(await builtWithTerminals(page))) return;
+    if (!(await drawsTheRail(page))) return;
 
     // From the page as it loads, as a reader arriving by keyboard meets it.
     await page.keyboard.press("Tab");
@@ -2495,7 +2491,7 @@ async function auditRail(browser) {
 async function auditColumn(browser) {
   row("A11", "The project column is reachable from the keyboard");
   const { context, page } = await board(browser, {
-    query: { projects: "3", terminals: "1" },
+    query: { projects: "3" },
     // Board taken out of the tab order, and nothing else: the row is still
     // drawn, still current and still in its landmark, and no Tab reaches it.
     selfTest: (target) =>
@@ -2506,7 +2502,7 @@ async function auditColumn(browser) {
       }),
   });
   try {
-    if (!(await builtWithTerminals(page))) return;
+    if (!(await drawsTheRail(page))) return;
     // From the page as it loads: the rail, then the identity header.
     await page.keyboard.press("Tab");
     const toGear = await tabTo(page, (at) => isBoardTab(at) || isGear(at), 4);
@@ -2718,7 +2714,7 @@ const SHELL_KEYS =
 async function auditTerminalKeys(browser) {
   row("A12", "Keys inside a terminal pane belong to the shell");
   const { context, page } = await board(browser, {
-    query: { projects: "3", terminals: "1" },
+    query: { projects: "3" },
     // No fence: a stopped key bubbles on to the app as if nothing stopped it.
     selfTest: (target) =>
       target.evaluate(() => {
@@ -2732,7 +2728,7 @@ async function auditTerminalKeys(browser) {
       (window.terminalInput ?? []).map((bytes) => bytes.join(",")),
     );
   try {
-    if (!(await builtWithTerminals(page))) return;
+    if (!(await drawsTheRail(page))) return;
     await page.keyboard.press("Meta+t");
     const opened = await page
       .waitForFunction(
@@ -2850,7 +2846,7 @@ const CLOSE_KEYS =
 async function auditTerminalClose(browser) {
   row("A13", "Closing a terminal and quitting with them stopped");
   const { context, page } = await board(browser, {
-    query: { projects: "3", terminals: "1" },
+    query: { projects: "3" },
     // A button cannot take focus: the shell still can, so the row gets as
     // far as the dialogs, which must then be seen not to open on Cancel.
     selfTest: (target) =>
@@ -2885,7 +2881,7 @@ async function auditTerminalClose(browser) {
       window.terminalRunning = list;
     }, ids);
   try {
-    if (!(await builtWithTerminals(page))) return;
+    if (!(await drawsTheRail(page))) return;
     if (!(await openTerminal())) {
       check("⌘T opens a terminal", false, "", CLOSE_KEYS);
       return;
@@ -3035,7 +3031,7 @@ const FROM_TICKET =
 async function auditTicketTerminals(browser) {
   row("A14", "Starting a terminal from a ticket");
   const { context, page } = await board(browser, {
-    query: { projects: "3", terminals: "1" },
+    query: { projects: "3" },
     // The button leaves the Tab order: nothing after it can be reached.
     selfTest: (target) =>
       target.evaluate(() => {
@@ -3069,7 +3065,7 @@ async function auditTicketTerminals(browser) {
           ?.textContent?.trim() ?? "",
     );
   try {
-    if (!(await builtWithTerminals(page))) return;
+    if (!(await drawsTheRail(page))) return;
     const entry = await focusFirstCard(page);
     const key = entry.at.ticketKey;
     await page.keyboard.press("Enter");
@@ -3162,7 +3158,7 @@ const ENDED_SHELL =
 async function auditEndedShell(browser) {
   row("A15", "An ended shell: its words, Return, and Restart Shell");
   const { context, page } = await board(browser, {
-    query: { projects: "3", terminals: "1" },
+    query: { projects: "3" },
     // Return in a pane reaches nobody: the shell ends and stays ended.
     selfTest: (target) =>
       target.evaluate(() => {
@@ -3204,7 +3200,7 @@ async function auditEndedShell(browser) {
     "The shell exited with code 3. Press Return to start a new one.";
   const LONG_NONE = "The shell exited. Press Return to start a new one.";
   try {
-    if (!(await builtWithTerminals(page))) return;
+    if (!(await drawsTheRail(page))) return;
     await page.keyboard.press("Meta+t");
     if (
       !(await waitFor(
@@ -3324,7 +3320,7 @@ async function auditUnreachableTerminals(browser) {
     "An unreachable project: live shells stay, none open, a dead one closes from its banner",
   );
   const { context, page } = await board(browser, {
-    query: { projects: "3", terminals: "1" },
+    query: { projects: "3" },
     // The banner's button never acts on a key: the dead shell stays.
     selfTest: (target) =>
       target.evaluate(() => {
@@ -3356,7 +3352,7 @@ async function auditUnreachableTerminals(browser) {
     );
   const DEAD_3 = "The shell exited with code 3.";
   try {
-    if (!(await builtWithTerminals(page))) return;
+    if (!(await drawsTheRail(page))) return;
     for (const made of [1, 2]) {
       await page.keyboard.press("Meta+t");
       if (
@@ -3521,7 +3517,7 @@ async function auditStoppedShell(browser) {
     "A host crash: the stopped shell's banner is reached from its pane",
   );
   const { context, page } = await board(browser, {
-    query: { projects: "3", terminals: "1" },
+    query: { projects: "3" },
     // The banner's buttons never act on a key: nothing is restarted.
     selfTest: (target) =>
       target.evaluate(() => {
@@ -3550,7 +3546,7 @@ async function auditStoppedShell(browser) {
     );
   const STOPPED = "This terminal's shell stopped unexpectedly.";
   try {
-    if (!(await builtWithTerminals(page))) return;
+    if (!(await drawsTheRail(page))) return;
     await page.keyboard.press("Meta+t");
     const opened = await waitFor(
       () =>
@@ -3678,7 +3674,7 @@ const FAILED_HANDOVER =
 async function auditFailedHandover(browser) {
   row("A21", "A failed handover: Restart Terminals is reached and asks first");
   const { context, page } = await board(browser, {
-    query: { terminals: "1", handover: "failed" },
+    query: { handover: "failed" },
     // The notice's button never acts on a key: nothing is restarted.
     selfTest: (target) =>
       target.evaluate(() => {
@@ -3701,7 +3697,7 @@ async function auditFailedHandover(browser) {
     );
   const NOTICE = "Your terminals are still running on the previous version.";
   try {
-    if (!(await builtWithTerminals(page))) return;
+    if (!(await drawsTheRail(page))) return;
     await page.keyboard.press("Meta+t");
     const said = await waitFor(
       (text) =>
@@ -3834,7 +3830,7 @@ const SPLIT_KEYS =
 async function auditSplits(browser) {
   row("A18", "Splitting a terminal from the keyboard");
   const { context, page } = await board(browser, {
-    query: { projects: "3", terminals: "1" },
+    query: { projects: "3" },
     selfTest: (target) =>
       target.evaluate(() => {
         window.addEventListener(
@@ -3877,7 +3873,7 @@ async function auditSplits(browser) {
     });
   const closed = () => page.evaluate(() => window.terminalClosed ?? []);
   try {
-    if (!(await builtWithTerminals(page))) return;
+    if (!(await drawsTheRail(page))) return;
     await page.keyboard.press("Meta+t");
     const opened = await waitFor(
       () => !!document.activeElement?.closest(".terminal-view"),
@@ -3989,7 +3985,7 @@ const RESUME_AGENT =
 async function auditResume(browser) {
   row("A20", "A host crash under an agent: Resume is reached from its pane");
   const { context, page } = await board(browser, {
-    query: { projects: "3", terminals: "1" },
+    query: { projects: "3" },
     selfTest: (target) =>
       target.evaluate(() => {
         window.addEventListener(
@@ -4010,7 +4006,7 @@ async function auditResume(browser) {
       () => false,
     );
   try {
-    if (!(await builtWithTerminals(page))) return;
+    if (!(await drawsTheRail(page))) return;
     await page.keyboard.press("Meta+t");
     const opened = await waitFor(
       () =>
@@ -4104,7 +4100,7 @@ const AGENT_SWITCH =
 async function auditAgents(browser) {
   row("A19", "An agent's status in words, and its hook's switch");
   const { context, page } = await board(browser, {
-    query: { projects: "3", terminals: "1" },
+    query: { projects: "3" },
     selfTest: (target) =>
       target.evaluate(() => {
         window.addEventListener(
@@ -4138,7 +4134,7 @@ async function auditAgents(browser) {
     );
   const NEEDS = "Claude Code needs your input";
   try {
-    if (!(await builtWithTerminals(page))) return;
+    if (!(await drawsTheRail(page))) return;
     await page.keyboard.press("Meta+t");
     if (
       !(await waitFor(
@@ -4291,14 +4287,12 @@ const obscured = (page, scope) =>
 
 /**
  * The gear's menu, then its _All settings…_, from wherever focus is: the path
- * A19 and A22 both open Settings by. On a terminals build ⌃Tab first, so the
- * main area is on Board and the gear is in the header.
+ * A19 and A22 both open Settings by. ⌃Tab first, so the main area is on Board
+ * and the gear is in the header.
  */
 async function openAllSettings(page) {
-  if (TERMINALS_BUILD) {
-    await page.keyboard.press("Control+Tab");
-    await settle(page);
-  }
+  await page.keyboard.press("Control+Tab");
+  await settle(page);
   const gear = await tabTo(page, (at) => at.label === "Project settings");
   await page.keyboard.press("Enter");
   await settle(page);
@@ -4319,14 +4313,11 @@ async function auditSettingsBeside(browser) {
     const { context, page } = await board(browser, {
       viewport: { width, height: VIEWPORT.height },
       // `update` so the Updates section draws *Check now* (`stubs/core.ts`).
-      query: TERMINALS_BUILD
-        ? { projects: "3", terminals: "1", update: "uptodate" }
-        : { update: "uptodate" },
+      query: { projects: "3", update: "uptodate" },
       selfTest: (target) =>
         target.addStyleTag({
-          content: TERMINALS_BUILD
-            ? ".app-shell .settings-panel { grid-area: 1 / 3 !important; }"
-            : ".app-shell { grid-template-columns: 220px minmax(0, 1fr) !important; }",
+          content:
+            ".app-shell .settings-panel { grid-area: 1 / 3 !important; }",
         }),
     });
     try {

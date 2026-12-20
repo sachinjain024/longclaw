@@ -14,11 +14,6 @@ import { NO_PROPERTIES } from "./properties";
 import type { TicketTerminalMenu } from "./ticketTerminalMenu";
 import type { Label, PropertiesConfig, TicketRow } from "./types";
 
-vi.mock("./features", () => ({
-  TERMINALS: true,
-  loadTerminalPane: undefined,
-}));
-
 afterEach(cleanup);
 
 const NOW = 1_800_000_000_000;

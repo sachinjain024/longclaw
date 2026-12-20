@@ -60,26 +60,24 @@ same `vite build` into the same folder, so two at once corrupt each other.
 | --- | ------------------------- | -------------------------------- | ----------------------------------------------------------- |
 | 1   | Gate                      | `npm run verify`                 | If it fails, still run the rest: they test other things     |
 | 2   | Header geometry           | `npm run probe:header`           |                                                             |
-| 3   | Header, terminals flag on | `npm run probe:header:terminals` |                                                             |
-| 4   | Drag lands where dropped  | `npm run probe:drag`             |                                                             |
-| 5   | Checklist add-row visible | `npm run probe:checklist`        | A skipped height is fine; every height skipped is a failure |
-| 6   | Label define keeps draft  | `npm run probe:labels`           |                                                             |
-| 7   | Keyboard contract         | `npm run a11y:audit`             |                                                             |
-| 8   | Keyboard, terminals on    | `npm run a11y:audit:terminals`   |                                                             |
-| 9   | Theme × appearance        | `npm run matrix`                 |                                                             |
+| 3   | Drag lands where dropped  | `npm run probe:drag`             |                                                             |
+| 4   | Checklist add-row visible | `npm run probe:checklist`        | A skipped height is fine; every height skipped is a failure |
+| 5   | Label define keeps draft  | `npm run probe:labels`           |                                                             |
+| 6   | Keyboard contract         | `npm run a11y:audit`             |                                                             |
+| 7   | Theme × appearance        | `npm run matrix`                 |                                                             |
 
 ### full adds
 
 | #   | Check              | Command                                                                                                                                                   | Notes                                                                                                                                                              |
 | --- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 10  | Self-tests         | `npm run probe:header -- --self-test`, `npm run probe:drag -- --self-test`, `npm run probe:checklist -- --self-test`, `npm run a11y:audit -- --self-test` | Each injects a known break and inverts the result: **exit 0 and `SELF-TEST ok`** means the probe caught it; exit 1 and `SELF-TEST FAILED` means the probe is blind |
-| 11  | Board budgets      | `npm run perf:board`                                                                                                                                      | Quote the p95 numbers; compare with the last ones quoted in a merged PR when you can                                                                               |
-| 12  | List budgets       | `npm run perf:list`                                                                                                                                       | Same                                                                                                                                                               |
-| 13  | Rust budgets       | `npm run perf:rust`                                                                                                                                       |                                                                                                                                                                    |
-| 14  | Terminal host      | `npm run probe:terminal`                                                                                                                                  | Loads a launchd job in the user's own `gui` domain under its own label and boots it out                                                                            |
-| 15  | Startup budgets    | `npm run perf:startup`                                                                                                                                    | Needs a built bundle                                                                                                                                               |
-| 16  | Bundle replacement | `npm run probe:update`                                                                                                                                    | Needs a built bundle and `hdiutil`. Never pass `--allow-skip`; a skip is reported                                                                                  |
-| 17  | Binary audit       | `npm run release:binary-audit`                                                                                                                            | Needs a built bundle                                                                                                                                               |
+| 8   | Self-tests         | `npm run probe:header -- --self-test`, `npm run probe:drag -- --self-test`, `npm run probe:checklist -- --self-test`, `npm run a11y:audit -- --self-test` | Each injects a known break and inverts the result: **exit 0 and `SELF-TEST ok`** means the probe caught it; exit 1 and `SELF-TEST FAILED` means the probe is blind |
+| 9   | Board budgets      | `npm run perf:board`                                                                                                                                      | Quote the p95 numbers; compare with the last ones quoted in a merged PR when you can                                                                               |
+| 10  | List budgets       | `npm run perf:list`                                                                                                                                       | Same                                                                                                                                                               |
+| 11  | Rust budgets       | `npm run perf:rust`                                                                                                                                       |                                                                                                                                                                    |
+| 12  | Terminal host      | `npm run probe:terminal`                                                                                                                                  | Loads a launchd job in the user's own `gui` domain under its own label and boots it out                                                                            |
+| 13  | Startup budgets    | `npm run perf:startup`                                                                                                                                    | Needs a built bundle                                                                                                                                               |
+| 14  | Bundle replacement | `npm run probe:update`                                                                                                                                    | Needs a built bundle and `hdiutil`. Never pass `--allow-skip`; a skip is reported                                                                                  |
+| 15  | Binary audit       | `npm run release:binary-audit`                                                                                                                            | Needs a built bundle                                                                                                                                               |
 
 **Never run** `npm run audit:network` here. It needs a person driving the app
 on a quiet machine (AGENTS.md), and a run without one proves nothing. List it
@@ -175,11 +173,11 @@ AGENTS.md; when they disagree, AGENTS.md wins.
 | a drop handler, `ticketMove.ts`, `ordering.ts`, `rank.ts`, `checklistOrder.ts` | `probe:drag`                                  |
 | either add-row, `addRow.ts`, the panel's scroll container                      | `probe:checklist`                             |
 | `LabelMenu.tsx`, the define row, either create surface's form                  | `probe:labels`                                |
-| focus, a key handler, a modal, a control's tab position                        | `a11y:audit` (+ `:terminals`)                 |
+| focus, a key handler, a modal, a control's tab position                        | `a11y:audit`                                  |
 | styles, tokens, a theme                                                        | `matrix`                                      |
 | a lane, a row, a comparator, a selector                                        | `perf:board`, `perf:list`                     |
 | `bundle_replace.rs`, the release archive                                       | `probe:update`                                |
-| the terminal host (`terminal-host/`, `terminal.rs`)                            | `probe:terminal`, `a11y:audit:terminals`      |
+| the terminal host (`terminal-host/`, `terminal.rs`)                            | `probe:terminal`, `a11y:audit`                |
 
 If nothing matches, say so and run `quick`, since a change that matches no
 row is not proof that nothing can break.

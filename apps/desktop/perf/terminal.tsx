@@ -1,8 +1,7 @@
 /**
  * One `TerminalView` over a stub session, for `npm run matrix` (LC-291a,
- * checklist 3.1). To test the palette independently of the board
- * and the terminals flag, this page mounts the real
- * view, with the real tokens and styles, and stands in for the host.
+ * checklist 3.1). To test the palette independently of the board, this page
+ * mounts the real view, with the real tokens and styles, and stands in for the host.
  *
  * The stub's snapshot is a test card: one row per ANSI colour, a block of its
  * background and then its name in its foreground, so the matrix can read each

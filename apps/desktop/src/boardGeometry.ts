@@ -33,7 +33,6 @@
 
 import { isAcknowledged } from "./acknowledgement";
 import type { ExternalMarks } from "./acknowledgement";
-import { TERMINALS } from "./features";
 import type { PropertiesConfig, TicketRow } from "./types";
 
 /**
@@ -67,8 +66,8 @@ export const ACKNOWLEDGED_CARD_HEIGHT = 136;
 export const CARD_HEIGHT_PROPERTIES = 132;
 export const ACKNOWLEDGED_CARD_HEIGHT_PROPERTIES = 160;
 /**
- * The card's lower rows, rebuilt (LC-291a 3.7; review of scene L), behind the
- * `terminals` flag until launch. The properties row goes: under the title is
+ * The card's lower rows, rebuilt (LC-291a 3.7; review of scene L). The
+ * properties row goes: under the title is
  * a **status** row (the type as an icon, the points, the checklist and its
  * pie) and a **labels** row, each drawn only when it has something in it, and
  * labels with no status standing where the status row would be.
@@ -79,7 +78,8 @@ export const ACKNOWLEDGED_CARD_HEIGHT_PROPERTIES = 160;
  * the properties row costs is arithmetic, not a shared term: `card-height-guard`
  * adds each up from its own rows.
  */
-export const CARD_ROWS: boolean = TERMINALS;
+// Always on since terminals launched (LC-291a 8.3); LC-302k deletes the old card.
+export const CARD_ROWS: boolean = true;
 /** `--lc-size-board-card-two-rows`: a status row and a labels row. */
 export const CARD_HEIGHT_TWO_ROWS = 132;
 export const ACKNOWLEDGED_CARD_HEIGHT_TWO_ROWS = 160;

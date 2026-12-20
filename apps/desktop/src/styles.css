@@ -6625,7 +6625,7 @@ html.theme-transition *::after {
   /* The last column counted from the end, not the third from the start: the
      rail adds a column to the shell (`.app-shell.has-rail`), and the third is
      then the board's. Every template the shell has ends in an `auto` for it. Placed there, the panel drew in the board's cell and the
-     board took every click on it (LC-291a 7.2b; `a11y:audit:terminals` A22). */
+     board took every click on it (LC-291a 7.2b; `a11y:audit` A22). */
   grid-area: 1 / -2;
   display: flex;
   min-height: 0;
@@ -7868,7 +7868,7 @@ html.theme-transition *::after {
 }
 
 /* ------------------------------------------------- the project rail (LC-291a)
-   Behind the `terminals` flag: `App` adds `has-rail` only when it is on. The
+   `App` puts `has-rail` on the shell unconditionally since LC-291a 8.3. The
    rules are the prototype's (`LC-291a-Terminals-And-Project-Rail.html`,
    `<style id="proposed">`), tokens only.
 
@@ -7878,6 +7878,18 @@ html.theme-transition *::after {
 .app-shell.has-rail {
   /* 56 + 232 is `RAIL_SIDEBAR_PX` in `tabs.ts`. */
   grid-template-columns: 56px 232px minmax(0, 1fr) auto;
+}
+
+/* At 980px and under, the rail and the column give back what the side panel
+   did: together they are its narrow 220px, so the main region is the width
+   the content header's one row was laid out for. At 288px the header's
+   controls ran past its edge at 760–800px (LC-291a 8.3, `probe:header`).
+   `RAIL_SIDEBAR_PX` keeps 288: no window this narrow can dock the panel
+   beside a terminal at either width. */
+@media (max-width: 980px) {
+  .app-shell.has-rail {
+    grid-template-columns: 56px 164px minmax(0, 1fr) auto;
+  }
 }
 
 .project-rail {

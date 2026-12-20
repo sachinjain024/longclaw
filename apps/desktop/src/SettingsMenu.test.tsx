@@ -133,7 +133,9 @@ describe("the sections the two surfaces agree on (LC-208)", () => {
    * project*, and the app-level panes are reached through the settings panel,
    * whose side nav lists every pane there is.
    */
-  const NOT_OFFERED = new Set<string>(["danger", "updates"]);
+  // Updates and Agents are about the app rather than this project (LC-256a,
+  // LC-291a 6.2): the nav lists them, the gear does not.
+  const NOT_OFFERED = new Set<string>(["danger", "updates", "agents"]);
   const OFFERED = SETTINGS_SECTIONS.filter(
     (section) => !NOT_OFFERED.has(section.id),
   );

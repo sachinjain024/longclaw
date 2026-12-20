@@ -22,6 +22,7 @@ import {
 } from "./devicePreferences";
 import { resetMutations, useMutationStore } from "./mutations";
 import { useLongClawStore } from "./state";
+import { REMOVE_COPY } from "./terminalClose";
 import { isArchived } from "./tickets";
 import type {
   CommandLineStatus,
@@ -38,6 +39,13 @@ import { NO_PROPERTIES, startOfDay, toIso } from "./properties";
 import { UPDATE_COPY } from "./updates";
 import { GITHUB_COPY, STAR_FLOOR } from "./github";
 
+/** The pane, stood in for: xterm.js needs a real WebKit (`npm run matrix`). */
+vi.mock("./TerminalPane", () => ({
+  default: (props: { name: string; label?: string }) => (
+    <div role="group" aria-label={props.label ?? props.name} />
+  ),
+}));
+
 vi.mock("./api", () => ({
   chooseAndCreateProject: vi.fn(),
   chooseAndRelocateProject: vi.fn(),
@@ -52,14 +60,23 @@ vi.mock("./api", () => ({
   homeDir: vi.fn(),
   installCommandLine: vi.fn(),
   listProjects: vi.fn(),
-  // Never called in a release build (LC-279b 3.1): mocked so a call is seen.
-  listTerminals: vi.fn(),
+  // Terminals are always on since LC-291a 8.3: the app reads their store and
+  // asks the host what it holds at launch, and listens for Quit and Stop.
+  closeTerminal: vi.fn(),
+  createTerminal: vi.fn(),
+  listenForQuitAndStop: vi.fn(async () => () => {}),
+  listTerminals: vi.fn(async () => []),
+  quitAndStopTerminals: vi.fn(),
+  restartTerminalHost: vi.fn(async () => {}),
+  resumableTerminals: vi.fn(async () => []),
+  showTerminalLog: vi.fn(async () => {}),
+  writeTerminalStore: vi.fn(async () => {}),
   listenForProjectEvents: vi.fn(),
   moveProjectAfter: vi.fn(),
   openProject: vi.fn(),
   readPreferences: vi.fn(),
   readTicket: vi.fn(),
-  readTerminalStore: vi.fn(),
+  readTerminalStore: vi.fn(async () => ({ version: 1, projects: {} })),
   openAttachment: vi.fn(),
   revealAttachment: vi.fn(),
   attachSource: vi.fn(),
@@ -85,9 +102,28 @@ vi.mock("./api", () => ({
   removeProjectLabel: vi.fn(),
 }));
 
+/**
+ * The toast stack. Not `findByRole("status")`: the project column's handover
+ * notice is a status region too, and is always mounted (LC-291a 7.1).
+ */
+async function toastStack(): Promise<HTMLElement> {
+  return vi.waitFor(() => {
+    const stack = document.querySelector<HTMLElement>(".toast-stack");
+    if (!stack) throw new Error("no toast stack");
+    return stack;
+  });
+}
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  // `clearAllMocks` keeps an implementation a test set, so a terminal store
+  // one test restored from would open every later test behind its tab.
+  vi.mocked(api.readTerminalStore).mockResolvedValue({
+    version: 1,
+    projects: {},
+  });
+  vi.mocked(api.listTerminals).mockResolvedValue([]);
   // `testSetup.ts` hands every test a fresh store, so nothing needs clearing
   // here and nothing needs putting back.
 });
@@ -1576,9 +1612,8 @@ describe("project settings as a modal (LC-125 … LC-132)", () => {
 
     const confirm = confirmDialog()!;
     expect(confirm).toBeTruthy();
-    // It names the path and repeats the guarantee.
-    expect(confirm.textContent).toContain(project.rootPath);
-    expect(confirm.textContent).toContain("stay on disk, untouched");
+    // It repeats the guarantee (LC-291a 3.9's `remove.body`).
+    expect(confirm.textContent).toContain(REMOVE_COPY.body);
     expect(api.removeProject).not.toHaveBeenCalled();
 
     // `Esc` cancels the confirm and leaves the settings behind it open.
@@ -1779,7 +1814,7 @@ describe("project settings as a modal (LC-125 … LC-132)", () => {
     fireEvent.change(field, { target: { value: "Renamed" } });
     fireEvent.keyDown(field, { key: "Enter" });
 
-    const toast = await screen.findByRole("status");
+    const toast = await toastStack();
     expect(toast.textContent).toContain("Renamed to Renamed");
     // The write is named for the file it lands in, not for a ticket — the
     // disk-state indicator said `ticket.md` for every settings write that
@@ -1817,7 +1852,7 @@ describe("project settings as a modal (LC-125 … LC-132)", () => {
       within(dialog).getByRole("button", { name: "Remove label backend" }),
     );
 
-    const toast = await screen.findByRole("status");
+    const toast = await toastStack();
     // "Removed the definition", not "deleted the label": the slug stays on
     // every ticket carrying it, which is the whole guarantee of this section.
     expect(toast.textContent).toContain("Removed the backend label definition");
@@ -1849,7 +1884,7 @@ describe("project settings as a modal (LC-125 … LC-132)", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Add label" }));
 
-    const toast = await screen.findByRole("status");
+    const toast = await toastStack();
     expect(toast.textContent).toContain("longclaw.yaml is read-only");
     expect(toast.querySelector(".toast.danger")).toBeTruthy();
     // Nothing was ticked onto the draft: the definition did not land.
@@ -1957,7 +1992,7 @@ describe("project settings as a modal (LC-125 … LC-132)", () => {
     const dialog = await screen.findByRole("dialog", {
       name: `Remove \u201C${project.name}\u201D from LongClaw?`,
     });
-    expect(dialog.textContent).toContain("stay on disk, untouched");
+    expect(dialog.textContent).toContain(REMOVE_COPY.body);
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Remove from app" }),
     );
@@ -3093,8 +3128,13 @@ describe("the list and the board agree (V0-14)", () => {
     ).map((element) => element.dataset.ticketKey ?? "");
   }
 
+  // The view segment's, not the project column's Board tab (LC-291a 1.3).
   const toggleTo = (view: "Board" | "List") =>
-    fireEvent.click(screen.getByRole("button", { name: view }));
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "View" })).getByRole("button", {
+        name: view,
+      }),
+    );
 
   /** Renders, waits for the board, and returns the event listener Rust would use. */
   async function open(
@@ -4349,8 +4389,13 @@ describe("the header filter (V0-15)", () => {
     fireEvent.change(field(), { target: { value: query } });
   }
 
+  // The view segment's, not the project column's Board tab (LC-291a 1.3).
   const toggleTo = (view: "Board" | "List") =>
-    fireEvent.click(screen.getByRole("button", { name: view }));
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "View" })).getByRole("button", {
+        name: view,
+      }),
+    );
 
   it("narrows the board to the rows a query matches", async () => {
     await openBoard();
@@ -5235,70 +5280,6 @@ describe("what was open: the restore (LC-279b D8)", () => {
     expect(anyPanel()).toBeNull();
     expect(workspace()).toEqual({ view: "list" });
   });
-
-  it("opens on Board in a release build, whatever terminal tab was remembered (LC-279b 3.1, D9)", async () => {
-    // What a terminals build left behind on the same machine: this project
-    // on a terminal tab, with a shell the host still holds.
-    vi.mocked(api.readTerminalStore).mockResolvedValue({
-      version: 1,
-      projects: {
-        [project.id]: {
-          selected: "t1",
-          terminals: [
-            {
-              id: "t1",
-              name: "dev server",
-              ticket: null,
-              ticketName: null,
-              dead: false,
-              layout: { kind: "pane", id: "t1" },
-            },
-          ],
-        },
-      },
-    });
-    vi.mocked(api.listTerminals).mockResolvedValue([]);
-    await quitWith({ view: "board" });
-    await launch([row("LC-1")]);
-    await settle();
-
-    expect(screen.getByRole("button", { name: "Board", pressed: true }));
-    expect(card("LC-1")).toBeTruthy();
-    // The store is never read, so nothing it remembers can come back.
-    expect(api.readTerminalStore).not.toHaveBeenCalled();
-    expect(api.listTerminals).not.toHaveBeenCalled();
-    expect(screen.queryByText("dev server")).toBeNull();
-    expect(document.querySelector(".terminal-row")).toBeNull();
-  });
-
-  it("never consults the docked ticket in a release build (LC-279b 3.3, D9)", async () => {
-    // A terminals build docked LC-1 beside a terminal and left Board's panel
-    // on the same ticket's record: here the dock does not exist, so Board's
-    // rule alone decides, and the dock's field is left as it was.
-    await quitWith({ openTicketId: "id-LC-1", dockedTicketId: "id-LC-1" });
-    await launch([row("LC-1"), row("LC-2")]);
-
-    const open = await screen.findByRole("complementary", {
-      name: "Ticket LC-1",
-    });
-    await waitFor(() => expect(document.activeElement).toBe(open));
-    expect(document.querySelectorAll(".ticket-panel")).toHaveLength(1);
-    expect(document.querySelector(".has-docked-ticket")).toBeNull();
-    await settle();
-    expect(workspace()).toEqual({
-      openTicketId: "id-LC-1",
-      dockedTicketId: "id-LC-1",
-    });
-  });
-
-  it("leaves a release build's docked field alone, even naming a gone ticket (LC-279b 3.3, D9)", async () => {
-    await quitWith({ dockedTicketId: "id-LC-9" });
-    await launch([row("LC-1")]);
-    await settle();
-
-    expect(anyPanel()).toBeNull();
-    expect(workspace()).toEqual({ dockedTicketId: "id-LC-9" });
-  });
 });
 
 describe("project-scoped workspace restoration (LC-49)", () => {
@@ -5362,7 +5343,7 @@ describe("project-scoped workspace restoration (LC-49)", () => {
     const firstLaunch = render(<App />);
     await screen.findByRole("heading", { name: "Project A" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Project B" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Project B,/ }));
     await screen.findByRole("heading", { name: "Project B" });
 
     firstLaunch.unmount();
@@ -5385,7 +5366,7 @@ describe("project-scoped workspace restoration (LC-49)", () => {
     chooseOrdering("Due");
     fireEvent.change(filter(), { target: { value: "alpha" } });
 
-    fireEvent.click(screen.getByRole("button", { name: "Project B" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Project B,/ }));
     await screen.findByRole("heading", { name: "Project B" });
     expect(
       screen.getByRole("button", { name: "Board", pressed: true }),
@@ -5396,7 +5377,7 @@ describe("project-scoped workspace restoration (LC-49)", () => {
     expect(filter().value).toBe("");
 
     fireEvent.change(filter(), { target: { value: "beta" } });
-    fireEvent.click(screen.getByRole("button", { name: "Project A" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Project A,/ }));
     await screen.findByRole("heading", { name: "Project A" });
 
     expect(
@@ -5413,10 +5394,10 @@ describe("project-scoped workspace restoration (LC-49)", () => {
     fireEvent.click(screen.getByRole("button", { name: "List" }));
     chooseOrdering("Manual");
     fireEvent.change(filter(), { target: { value: "alpha" } });
-    fireEvent.click(screen.getByRole("button", { name: "Project B" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Project B,/ }));
     await screen.findByRole("heading", { name: "Project B" });
     fireEvent.change(filter(), { target: { value: "beta" } });
-    fireEvent.click(screen.getByRole("button", { name: "Project A" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Project A,/ }));
     await screen.findByRole("heading", { name: "Project A" });
 
     firstLaunch.unmount();
@@ -5431,7 +5412,7 @@ describe("project-scoped workspace restoration (LC-49)", () => {
     await screen.findByRole("button", { name: "Order: Manual" });
     expect(filter().value).toBe("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: "Project B" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Project B,/ }));
     await screen.findByRole("heading", { name: "Project B" });
     expect(
       screen.getByRole("button", { name: "Board", pressed: true }),
@@ -5489,267 +5470,6 @@ describe("project-scoped workspace restoration (LC-49)", () => {
     expect(api.openProject).not.toHaveBeenCalledWith(
       "project-that-was-removed",
     );
-  });
-});
-
-describe("the side panel against its spec (Step 16a)", () => {
-  const reachable = {
-    id: "project-a",
-    name: "Reachable Project",
-    rootPath: "/tmp/LongClaw A",
-    key: "LA",
-    theme: "plum",
-    starred: true,
-    reachable: true,
-    order: 0,
-    labels: {},
-    properties: NO_PROPERTIES,
-  };
-
-  const unreachable = {
-    id: "project-b",
-    name: "Moved Project",
-    rootPath: "/tmp/LongClaw B",
-    key: "LB",
-    theme: "clay",
-    starred: false,
-    reachable: false,
-    order: 1,
-    labels: {},
-    properties: NO_PROPERTIES,
-  };
-
-  /**
-   * A starred project appears in both sections, so every assertion here is
-   * scoped to Local — which lists every project exactly once.
-   */
-  function localSection() {
-    return [...document.querySelectorAll<HTMLElement>(".project-section")].find(
-      (section) => section.querySelector("h2")?.textContent === "Local",
-    )!;
-  }
-
-  async function renderPanel() {
-    vi.mocked(api.listProjects).mockResolvedValue([reachable, unreachable]);
-    render(<App />);
-    await screen.findAllByText("Reachable Project");
-  }
-
-  it("scopes each theme dot to that project's own preset", async () => {
-    await renderPanel();
-
-    // The accent blocks are compound — `[data-theme][data-lc-theme]`
-    // (`design-tokens.css:294+`) — so a dot needs **both** axes or it matches no
-    // block and silently inherits the active project's accent, which looks
-    // exactly like working until two projects differ. Asserting `data-lc-theme`
-    // alone would pass on the broken version, so this asserts the pair.
-    const dots = [
-      ...localSection().querySelectorAll<HTMLElement>(".theme-dot"),
-    ];
-    expect(dots.map((dot) => dot.dataset.lcTheme)).toEqual(["plum"]);
-    for (const dot of dots) {
-      expect(dot.dataset.theme).toBe(document.documentElement.dataset.theme);
-      expect(dot.dataset.theme).toBeTruthy();
-    }
-  });
-
-  it("marks an unreachable project without hiding or disabling it", async () => {
-    await renderPanel();
-
-    // The row keeps its place and stays clickable (`screen-specs.md:74-76`):
-    // relocating a project starts by opening it.
-    const link = [
-      ...localSection().querySelectorAll<HTMLElement>(".project-link"),
-    ].find((element) => element.textContent?.includes("Moved Project"))!;
-    expect(link.className).toContain("unreachable");
-    expect(link.hasAttribute("disabled")).toBe(false);
-
-    // Marked in words as well as by the glyph, and it never wears a theme dot:
-    // a folder that cannot be read cannot vouch for its own preset.
-    expect(link.querySelector(".theme-dot")).toBeNull();
-    // Real text rather than an `aria-label` on a bare span, which is not
-    // reliably exposed: the row's accessible name has to say the word.
-    expect(link.textContent).toContain("Unreachable");
-    expect(
-      link.querySelector(".project-warn")?.getAttribute("aria-hidden"),
-    ).toBe("true");
-
-    // Clicking it selects it and lands on the recovery panel, and it does try
-    // the folder on the way: the flag is the last read's answer rather than a
-    // property of the project, so opening it is how a folder that came back is
-    // noticed (LC-141).
-    vi.mocked(api.openProject).mockRejectedValue({
-      code: "project_unavailable",
-      message: "The selected project folder is no longer available",
-      recoverable: true,
-    });
-    fireEvent.click(link);
-    expect(await screen.findByText("Folder not found")).toBeDefined();
-    expect(api.openProject).toHaveBeenCalledWith(unreachable.id);
-  });
-
-  /**
-   * The star is a mark rather than a toggle since LC-208 — starring moved into
-   * the row's own `⋮` menu, where it can be named for what it does — so what
-   * the row owes is the same persistence in a different shape: a starred row
-   * shows the mark whether or not the pointer is on it, and an unstarred one
-   * shows nothing rather than a hollow `☆` waiting to be pressed.
-   */
-  it("keeps a starred project's star visible when the row is not hovered", async () => {
-    await renderPanel();
-
-    const link = (name: string) =>
-      [...localSection().querySelectorAll<HTMLElement>(".project-link")].find(
-        (element) => element.textContent?.includes(name),
-      )!;
-
-    expect(link("Reachable Project").querySelector(".star-mark")).toBeTruthy();
-    // Said in words too: the mark is a glyph, and a glyph is never the only
-    // channel.
-    expect(link("Reachable Project").textContent).toContain("Starred");
-    expect(link("Moved Project").querySelector(".star-mark")).toBeNull();
-  });
-
-  /**
-   * The `⋮` the ticket asks for, on every row of both sections (LC-208). It is
-   * a sibling of the row rather than a child, so the row's accessible name is
-   * still the project's name and nothing else.
-   */
-  it("gives every project row a menu that does not rename it", async () => {
-    await renderPanel();
-
-    const menu = within(localSection()).getByRole("button", {
-      name: "Reachable Project menu",
-    });
-    expect(menu.getAttribute("aria-haspopup")).toBe("menu");
-    expect(menu.getAttribute("aria-expanded")).toBe("false");
-    // The row still announces itself as the project and nothing else — no
-    // trace of the button beside it, which is what nesting the `⋮` inside it
-    // would have cost.
-    const row = [
-      ...localSection().querySelectorAll<HTMLElement>(".project-link"),
-    ].find((element) => element.textContent?.includes("Reachable Project"))!;
-    expect(row.textContent).not.toContain("menu");
-
-    fireEvent.click(menu);
-
-    expect(menu.getAttribute("aria-expanded")).toBe("true");
-    const popover = screen.getByRole("menu", { name: "Project menu" });
-    expect(
-      within(popover).getByRole("menuitem", { name: /Unstar project/ }),
-    ).toBeTruthy();
-  });
-
-  /**
-   * The `⋮` is a toggle, as the gear is.
-   *
-   * Click-away runs on `mousedown` and excludes the anchor (`popover.ts`), so a
-   * `⋮` whose handler only ever *opened* could not be closed by pressing it
-   * again: the dismissal never fired, and the handler re-set the state it was
-   * already in. `SettingsMenu.test.tsx` asserts the toggle against a harness
-   * that implements one, so only the shell can see this.
-   */
-  it("closes the row's menu when its own ⋮ is pressed a second time", async () => {
-    await renderPanel();
-
-    const kebab = within(localSection()).getByRole("button", {
-      name: "Reachable Project menu",
-    });
-    const press = () => {
-      fireEvent.mouseDown(kebab);
-      fireEvent.mouseUp(kebab);
-      fireEvent.click(kebab);
-    };
-
-    press();
-    expect(screen.getByRole("menu", { name: "Project menu" })).toBeTruthy();
-
-    press();
-    expect(screen.queryByRole("menu", { name: "Project menu" })).toBeNull();
-    expect(kebab.getAttribute("aria-expanded")).toBe("false");
-  });
-
-  /**
-   * The theme rows deliberately leave the menu up — trying presets against the
-   * board behind it is the whole reason they are in a menu — so the menu has
-   * to read the project as the store holds it *now*, not as it was when the
-   * `⋮` was pressed. Against a snapshot the check stays on the preset you just
-   * replaced, and the row that restyles a project without opening it is the
-   * one surface with no other way to see that the write took.
-   */
-  it("keeps the open menu reading the project its own writes changed", async () => {
-    await renderPanel();
-    vi.mocked(api.updateProjectTheme).mockResolvedValue({
-      ...reachable,
-      theme: "clay",
-    });
-
-    fireEvent.click(
-      within(localSection()).getByRole("button", {
-        name: "Reachable Project menu",
-      }),
-    );
-    fireEvent.click(
-      within(screen.getByRole("menu", { name: "Project menu" })).getByRole(
-        "menuitem",
-        { name: /Theme/ },
-      ),
-    );
-    const preset = (name: string) =>
-      within(screen.getByRole("menu", { name: "Theme" })).getByRole(
-        "menuitemradio",
-        { name },
-      );
-    // `reachable` is a plum project, so the check starts there.
-    expect(preset("Plum").getAttribute("aria-checked")).toBe("true");
-
-    fireEvent.click(preset("Clay"));
-
-    await waitFor(() =>
-      expect(api.updateProjectTheme).toHaveBeenCalledWith(reachable.id, "clay"),
-    );
-    // Still up, with the check where the write put it.
-    await waitFor(() =>
-      expect(preset("Clay").getAttribute("aria-checked")).toBe("true"),
-    );
-    expect(preset("Plum").getAttribute("aria-checked")).toBe("false");
-  });
-
-  /**
-   * Removing a project that is **not** the open one is a change to the sidebar
-   * and nothing else (LC-208). The removal path was written when settings was
-   * the only place that offered it, so it closed settings and sent focus to
-   * the welcome screen's first button — neither of which is on screen when the
-   * board of a different project is still up, which left focus on `<body>`.
-   */
-  it("removing another project from its ⋮ leaves the open board alone", async () => {
-    await renderPanel();
-    vi.mocked(api.removeProject).mockResolvedValue(undefined);
-    // `unreachable` ("Moved Project") is not the project the shell opened.
-    fireEvent.click(
-      within(localSection()).getByRole("button", {
-        name: "Moved Project menu",
-      }),
-    );
-    fireEvent.click(screen.getByRole("menuitem", { name: /Remove from app/ }));
-    fireEvent.click(
-      within(
-        await screen.findByRole("dialog", { name: /Moved Project/ }),
-      ).getByRole("button", { name: "Remove from app" }),
-    );
-
-    await waitFor(() =>
-      expect(api.removeProject).toHaveBeenCalledWith(unreachable.id),
-    );
-    // The row is gone and the one that was open is still listed.
-    await waitFor(() =>
-      expect(within(localSection()).queryByText("Moved Project")).toBeNull(),
-    );
-    expect(within(localSection()).getByText("Reachable Project")).toBeTruthy();
-    // No welcome screen: there is still a project open behind all this.
-    expect(document.querySelector(".welcome-actions")).toBeNull();
-    // And focus is somewhere a keyboard can carry on from.
-    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
   });
 });
 
@@ -5875,8 +5595,9 @@ describe("the app shell against its spec (LC-71, LC-72, LC-73)", () => {
           "true",
         );
       }
-      expect(screen.getByRole("button", { name: "Board" })).toBe(segment()[0]);
-      expect(screen.getByRole("button", { name: "List" })).toBe(segment()[1]);
+      const view = within(screen.getByRole("group", { name: "View" }));
+      expect(view.getByRole("button", { name: "Board" })).toBe(segment()[0]);
+      expect(view.getByRole("button", { name: "List" })).toBe(segment()[1]);
     });
 
     it("says which view you are standing in with `aria-pressed`", async () => {
@@ -5935,129 +5656,38 @@ describe("the app shell against its spec (LC-71, LC-72, LC-73)", () => {
   });
 
   /**
-   * These pin the sidebar the spec now draws, not a fallback.
-   *
-   * LC-73's founder decision put the pair *above* the sections, because
-   * `.project-nav` had no `overflow-y` and at the foot of a long list the two
-   * controls left the window. LC-239w moves them back to the foot and pays the
-   * price that decision named: the nav scrolls, and `.side-panel-footer` is
-   * `margin-top: auto` — a pin rather than a place in the flow — so the pair is
-   * at the same height with 25 projects as with 5. The ordering test below is
-   * that trade written down; without the `overflow-y`, LC-73 recurs.
-   *
-   * What they also guard is the *hierarchy*, which is the whole reason this
-   * position is not the one D-0B flagged. Two controls of equal weight is the
-   * regression; a `secondary` CTA over a quiet `ghost` is not.
+   * Adding a project from the rail's + (LC-291a 1.2), which replaced the side
+   * panel's footer pair. `Welcome` renders only with no project open, so with
+   * one open the + is the only way to add a second.
    */
-  describe("sidebar project actions", () => {
-    it("puts the identity block first, the list next, and the pair at the foot", async () => {
-      await openBoard();
-
-      const panel = document.querySelector(".side-panel")!;
-      const kinds = [...panel.children]
-        .map((child) =>
-          child.classList.contains("project-identity")
-            ? "identity"
-            : child.classList.contains("project-nav")
-              ? "nav"
-              : child.classList.contains("side-panel-footer")
-                ? "footer"
-                : "other",
-        )
-        .filter((kind) => kind !== "other");
-      expect(kinds).toEqual(["identity", "nav", "footer"]);
-
-      // The pair is *in* the footer, and the footer is the last child — which
-      // is what `margin-top: auto` needs to pin it.
-      const footer = panel.querySelector(".side-panel-footer")!;
-      expect(footer.querySelector(".project-actions")).toBeTruthy();
-      expect(panel.lastElementChild).toBe(footer);
-
-      // That the list *scrolls* — the rule that makes this pin safe — is not
-      // asked here. jsdom loads no stylesheet, so `getComputedStyle` would
-      // answer about a page with no CSS and pass whatever happened to be
-      // there. `probe:header` asks it in WebKit, where it is computed.
-    });
-
-    /**
-     * The form is the panel's body while it is open: it is ~520px tall and the
-     * panel has 560px of content at the window's 620px `minHeight`, so under
-     * the pair it does not fit (LC-239w). The list goes with it, and so does
-     * the pair — which is what stops `Create project` being on screen twice,
-     * once as the form's filled submit and once as the toggle below it.
-     */
-    it("gives the create form the panel, and takes the list and the pair away", async () => {
-      await openBoard();
-
-      const panel = document.querySelector(".side-panel")!;
-      expect(panel.className).not.toContain("creating");
-
-      fireEvent.click(screen.getByText("Create project"));
-      await screen.findByText("Choose folder");
-
-      expect(panel.className).toContain("creating");
-      expect(
-        panel.querySelector(".create-region form.quick-create"),
-      ).toBeTruthy();
-      // Not inside the pair's section, which is where it used to render.
-      expect(panel.querySelector(".project-actions form")).toBeNull();
-      // Both are hidden by one rule keyed off `creating`, asserted above.
-      // Whether that rule actually hides them is a computed style, which
-      // `probe:header` asks in WebKit for the same reason as the line above.
-
-      // The way out, now that the toggle that opened it is behind it.
-      const cancel = within(
-        panel.querySelector<HTMLElement>(".create-region")!,
-      ).getByRole("button", { name: "Cancel" });
-      fireEvent.click(cancel);
-      expect(panel.className).not.toContain("creating");
-    });
-
-    it("leads with a secondary create CTA over a quieter ghost, never two of equal weight", async () => {
-      await openBoard();
-
-      const buttons = [
-        ...document.querySelectorAll<HTMLButtonElement>(
-          ".project-actions > button",
-        ),
-      ];
-      expect(buttons.map((button) => button.textContent)).toEqual([
-        "Create project",
-        "Open folder",
-      ]);
-      const [create, open] = buttons;
-      expect(create.className).toContain("secondary");
-      expect(open.className).toContain("ghost");
-      // The one filled accent on screen stays `New ticket` (`components.md:51`).
-      for (const button of buttons) {
-        expect(button.className).not.toContain("primary");
-      }
-    });
+  describe("adding a project from the rail's +", () => {
+    /** Picks a row of the + tile's menu. */
+    function addMenu(row: "Create Project" | "Open Folder") {
+      fireEvent.click(screen.getByRole("button", { name: "Add a project" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: row }));
+    }
 
     it("still opens a folder and still opens the create form", async () => {
-      // `Welcome` renders only with no project open (`App.tsx:1102`), so with
-      // one open these are the only way to add a second. Restyling them must
-      // not disarm them.
       vi.mocked(api.chooseOpenFolder).mockResolvedValue(null);
       await openBoard();
 
-      fireEvent.click(screen.getByText("Open folder"));
+      addMenu("Open Folder");
       expect(api.chooseOpenFolder).toHaveBeenCalled();
 
-      fireEvent.click(screen.getByText("Create project"));
+      addMenu("Create Project");
       expect(await screen.findByText("Choose folder")).toBeTruthy();
     });
 
     it("falls through to its own create form when the folder is a plain one (LC-170)", async () => {
-      // The sidebar runs the create flow the other way round — form first,
-      // folder at submit — so `Open folder` cannot hand a plain folder to
+      // The + runs the create flow the other way round — form first, folder
+      // at submit — so `Open Folder` cannot hand a plain folder to
       // `Welcome`'s second step. It hands it to this panel instead, which is
       // the same form, and the submit stops promising a picker that has
       // already run.
       vi.mocked(api.chooseOpenFolder).mockResolvedValue("/Users/dev/my-app");
       await openBoard();
 
-      fireEvent.click(screen.getByText("Open folder"));
+      addMenu("Open Folder");
 
       const form = await waitFor(() => {
         const found =
@@ -6065,7 +5695,6 @@ describe("the app shell against its spec (LC-71, LC-72, LC-73)", () => {
         if (!found) throw new Error("quick create should be open");
         return found;
       });
-      // The submit, not the sidebar button of the same name above it.
       const submit = within(form).getByRole("button", {
         name: "Create project",
       });
@@ -6119,7 +5748,7 @@ describe("the app shell against its spec (LC-71, LC-72, LC-73)", () => {
       });
       await openBoard();
 
-      fireEvent.click(screen.getByText("Create project"));
+      addMenu("Create Project");
       fireEvent.click(await screen.findByText("Choose folder"));
 
       await waitFor(() =>
@@ -6311,8 +5940,7 @@ describe("a project folder that cannot be reached (LC-139 … LC-145)", () => {
     const dialog = await screen.findByRole("dialog", {
       name: `Remove “${project.name}” from LongClaw?`,
     });
-    expect(dialog.textContent).toContain(project.rootPath);
-    expect(dialog.textContent).toContain("stay on disk, untouched");
+    expect(dialog.textContent).toContain(REMOVE_COPY.body);
     expect(api.removeProject).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -6396,8 +6024,13 @@ describe("a project with no tickets (LC-86 … LC-89)", () => {
   const guide = () =>
     document.querySelector<HTMLElement>(".guide-card") ?? undefined;
 
+  // The view segment's, not the project column's Board tab (LC-291a 1.3).
   const toggleTo = (view: "Board" | "List") =>
-    fireEvent.click(screen.getByRole("button", { name: view }));
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "View" })).getByRole("button", {
+        name: view,
+      }),
+    );
 
   it("must-pass: keeps the board mounted and puts the guide in Todo (LC-86)", async () => {
     await openEmpty();
@@ -6740,10 +6373,9 @@ describe("a project switch under an open editor (LC-188)", () => {
     await screen.findByRole("button", { name: "Board", pressed: true });
   }
 
+  /** The project's rail tile (LC-291a 1.1). */
   function projectLink(name: string) {
-    return [...document.querySelectorAll<HTMLElement>(".project-link")].find(
-      (link) => link.textContent?.includes(name),
-    )!;
+    return screen.getByRole("button", { name: new RegExp(`^${name},`) });
   }
 
   /** Quick create with a title in it, over whatever board is up. */
@@ -7251,18 +6883,6 @@ describe("switching project by chord (LC-230)", () => {
     },
   );
 
-  function section(title: string) {
-    return [...document.querySelectorAll<HTMLElement>(".project-section")].find(
-      (element) => element.querySelector("h2")?.textContent === title,
-    )!;
-  }
-
-  function badges(title: string) {
-    return [
-      ...section(title).querySelectorAll<HTMLElement>(".project-number"),
-    ].map((badge) => badge.textContent);
-  }
-
   /** One ticket, on the first project only, so a panel can be opened on it. */
   const onlyOnTheFirst: IndexedTicket[] = [
     {
@@ -7491,99 +7111,10 @@ describe("switching project by chord (LC-230)", () => {
 
     expect(api.openProject).not.toHaveBeenCalled();
   });
-
-  it("badges the first nine Local rows, and the tenth not at all", async () => {
-    await openRegistry();
-
-    expect(badges("Local")).toEqual([
-      "⌘1",
-      "⌘2",
-      "⌘3",
-      "⌘4",
-      "⌘5",
-      "⌘6",
-      "⌘7",
-      "⌘8",
-      "⌘9",
-    ]);
-  });
-
-  /**
-   * A Starred row is the same project pinned to the top, not a second one, so
-   * it shows the same key rather than none. Project 03 is third in Local and
-   * is the starred one, so `⌘3` is what has to appear in both places — the
-   * number is looked up by project rather than counted per section, which is
-   * why the Starred row cannot say `⌘1` for being first in its own list.
-   */
-  it("shows a starred project the same badge in both sections", async () => {
-    await openRegistry();
-
-    expect(badges("Starred")).toEqual(["⌘3"]);
-    expect(badges("Local")[2]).toBe("⌘3");
-
-    // The star is said in words on the row, so the Starred copy answers to
-    // that name — and it claims the same key as its Local row.
-    expect(
-      within(section("Starred"))
-        .getByRole("button", { name: "Project 03Starred" })
-        .getAttribute("aria-keyshortcuts"),
-    ).toContain("Meta+3");
-  });
-
-  /**
-   * Beside the dot, before the name (LC-230's UX round). At the row's end the
-   * badge sat behind the one element whose width is not fixed, so where it
-   * landed depended on the project's name.
-   */
-  it("draws the badge between the dot and the name", async () => {
-    await openRegistry();
-
-    const row = within(section("Local")).getByRole("button", {
-      name: "Project 01",
-    });
-    const order = [...row.children].map((child) => child.className);
-
-    expect(order[0]).toContain("theme-dot");
-    expect(order[1]).toContain("project-number");
-    expect(row.children[2].tagName).toBe("STRONG");
-  });
-
-  /**
-   * The badge is decoration and `aria-keyshortcuts` is what announces the key
-   * (`GuideCard.tsx`, LC-71). A glyph inside the row's own button leaking into
-   * its accessible name is LC-208, and the row would announce itself twice.
-   *
-   * The reorder keys are announced in the same attribute and for the same
-   * reason: they have no glyph and no menu row, so a row that did not say them
-   * would be one whose only reorder is to press `⌥↓` and watch (LC-260j).
-   */
-  it("announces the key without putting the badge in the row's name", async () => {
-    await openRegistry();
-
-    const row = within(section("Local")).getByRole("button", {
-      name: "Project 01",
-    });
-
-    expect(row.getAttribute("aria-keyshortcuts")).toBe(
-      "Meta+1 Alt+ArrowUp Alt+ArrowDown",
-    );
-    expect(
-      row.querySelector(".project-number")?.getAttribute("aria-hidden"),
-    ).toBe("true");
-    // The tenth row claims no key at all, and shows none — but it is still a
-    // row that can be moved, and still says so.
-    const tenth = within(section("Local")).getByRole("button", {
-      name: "Project 10",
-    });
-    expect(tenth.getAttribute("aria-keyshortcuts")).toBe(
-      "Alt+ArrowUp Alt+ArrowDown",
-    );
-    expect(tenth.querySelector(".project-number")).toBeNull();
-  });
 });
 
 /**
- * The sidebar is in registration order (LC-259y).
+ * The rail is in registration order (LC-259y).
  *
  * `⌘1`–`⌘9` is a row's *position* in Local, so anything that moves a row takes
  * somebody's shortcut with it. The list used to be sorted by name in two
@@ -7592,7 +7123,7 @@ describe("switching project by chord (LC-230)", () => {
  * every project after it, and so did renaming `Work` to `Acme`. The registry's
  * `order` is the one authority now, and nothing here sorts by name.
  */
-describe("the sidebar's order (LC-259y)", () => {
+describe("the rail's order (LC-259y)", () => {
   /**
    * Registered `Zebra`, `apple`, `Admin`: an order neither comparator this
    * replaced could produce. Byte order puts every capital before every
@@ -7617,20 +7148,13 @@ describe("the sidebar's order (LC-259y)", () => {
     properties: NO_PROPERTIES,
   }));
 
-  function section(title: string) {
-    return [...document.querySelectorAll<HTMLElement>(".project-section")].find(
-      (element) => element.querySelector("h2")?.textContent === title,
-    )!;
-  }
-
-  /** Each Local row as the sidebar draws it: its number, then its name. */
-  function rows() {
+  /** Each tile as the rail names it: the project, then its chord. */
+  function rows(): string[] {
     return [
-      ...section("Local").querySelectorAll<HTMLElement>(".project-row"),
-    ].map((row) => [
-      row.querySelector(".project-number")?.textContent ?? "",
-      row.querySelector("strong")?.textContent ?? "",
-    ]);
+      ...document.querySelectorAll<HTMLElement>(
+        ".rail-item[data-project-id] .rail-tile",
+      ),
+    ].map((tile) => tile.getAttribute("aria-label") ?? "");
   }
 
   async function openRegistry() {
@@ -7652,11 +7176,7 @@ describe("the sidebar's order (LC-259y)", () => {
   it("draws the registry in registration order, however the names sort", async () => {
     await openRegistry();
 
-    expect(rows()).toEqual([
-      ["⌘1", "Zebra"],
-      ["⌘2", "apple"],
-      ["⌘3", "Admin"],
-    ]);
+    expect(rows()).toEqual(["Zebra, ⌘1", "apple, ⌘2", "Admin, ⌘3"]);
 
     vi.mocked(api.openProject).mockClear();
     fireEvent.keyDown(document, { key: "3", metaKey: true });
@@ -7697,9 +7217,9 @@ describe("the sidebar's order (LC-259y)", () => {
     );
     await waitFor(() =>
       expect(rows()).toEqual([
-        ["⌘1", "zzz renamed last of all"],
-        ["⌘2", "apple"],
-        ["⌘3", "Admin"],
+        "zzz renamed last of all, ⌘1",
+        "apple, ⌘2",
+        "Admin, ⌘3",
       ]),
     );
     expect(api.listProjects).toHaveBeenCalledTimes(1);
@@ -7729,53 +7249,14 @@ describe("the sidebar's order (LC-259y)", () => {
     useLongClawStore.getState().markProjectReachable("apple", false);
 
     await waitFor(() =>
-      expect(rows()).toEqual([
-        ["⌘1", "Zebra"],
-        ["⌘2", "apple"],
-        ["⌘3", "Admin"],
-      ]),
+      expect(rows()).toEqual(["Zebra, ⌘1", "apple, unreachable", "Admin, ⌘3"]),
     );
-    // The row answers to the word the unreachable state puts on it, and still
-    // claims the key it had.
+    // The tile says it is unreachable, and still claims the key it had.
     expect(
-      within(section("Local"))
-        .getByRole("button", { name: "Unreachableapple" })
-        .getAttribute("aria-keyshortcuts"),
+      document
+        .querySelector('.rail-item[data-project-id="apple"] .rail-tile')
+        ?.getAttribute("aria-keyshortcuts"),
     ).toContain("Meta+2");
-  });
-
-  /**
-   * A Starred row is the same row pinned to the top rather than a second list,
-   * and that has to stay true of a list whose order is now a stored fact: the
-   * star is not a place.
-   */
-  it("stars a project without moving its Local row or changing its number", async () => {
-    await openRegistry();
-    vi.mocked(api.setProjectStarred).mockResolvedValue({
-      ...registry[2],
-      starred: true,
-    });
-
-    fireEvent.click(
-      within(section("Local")).getByRole("button", { name: "Admin menu" }),
-    );
-    fireEvent.click(screen.getByRole("menuitem", { name: "Star project" }));
-
-    await waitFor(() =>
-      expect(api.setProjectStarred).toHaveBeenCalledWith("admin", true),
-    );
-    await waitFor(() =>
-      expect(
-        [...section("Starred").querySelectorAll("strong")].map(
-          (name) => name.textContent,
-        ),
-      ).toEqual(["Admin"]),
-    );
-    expect(rows()).toEqual([
-      ["⌘1", "Zebra"],
-      ["⌘2", "apple"],
-      ["⌘3", "Admin"],
-    ]);
   });
 });
 
@@ -7787,12 +7268,8 @@ describe("the sidebar's order (LC-259y)", () => {
  * makes it `⌘1` and every row it passed moves down one. The badge and the chord
  * read one map built from the order, so they follow together or not at all.
  */
-describe("reordering the sidebar by hand (LC-260j)", () => {
-  /**
-   * Ten projects, two of them starred — a Starred section with more than one
-   * row is the only one a drag inside it means anything in, and the tenth row
-   * is what makes crossing the ninth place reachable.
-   */
+describe("reordering the rail by hand (LC-260j; the rail since LC-291a 8.3)", () => {
+  /** Ten projects: the tenth is what makes crossing the ninth place reachable. */
   const registry: ProjectReference[] = Array.from(
     { length: 10 },
     (_, index) => {
@@ -7803,7 +7280,7 @@ describe("reordering the sidebar by hand (LC-260j)", () => {
         rootPath: `/tmp/LongClaw ${ordinal}`,
         key: `L${ordinal}`,
         theme: "plum",
-        starred: ordinal === "02" || ordinal === "05",
+        starred: false,
         reachable: true,
         order: index,
         labels: {},
@@ -7820,50 +7297,27 @@ describe("reordering the sidebar by hand (LC-260j)", () => {
     }));
   }
 
-  function section(title: string) {
-    return [...document.querySelectorAll<HTMLElement>(".project-section")].find(
-      (element) => element.querySelector("h2")?.textContent === title,
-    )!;
-  }
-
-  /** Each row of a section as it reads: its badge, then its name. */
-  function rows(title: string) {
+  /** Each tile's accessible name, in rail order: its name, then its chord. */
+  function tiles(): string[] {
     return [
-      ...section(title).querySelectorAll<HTMLElement>(".project-row"),
-    ].map((row) => [
-      row.querySelector(".project-number")?.textContent ?? "",
-      row.querySelector("strong")?.textContent ?? "",
-    ]);
+      ...document.querySelectorAll<HTMLElement>(
+        ".rail-item[data-project-id] .rail-tile",
+      ),
+    ].map((tile) => tile.getAttribute("aria-label") ?? "");
   }
 
-  function row(title: string, id: string) {
-    return section(title).querySelector<HTMLElement>(
-      `.project-row[data-project-id="${id}"]`,
+  function tile(id: string): HTMLElement {
+    return document.querySelector<HTMLElement>(
+      `.rail-item[data-project-id="${id}"] .rail-tile`,
     )!;
   }
 
-  /**
-   * A drag from one row onto an edge of another. jsdom lays nothing out and has
-   * no `DragEvent`, so the target's box and the pointer are both stated — the
-   * same shape the checklist's drag tests use.
-   */
-  function dragOnto(
-    title: string,
-    from: string,
-    onto: string,
-    edge: "above" | "below",
-  ) {
-    const target = row(title, onto);
-    target.getBoundingClientRect = () =>
-      ({ top: 0, bottom: 28, height: 28 }) as DOMRect;
-    fireEvent.dragStart(row(title, from));
-    for (const type of ["dragOver", "drop"] as const) {
-      const event = createEvent[type](target);
-      Object.defineProperty(event, "clientY", {
-        value: edge === "below" ? 20 : 5,
-      });
-      fireEvent(target, event);
-    }
+  /** `⌥↑` or `⌥↓` on a tile: the rail's keyboard move. */
+  function move(id: string, direction: "up" | "down") {
+    fireEvent.keyDown(tile(id), {
+      key: direction === "up" ? "ArrowUp" : "ArrowDown",
+      altKey: true,
+    });
   }
 
   async function openRegistry() {
@@ -7881,215 +7335,49 @@ describe("reordering the sidebar by hand (LC-260j)", () => {
     await screen.findByRole("button", { name: "Board", pressed: true });
   }
 
-  it("lands the row in the gap it was let go in, and renumbers what it passed", async () => {
+  it("names no neighbour at the top of the rail, because there is none", async () => {
     await openRegistry();
     vi.mocked(api.moveProjectAfter).mockResolvedValue(
       placed([
         "project-02",
-        "project-03",
-        "project-01",
-        ...registry.slice(3).map((project) => project.id),
-      ]),
-    );
-
-    dragOnto("Local", "project-01", "project-03", "below");
-
-    // Before the write has come back: the sidebar is showing the human's order,
-    // and the numbers moved with it rather than after it.
-    expect(rows("Local").slice(0, 3)).toEqual([
-      ["⌘1", "Project 02"],
-      ["⌘2", "Project 03"],
-      ["⌘3", "Project 01"],
-    ]);
-    await waitFor(() =>
-      expect(api.moveProjectAfter).toHaveBeenCalledWith(
-        "project-01",
-        "project-03",
-      ),
-    );
-
-    // The badge and the chord read one map, so the number a row advertises is
-    // the number that opens it — which is the whole point of the gesture and
-    // the half a test of the drawn order would not catch.
-    vi.mocked(api.openProject).mockClear();
-    fireEvent.keyDown(document, { key: "3", metaKey: true });
-    expect(api.openProject).toHaveBeenCalledWith("project-01");
-  });
-
-  it("names no neighbour at the top of the list, because there is none", async () => {
-    await openRegistry();
-    vi.mocked(api.moveProjectAfter).mockResolvedValue(
-      placed([
-        "project-04",
         ...registry
           .map((project) => project.id)
-          .filter((id) => id !== "project-04"),
+          .filter((id) => id !== "project-02"),
       ]),
     );
 
-    dragOnto("Local", "project-04", "project-01", "above");
+    move("project-02", "up");
 
     await waitFor(() =>
-      expect(api.moveProjectAfter).toHaveBeenCalledWith("project-04", null),
+      expect(api.moveProjectAfter).toHaveBeenCalledWith("project-02", null),
     );
-    expect(rows("Local")[0]).toEqual(["⌘1", "Project 04"]);
+    expect(tiles().slice(0, 2)).toEqual(["Project 02, ⌘1", "Project 01, ⌘2"]);
   });
 
   /**
-   * Nine chords and ten projects, so a row dropped last loses its badge and the
-   * row it passed gains one. Both are correct and both have to be visible as
+   * Nine chords and ten projects, so a tile moved last loses its chord and the
+   * tile it passed gains one. Both are correct and both have to be visible as
    * they happen — the toast is the only thing that says it out loud.
    */
-  it("says so when a row crosses the ninth place in either direction", async () => {
+  it("says so when a tile crosses the ninth place", async () => {
     await openRegistry();
-    const last = [
-      ...registry
-        .map((project) => project.id)
-        .filter((id) => id !== "project-01"),
-      "project-01",
-    ];
-    vi.mocked(api.moveProjectAfter).mockResolvedValue(placed(last));
+    vi.mocked(api.moveProjectAfter).mockResolvedValue(
+      placed([
+        ...registry
+          .map((project) => project.id)
+          .filter((id) => id !== "project-09"),
+        "project-09",
+      ]),
+    );
 
-    dragOnto("Local", "project-01", "project-10", "below");
+    move("project-09", "down");
 
-    expect(rows("Local").at(-1)).toEqual(["", "Project 01"]);
-    // The row that was tenth is ninth now, and says so.
-    expect(rows("Local").at(-2)).toEqual(["⌘9", "Project 10"]);
-    const toast = await screen.findByRole("status");
-    expect(toast.textContent).toContain("Moved Project 01 to 10 of 10");
+    expect(tiles().slice(-2)).toEqual(["Project 10, ⌘9", "Project 09"]);
+    const toast = await toastStack();
+    expect(toast.textContent).toContain("Moved Project 09 to 10 of 10");
     expect(toast.textContent).toContain("no shortcut");
   });
 
-  /**
-   * Starred draws the same rows pinned to the top, so a drop inside it is a
-   * statement about the starred rows — and the place it decides is a place in
-   * Local, because that is where the number comes from.
-   */
-  it("places a row dropped inside Starred under its new starred neighbour", async () => {
-    await openRegistry();
-    vi.mocked(api.moveProjectAfter).mockResolvedValue(
-      placed([
-        "project-01",
-        "project-03",
-        "project-04",
-        "project-05",
-        "project-02",
-        ...registry.slice(5).map((project) => project.id),
-      ]),
-    );
-
-    dragOnto("Starred", "project-02", "project-05", "below");
-
-    await waitFor(() =>
-      expect(api.moveProjectAfter).toHaveBeenCalledWith(
-        "project-02",
-        "project-05",
-      ),
-    );
-    // Starred reads in the order it was left in, and Local holds the row
-    // immediately under the starred row it was dropped under — not at the end
-    // of the list, and not above the unstarred rows it was already below.
-    expect(rows("Starred").map(([, name]) => name)).toEqual([
-      "Project 05",
-      "Project 02",
-    ]);
-    expect(
-      rows("Local")
-        .map(([, name]) => name)
-        .slice(0, 5),
-    ).toEqual([
-      "Project 01",
-      "Project 03",
-      "Project 04",
-      "Project 05",
-      "Project 02",
-    ]);
-  });
-
-  /**
-   * The gaps touching the row are its own place. In Starred they are the case
-   * to get wrong: `Project 05` let go under `Project 02` reads as where it
-   * already is, and honouring it as "immediately after Project 02" would lift
-   * it over two unstarred rows and renumber them.
-   */
-  it("writes nothing when a row is let go where it already stood", async () => {
-    await openRegistry();
-
-    dragOnto("Starred", "project-05", "project-02", "below");
-    dragOnto("Local", "project-03", "project-03", "above");
-
-    expect(api.moveProjectAfter).not.toHaveBeenCalled();
-  });
-
-  /** `⌥↑` / `⌥↓` on the focused row — the keyboard's whole path to the gesture. */
-  it("moves the focused row with `⌥↓` and leaves focus on it", async () => {
-    await openRegistry();
-    vi.mocked(api.moveProjectAfter).mockResolvedValue(
-      placed([
-        "project-02",
-        "project-01",
-        ...registry.slice(2).map((project) => project.id),
-      ]),
-    );
-
-    const link = within(section("Local")).getByRole("button", {
-      name: "Project 01",
-    });
-    link.focus();
-    fireEvent.keyDown(link, { key: "ArrowDown", altKey: true });
-
-    await waitFor(() =>
-      expect(api.moveProjectAfter).toHaveBeenCalledWith(
-        "project-01",
-        "project-02",
-      ),
-    );
-    expect(rows("Local").slice(0, 2)).toEqual([
-      ["⌘1", "Project 02"],
-      ["⌘2", "Project 01"],
-    ]);
-    // The same row, so the next press moves the same project rather than
-    // whatever has arrived under the reader's fingers.
-    expect(document.activeElement).toBe(link);
-  });
-
-  /**
-   * A starred row steps past the starred row above it, not past the row above
-   * it in Local: the section is what the reader is being told about.
-   */
-  it("steps a starred row past the starred row above it", async () => {
-    await openRegistry();
-    vi.mocked(api.moveProjectAfter).mockResolvedValue(
-      placed([
-        "project-01",
-        "project-03",
-        "project-04",
-        "project-05",
-        "project-02",
-        ...registry.slice(5).map((project) => project.id),
-      ]),
-    );
-
-    const link = within(section("Starred")).getByRole("button", {
-      name: "Project 02Starred",
-    });
-    link.focus();
-    fireEvent.keyDown(link, { key: "ArrowDown", altKey: true });
-
-    await waitFor(() =>
-      expect(api.moveProjectAfter).toHaveBeenCalledWith(
-        "project-02",
-        "project-05",
-      ),
-    );
-  });
-
-  /**
-   * A refused write must not leave the sidebar showing an order the registry
-   * does not have — which here is sharper than it sounds, since the numbers on
-   * the rows *are* the order, and nine chords would be left pointing at the
-   * wrong projects.
-   */
   it("puts the order back when the write does not land", async () => {
     await openRegistry();
     vi.mocked(api.moveProjectAfter).mockRejectedValue(
@@ -8102,15 +7390,11 @@ describe("reordering the sidebar by hand (LC-260j)", () => {
       ),
     );
 
-    dragOnto("Local", "project-01", "project-03", "below");
-    expect(rows("Local")[0]).toEqual(["⌘1", "Project 02"]);
+    move("project-01", "down");
+    expect(tiles()[0]).toBe("Project 02, ⌘1");
 
     await waitFor(() =>
-      expect(rows("Local").slice(0, 3)).toEqual([
-        ["⌘1", "Project 01"],
-        ["⌘2", "Project 02"],
-        ["⌘3", "Project 03"],
-      ]),
+      expect(tiles().slice(0, 2)).toEqual(["Project 01, ⌘1", "Project 02, ⌘2"]),
     );
     expect(screen.getByRole("alert").textContent).toContain("Permission");
   });
@@ -8120,14 +7404,13 @@ describe("reordering the sidebar by hand (LC-260j)", () => {
     vi.mocked(api.moveProjectAfter).mockResolvedValue(
       placed([
         "project-02",
-        "project-03",
         "project-01",
-        ...registry.slice(3).map((project) => project.id),
+        ...registry.slice(2).map((project) => project.id),
       ]),
     );
 
-    dragOnto("Local", "project-01", "project-03", "below");
-    const toast = await screen.findByRole("status");
+    move("project-01", "down");
+    const toast = await toastStack();
     vi.mocked(api.moveProjectAfter).mockClear();
     vi.mocked(api.moveProjectAfter).mockResolvedValue(
       placed(registry.map((project) => project.id)),
@@ -8135,20 +7418,20 @@ describe("reordering the sidebar by hand (LC-260j)", () => {
 
     fireEvent.click(within(toast).getByRole("button", { name: /^Undo/ }));
 
-    // Back under the row it came from — which at the top of the list is no row
-    // at all.
+    // Back under the tile it came from — which at the top of the rail is no
+    // tile at all.
     await waitFor(() =>
       expect(api.moveProjectAfter).toHaveBeenCalledWith("project-01", null),
     );
-    await waitFor(() => expect(rows("Local")[0]).toEqual(["⌘1", "Project 01"]));
+    await waitFor(() => expect(tiles()[0]).toBe("Project 01, ⌘1"));
   });
 
   /**
-   * A project whose folder is unplugged is still a row and still has a place.
-   * Refusing to move it would make the sidebar's order depend on what is
-   * mounted, which is the fact LC-141 already settled for the row itself.
+   * A project whose folder is unplugged is still a tile and still has a place.
+   * Refusing to move it would make the rail's order depend on what is mounted,
+   * which is the fact LC-141 already settled for the tile itself.
    */
-  it("moves a row whose folder cannot be reached", async () => {
+  it("moves a tile whose folder cannot be reached", async () => {
     await openRegistry();
     vi.mocked(api.moveProjectAfter).mockResolvedValue(
       placed([
@@ -8159,12 +7442,12 @@ describe("reordering the sidebar by hand (LC-260j)", () => {
     );
     useLongClawStore.getState().markProjectReachable("project-01", false);
     await waitFor(() =>
-      expect(
-        row("Local", "project-01").querySelector(".project-warn"),
-      ).toBeTruthy(),
+      expect(tile("project-01").getAttribute("aria-label")).toBe(
+        "Project 01, unreachable",
+      ),
     );
 
-    dragOnto("Local", "project-01", "project-02", "below");
+    move("project-01", "down");
 
     await waitFor(() =>
       expect(api.moveProjectAfter).toHaveBeenCalledWith(

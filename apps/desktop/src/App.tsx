@@ -8,8 +8,6 @@ import {
   useRef,
   useState,
   type ComponentProps,
-  type DragEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import {
   addProjectLabel,
@@ -36,7 +34,6 @@ import {
   removeProject,
   reportVisibleUi,
   searchTickets,
-  setProjectStarred,
   updateProjectName,
   updateProjectTheme,
   updateStatus,
@@ -50,7 +47,6 @@ import {
   startOfDay,
   untilNextDay,
 } from "./properties";
-import { dropEdge, gapUnder, landingFor } from "./checklistOrder";
 import { automaticName, UNNAMED } from "./terminalNames";
 import { agentName, STOPPED_SHORT, terminalState } from "./terminalStatus";
 import { TerminalHeader } from "./TerminalHeader";
@@ -85,7 +81,6 @@ import {
 import { TerminalSplits } from "./TerminalSplits";
 import { rowOfPane } from "./terminalStore";
 import { classes } from "./classes";
-import { TERMINALS, loadTerminalPane } from "./features";
 import { copyToClipboard } from "./clipboard";
 import { CommandPalette } from "./CommandPalette";
 import {
@@ -122,7 +117,7 @@ import {
   isUnreachableFailure,
 } from "./failure";
 import { filterTickets, isFiltering } from "./filtering";
-import { GearGlyph, KebabGlyph } from "./SettingsGlyphs";
+import { GearGlyph } from "./SettingsGlyphs";
 import { IssueList } from "./IssueList";
 import {
   chordDigit,
@@ -137,17 +132,16 @@ import { ORDERINGS, type OrderingMode } from "./ordering";
 import { OwlMark } from "./OwlMark";
 import { splitPath, tildeAbbreviate } from "./pathDisplay";
 import { sectionMoveOf, type ProjectLanding } from "./projectOrder";
-import { keyshortcutsFor, projectInitial } from "./projectDisplay";
+import { projectInitial } from "./projectDisplay";
 import { ProjectColumn } from "./ProjectColumn";
 import { ProjectRail } from "./ProjectRail";
 import { ProjectSettings } from "./ProjectSettings";
 import { QuickCreate } from "./QuickCreate";
 import type { FocusRequest } from "./rovingFocus";
-import { ProjectMenu, SettingsMenu } from "./SettingsMenu";
+import { SettingsMenu } from "./SettingsMenu";
 import { LANDING_SECTION, type SettingsSection } from "./settingsSections";
 import type { TicketMove } from "./ticketMove";
 import { useLongClawStore } from "./state";
-import { ThemeDot } from "./ThemeSwatch";
 import { TicketPanel } from "./TicketPanel";
 import {
   isArchived,
@@ -280,7 +274,7 @@ const crossfade = (() => {
   };
 })();
 
-const TerminalPane = loadTerminalPane ? lazy(loadTerminalPane) : null;
+const TerminalPane = lazy(() => import("./TerminalPane"));
 
 /** Keys that are only ever half of a chord: pressed alone, nothing is typed. */
 const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
@@ -413,26 +407,9 @@ export function App() {
   const settingsOpen = settingsSection !== undefined;
   /** The gear's dropdown, which stands between the gear and the panel now. */
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
-  /**
-   * The side-panel row whose `⋮` is open, and the button it hangs off.
-   *
-   * The **id**, not the project: this menu writes to the project it is open on
-   * and stays up while the write lands, so a captured `ProjectReference` would
-   * be a snapshot of the project as it was before its own edits. The theme
-   * check would sit on the preset you just replaced, the star row would go on
-   * offering `Unstar project` after unstarring — and, worse than either,
-   * `toggleStar` reads `starred` off what it is handed, so a second press
-   * would re-send the same value instead of putting it back.
-   */
-  const [projectMenu, setProjectMenu] = useState<{
-    projectId: string;
-    anchor: HTMLElement;
-  }>();
-  /** A removal raised from the `⋮` menu, waiting on the confirm that names it. */
-  const [removingProject, setRemovingProject] = useState<ProjectReference>();
   /* Settings' own **Remove from app** waits on its answer inside the panel
-     that offers it (`ProjectSettings.tsx`); the unreachable screen and the `⋮`
-     menu keep their own. All three raise the same `RemoveProjectConfirm`. */
+     that offers it (`ProjectSettings.tsx`); the unreachable screen keeps its
+     own. Both raise the same `RemoveProjectConfirm`. */
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteTicketKey, setPaletteTicketKey] = useState<string>();
   const [paletteSearchResults, setPaletteSearchResults] =
@@ -628,10 +605,6 @@ export function App() {
     terminals,
     endLanding,
   ]);
-  /** The project whose `⋮` menu is open, as the store holds it *now*. */
-  const menuProject = projects.find(
-    (item) => item.id === projectMenu?.projectId,
-  );
   /**
    * Whether the active project's rows are actually in hand.
    *
@@ -803,7 +776,6 @@ export function App() {
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const [columnPx, setColumnPx] = useState(TERMINAL_COLUMN_FALLBACK_PX);
   useEffect(() => {
-    if (!TERMINALS) return;
     const measure = () => {
       setViewportWidth(window.innerWidth);
       const next = measureTerminalColumn();
@@ -814,7 +786,7 @@ export function App() {
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, []);
-  const canDock = TERMINALS && canDockTicketPanel(viewportWidth, columnPx);
+  const canDock = canDockTicketPanel(viewportWidth, columnPx);
   /** Every mounted pane's handle, by its host terminal's id (5.1). */
   const paneHandles = useRef(new Map<string, TerminalViewHandle>());
   /** The open terminal's focused pane, as last drawn. */
@@ -879,7 +851,6 @@ export function App() {
     );
   }, [setError]);
   const requestQuitAndStop = useCallback(() => {
-    if (!TERMINALS) return;
     void listTerminals().then(
       (list) => {
         const { shown, more } = quitStopLines(list, nameOf);
@@ -891,7 +862,6 @@ export function App() {
     );
   }, [nameOf, quitAndStop]);
   useEffect(() => {
-    if (!TERMINALS) return;
     let stop: (() => void) | undefined;
     let removed = false;
     listenForQuitAndStop(() => requestQuitAndStop()).then(
@@ -1023,8 +993,7 @@ export function App() {
   /**
    * Drops the launch's restore. What the record names was not open when the
    * person took over, so it is cleared too, unless they opened a panel or
-   * docked a ticket in it, which wrote its own id. A build without terminals
-   * never consults the dock's field, so it leaves it alone (LC-279b D9).
+   * docked a ticket in it, which wrote its own id (LC-279b D9).
    */
   const cancelRestore = useCallback(() => {
     const pending = restorePending.current;
@@ -1032,7 +1001,7 @@ export function App() {
     restorePending.current = undefined;
     const here = pending === useLongClawStore.getState().activeProjectId;
     const keepPanel = here && selectedKeyNow.current !== undefined;
-    const keepDock = !TERMINALS || (here && dockedKeyNow.current !== undefined);
+    const keepDock = here && dockedKeyNow.current !== undefined;
     setProjectWorkspaces((current) => {
       const record = current[pending];
       const panelGoes = !keepPanel && record?.openTicketId !== undefined;
@@ -1081,10 +1050,8 @@ export function App() {
     (key: string) => {
       // Board and ⌘K change the tab. The terminal keeps running, and a dock
       // holding this ticket closes: one ticket, one panel.
-      if (TERMINALS) {
-        selectTab();
-        if (dockedKeyNow.current === key) undock();
-      }
+      selectTab();
+      if (dockedKeyNow.current === key) undock();
       setSelectedKey(key);
       setHeldConflict(undefined);
       // What a restart reopens (LC-279b D7), by id so a renumber keeps it.
@@ -1154,7 +1121,6 @@ export function App() {
     },
   ].filter((panel) => !!panel);
   useEffect(() => {
-    if (!TERMINALS) return;
     if (dockedPanel.current && selectedTerminal && !canDock) {
       undock();
       terminalPane.current?.focus();
@@ -1186,26 +1152,11 @@ export function App() {
     };
   }
   /**
-   * The sidebar's **Local** list: the registry as the registry holds it, which
-   * is registration order (LC-259y). Nothing sorts it here — a second sort on
-   * this side is how the app came to draw a list it had persisted differently,
-   * `remember` writing byte order against this drawing locale order.
-   *
-   * The store's own array, so its identity is stable across a render the list
-   * did not change in — which the `⌘1`…`⌘9` handler depends on (LC-230).
-   */
-  const localProjects = projects;
-  /** The same rows, pinned to the top. Filtering keeps Local's order. */
-  const starredProjects = useMemo(
-    () => projects.filter((candidate) => candidate.starred),
-    [projects],
-  );
-  /**
    * Which project each `⌘n` reaches, keyed by id rather than by position
-   * (LC-230). The number is the row's place in **Local**, which is the whole
-   * registry in draw order, and Starred is that same row pinned to the top
-   * rather than a second list — so it is looked up, not counted again, and a
-   * project shows one number wherever it is drawn.
+   * (LC-230). The number is the tile's place in the rail, which is the whole
+   * registry in registration order (LC-259y) — the store's own array, so its
+   * identity is stable across a render the list did not change in, which the
+   * `⌘1`…`⌘9` handler depends on.
    *
    * Keying by id is also what keeps the badge and the chord honest: both read
    * this, so a row cannot advertise a key that lands somewhere else.
@@ -1213,11 +1164,11 @@ export function App() {
   const projectChords = useMemo(
     () =>
       new Map(
-        localProjects
+        projects
           .slice(0, PROJECT_CHORD_COUNT)
           .map((project, index) => [project.id, index + 1] as const),
       ),
-    [localProjects],
+    [projects],
   );
 
   async function loadProject(projectId: string) {
@@ -1287,11 +1238,11 @@ export function App() {
    */
   useEffect(() => {
     /**
-     * The gear's menu or a row's `⋮` (LC-208). They are the ladder's *top*
-     * rung, and they stop their own `Esc` — but a rung still has to be counted
+     * The gear's menu (LC-208). It is the ladder's *top* rung, and it stops
+     * its own `Esc` — but a rung still has to be counted
      * here, because everything below reads this to stand down.
      */
-    const menuOpen = settingsMenuOpen || projectMenu !== undefined;
+    const menuOpen = settingsMenuOpen;
     /**
      * Everything standing *over* the board and holding focus. It is what `⌘F`
      * refuses to reach past, and what `⌘1`…`⌘9` refuses to switch out from
@@ -1314,7 +1265,6 @@ export function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       if (
-        TERMINALS &&
         event.metaKey &&
         !event.ctrlKey &&
         !event.altKey &&
@@ -1329,7 +1279,7 @@ export function App() {
       }
       // ⌥⌘Q from anywhere, a pane included: the page takes it before the
       // app menu's item, so the two cannot both run (LC-291a 3.6).
-      if (TERMINALS && isQuitAndStopChord(event)) {
+      if (isQuitAndStopChord(event)) {
         event.preventDefault();
         if (!event.repeat && !quitStop) requestQuitAndStop();
         return;
@@ -1354,7 +1304,7 @@ export function App() {
           : undefined;
       // ⌘W closes the open terminal. Board cannot be closed: the press is
       // left alone, and with Close Window no longer holding ⌘W the Mac beeps.
-      if (TERMINALS && isCloseChord(event)) {
+      if (isCloseChord(event)) {
         const open = chordTerminal();
         if (!open) return;
         event.preventDefault();
@@ -1365,8 +1315,8 @@ export function App() {
       }
       // ⌘D splits the open terminal's focused pane side by side, ⇧⌘D stacks
       // it, and ⌥⌘ + an arrow moves to the pane beside it (5.1).
-      const split = TERMINALS ? splitChord(event) : undefined;
-      const across = TERMINALS ? paneChord(event) : undefined;
+      const split = splitChord(event);
+      const across = paneChord(event);
       if (split || across) {
         if (!chordTerminal()) return;
         event.preventDefault();
@@ -1432,9 +1382,8 @@ export function App() {
       if (isChord(event, ",")) {
         if (!project || paletteOpen || createSurface !== undefined) return;
         event.preventDefault();
-        // Whichever menu advertised the chord goes with the panel opening.
+        // The menu that advertised the chord goes with the panel opening.
         setSettingsMenuOpen(false);
-        setProjectMenu(undefined);
         closeTicket();
         undock();
         setSettingsSection((current) => current ?? LANDING_SECTION);
@@ -1451,12 +1400,9 @@ export function App() {
         return;
       }
       // `⌘1`…`⌘9` make the nth project active (`keyboard-focus-map.md:34`,
-      // LC-230). The number is the row's
-      // place in the sidebar's **Local** list, which is the whole registry in
-      // the order it is already drawn — so the chord and the badge count the
-      // same thing and cannot disagree. Starred is a second view of some of
-      // those projects rather than a second list, so a starred project carries
-      // one number and it is its Local row's.
+      // LC-230). The number is the tile's place in the rail, which is the
+      // whole registry in the order it is already drawn — so the chord and the
+      // badge count the same thing and cannot disagree.
       //
       // A chord, so it stays live inside a field where a single-key shortcut
       // stands down (`keyboard-focus-map.md:13-15`) — nothing in a text field
@@ -1470,7 +1416,7 @@ export function App() {
         if (overlayOpen) return;
         // Past the ninth row there is no chord and nothing to preventDefault
         // for: the press is unbound, not swallowed.
-        const target = localProjects[projectDigit - 1];
+        const target = projects[projectDigit - 1];
         if (!target) return;
         event.preventDefault();
         // `loadProject`, not `setActiveProjectId` — a panel open on another
@@ -1522,10 +1468,9 @@ export function App() {
     requestQuitAndStop,
     createSurface,
     filtering,
-    localProjects,
+    projects,
     paletteOpen,
     project,
-    projectMenu,
     selectedKey,
     selectedTerminal,
     settingsMenuOpen,
@@ -1541,7 +1486,6 @@ export function App() {
     createSurface !== undefined ||
     paletteOpen ||
     settingsMenuOpen ||
-    projectMenu !== undefined ||
     settingsOpen;
   /**
    * What the person has put up before the launch's snapshot arrived: a panel,
@@ -1557,7 +1501,6 @@ export function App() {
     selectedKey !== undefined ||
     dockedKey !== undefined ||
     quickCreateOpen ||
-    removingProject !== undefined ||
     pendingCreate !== undefined ||
     quitStop !== undefined ||
     closing !== undefined ||
@@ -1593,7 +1536,7 @@ export function App() {
     // In a terminals build, which tab is showing decides how the panel opens,
     // and the store says which: the restore waits for its read as well as for
     // the snapshot, whichever lands last (LC-279b D9, 9.50).
-    if (TERMINALS && !storeRead) return;
+    if (!storeRead) return;
     restorePending.current = undefined;
     const record = projectWorkspaces[pending];
     /** A still-indexed, unarchived row by id, or nothing (D8's rule). */
@@ -1604,10 +1547,9 @@ export function App() {
       );
       return row && !isArchived(row) ? row : undefined;
     };
-    const behindTerminal = TERMINALS && selectedTerminal !== undefined;
+    const behindTerminal = selectedTerminal !== undefined;
     // The dock comes back beside a terminal tab that is showing, on a window
-    // wide enough to dock, by Board's panel's rule (LC-279b D9 step 3). A
-    // build without terminals never consults it.
+    // wide enough to dock, by Board's panel's rule (LC-279b D9 step 3).
     const docked =
       behindTerminal && canDock ? resolve(record?.dockedTicketId) : undefined;
     const panel = resolve(record?.openTicketId);
@@ -1616,8 +1558,7 @@ export function App() {
     updateWorkspace({
       ...(record?.openTicketId !== undefined &&
         !panel && { openTicketId: undefined }),
-      ...(TERMINALS &&
-        record?.dockedTicketId !== undefined &&
+      ...(record?.dockedTicketId !== undefined &&
         !docked && { dockedTicketId: undefined }),
     });
     if (panel && behindTerminal) {
@@ -1658,7 +1599,6 @@ export function App() {
     [cancelRestore, selectTab],
   );
   useEffect(() => {
-    if (!TERMINALS) return;
     const onCycle = (event: KeyboardEvent) => {
       if (!project) return;
       const direction = tabCycleDirection(event);
@@ -2323,37 +2263,15 @@ export function App() {
   }
 
   /**
-   * What a move says, in the section the gesture happened in.
-   *
-   * `sectionMoveOf` is handed **Local** as well, because Starred draws some
-   * of the same rows and the place it decides is a place in Local either way —
-   * a row's number is its position there, wherever the row was dragged.
+   * What a move in the rail says. The rail is the whole registry, so the
+   * section `sectionMoveOf` is handed is the registry itself.
    */
-  function moveWithin(
-    section: ProjectReference[],
-    projectId: string,
-    landing: number,
-  ) {
-    const moving = localProjects.find((project) => project.id === projectId);
-    const decided = sectionMoveOf(
-      localProjects.map((project) => project.id),
-      section.map((project) => project.id),
-      projectId,
-      landing,
-    );
+  function moveWithin(projectId: string, landing: number) {
+    const moving = projects.find((project) => project.id === projectId);
+    const order = projects.map((project) => project.id);
+    const decided = sectionMoveOf(order, order, projectId, landing);
     if (!moving || !decided) return;
     void placeProject(moving, decided.move, decided.inverse);
-  }
-
-  async function toggleStar(project: ProjectReference) {
-    await writeProjectFile({
-      message: project.starred
-        ? `Unstarred ${project.name}`
-        : `Starred ${project.name}`,
-      write: () => setProjectStarred(project.id, !project.starred),
-      onWritten: upsertProject,
-      undo: () => void toggleStar({ ...project, starred: !project.starred }),
-    });
   }
 
   /**
@@ -2447,9 +2365,7 @@ export function App() {
     try {
       await removeProject(projectId);
       removeProjectReference(projectId);
-      if (TERMINALS) stopProjectTerminals(projectId);
-      setRemovingProject(undefined);
-      setProjectMenu(undefined);
+      stopProjectTerminals(projectId);
       if (!wasOpen) {
         // The `⋮` this was raised from went with its row, so focus is placed
         // on the surface that is still there rather than left on `<body>`.
@@ -3062,38 +2978,34 @@ export function App() {
       <main
         className={classes(
           "app-shell",
-          TERMINALS && "has-rail",
+          "has-rail",
           showingDockedPanel && "has-docked-ticket",
         )}
       >
-        {/* LC-291a 1.1: the rail replaces the Starred and Local sections below,
-          as its own column of the shell. It is the Local list drawn narrow, so
-          it is handed the same chords and the same move. */}
-        {TERMINALS && (
-          <ProjectRail
-            projects={localProjects}
-            activeProjectId={activeProjectId}
-            chords={projectChords}
-            onOpen={(id) => void loadProject(id)}
-            onMove={(projectId, landing) =>
-              moveWithin(localProjects, projectId, landing)
-            }
-            onCreateProject={() => setQuickCreateOpen(true)}
-            onOpenFolder={openFolderOrOfferCreate}
-            addRef={railAddButton}
-            needs={needsCount}
-          />
-        )}
+        {/* LC-291a 1.1: the rail replaced the sidebar's Starred and Local
+          sections, as its own column of the shell. It is the registry drawn
+          narrow, handed the chords and the move. */}
+        <ProjectRail
+          projects={projects}
+          activeProjectId={activeProjectId}
+          chords={projectChords}
+          onOpen={(id) => void loadProject(id)}
+          onMove={(projectId, landing) => moveWithin(projectId, landing)}
+          onCreateProject={() => setQuickCreateOpen(true)}
+          onOpenFolder={openFolderOrOfferCreate}
+          addRef={railAddButton}
+          needs={needsCount}
+        />
+
         {/* `live.needs` (LC-291a 6.2): an agent in any project has stopped
             for you. Polite, because it never interrupts what you are
             reading; keyed, so the same words said twice are said twice. */}
-        {TERMINALS && (
-          <div className="visually-hidden" aria-live="polite">
-            {needsSaid.text && (
-              <span key={needsSaid.count}>{needsSaid.text}</span>
-            )}
-          </div>
-        )}
+        <div className="visually-hidden" aria-live="polite">
+          {needsSaid.text && (
+            <span key={needsSaid.count}>{needsSaid.text}</span>
+          )}
+        </div>
+
         <aside className={classes("side-panel", quickCreateOpen && "creating")}>
           {/* What the lockup used to be, answering a better question. The window's
             own title bar says LongClaw — `tauri.conf.json` sets the title and no
@@ -3228,9 +3140,9 @@ export function App() {
             />
           )}
 
-          {/* With the flag on, the rail is the project list and this is the
-            open project's own tabs (LC-291a 1.3). */}
-          {TERMINALS && project && (
+          {/* The rail is the project list, and this is the open project's own
+            tabs (LC-291a 1.3). */}
+          {project && (
             <ProjectColumn
               projectName={project.name}
               unreachable={unreachable}
@@ -3257,46 +3169,6 @@ export function App() {
                 openDockedTicket(key);
               }}
             />
-          )}
-          {!TERMINALS && (
-            <nav className="project-nav" aria-label="Projects">
-              <ProjectSection
-                title="Starred"
-                empty="No starred projects"
-                chords={projectChords}
-                projects={starredProjects}
-                activeProjectId={activeProjectId}
-                // The place a drop in **Starred** decides is a place in Local, and
-                // `moveWithin` is what works it out: a starred row is the same row
-                // pinned to the top, so it carries one number and that number is
-                // its Local row's (LC-259y).
-                onMove={(projectId, landing) =>
-                  moveWithin(starredProjects, projectId, landing)
-                }
-                onOpen={(id) => void loadProject(id)}
-                menuFor={projectMenu?.projectId}
-                onMenu={(project, anchor) =>
-                  setProjectMenu({ projectId: project.id, anchor })
-                }
-                onCloseMenu={() => setProjectMenu(undefined)}
-              />
-              <ProjectSection
-                title="Local"
-                empty="No local projects"
-                chords={projectChords}
-                projects={localProjects}
-                activeProjectId={activeProjectId}
-                onMove={(projectId, landing) =>
-                  moveWithin(localProjects, projectId, landing)
-                }
-                onOpen={(id) => void loadProject(id)}
-                menuFor={projectMenu?.projectId}
-                onMenu={(project, anchor) =>
-                  setProjectMenu({ projectId: project.id, anchor })
-                }
-                onCloseMenu={() => setProjectMenu(undefined)}
-              />
-            </nav>
           )}
 
           {/* The form is the panel's body while it is open, not a thing hanging
@@ -3361,40 +3233,6 @@ export function App() {
             only OS chrome left in the sidebar (LC-72). Until the settings modal
             carries the segment (LC-127), the palette's `Toggle appearance`
             command is the control. */}
-          {/* The rail's + tile carries this pair with the flag on (LC-291a 1.2). */}
-          {!TERMINALS && (
-            <div className="side-panel-footer">
-              <section className="project-actions">
-                {/* Open, not toggle. This was a toggle while the form rendered
-                under it; the form is the panel's body now and this pair is
-                `display: none` for as long as it is up, so the closing arm was
-                a branch nothing could reach. The way out is the form's own
-                `Cancel`. */}
-                <button
-                  tabIndex={0}
-                  className="secondary"
-                  onClick={() => setQuickCreateOpen(true)}
-                >
-                  Create project
-                </button>
-                <button
-                  tabIndex={0}
-                  className="ghost"
-                  onClick={openFolderOrOfferCreate}
-                >
-                  Open folder
-                </button>
-              </section>
-              {/* The version and the update news used to stand here, under the
-              project actions (LC-256a). They are in the status bar now, at
-              the foot of the window, because the star control needed a place
-              that is always visible and this panel had no room for the pair:
-              with an update waiting, `LongClaw 0.2.0` is the only flexible
-              thing left in 216px and it wraps (LC-257s). The strings did not
-              change — `UPDATE_COPY.footer` is still their one spelling — only
-              their address did. */}
-            </div>
-          )}
         </aside>
 
         <section className="main-panel">
@@ -3427,10 +3265,7 @@ export function App() {
                 its filter, scroll and open ticket are still there on the way
                 back (LC-291a 3.4). `hidden` is display:none in the stylesheet:
                 the attribute alone loses to this rule. */}
-              <div
-                className="board-tab"
-                hidden={Boolean(TERMINALS && selectedTerminal)}
-              >
+              <div className="board-tab" hidden={Boolean(selectedTerminal)}>
                 <>
                   {/* Controls, and nothing else (`screen-specs.md` § Content header,
                 LC-239w). Everything that says *which project this is* moved to
@@ -3599,7 +3434,7 @@ export function App() {
                           now={now}
                           focusRequest={cardFocus}
                           onSelect={openTicket}
-                          terminalMenu={TERMINALS ? terminalMenuFor : undefined}
+                          terminalMenu={terminalMenuFor}
                           onChangePriority={changePriority}
                           onChangeStatus={changeStatus}
                           // The context menu's property submenus, which no surface
@@ -3652,7 +3487,7 @@ export function App() {
                           now={now}
                           focusRequest={cardFocus}
                           onSelect={openTicket}
-                          terminalMenu={TERMINALS ? terminalMenuFor : undefined}
+                          terminalMenu={terminalMenuFor}
                           onChangePriority={changePriority}
                           onChangeStatus={changeStatus}
                           onChangeProperty={changeProperty}
@@ -3670,134 +3505,132 @@ export function App() {
                   )}
                 </>
               </div>
-              {TERMINALS && TerminalPane && (
-                <div className="terminal-dock" hidden={!selectedTerminal}>
-                  <div className="terminal-tab">
-                    {selectedTerminal && (
-                      <TerminalHeader
-                        key={selectedTerminal}
-                        id={selectedTerminal}
-                        name={selectedRow?.name ?? UNNAMED}
-                        automatic={selectedRow?.automatic ?? UNNAMED}
-                        state={selectedRow?.state ?? terminalState(undefined)}
-                        agent={selectedRow?.agent}
-                        ticketKey={selectedRow?.ticket}
-                        nameBase={selectedRow?.base}
-                        showTicketChip={canDock}
-                        onRename={renameTerminal}
-                        onOpenTicket={(key) => openDockedTicket(key)}
-                        onClose={requestCloseByPerson}
-                        onSplit={(direction) => splitTerminal(direction)}
-                        split={(selectedRow?.panes.length ?? 1) > 1}
+              <div className="terminal-dock" hidden={!selectedTerminal}>
+                <div className="terminal-tab">
+                  {selectedTerminal && (
+                    <TerminalHeader
+                      key={selectedTerminal}
+                      id={selectedTerminal}
+                      name={selectedRow?.name ?? UNNAMED}
+                      automatic={selectedRow?.automatic ?? UNNAMED}
+                      state={selectedRow?.state ?? terminalState(undefined)}
+                      agent={selectedRow?.agent}
+                      ticketKey={selectedRow?.ticket}
+                      nameBase={selectedRow?.base}
+                      showTicketChip={canDock}
+                      onRename={renameTerminal}
+                      onOpenTicket={(key) => openDockedTicket(key)}
+                      onClose={requestCloseByPerson}
+                      onSplit={(direction) => splitTerminal(direction)}
+                      split={(selectedRow?.panes.length ?? 1) > 1}
+                    />
+                  )}
+                  {terminalRows.map((row) => (
+                    <div
+                      key={row.id}
+                      className="terminal-stage"
+                      hidden={row.id !== selectedTerminal}
+                    >
+                      <TerminalSplits
+                        layout={row.layout}
+                        focused={row.focused}
+                        onResize={(path, share) =>
+                          resizeSplit(row.id, path, share)
+                        }
+                        // A click or Tab into a pane gives it focus within
+                        // its terminal (5.1).
+                        onFocusPane={(id) => focusPane(row.id, id)}
+                        renderPane={(id, index, total) => {
+                          const state =
+                            row.panes.find((pane) => pane.id === id)?.state ??
+                            row.state;
+                          const dead =
+                            state.kind === "exited" && Boolean(state.dead);
+                          const showing =
+                            row.id === selectedTerminal && id === row.focused;
+                          return (
+                            <>
+                              <TerminalBanner
+                                dead={dead}
+                                reconnecting={
+                                  reattaching.has(id) || lostIds.has(id)
+                                }
+                                stopped={state.kind === "stopped"}
+                                renewed={renewedIds.has(id)}
+                                resumed={agentName(resumedIn.get(id))}
+                                // Offered where the host holds a live
+                                // record for the stopped shell (6.3).
+                                resumeAgent={agentName(resumable.get(id))}
+                                onResume={() => void resumePane(id)}
+                                // _Close Pane_ in a split, so a dead
+                                // pane's live siblings stay (review of
+                                // 5.1); _Close Terminal_ otherwise.
+                                split={total > 1}
+                                onClose={() =>
+                                  total > 1
+                                    ? requestClosePaneByPerson(id)
+                                    : requestCloseByPerson(row.id)
+                                }
+                                onRestart={() => void restartPane(id)}
+                                // The host's log explains a crash, not a
+                                // shell that could not be started again (4.2).
+                                onShowLog={
+                                  unstartedIds.has(id) ? undefined : showLog
+                                }
+                                onDismiss={() => {
+                                  dismissRenewed(id);
+                                  paneHandles.current.get(id)?.focus();
+                                }}
+                              />
+                              {reattaching.has(id) ? (
+                                // Attached once the host has said it still
+                                // holds this shell (4.1).
+                                <div className="terminal-pane" />
+                              ) : (
+                                <Suspense fallback={null}>
+                                  <TerminalPane
+                                    // A pane whose host handed over
+                                    // attaches anew.
+                                    key={reattached[id] ?? 0}
+                                    id={id}
+                                    ref={(handle) => {
+                                      if (handle)
+                                        paneHandles.current.set(id, handle);
+                                      else paneHandles.current.delete(id);
+                                    }}
+                                    name={row.name}
+                                    label={
+                                      total > 1
+                                        ? `${row.name}, pane ${index + 1} of ${total}`
+                                        : undefined
+                                    }
+                                    active={showing}
+                                    onError={setError}
+                                    onClose={requestClosePaneByPerson}
+                                    onSplit={(_pane, direction) => {
+                                      focusPane(row.id, id);
+                                      splitTerminal(direction, row.id);
+                                    }}
+                                    // A dead shell has no folder to start
+                                    // a new one in, so Return in it does
+                                    // nothing (3.9).
+                                    onRestart={dead ? undefined : restartLive}
+                                    onLost={paneLost}
+                                    // Never attached to a shell the host
+                                    // does not hold (4.2), whichever way
+                                    // the pane mounts.
+                                    hostless={hostlessIds.has(id)}
+                                  />
+                                </Suspense>
+                              )}
+                            </>
+                          );
+                        }}
                       />
-                    )}
-                    {terminalRows.map((row) => (
-                      <div
-                        key={row.id}
-                        className="terminal-stage"
-                        hidden={row.id !== selectedTerminal}
-                      >
-                        <TerminalSplits
-                          layout={row.layout}
-                          focused={row.focused}
-                          onResize={(path, share) =>
-                            resizeSplit(row.id, path, share)
-                          }
-                          // A click or Tab into a pane gives it focus within
-                          // its terminal (5.1).
-                          onFocusPane={(id) => focusPane(row.id, id)}
-                          renderPane={(id, index, total) => {
-                            const state =
-                              row.panes.find((pane) => pane.id === id)?.state ??
-                              row.state;
-                            const dead =
-                              state.kind === "exited" && Boolean(state.dead);
-                            const showing =
-                              row.id === selectedTerminal && id === row.focused;
-                            return (
-                              <>
-                                <TerminalBanner
-                                  dead={dead}
-                                  reconnecting={
-                                    reattaching.has(id) || lostIds.has(id)
-                                  }
-                                  stopped={state.kind === "stopped"}
-                                  renewed={renewedIds.has(id)}
-                                  resumed={agentName(resumedIn.get(id))}
-                                  // Offered where the host holds a live
-                                  // record for the stopped shell (6.3).
-                                  resumeAgent={agentName(resumable.get(id))}
-                                  onResume={() => void resumePane(id)}
-                                  // _Close Pane_ in a split, so a dead
-                                  // pane's live siblings stay (review of
-                                  // 5.1); _Close Terminal_ otherwise.
-                                  split={total > 1}
-                                  onClose={() =>
-                                    total > 1
-                                      ? requestClosePaneByPerson(id)
-                                      : requestCloseByPerson(row.id)
-                                  }
-                                  onRestart={() => void restartPane(id)}
-                                  // The host's log explains a crash, not a
-                                  // shell that could not be started again (4.2).
-                                  onShowLog={
-                                    unstartedIds.has(id) ? undefined : showLog
-                                  }
-                                  onDismiss={() => {
-                                    dismissRenewed(id);
-                                    paneHandles.current.get(id)?.focus();
-                                  }}
-                                />
-                                {reattaching.has(id) ? (
-                                  // Attached once the host has said it still
-                                  // holds this shell (4.1).
-                                  <div className="terminal-pane" />
-                                ) : (
-                                  <Suspense fallback={null}>
-                                    <TerminalPane
-                                      // A pane whose host handed over
-                                      // attaches anew.
-                                      key={reattached[id] ?? 0}
-                                      id={id}
-                                      ref={(handle) => {
-                                        if (handle)
-                                          paneHandles.current.set(id, handle);
-                                        else paneHandles.current.delete(id);
-                                      }}
-                                      name={row.name}
-                                      label={
-                                        total > 1
-                                          ? `${row.name}, pane ${index + 1} of ${total}`
-                                          : undefined
-                                      }
-                                      active={showing}
-                                      onError={setError}
-                                      onClose={requestClosePaneByPerson}
-                                      onSplit={(_pane, direction) => {
-                                        focusPane(row.id, id);
-                                        splitTerminal(direction, row.id);
-                                      }}
-                                      // A dead shell has no folder to start
-                                      // a new one in, so Return in it does
-                                      // nothing (3.9).
-                                      onRestart={dead ? undefined : restartLive}
-                                      onLost={paneLost}
-                                      // Never attached to a shell the host
-                                      // does not hold (4.2), whichever way
-                                      // the pane mounts.
-                                      hostless={hostlessIds.has(id)}
-                                    />
-                                  </Suspense>
-                                )}
-                              </>
-                            );
-                          }}
-                        />
-                      </div>
-                    ))}
-                  </div>
+                    </div>
+                  ))}
                 </div>
-              )}
+              </div>
             </>
           )}
         </section>
@@ -3851,7 +3684,7 @@ export function App() {
                 }
                 // Its own gate, not `S`/`P`'s: ⌘L follows the tab switch's rule.
                 dockCloseActive={docked && !hidden && !appLayerOpen}
-                terminalMenu={TERMINALS ? terminalMenuFor(panelKey) : undefined}
+                terminalMenu={terminalMenuFor(panelKey)}
                 // Board's panel set behind a terminal tab, as a restart does,
                 // leaves focus with the terminal (LC-279b D9).
                 focusOnOpen={docked ? dockTakesFocus : !hidden}
@@ -3918,55 +3751,9 @@ export function App() {
           />
         )}
 
-        {/* The side panel's own settings reach (LC-208). It is built here rather
-          than inside `ProjectSection` so that one menu is open at a time across
-          both sections, and so its rows can reach `App`'s writes without the
-          list having to carry six more props per row. */}
-        {/* Read fresh on every render, so the menu's own writes are visible in
-          it. A project removed while its menu is up takes the menu with it,
-          which is the same answer by the same route. */}
-        {menuProject && projectMenu && (
-          <ProjectMenu
-            project={menuProject}
-            themes={THEMES}
-            appearance={appearance}
-            anchor={projectMenu.anchor}
-            onAppearance={setAppearance}
-            // The row's own project, which may not be the open one — a preset is
-            // visible from the sidebar without switching, since every row's dot
-            // carries its project's own theme.
-            onTheme={(theme) => void changeTheme(menuProject, theme)}
-            // A section, on the other hand, is about a project you are looking
-            // at: the panel shows the open project, so the row opens first and
-            // the section lands on it.
-            onOpenSection={(section) => {
-              if (menuProject.id !== activeProjectId)
-                void loadProject(menuProject.id);
-              closeTicket();
-              undock();
-              setSettingsSection(section);
-            }}
-            onStar={() => void toggleStar(menuProject)}
-            onRemove={() => setRemovingProject(menuProject)}
-            onClose={() => setProjectMenu(undefined)}
-          />
-        )}
-
-        {/* The `⋮` menu's removal, behind the confirm that names the path and
-          repeats the guarantee — the same one settings and the unreachable
-          screen raise (LC-144). */}
-        {removingProject && (
-          <RemoveProjectConfirm
-            project={removingProject}
-            terminals={removalTerminals(removingProject.id)}
-            onCancel={() => setRemovingProject(undefined)}
-            onConfirm={() => void forgetProject(removingProject.id)}
-          />
-        )}
-
         {/* ⌘W on a terminal running anything, and ⌥⌘Q with anything running
           (LC-291a 3.6, review of scene E). */}
-        {TERMINALS && closing && (
+        {closing && (
           <CloseTerminalConfirm
             name={closing.name}
             pane={closing.pane}
@@ -3976,14 +3763,14 @@ export function App() {
         )}
         {/* Restart Terminals, after an update whose handover failed
           (LC-291a 7.1). */}
-        {TERMINALS && restartingHost && (
+        {restartingHost && (
           <RestartTerminalsConfirm
             restarting={restartingHost === "restarting"}
             onCancel={cancelRestartTerminals}
             onConfirm={confirmRestartAndLand}
           />
         )}
-        {TERMINALS && quitStop && (
+        {quitStop && (
           <QuitAndStopConfirm
             lines={quitStop.lines}
             more={quitStop.more}
@@ -4089,16 +3876,12 @@ export function App() {
 
         {paletteOpen && project && (
           <CommandPalette
-            onNewTerminal={
-              TERMINALS
-                ? () => {
-                    dismissPalette();
-                    newTerminalByPerson();
-                  }
-                : undefined
-            }
+            onNewTerminal={() => {
+              dismissPalette();
+              newTerminalByPerson();
+            }}
             ticketTerminals={
-              TERMINALS && commandTarget
+              commandTarget
                 ? {
                     key: commandTarget.key,
                     terminals: ticketTerminals(commandTarget.key),
@@ -4122,25 +3905,21 @@ export function App() {
                   }
                 : undefined
             }
-            tabs={
-              TERMINALS
-                ? [
-                    {
-                      id: "board",
-                      name: "Board",
-                      current: selectedTerminal === undefined,
-                      kind: "board",
-                    },
-                    ...terminalRows.map((row) => ({
-                      id: row.id,
-                      name: row.name,
-                      current: row.id === selectedTerminal,
-                      kind: "terminal" as const,
-                      agent: row.agent,
-                    })),
-                  ]
-                : undefined
-            }
+            tabs={[
+              {
+                id: "board",
+                name: "Board",
+                current: selectedTerminal === undefined,
+                kind: "board",
+              },
+              ...terminalRows.map((row) => ({
+                id: row.id,
+                name: row.name,
+                current: row.id === selectedTerminal,
+                kind: "terminal" as const,
+                agent: row.agent,
+              })),
+            ]}
             onSelectTab={(id) => {
               dismissPalette();
               if (id === "board") {
@@ -4158,7 +3937,7 @@ export function App() {
             // The project's rows, not the filtered ones: a key is what you type
             // to reach a ticket the surface behind the palette is not showing.
             tickets={tickets}
-            projects={localProjects}
+            projects={projects}
             appearance={appearance}
             themes={THEMES}
             ordering={ordering}
@@ -4183,9 +3962,6 @@ export function App() {
             }}
             // The rail has no Starred, so the palette offers no star (LC-291a
             // 1.2). The field stays in the registry, ignored rather than deleted.
-            onToggleStar={
-              TERMINALS ? undefined : () => void toggleStar(project)
-            }
             onToggleAppearance={() =>
               setAppearance(
                 appearance === "system"
@@ -4337,272 +4113,6 @@ function movedMessage(name: string, landed: ProjectLanding) {
       ? `⌘${landed.position}`
       : "no shortcut";
   return `Moved ${name} to ${landed.position} of ${landed.order.length} · ${chord}`;
-}
-
-function ProjectSection(props: {
-  title: string;
-  empty: string;
-  projects: ProjectReference[];
-  activeProjectId?: string;
-  onOpen: (projectId: string) => void;
-  /** The row's `⋮`, handed the project and the button to hang the menu off. */
-  onMenu: (project: ProjectReference, anchor: HTMLElement) => void;
-  /** The same `⋮` pressed again, which takes its own menu back down. */
-  onCloseMenu: () => void;
-  /** Which row's menu is up, so its `⋮` can hold the pressed state. */
-  menuFor?: string;
-  /**
-   * Each project's `⌘n`, by id, for the rows that have one (LC-230). Both
-   * sections are handed the same map: a Starred row is the same project pinned
-   * to the top, so it shows the same key rather than none.
-   */
-  chords: ReadonlyMap<string, number>;
-  /**
-   * Where a row was let go, as an index into **this section** with the moving
-   * row taken out. The section reports the gesture and `moveWithin` decides
-   * what it means, because what it means is a place in Local and this section
-   * may be drawing only some of it (LC-260j).
-   */
-  onMove: (projectId: string, landing: number) => void;
-}) {
-  // The five handlers below are the **third** copy of this wiring —
-  // `TicketPanel.tsx` and `CreatePanel.tsx` hold the other two, comments
-  // included. The repo's split puts the decision in a module and lets each
-  // surface own its pointer, so the halves that differ are real: the row
-  // selector, what a row's id is, and what a landing means. The halves that do
-  // not differ are five of them, and a third copy is where that stops being a
-  // pattern and starts being duplication. A `useRowDrag({ rowSelector, idAt,
-  // length, onMove })` would collapse all three; it is not done here because
-  // the other two surfaces are not this ticket's to move, and is LC-263v.
-  const [dragId, setDragId] = useState<string>();
-  const [dropGap, setDropGap] = useState<number>();
-  /** One row has nowhere to go, and nothing to be let go between. */
-  const reorderable = props.projects.length > 1;
-
-  /** Which row an event happened on, by the id its element carries. */
-  function rowIndexAt(target: EventTarget | null): number {
-    const row = (target as HTMLElement | null)?.closest?.(".project-row");
-    const id = (row as HTMLElement | null)?.dataset.projectId;
-    return id === undefined
-      ? -1
-      : props.projects.findIndex((project) => project.id === id);
-  }
-
-  function pickUpRow(event: DragEvent<HTMLElement>) {
-    const index = rowIndexAt(event.target);
-    if (!reorderable || index < 0) return;
-    // WebKit will not start a drag with an empty data transfer (`dragging.ts`).
-    event.dataTransfer?.setData("text/plain", props.projects[index].id);
-    if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-    setDragId(props.projects[index].id);
-  }
-
-  function overRow(event: DragEvent<HTMLElement>) {
-    // A row picked up in the other section is not one this one may place: a
-    // drag between Starred and Local would be starring by gesture, and starring
-    // is a control. Nothing accepts it, so the row goes back where it was.
-    if (dragId === undefined) return;
-    const gap = gapUnder(event, rowIndexAt, ".project-row");
-    if (gap === undefined) return;
-    // Without this the drop never fires: the default is "this is not a target".
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-    // `dragover` fires many times a second over the same gap, and an unchanged
-    // number is a render React can skip.
-    setDropGap((current) => (current === gap ? current : gap));
-  }
-
-  function dropRow(event: DragEvent<HTMLElement>) {
-    const gap = gapUnder(event, rowIndexAt, ".project-row");
-    const moving = dragId;
-    const from = props.projects.findIndex((project) => project.id === moving);
-    endDrag();
-    if (gap === undefined || from < 0 || moving === undefined) return;
-    event.preventDefault();
-    props.onMove(moving, landingFor(from, gap));
-  }
-
-  function endDrag() {
-    setDragId(undefined);
-    setDropGap(undefined);
-  }
-
-  /**
-   * `⌥↑` / `⌥↓` on a row, which is the whole of the keyboard's reorder and the
-   * same binding the panel's checklist carries (`keyboard-focus-map.md:66`).
-   * The row keeps focus across the move because React keys the list by project
-   * id and moves the node rather than rewriting it.
-   *
-   * Within the section, not within Local: a starred row steps past the starred
-   * row above it, which is the row a reader is being told about.
-   */
-  function moveByKey(event: ReactKeyboardEvent<HTMLElement>) {
-    if (!event.altKey || event.metaKey || event.ctrlKey) return;
-    const step =
-      event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
-    if (step === 0 || !reorderable) return;
-    const from = rowIndexAt(event.target);
-    const to = from + step;
-    if (from < 0 || to < 0 || to >= props.projects.length) return;
-    event.preventDefault();
-    props.onMove(props.projects[from].id, to);
-  }
-
-  return (
-    <section
-      className="project-section"
-      onDragStart={pickUpRow}
-      onDragOver={overRow}
-      onDrop={dropRow}
-      onDragEnd={endDrag}
-      onDragLeave={(event) => {
-        // Leaving for a row of the same section is not leaving; the next
-        // `dragover` would put the line back a frame later, which reads as a
-        // flicker under the pointer.
-        if (event.currentTarget.contains(event.relatedTarget as Node)) return;
-        setDropGap(undefined);
-      }}
-      onKeyDown={moveByKey}
-    >
-      <h2>{props.title}</h2>
-      {props.projects.length === 0 ? (
-        <p>{props.empty}</p>
-      ) : (
-        props.projects.map((project, index) => (
-          /* Two buttons side by side, not one inside the other. The star used
-             to be a span carrying `role="button"` *inside* the row's own
-             button — interactive content nested in a button, which is invalid
-             HTML, and whose accessible name leaked into the row's. With the
-             `⋮` beside it that started to matter: the row would have announced
-             itself as "Fixture Project, Fixture Project menu" (LC-208). */
-          <div
-            key={project.id}
-            data-project-id={project.id}
-            draggable={reorderable}
-            className={classes(
-              "project-row",
-              reorderable && "draggable",
-              project.id === dragId && "dragging",
-              dropEdge(index, props.projects.length, dropGap),
-              project.id === props.activeProjectId && "selected",
-            )}
-          >
-            <button
-              tabIndex={0}
-              className={classes(
-                "project-link",
-                project.id === props.activeProjectId && "selected",
-                !project.reachable && "unreachable",
-              )}
-              // What actually announces the chord (`GuideCard.tsx`, LC-71).
-              // The badge is decoration, because a glyph inside the row's own
-              // button lands in its accessible name and the row announces
-              // itself twice (LC-208).
-              //
-              // The reorder is announced here too, and has to be: it has no
-              // glyph, no menu row and no label of its own, so without this the
-              // only way to find out that a focused row can be moved is to
-              // press `⌥↓` and see whether anything happens (LC-260j).
-              aria-keyshortcuts={keyshortcutsFor(
-                props.chords.get(project.id),
-                reorderable,
-              )}
-              // The path is the row's whole subject and does not fit on it; the
-              // content header and settings show it in full.
-              title={
-                project.reachable
-                  ? project.rootPath
-                  : `Unreachable · ${project.rootPath}`
-              }
-              onClick={() => props.onOpen(project.id)}
-            >
-              {/* The dot carries the project's own preset, so a row can show a
-                  theme this window is not currently wearing. Unreachable swaps
-                  it for the warn triangle (`screen-specs.md:74`) — said in
-                  words too, because a glyph is never the only channel. */}
-              {project.reachable ? (
-                <ThemeDot theme={project.theme} />
-              ) : (
-                <>
-                  <span className="project-warn" aria-hidden="true">
-                    ⚠
-                  </span>
-                  {/* The glyph is decoration; this is the channel that actually
-                      reaches a screen reader. `aria-label` on a bare span is not
-                      reliably exposed, so the word is real text. */}
-                  <span className="visually-hidden">Unreachable</span>
-                </>
-              )}
-              {/* The chord, beside the dot rather than at the row's end: it
-                  belongs to the row as a whole, and read down the sidebar the
-                  nine of them line up into a column you can scan (LC-230's UX
-                  round). At the end they sat behind a name of any length, which
-                  is the one thing on the row whose width is not fixed.
-
-                  Decorative: `aria-keyshortcuts` above is the channel that
-                  reaches a screen reader, and this would otherwise read out as
-                  part of the project's name. */}
-              {props.chords.has(project.id) && (
-                <span className="project-number" aria-hidden="true">
-                  ⌘{props.chords.get(project.id)}
-                </span>
-              )}
-              <strong>{project.name}</strong>
-              {/* The star is a mark now, not a control (LC-208). It was a
-                  `★`/`☆` toggle whose only name was the glyph, which says the
-                  state and never the action; the `⋮` beside it offers `Star
-                  project` / `Unstar project` in words. A row that is not
-                  starred shows nothing here, so the mark means something. */}
-              {project.starred && (
-                <span className="star-mark">
-                  <span aria-hidden="true">★</span>
-                  {/* The glyph is decoration; this is the channel that reaches
-                      a screen reader, in the same shape the unreachable row's
-                      `Unreachable` uses — real text, because an `aria-label` on
-                      a bare span is not reliably exposed. */}
-                  <span className="visually-hidden">Starred</span>
-                </span>
-              )}
-            </button>
-            {/* The ticket's second home for settings: "the Menu which gets
-                opened through 3 vertical dots in front of Project Name". */}
-            <button
-              tabIndex={0}
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={props.menuFor === project.id}
-              // Named for its row, because a sidebar of identical `Project
-              // menu` buttons is a list nobody can navigate by name.
-              aria-label={`${project.name} menu`}
-              title="Project menu"
-              // Not `ghost`: that variant is a 30px labelled control, and its
-              // `min-height` and its `:hover:not(:disabled)` — a full step of
-              // specificity above anything this class can say — were quietly
-              // winning. The `⋮` came out 30px tall instead of 20 and hovered
-              // to the same `wash` its row hovers to, which is *why* pointing
-              // at it looked like pointing at the row. It is not a button
-              // variant; it is a row affordance, and it says so itself.
-              className={classes(
-                "row-menu-button",
-                props.menuFor === project.id && "open",
-              )}
-              // A toggle, as the gear is. Click-away runs on `mousedown` and
-              // excludes the anchor (`popover.ts`), so a `⋮` that only ever
-              // opened could not be closed by pressing it again — the press
-              // that opened it was the only one it answered.
-              onClick={(event) =>
-                props.menuFor === project.id
-                  ? props.onCloseMenu()
-                  : props.onMenu(project, event.currentTarget)
-              }
-            >
-              <KebabGlyph />
-            </button>
-          </div>
-        ))
-      )}
-    </section>
-  );
 }
 
 /**
@@ -4785,7 +4295,7 @@ function NoMatches(props: {
  */
 function UnreachableProject(props: {
   project: ProjectReference;
-  /** What removing closes, with the terminals flag on (LC-291a 3.9). */
+  /** What removing closes (LC-291a 3.9). */
   removeTerminals?: ComponentProps<typeof RemoveProjectConfirm>["terminals"];
   onLocate: () => void;
   onRemove: () => void;

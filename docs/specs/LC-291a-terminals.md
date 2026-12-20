@@ -15,8 +15,8 @@ This is the spec for [LC-291a](../../.longclaw/tickets/LC-291a/ticket.md), writt
 - the ticket's settled _Review decisions_ and _Copy deck_.
 
 The ticket is the build order: its checklist slices are numbered, and each one
-lands on `main` in its own PR behind the `terminals` flag. This spec is what the
-slices build. The words on screen are the ticket's copy deck, and they follow
+lands on `main` in its own PR, behind the `terminals` flag until 8.3 deleted
+it. This spec is what the slices build. The words on screen are the ticket's copy deck, and they follow
 [`docs/design/copy-guidelines.md`](../design/copy-guidelines.md).
 
 ## Problem Statement
@@ -370,6 +370,12 @@ checklist as a small pie.
 - **The new sidebar is behind the same flag.** Release builds keep today's
   sidebar, Starred included, until launch, so both sidebars live in the code
   until then.
+- **Launched in 8.3.** The two bullets above are how terminals were delivered,
+  and they no longer describe the code: the Vite define, the Cargo feature and
+  the old sidebar are deleted, and every build has terminals. The host ships
+  in the bundle as `Contents/MacOS/longclaw-host`, signed with the app, and is
+  installed under Application Support as `longclaw-terminal-host`, the name
+  launchd runs it by and its log lines carry.
 - **Nothing is announced before the last slice.** The website's no-oversell rule
   holds until then.
 
@@ -916,8 +922,8 @@ library, and it is checked in a real WebKit by the gates below.
   handover checks the old host answers `hello` from a version that can hand
   over, no newer than the receiver's. The pin moves to a release tag once a
   release ships terminals, and with each release after that changes the host.
-  `audit:network -- --terminals` audits a bundle built with terminals on
-  (`build:app:terminals`) and watches the host too, found by its two launchd
+  `audit:network` audits the release bundle and, since 8.3, the host it
+  carries, found by its two launchd
   labels, since it is not the app's child: any inet socket of the host's is a
   finding, loopback included, and control C8 fails a run that never saw a
   host. `--self-test-host` loads a debug host under a label of its own, clean

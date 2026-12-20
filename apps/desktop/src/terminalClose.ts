@@ -148,8 +148,7 @@ export const HANDOVER_COPY = {
 } as const;
 
 /**
- * Copy deck `remove.*` with the terminals flag on (3.9), settled in review of
- * scene I. The body is the same with or without terminals; the list follows
+ * Copy deck `remove.*` (3.9), settled in review of scene I. The body is the same with or without terminals; the list follows
  * when there are live ones. `more` is `remove.terminals.more`, new in 3.9.
  */
 export const REMOVE_COPY = {

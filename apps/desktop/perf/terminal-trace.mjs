@@ -116,8 +116,6 @@ function hostHalf() {
       "--release",
       "--manifest-path",
       manifest,
-      "--features",
-      "terminals",
       "--test",
       "terminal_performance",
       "--",
