@@ -812,6 +812,13 @@ function networkShapeSelfTest() {
       red: true,
     },
     {
+      what: "the CLI linking the Network framework",
+      binary: cli,
+      symbols: cli.socketApi,
+      libraries: linked("Security", "SystemConfiguration", "Network"),
+      red: true,
+    },
+    {
       what: "the terminal host resolving a name, which an inet peer needs",
       binary: host,
       symbols: [...host.socketApi, "_getaddrinfo"],
