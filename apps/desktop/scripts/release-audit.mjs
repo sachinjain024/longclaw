@@ -124,6 +124,71 @@ function privilegedFindings(sources) {
 }
 
 /**
+ * The terminal host's own source, which ships in every bundle as
+ * `Contents/MacOS/longclaw-host` since LC-291a 8.3.
+ *
+ * The flag's deletion took with it the rule that kept the host's crate out of
+ * the release graph, and that rule was the only one that answered for this
+ * tree: everything below this block scans `src-tauri/src` alone. So the host
+ * is held to the same lines as the app's source — no HTTP client, no
+ * privileged script, nothing that names the update path — and to one of its
+ * own, since unlike the app it must launch processes.
+ */
+const HOST_ROOT = "src-tauri/terminal-host/src";
+
+/**
+ * The host files that may launch a process, and what each one launches. Any
+ * other file of the host's that does, outside its tests, is a finding.
+ */
+const HOST_PROCESS_FILES = new Map([
+  ["pty.rs", "the shell a terminal runs"],
+  ["agent.rs", "`launchctl` and `plutil`, for the host's own launchd job"],
+]);
+
+/**
+ * A host source with its test module cut off. The tests spawn `/bin/sleep`
+ * and `/bin/sh` to have a process to watch, and none of that is compiled into
+ * the binary; the convention in this tree is one `#[cfg(test)] mod tests` at
+ * the foot of the file.
+ */
+function shippedPart(text) {
+  const at = text.search(/^#\[cfg\(test\)\]\s*\nmod tests\b/m);
+  return at < 0 ? text : text.slice(0, at);
+}
+
+/** What the source scan says about the terminal host, over `{ path, text }`. */
+function hostFindings(sources) {
+  const findings = [];
+  for (const { path, text } of sources) {
+    const name = path.split("/").pop();
+    const shipped = shippedPart(text);
+    if (/(?<!tauri::)\bhttp::|reqwest::|ureq::/.test(text))
+      findings.push(
+        `${path} uses a Rust HTTP client — the terminal host makes no requests (ADR 0014)`,
+      );
+    // No exemption here: the app's privileged module is `src-tauri/src`'s, and
+    // a host file of the same name is not it.
+    if (/\bosakit::/.test(text))
+      findings.push(
+        `${path} names osakit — every privileged script is one of ${PRIVILEGED_FILE}'s (ADR 0018)`,
+      );
+    if (
+      /\btauri_plugin_updater\b|\bupdate_plugin\b|\bUpdatePath\b|\bbundle_replace\b/.test(
+        text,
+      )
+    )
+      findings.push(
+        `${path} names the update path — the terminal host may not reach it (ADR 0014)`,
+      );
+    if (!HOST_PROCESS_FILES.has(name) && /\bCommand::new\s*\(/.test(shipped))
+      findings.push(
+        `${path} launches a process — only ${[...HOST_PROCESS_FILES.keys()].join(" and ")} may, in the terminal host`,
+      );
+  }
+  return findings;
+}
+
+/**
  * Every crate the macOS host target compiles that can open a socket, speak TLS,
  * or drive the runtime that does.
  *
@@ -433,6 +498,48 @@ if (SELF_TEST) {
     },
   ];
 
+  const tests = '#[cfg(test)]\nmod tests {\n  Command::new("/bin/sleep");\n}\n';
+  const hostCases = [
+    {
+      what: "the host as it ships: the shell, its own job, and tests that spawn",
+      sources: [
+        { path: `${HOST_ROOT}/pty.rs`, text: "Command::new(&program);" },
+        {
+          path: `${HOST_ROOT}/agent.rs`,
+          text: 'Command::new("/bin/launchctl")',
+        },
+        { path: `${HOST_ROOT}/jobs.rs`, text: `fn reap() {}\n${tests}` },
+      ],
+      red: false,
+    },
+    {
+      what: "a process launched outside the host's two files",
+      sources: [
+        { path: `${HOST_ROOT}/jobs.rs`, text: 'Command::new("/bin/sh")' },
+      ],
+      red: true,
+    },
+    {
+      what: "an HTTP client in the host",
+      sources: [{ path: `${HOST_ROOT}/host.rs`, text: "reqwest::get(url)" }],
+      red: true,
+    },
+    {
+      what: "osakit in a host file named like the privileged module",
+      sources: [
+        { path: `${HOST_ROOT}/privileged.rs`, text: "osakit::Script::new" },
+      ],
+      red: true,
+    },
+    {
+      what: "the update path named from the host's lib.rs",
+      sources: [
+        { path: `${HOST_ROOT}/lib.rs`, text: "use crate::UpdatePath;" },
+      ],
+      red: true,
+    },
+  ];
+
   const wrong = cases
     .filter(
       (probe) => networkArrivalFindings(probe.rows).length > 0 !== probe.red,
@@ -445,6 +552,11 @@ if (SELF_TEST) {
     .concat(
       privilegedCases.filter(
         (probe) => privilegedFindings(probe.sources).length > 0 !== probe.red,
+      ),
+    )
+    .concat(
+      hostCases.filter(
+        (probe) => hostFindings(probe.sources).length > 0 !== probe.red,
       ),
     );
   if (wrong.length > 0) {
@@ -460,7 +572,7 @@ if (SELF_TEST) {
     process.exit(1);
   }
   console.log(
-    `release-audit --self-test: the allowlist accepts ${cases.filter((probe) => !probe.red).length} narrow graphs and rejects ${cases.filter((probe) => probe.red).length} broad ones; the frozen set accepts ${frozenCases.filter((probe) => !probe.red).length} and rejects ${frozenCases.filter((probe) => probe.red).length}; the privileged rule accepts ${privilegedCases.filter((probe) => !probe.red).length} and rejects ${privilegedCases.filter((probe) => probe.red).length}`,
+    `release-audit --self-test: the allowlist accepts ${cases.filter((probe) => !probe.red).length} narrow graphs and rejects ${cases.filter((probe) => probe.red).length} broad ones; the frozen set accepts ${frozenCases.filter((probe) => !probe.red).length} and rejects ${frozenCases.filter((probe) => probe.red).length}; the privileged rule accepts ${privilegedCases.filter((probe) => !probe.red).length} and rejects ${privilegedCases.filter((probe) => probe.red).length}; the host rule accepts ${hostCases.filter((probe) => !probe.red).length} and rejects ${hostCases.filter((probe) => probe.red).length}`,
   );
   process.exit(0);
 }
@@ -986,6 +1098,9 @@ failOnMatch(
 failOnMatch(shippedRustFiles, [[/\bCommand::new\s*\(/, "process launch"]]);
 privilegedFindings(shippedRustFiles.map(readSource)).forEach(fail);
 
+const shippedHostFiles = filesUnder(join(appRoot, HOST_ROOT), /\.rs$/);
+hostFindings(shippedHostFiles.map(readSource)).forEach(fail);
+
 /**
  * The update path is reached from three files and no others, and the bundle
  * replacement it hands verified bytes to is one more of its own (ADR 0018).
@@ -1024,7 +1139,10 @@ for (const file of shippedRustFiles) {
 report({
   name: "release-audit",
   findings,
-  checked: shippedFrontendFiles.length + shippedRustFiles.length,
+  checked:
+    shippedFrontendFiles.length +
+    shippedRustFiles.length +
+    shippedHostFiles.length,
   remedy:
     "release boundary violation(s) — the v0 boundary is docs/acceptance/release-candidate.md:",
   clean:
