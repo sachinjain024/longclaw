@@ -148,7 +148,7 @@ Reverse-chronological entries. First entry: **0.1.0** from `docs/release-notes/v
 
 ## 6. Honesty constraints (do not oversell)
 
-The site must not promise what v0 doesn't do: no sync/teams/accounts/billing (Phase 3), no Windows/Linux/Intel builds, no custom themes, no hard deletion; the app opens the browser only on a page of its own (the update's download page since 0.2.0, LC-256a, and the repository) and, from the first release that carries terminals, on a terminal's ⌘-clicked http or https link.
+The site must not promise what v0 doesn't do: no sync/teams/accounts/billing (Phase 3), no Windows/Linux/Intel builds, no custom themes, no hard deletion; the app opens the browser only on a page of its own (the update's download page since 0.2.0, LC-256a, and the repository since 0.3.0, LC-257s) and, from the first release that carries terminals, on a terminal's ⌘-clicked http or https link.
 
 Two constraints here have expired, and are kept rather than deleted because the sentences they licensed are still on the site and still need replacing when they are found. **The build is no longer unsigned** — LC-47 shipped signing and notarization on 2026-09-11, so the rule is now the opposite one and it is easy to overshoot: say *one dialog*, never *no dialog*. A downloaded app is quarantined and earns a confirmation however good its signature. **The release notes are no longer draft** — the three acceptance blockers closed on 2026-08-05 and the marker was lifted for 0.1.0 (LC-234i). The rule that survives both is the last clause: the Download CTA goes live only when a real release exists behind it.
 
