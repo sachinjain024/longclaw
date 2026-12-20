@@ -50,8 +50,8 @@ splits, the menus, warnings and lifecycle states, and every board card with its
 status row, approved over twelve scenes — the decisions and the copy deck are in
 `.longclaw/tickets/LC-291a/ticket.md`, the design in
 `docs/specs/LC-291a-terminals.md`), at `7511358`; LC-285r (installing
-`longclaw` through an administrator prompt — the decisions and the copy deck are in
-`.longclaw/tickets/LC-285r/ticket.md`, the design in
+`longclaw` through an administrator prompt — the decisions and the copy deck
+are in `.longclaw/tickets/LC-285r/ticket.md`, the design in
 `docs/specs/LC-285r-install-the-command-with-an-administrator-prompt.md`), at
 `8ce54bc`; LC-206 (attachments and the References section, settled
 over four review rounds — the decisions and the copy deck are in

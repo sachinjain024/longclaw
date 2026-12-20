@@ -3,12 +3,12 @@ format: longclaw.ticket/v1
 id: 432720d7-357b-4c66-af1b-f4416fb81718
 key: LC-291a
 title: "Terminals: Slack-style two-column sidenav with Board and Terminals, rename, start from a ticket, and split panes"
-status: in_progress
+status: done
 priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-20T04:00:43.767Z
+updated_at: 2026-12-20T04:11:16.896Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -5774,4 +5774,20 @@ changes:
 ### Claude Code updated this ticket
 
 8.4: the prototype is deleted, its README entry moved to the past prototypes at 7511358 (the last commit that changed it; main holds it unchanged up to c8ac37c). The settled copy deck and the review decisions stay in this ticket; the description's Prototype line, the spec's Further Notes and the rail's styles.css comment now point at that commit. Every checklist item is now settled.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_644b09c8
+kind: update
+occurred_at: 2026-12-20T04:11:16.896Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: in_progress
+    to: done
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
