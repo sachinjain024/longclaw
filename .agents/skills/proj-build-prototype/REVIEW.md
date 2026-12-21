@@ -14,14 +14,14 @@ notes that name scene labels and copy ids.
    or on the deck row.
 3. **Look again** with step 6 of [SKILL.md](SKILL.md), at least on the scenes
    you changed.
-4. **Mark approved scenes.** When the reviewer approves a scene, set
+4. **Mark settled scenes.** When every ask on a scene has been answered, set
    `approved: true` on it in `SCENES`. Its button in the driver bar gets a
-   check, and the bar's tag counts them (*1 of 12 approved*), so the review
-   can be walked scene by scene. Approval is the reviewer's word only: never
-   mark a scene because its feedback was applied. Take the mark off if a later
-   change reopens the scene.
+   green tick (✅), and the bar's tag counts them (*1 of 12 settled*), so the
+   review can be walked scene by scene. A scene with one ask still open stays
+   unmarked, including an ask the reviewer answered by asking to see
+   variations. Take the tick off if a later note reopens an ask.
 5. **Hand back:** list what changed against each point of feedback, which
-   scenes are approved, and what is still open.
+   scenes carry a tick, and what is still open.
 
 **Done when:** every point of feedback has either a change or a recorded reason
 against it.
