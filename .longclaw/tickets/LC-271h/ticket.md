@@ -10,7 +10,7 @@ labels:
 type: chore
 estimate: "3"
 created_at: 2026-09-23T06:38:58.743Z
-updated_at: 2026-12-22T10:47:42.009Z
+updated_at: 2026-12-22T14:18:47.679Z
 ---
 
 - Right now they are very verbose
@@ -142,10 +142,10 @@ Settled 2026-12-21, with rows added or changed on 2026-12-22 marked so. Every us
 - [x] 1.1 Build docs/ux/prototypes/LC-271h-Changelog-Format.html: the source format, longclaw.io/changelog, the GitHub release body, the app's Updates pane, the states and edges, and the reference style <!-- longclaw:item=ck_99d41468 -->
 - [x] 1.2 Review it and record the decisions and the settled copy deck in this ticket <!-- longclaw:item=ck_591f5457 -->
 - [x] 1.3 Write the format as a spec, docs/specs/LC-271h-changelog-format.md, and record it with ticket reference <!-- longclaw:item=ck_0e5a28d4 -->
-- [ ] 2. One structured source for every release (blocked by: 1) <!-- longclaw:item=ck_cfacebab -->
-- [ ] 2.1 Define the release-notes format (spec D1): frontmatter version, title, date, status (draft | published), summary (one sentence, ≤200 characters), requirements; sections Before you update (only when needed), New, Improved, Fixed, Security, Known limitations (optional, this release's only); a change is a bold lead, one sentence, and zero or one ticket. A removal or a behaviour change is New. No Updating section. <!-- longclaw:item=ck_f9f654e9 -->
-- [ ] 2.2 A release-notes module with --self-test in verify (spec D2, D6): parse; refuse an unknown, empty or out-of-order section, a malformed change, two tickets on one change, a ticket not in the tree, and a summary over 200 characters; render for GitHub and the update manifest; check every file in docs/release-notes <!-- longclaw:item=ck_00a8e992 -->
-- [ ] 2.3 Rewrite v0.1.0 to v0.4.0 into the format, published, citing a ticket where one exists; keep each release's own limitations and resolve the 'still applies' chain into /docs/known-limitations <!-- longclaw:item=ck_097b1125 -->
+- [x] 2. One structured source for every release (blocked by: 1) <!-- longclaw:item=ck_cfacebab -->
+- [x] 2.1 Define the release-notes format (spec D1): frontmatter version, title, date, status (draft | published), summary (one sentence, ≤200 characters), requirements; sections Before you update (only when needed), New, Improved, Fixed, Security, Known limitations (optional, this release's only); a change is a bold lead, one sentence, and zero or one ticket. A removal or a behaviour change is New. No Updating section. <!-- longclaw:item=ck_f9f654e9 -->
+- [x] 2.2 A release-notes module with --self-test in verify (spec D2, D6): parse; refuse an unknown, empty or out-of-order section, a malformed change, two tickets on one change, a ticket not in the tree, and a summary over 200 characters; render for GitHub and the update manifest; check every file in docs/release-notes <!-- longclaw:item=ck_00a8e992 -->
+- [x] 2.3 Rewrite v0.1.0 to v0.4.0 into the format, published, citing a ticket where one exists; keep each release's own limitations and resolve the 'still applies' chain into /docs/known-limitations <!-- longclaw:item=ck_097b1125 -->
 - [ ] 3. longclaw.io/changelog (blocked by: 2) <!-- longclaw:item=ck_a9a83943 -->
 - [ ] 3.1 Load the changelog from docs/release-notes and retire the hand-derived entries in apps/website/src/content/changelog <!-- longclaw:item=ck_e14cedc2 -->
 - [ ] 3.2 Render the summary, grouped categories, the ticket reference pinned to the release tag, limitations as a list with the link to the standing list, and requirements; skip drafts; carry the same in the RSS feed <!-- longclaw:item=ck_b05305ae -->
@@ -159,6 +159,7 @@ Settled 2026-12-21, with rows added or changed on 2026-12-22 marked so. Every us
 - [ ] 5.2 The pane (spec D10): the primary action of every state on the title row, status text under the title; the notes a scrolling role=region tab stop that grows to the space left and no further; the card fits its content; categories in the ordinary label colour; Full release notes opens the browser, no ↗; drop the star-count line, shorten the automatic-check note; strings in updates.ts; tests, keyboard-focus-map and a11y:audit <!-- longclaw:item=ck_652bca8c -->
 - [ ] 5.3 Check that 0.4.0's pane, which renders the next release's notes, still reads them well <!-- longclaw:item=ck_c24c4e43 -->
 - [ ] 6. Close: delete docs/ux/prototypes/LC-271h-Changelog-Format.html, move its README entry into the past-prototypes paragraph naming the commit that added it, run the gate, and mark the ticket done (blocked by: 3, 4, 5) <!-- longclaw:item=ck_516ce80f -->
+- [ ] 7.1 #219 Nit: the fraction parts of the float and sexagesimal frontmatter patterns don't allow _, so a bare 1.5_0 or 1:20.5_0 is read as text where a YAML 1.1 loader reads a number (release-notes.mjs:118-120) <!-- longclaw:item=ck_7ac42e73 -->
 
 ## Ticket References
 
@@ -664,6 +665,117 @@ changes:
   - field: checklist.ck_c680778c.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_78a4b092
+kind: update
+occurred_at: 2026-12-22T13:10:55.250Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f9f654e9.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2e1faea0
+kind: update
+occurred_at: 2026-12-22T13:10:55.272Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_00a8e992.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3c59902d
+kind: update
+occurred_at: 2026-12-22T13:10:55.293Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_097b1125.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1f80249e
+kind: update
+occurred_at: 2026-12-22T13:10:55.313Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_cfacebab.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e3f92c94
+kind: comment
+occurred_at: 2026-12-22T13:23:21.204Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+For 3.4 (/docs/known-limitations): the "still applies" chain, resolved in step 2 (PR #219), when v0.1.0 to v0.4.0 were rewritten to carry only their own limitations. Confirm each line against the app before publishing it.
+
+Still holds:
+- macOS 13+ on Apple Silicon only. No Intel, Windows or Linux build, so the updater is the same.
+- No sync, teams or accounts. No custom themes. No hard deletion of tickets.
+- Removing an attachment keeps its bytes recoverable, and there is no purge yet (LC-276x is in progress).
+- The longclaw command has no --version, and nothing in the app removes the link it makes.
+- A start date is stored but appears on no card, row or ordering.
+- There is no Skip this version.
+- Projects past the ninth have no ⌘ chord.
+- The star count is drawn only at 50 stars and above.
+- A failed install holds the download in memory until you quit.
+- The admin prompt for installing the command has not been tried on every kind of Mac (LC-288d and LC-289y are open).
+
+Dropped:
+- "The app cannot open links in a browser": lifted in 0.3.0, when the GitHub control opened the browser.
+- "The safer update starts with the next one": it applied only to the 0.3.1 to 0.4.0 update.
+- "No terminals": terminals are on main (LC-291a) but in no released download yet. The site describes them only once a release carries them (AGENTS.md), so the page should neither claim nor deny them beyond what the download it describes ships.
+- "Agents create tickets through the CLI, not in the app": a design boundary (ADR 0011), not a limitation. 3.4 decides whether the page mentions it.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_07eb1b84
+kind: update
+occurred_at: 2026-12-22T14:18:47.679Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_7ac42e73.added
+    to: "7.1 #219 Nit: the fraction parts of the float and sexagesimal frontmatter patterns don't allow _, so a bare 1.5_0 or 1:20.5_0 is read as text where a YAML 1.1 loader reads a number (release-notes.mjs:118-120)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
