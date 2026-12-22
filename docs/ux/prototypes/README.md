@@ -26,8 +26,9 @@ cannot drift. See `AGENTS.md` § UX prototypes for what belongs in it.
   — one structured release-notes file and its three renderings: the
   longclaw.io changelog (grouped, with the summary and limitations as a
   list), the GitHub release body, and the
-  app's *Settings → Updates* pane, with releases of every shape, an older app
-  reading the new notes, and the reference style (spec:
+  app's *Settings → Updates* pane in each of its action states, with releases
+  of every shape, an older app reading the new notes, and the reference style
+  (spec: `docs/specs/LC-271h-changelog-format.md`; decisions and copy deck:
   `.longclaw/tickets/LC-271h/ticket.md`).
 
   **It embeds today's files** (`docs/release-notes/v0.3.0`–`v0.4.0.md` and the

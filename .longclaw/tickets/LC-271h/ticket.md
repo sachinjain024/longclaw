@@ -5,10 +5,12 @@ key: LC-271h
 title: Improve the contents of ChangeLog that we show in the app
 status: in_progress
 priority: p1
+labels:
+  - ready-for-agent
 type: chore
 estimate: "3"
 created_at: 2026-09-23T06:38:58.743Z
-updated_at: 2026-12-21T00:42:29.929Z
+updated_at: 2026-12-22T10:47:42.009Z
 ---
 
 - Right now they are very verbose
@@ -17,41 +19,49 @@ updated_at: 2026-12-21T00:42:29.929Z
 
 **Scope:** the format on all three places a release is read — longclaw.io/changelog, the GitHub release body, and the app's *Settings → Updates* pane. Today each gets it differently: the site has a second, hand-written bullet list; the GitHub release is `docs/release-notes/vX.md` pasted whole, frontmatter and repository-relative links included; and the pane shows that whole prose file above the Update button.
 
-The review of [`docs/ux/prototypes/LC-271h-Changelog-Format.html`](../../../docs/ux/prototypes/LC-271h-Changelog-Format.html) settled on 2026-12-21. The decisions and the copy deck below are what ships. The prototype stays in the tree until the last checklist item deletes the file and points the README at the commit that added it.
+The review of [`docs/ux/prototypes/LC-271h-Changelog-Format.html`](../../../docs/ux/prototypes/LC-271h-Changelog-Format.html) settled on 2026-12-21, and a grilling session on 2026-12-22 revised it. The decisions and the copy deck below are what ships; the spec, `docs/specs/LC-271h-changelog-format.md`, is recorded as a reference and carries the detail. The prototype was brought in line with the revision and stays in the tree until the closing checklist item deletes it.
 
 ## Review decisions
 
-Settled 2026-12-21, over three rounds on the prototype. One line per ask.
+Settled 2026-12-21 over three rounds on the prototype, and revised 2026-12-22 in a grilling session. One line per ask; a line marked *(2026-12-22)* is new or replaces what the first review said.
 
 **A · The one file**
 
 - The categories are New, Improved, Fixed and Security. A removal or a change in behaviour is written under New. There is no Removed or Changed section.
 - Before you update stays, and only when the reader must do something before updating. In the app it is the first category under the summary.
-- A bullet is a bold lead and one sentence.
+- A bullet is a bold lead and one sentence. *(2026-12-22)* The check enforces the structure only — a bold lead ending in a full stop, a body, an optional ticket. "One sentence" is a writing rule the `changelog-entry` skill states with a worked example, and review enforces it.
 - The long prose is dropped. It is not collapsed on GitHub, and it is not moved to a blog post. The file has no Updating section, because nothing else rendered it.
-- The file records the ticket key and the pull-request number. The site and GitHub show the ticket only. The app shows no reference.
+- *(2026-12-22)* The file records the ticket only, never the pull request, and a bullet cites zero or one ticket, in any release. Older releases are not backfilled. Two tickets on one bullet is refused; a cited ticket must exist in the tree.
+- *(2026-12-22)* Frontmatter carries `status: draft | published`. The site and RSS skip drafts, the release script refuses one, and the release PR flips it.
+- *(2026-12-22)* The summary is required, one sentence, and the check refuses one over 200 characters.
+- *(2026-12-22)* A release's Known limitations are only the ones it introduces, and the section is optional. Nothing says "everything 0.x listed still applies".
+- *(2026-12-22)* Standing limitations live on a new docs page, `/docs/known-limitations`, written in this ticket from today's chain. Every release's limitations, on the site and on GitHub, link to it. A PR that adds or lifts a standing limitation edits the page.
+- *(2026-12-22)* The release-notes vocabulary — release notes, category, lead — is defined in the spec and the skill. `CONTEXT.md` stays product-only.
 
 **B · longclaw.io/changelog**
 
 - Grouped: one labelled list per category, not one list with a tag on each row.
 - The one-sentence summary stays between the title and the lists.
-- The faint mono reference stays. It is the ticket only.
-- Known limitations are a list, not one mid-dotted line.
+- The faint mono reference stays. It is the ticket only. *(2026-12-22)* It links to the ticket at the release's tag, `blob/v{version}/…`, not at `main`.
+- Known limitations are a list, not one mid-dotted line, *(2026-12-22)* followed by a link to the standing list.
 
 **C · The GitHub release**
 
 - No Download and update section, and no SHA-256. The DMG stays a release asset, the checksum stays on the site's download page, and requirements stay in the file and on the changelog.
 - The long prose is left out of GitHub too.
 - Do not re-edit the published v0.1.0 to v0.4.0 GitHub release bodies.
+- *(2026-12-22)* The footer is two lines, `gh.full` then `gh.compare`. The first release has no compare line.
 
 **D · The app's Updates pane**
 
-- Leads only. The sentence stays on the site and on GitHub.
+- Leads only. The sentence stays on the site and on GitHub. *(2026-12-22)* The exception is Before you update, which shows its lead and its sentence, because there the detail is the instruction.
 - Known limitations stay off this pane. They are the website's.
 - Only the latest release's notes, even when you are two behind. The website is where every release is written up.
-- Full release notes stays, and it opens longclaw.io in the browser.
-- Update sits on the row with the release title, at the right.
-- The notes take only the space left in the settings section, so that section does not scroll. What does not fit is on longclaw.io.
+- Full release notes stays, and it opens longclaw.io in the browser. *(2026-12-22)* It carries no `↗`.
+- Update sits on the row with the release title, at the right. *(2026-12-22)* So does the primary action of every state: Try again after a failure, Restart to update once downloaded, nothing while downloading. The progress bar, the failure message with Open the download page, the ready line and the held-restart reason stay as status text under the title, above the notes.
+- *(2026-12-22, replaces "the notes take only the space left")* The notes box grows with its content up to the space left in the settings section, then scrolls inside itself; the section does not scroll. The card ends where its content ends.
+- *(2026-12-22)* The notes box is a tab stop, `role="region"`, labelled `pane.notes.aria`.
+- *(2026-12-22)* The pane does not tell new notes from old prose. A pane built with this change only shows a newer release, which is always in the new format, so the grouped styles apply to `.upd-notes` unconditionally; the manifest self-test guards the shape.
 - The star-count line is removed. The automatic-check note is shortened to "Once a day, and when the app opens."
 
 **E · Releases of every shape**
@@ -66,33 +76,33 @@ Settled 2026-12-21, over three rounds on the prototype. One line per ask.
 
 **G · References**
 
-- The site and GitHub show the ticket only, linked to the ticket file in the repository.
+- The site and GitHub show the ticket only, linked to the ticket file at the release's tag.
 - The app hides references.
 
-**Keyboard.** Tab in the pane becomes Check now, then Update on the title row, then Full release notes, then Check for updates automatically. `docs/design/prototype/keyboard-focus-map.md` § Updates and the accessibility audit still describe the pane that ships, so they change with checklist 5.2, when the pane does.
+**Keyboard.** *(2026-12-22)* Tab in the pane becomes Check now, then the primary action on the title row, then the notes, then Full release notes, then Check for updates automatically. `docs/design/prototype/keyboard-focus-map.md` § Updates and the accessibility audit still describe the pane that ships, so they change with checklist 5.2, when the pane does.
 
 ## Copy deck
 
-Settled. Every user-facing string the prototype put on screen or read out, including the neighbours that already ship, so the new lines can be judged against them. `{name}` placeholders are filled at render. The release bullets themselves are not copy: they come from the release-notes file. Changed against what ships today: `cat.before` (new), `cat.new` (new), `cat.improved` (new), `cat.fixed` (new), `cat.security` (new), `site.github` (new), `site.ref.ticket` (new), `site.ref.pr` (new), `gh.full` (new), `gh.compare` (new), `pane.fullNotes` (new), `pane.fullNotes.aria` (new), `pane.fullNotes.title` (new), `pane.download` (changed), `pane.automaticNote` (changed), `pane.starNote` (changed).
+Settled 2026-12-21, with rows added or changed on 2026-12-22 marked so. Every user-facing string the prototype put on screen or read out, including the neighbours that already ship, so the new lines can be judged against them. `{name}` placeholders are filled at render. The release bullets themselves are not copy: they come from the release-notes file. Changed against what ships today: `cat.before` (new), `cat.new` (new), `cat.improved` (new), `cat.fixed` (new), `cat.security` (new), `site.github` (new), `site.ref.ticket` (new), `site.limitations.link` (new, 2026-12-22), `gh.full` (new), `gh.compare` (new), `pane.notes.aria` (new, 2026-12-22), `pane.fullNotes` (new), `pane.fullNotes.aria` (new), `pane.fullNotes.title` (new), `pane.download` (changed), `pane.retry` (moved, 2026-12-22), `pane.restart` (moved, 2026-12-22), `pane.automaticNote` (changed), `pane.starNote` (changed).
 
 | Id | Kind | Where | Text |
 |---|---|---|---|
-| `cat.before` | section heading | File, site, GitHub, app — first, and only when something has to be done before updating | Before you update |
+| `cat.before` | section heading | File, site, GitHub, app — first, and only when something has to be done before updating. In the app it keeps its sentence (2026-12-22). | Before you update |
 | `cat.new` | section heading | File, site, GitHub, app | New |
 | `cat.improved` | section heading | File, site, GitHub, app | Improved |
 | `cat.fixed` | section heading | File, site, GitHub, app | Fixed |
 | `cat.security` | section heading | File, site, GitHub, app — the same label colour as the other categories | Security |
 | `cat.limitations` | section heading | File, GitHub; the bordered block's label on the site. Not in the app. | Known limitations |
+| `site.limitations.link` | link | Changelog, last row of a release's limitations block; GitHub, after Known limitations (2026-12-22) | All known limitations |
 | `site.eyebrow` | eyebrow | Changelog page, above the h1 | Changelog |
 | `site.h1` | page title | Changelog page | What changed |
 | `site.lead` | lead | Changelog page, under the h1 | Every release, in order. Version numbers are anchors. |
 | `site.requirements` | note | Changelog, under each release | Requirements: {requirements} |
 | `site.github` | link | Changelog, beside the requirements line | Release on GitHub |
-| `site.ref.ticket` | title | Changelog, hover on a ticket reference such as LC-258c | Ticket {key}, in the repository |
-| `site.ref.pr` | title | Not shown. The review links the ticket only. | Pull request #{pr} on GitHub |
+| `site.ref.ticket` | title | Changelog, hover on a ticket reference such as LC-258c; it opens the ticket at the release's tag | Ticket {key}, in the repository |
 | `site.rss` | link | Changelog, foot of the page | RSS feed |
-| `gh.full` | footer link | GitHub release, last line | Full changelog: [longclaw.io/changelog]({siteUrl}) |
-| `gh.compare` | footer link | GitHub release, last line | Every commit: [v{prev}…v{version}]({compareUrl}) |
+| `gh.full` | footer link | GitHub release, second-last line (2026-12-22: its own line) | Full changelog: [longclaw.io/changelog]({siteUrl}) |
+| `gh.compare` | footer link | GitHub release, last line; left out for the first release (2026-12-22) | Every commit: [v{prev}…v{version}]({compareUrl}) |
 | `settings.title` | panel title | Settings panel header | Project settings |
 | `settings.file` | chip | Settings panel header | longclaw.yaml |
 | `settings.close` | aria-label | Settings panel close button | Close settings |
@@ -115,37 +125,55 @@ Settled. Every user-facing string the prototype put on screen or read out, inclu
 | `pane.check` | button | Updates pane, top right | Check now |
 | `pane.availableTitle` | heading | Updates pane, the available-update card | {version} is available |
 | `pane.availableDate` | note | Updates pane, under the card's title | Released {date} |
+| `pane.notes.aria` | aria-label | Updates pane, the scrolling notes region (2026-12-22) | Release notes for {version} |
 | `pane.fullNotes` | button | Updates pane, under the notes | Full release notes |
 | `pane.fullNotes.aria` | aria-label | Updates pane, the Full release notes button | Full release notes for {version}, on longclaw.io |
 | `pane.fullNotes.title` | title | Updates pane, hover on Full release notes | Opens longclaw.io in your browser |
-| `pane.download` | button | Updates pane, top right of the available-update card, on the row with the title | Update |
+| `pane.download` | button | Updates pane, right end of the release title row | Update |
+| `pane.retry` | button | Updates pane, right end of the title row after a failure (moved 2026-12-22; ships today under the notes) | Try again |
+| `pane.restart` | button | Updates pane, right end of the title row once downloaded (moved 2026-12-22; ships today under the notes) | Restart to update |
 | `pane.automaticLabel` | checkbox label | Updates pane, foot | Check for updates automatically |
 | `pane.automaticNote` | note | Updates pane, foot, under the automatic-check checkbox | Once a day, and when the app opens. |
 | `pane.starNote` | note | Not shown. It shipped under the automatic-check note; the review removes that line. | The star count is fetched the same way, at most once a day, and sends nothing about you or your projects. |
 
 ## Checklist
 
-- [ ] 1. Prototype and review the format on all three surfaces (blocked by: none) <!-- longclaw:item=ck_c680778c -->
+- [x] 1. Prototype and review the format on all three surfaces (blocked by: none) <!-- longclaw:item=ck_c680778c -->
 - [x] 1.1 Build docs/ux/prototypes/LC-271h-Changelog-Format.html: the source format, longclaw.io/changelog, the GitHub release body, the app's Updates pane, the states and edges, and the reference style <!-- longclaw:item=ck_99d41468 -->
 - [x] 1.2 Review it and record the decisions and the settled copy deck in this ticket <!-- longclaw:item=ck_591f5457 -->
-- [ ] 1.3 Write the format as a spec, docs/specs/LC-271h-changelog-format.md, and record it with ticket reference <!-- longclaw:item=ck_0e5a28d4 -->
+- [x] 1.3 Write the format as a spec, docs/specs/LC-271h-changelog-format.md, and record it with ticket reference <!-- longclaw:item=ck_0e5a28d4 -->
 - [ ] 2. One structured source for every release (blocked by: 1) <!-- longclaw:item=ck_cfacebab -->
-- [ ] 2.1 Define the release-notes format: frontmatter (version, title, date, summary, requirements); sections Before you update (only when needed), New, Improved, Fixed, Security, Known limitations; a bullet is a bold lead, one sentence, and both the ticket and the pull request. A removal or a behaviour change is New. No Updating section. <!-- longclaw:item=ck_f9f654e9 -->
-- [ ] 2.2 A release-notes module with --self-test in verify: parse, refuse an unknown or empty section and a bullet with no reference, and render for the site, GitHub and the update manifest <!-- longclaw:item=ck_00a8e992 -->
-- [ ] 2.3 Rewrite v0.1.0 to v0.4.0 into the format, keeping the known limitations whole <!-- longclaw:item=ck_097b1125 -->
+- [ ] 2.1 Define the release-notes format (spec D1): frontmatter version, title, date, status (draft | published), summary (one sentence, ≤200 characters), requirements; sections Before you update (only when needed), New, Improved, Fixed, Security, Known limitations (optional, this release's only); a change is a bold lead, one sentence, and zero or one ticket. A removal or a behaviour change is New. No Updating section. <!-- longclaw:item=ck_f9f654e9 -->
+- [ ] 2.2 A release-notes module with --self-test in verify (spec D2, D6): parse; refuse an unknown, empty or out-of-order section, a malformed change, two tickets on one change, a ticket not in the tree, and a summary over 200 characters; render for GitHub and the update manifest; check every file in docs/release-notes <!-- longclaw:item=ck_00a8e992 -->
+- [ ] 2.3 Rewrite v0.1.0 to v0.4.0 into the format, published, citing a ticket where one exists; keep each release's own limitations and resolve the 'still applies' chain into /docs/known-limitations <!-- longclaw:item=ck_097b1125 -->
 - [ ] 3. longclaw.io/changelog (blocked by: 2) <!-- longclaw:item=ck_a9a83943 -->
 - [ ] 3.1 Load the changelog from docs/release-notes and retire the hand-derived entries in apps/website/src/content/changelog <!-- longclaw:item=ck_e14cedc2 -->
-- [ ] 3.2 Render the summary, grouped categories, the ticket reference, limitations as a list, and requirements; carry the same in the RSS feed <!-- longclaw:item=ck_b05305ae -->
+- [ ] 3.2 Render the summary, grouped categories, the ticket reference pinned to the release tag, limitations as a list with the link to the standing list, and requirements; skip drafts; carry the same in the RSS feed <!-- longclaw:item=ck_b05305ae -->
 - [ ] 3.3 Update the changelog-entry skill and the website README; site:verify, and check the page at phone width in both appearances <!-- longclaw:item=ck_cf5b8530 -->
+- [ ] 3.4 Write /docs/known-limitations, the standing list, and add it to DOCS_NAV; it must not oversell (content brief §6) <!-- longclaw:item=ck_cbf78584 -->
 - [ ] 4. The GitHub release (blocked by: 2) <!-- longclaw:item=ck_b289f50f -->
-- [ ] 4.1 Generate the release body from the file: summary, categories, limitations, ticket links only, then the full-changelog and compare links. No Download and update section and no SHA-256. <!-- longclaw:item=ck_ecc65da3 -->
-- [ ] 4.2 Point release-macos.mjs at the generated body for new releases. Leave the published v0.1.0 to v0.4.0 GitHub bodies as they are. <!-- longclaw:item=ck_96a26862 -->
+- [ ] 4.1 Generate the release body from the file: summary, categories, limitations with the link to the standing list, ticket links pinned to the tag, then gh.full and gh.compare on their own lines (no compare line for the first release). No Download and update section and no SHA-256. <!-- longclaw:item=ck_ecc65da3 -->
+- [ ] 4.2 Point release-macos.mjs at the generated body for new releases, and refuse a draft. Leave the published v0.1.0 to v0.4.0 GitHub bodies as they are. <!-- longclaw:item=ck_96a26862 -->
 - [ ] 5. The app's Updates pane (blocked by: 2) <!-- longclaw:item=ck_b7ccb74f -->
-- [ ] 5.1 Compact manifest notes: summary, categories under it, leads only, the latest release only, no limitations; the notes fit the pane so the section does not scroll; update-manifest self-test <!-- longclaw:item=ck_31575a4f -->
-- [ ] 5.2 Style categories in the ordinary label colour, put Update on the title row, link Full release notes in the browser, drop the star-count line, shorten the automatic-check note; strings in updates.ts; tests and a11y:audit <!-- longclaw:item=ck_652bca8c -->
+- [ ] 5.1 Compact manifest notes: summary, categories under it, leads only except Before you update (lead and sentence), the latest release only, no limitations, no references; update-manifest self-test refuses notes not in the grouped shape <!-- longclaw:item=ck_31575a4f -->
+- [ ] 5.2 The pane (spec D10): the primary action of every state on the title row, status text under the title; the notes a scrolling role=region tab stop that grows to the space left and no further; the card fits its content; categories in the ordinary label colour; Full release notes opens the browser, no ↗; drop the star-count line, shorten the automatic-check note; strings in updates.ts; tests, keyboard-focus-map and a11y:audit <!-- longclaw:item=ck_652bca8c -->
 - [ ] 5.3 Check that 0.4.0's pane, which renders the next release's notes, still reads them well <!-- longclaw:item=ck_c24c4e43 -->
-- [ ] 6. Close: remove the prototype's README entry, run the gate, and mark the ticket done (blocked by: 3, 4, 5) <!-- longclaw:item=ck_516ce80f -->
-- [ ] 7. Delete docs/ux/prototypes/LC-271h-Changelog-Format.html and move its README entry into the past-prototypes paragraph, naming the commit that added the file (blocked by: 6) <!-- longclaw:item=ck_829316e6 -->
+- [ ] 6. Close: delete docs/ux/prototypes/LC-271h-Changelog-Format.html, move its README entry into the past-prototypes paragraph naming the commit that added it, run the gate, and mark the ticket done (blocked by: 3, 4, 5) <!-- longclaw:item=ck_516ce80f -->
+
+## Ticket References
+
+<!-- longclaw:reference
+id: ref_32c2b834
+path: docs/specs/LC-271h-changelog-format.md
+added_at: 2026-12-22T10:43:35.613Z
+added_by:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+[LC-271h-changelog-format.md](../../../docs/specs/LC-271h-changelog-format.md)
+<!-- /longclaw:reference -->
+
 ## Activity
 
 <!-- longclaw:event
@@ -382,4 +410,260 @@ changes:
     to: "7. Delete docs/ux/prototypes/LC-271h-Changelog-Format.html and move its README entry into the past-prototypes paragraph, naming the commit that added the file (blocked by: 6)"
 -->
 ### Grok updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_aa989d2a
+kind: update
+occurred_at: 2026-12-22T10:43:11.711Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+Grilling session, 2026-12-22: references are ticket-only (zero or one, pinned to the tag), notes carry draft/published, limitations are per release plus a standing docs page, and the Updates pane gets a title-row action for every state and a scrolling notes region. Decisions marked (2026-12-22) in the description; the spec is docs/specs/LC-271h-changelog-format.md.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_34746d3a
+kind: update
+occurred_at: 2026-12-22T10:43:22.257Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f9f654e9.text
+    from: "2.1 Define the release-notes format: frontmatter (version, title, date, summary, requirements); sections Before you update (only when needed), New, Improved, Fixed, Security, Known limitations; a bullet is a bold lead, one sentence, and both the ticket and the pull request. A removal or a behaviour change is New. No Updating section."
+    to: "2.1 Define the release-notes format (spec D1): frontmatter version, title, date, status (draft | published), summary (one sentence, ≤200 characters), requirements; sections Before you update (only when needed), New, Improved, Fixed, Security, Known limitations (optional, this release's only); a change is a bold lead, one sentence, and zero or one ticket. A removal or a behaviour change is New. No Updating section."
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_54fc5f37
+kind: update
+occurred_at: 2026-12-22T10:43:22.277Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_00a8e992.text
+    from: "2.2 A release-notes module with --self-test in verify: parse, refuse an unknown or empty section and a bullet with no reference, and render for the site, GitHub and the update manifest"
+    to: "2.2 A release-notes module with --self-test in verify (spec D2, D6): parse; refuse an unknown, empty or out-of-order section, a malformed change, two tickets on one change, a ticket not in the tree, and a summary over 200 characters; render for GitHub and the update manifest; check every file in docs/release-notes"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3296cd7d
+kind: update
+occurred_at: 2026-12-22T10:43:22.301Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_097b1125.text
+    from: 2.3 Rewrite v0.1.0 to v0.4.0 into the format, keeping the known limitations whole
+    to: 2.3 Rewrite v0.1.0 to v0.4.0 into the format, published, citing a ticket where one exists; keep each release's own limitations and resolve the 'still applies' chain into /docs/known-limitations
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_391d8475
+kind: update
+occurred_at: 2026-12-22T10:43:22.322Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b05305ae.text
+    from: 3.2 Render the summary, grouped categories, the ticket reference, limitations as a list, and requirements; carry the same in the RSS feed
+    to: 3.2 Render the summary, grouped categories, the ticket reference pinned to the release tag, limitations as a list with the link to the standing list, and requirements; skip drafts; carry the same in the RSS feed
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1e90d93a
+kind: update
+occurred_at: 2026-12-22T10:43:22.354Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_ecc65da3.text
+    from: "4.1 Generate the release body from the file: summary, categories, limitations, ticket links only, then the full-changelog and compare links. No Download and update section and no SHA-256."
+    to: "4.1 Generate the release body from the file: summary, categories, limitations with the link to the standing list, ticket links pinned to the tag, then gh.full and gh.compare on their own lines (no compare line for the first release). No Download and update section and no SHA-256."
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_00b7b3c9
+kind: update
+occurred_at: 2026-12-22T10:43:22.372Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_96a26862.text
+    from: 4.2 Point release-macos.mjs at the generated body for new releases. Leave the published v0.1.0 to v0.4.0 GitHub bodies as they are.
+    to: 4.2 Point release-macos.mjs at the generated body for new releases, and refuse a draft. Leave the published v0.1.0 to v0.4.0 GitHub bodies as they are.
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c25a0f80
+kind: update
+occurred_at: 2026-12-22T10:43:22.394Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_31575a4f.text
+    from: "5.1 Compact manifest notes: summary, categories under it, leads only, the latest release only, no limitations; the notes fit the pane so the section does not scroll; update-manifest self-test"
+    to: "5.1 Compact manifest notes: summary, categories under it, leads only except Before you update (lead and sentence), the latest release only, no limitations, no references; update-manifest self-test refuses notes not in the grouped shape"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_901e3c79
+kind: update
+occurred_at: 2026-12-22T10:43:22.417Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_652bca8c.text
+    from: 5.2 Style categories in the ordinary label colour, put Update on the title row, link Full release notes in the browser, drop the star-count line, shorten the automatic-check note; strings in updates.ts; tests and a11y:audit
+    to: "5.2 The pane (spec D10): the primary action of every state on the title row, status text under the title; the notes a scrolling role=region tab stop that grows to the space left and no further; the card fits its content; categories in the ordinary label colour; Full release notes opens the browser, no ↗; drop the star-count line, shorten the automatic-check note; strings in updates.ts; tests, keyboard-focus-map and a11y:audit"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f9b03d4c
+kind: update
+occurred_at: 2026-12-22T10:43:22.437Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_516ce80f.text
+    from: "6. Close: remove the prototype's README entry, run the gate, and mark the ticket done (blocked by: 3, 4, 5)"
+    to: "6. Close: delete docs/ux/prototypes/LC-271h-Changelog-Format.html, move its README entry into the past-prototypes paragraph naming the commit that added it, run the gate, and mark the ticket done (blocked by: 3, 4, 5)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5e65eeeb
+kind: update
+occurred_at: 2026-12-22T10:43:22.460Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_829316e6.removed
+    from: "7. Delete docs/ux/prototypes/LC-271h-Changelog-Format.html and move its README entry into the past-prototypes paragraph, naming the commit that added the file (blocked by: 6)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c065cfa6
+kind: update
+occurred_at: 2026-12-22T10:43:25.429Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_cbf78584.added
+    to: 3.4 Write /docs/known-limitations, the standing list, and add it to DOCS_NAV; it must not oversell (content brief §6)
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_70cc2dfc
+kind: update
+occurred_at: 2026-12-22T10:43:28.024Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_cbf78584.moved
+    from: "21"
+    to: "13"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_86c57d82
+kind: update
+occurred_at: 2026-12-22T10:43:35.613Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: references.ref_32c2b834.added
+    to: LC-271h-changelog-format.md
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a8d4918a
+kind: update
+occurred_at: 2026-12-22T10:43:35.637Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: labels
+    from: ""
+    to: ready-for-agent
+  - field: checklist.ck_0e5a28d4.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b75d452b
+kind: update
+occurred_at: 2026-12-22T10:47:42.009Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c680778c.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->

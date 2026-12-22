@@ -18,11 +18,14 @@
      rule why it exists; say which rules are alternatives rather than a set.
      ==================================================================== -->
 <style id="proposed">
-/* The notes the Updates pane shows become grouped: a summary, then one short
-   list per category. A modifier class rather than a change to `.upd-notes`, so
-   the pane can tell the new shape from an old manifest's prose, and so 0.4.0's
-   pane — which has none of this — is drawn honestly in scene F. */
-.upd-notes--grouped > p:first-child {
+/* HARNESS NOTE: every rule below is scoped with `.settings-panel:not(.h-shipped)`
+   only so that scenes D and F can draw today's pane beside the proposed one on
+   one page. Shipped, the scope is `.upd-notes` and friends with no prefix: the
+   review settled that the new pane needs no way to tell new notes from old,
+   because it is only ever handed a release newer than itself. */
+
+/* The notes are grouped: a summary, then one short list per category. */
+.settings-panel:not(.h-shipped) .upd-notes > p:first-child {
   margin: 0;
   /* The summary is the one sentence most people read; it takes the ink the
      title does, and the lists below stay in ink-2. */
@@ -31,8 +34,8 @@
 
 /* Category headings arrive as `## New` in the manifest's Markdown and render
    at h5 (the pane's headingOffset is 3). They read as labels, not titles: the
-   same mono uppercase the settings subheads and the deck's tags use. */
-.upd-notes--grouped h5 {
+   same faint mono uppercase the settings subheads use. Security included. */
+.settings-panel:not(.h-shipped) .upd-notes h5 {
   margin: 14px 0 6px;
   color: var(--lc-ink-3);
   font: 500 10.5px var(--lc-font-mono);
@@ -40,50 +43,64 @@
   text-transform: uppercase;
 }
 
-/* The bold lead is the change; the sentence after it is the detail. */
-.upd-notes--grouped strong {
+/* The bold lead is the change. Before you update keeps its sentence after it. */
+.settings-panel:not(.h-shipped) .upd-notes strong {
   color: var(--lc-ink);
   font-weight: 600;
 }
 
-/* The title and the Update button share one row. The button is the action
-   for the release named beside it, so it sits at the top of the card rather
-   than under the notes. */
+/* The title row: the release on the left, the one primary action for the
+   state on the right — Update, Try again, or Restart to update; nothing while
+   downloading. Status text (progress, a failure, ready) sits under it. */
 .upd-card-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
 }
-.upd-card-head .primary { flex: none; }
+.upd-card-head > div { min-width: 0; }
+.upd-card-head .primary,
+.upd-card-head .secondary { flex: none; }
+.upd-card-head + .upd-progress,
+.upd-card-head + .upd-refusal-group { margin-top: 12px; }
+.upd-refusal-group .upd-actions { margin-top: 8px; }
+.upd-card-head + .upd-ready { margin: 10px 0 0; }
 
-/* The notes take the room that is left in the settings section, and no more.
-   The section is the part that scrolls; with the notes capped to the leftover
-   space, it does not. Leads past that edge are on longclaw.io. */
-.settings-section:has(.upd-notes--grouped) {
+/* The settings section does not scroll. The card fits its content and may
+   shrink to the room left; the notes box is what gives way, and scrolls inside
+   itself. A short release is a short card with the automatic-check setting
+   right under it. */
+.settings-panel:not(.h-shipped) .settings-section {
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-.settings-section:has(.upd-notes--grouped) .upd-head,
-.settings-section:has(.upd-notes--grouped) .upd-auto,
-.settings-section:has(.upd-notes--grouped) .upd-card-head,
-.settings-section:has(.upd-notes--grouped) .upd-links {
-  flex: none;
-}
-.settings-section:has(.upd-notes--grouped) .upd-available {
+.settings-panel:not(.h-shipped) .upd-head,
+.settings-panel:not(.h-shipped) .upd-auto,
+.upd-card-head,
+.upd-links { flex: none; }
+.settings-panel:not(.h-shipped) .upd-available {
   display: flex;
-  flex: 1;
+  flex: 0 1 auto;
   flex-direction: column;
   min-height: 0;
 }
-.upd-notes--grouped {
-  flex: 1;
+/* A region and a tab stop: WebKit scrolls a box from the keyboard only once it
+   can take focus. */
+.settings-panel:not(.h-shipped) .upd-notes {
+  flex: 0 1 auto;
   min-height: 0;
-  overflow: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--lc-radius-control);
+}
+.settings-panel:not(.h-shipped) .upd-notes:focus-visible {
+  outline: none;
+  box-shadow: var(--lc-focus-ring);
 }
 
-/* The way out to the full notes, under the lists. */
+/* The way out to the full notes, under the lists. No glyph: the title and the
+   aria-label say it opens longclaw.io. */
 .upd-links {
   display: flex;
   flex-wrap: wrap;
@@ -117,8 +134,9 @@
 .release__item { min-width: 0; }
 .release__body .release__item strong { color: var(--text-body); }
 
-/* A reference to the ticket or the pull request, after the sentence: mono and
-   faint, so it is there for the reader who wants it and quiet for the rest. */
+/* The ticket reference, after the sentence: mono and faint, so it is there
+   for the reader who wants it and quiet for the rest. It opens the ticket at
+   the release's tag, as it stood when the release shipped. */
 .release__ref {
   margin-left: 6px;
   color: var(--text-faint);
@@ -141,9 +159,11 @@
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
 }
-/* Known limitations are a list. The review preferred that to one mid-dotted line. */
+/* Known limitations are a list, and only this release's own. The last row
+   links to the standing list on /docs/known-limitations. */
 .release__note ul { gap: var(--space-2); margin: 0; }
 .release__note li { font-size: 14px; color: var(--text-muted); }
+.release__note-more { margin: var(--space-3) 0 0; font-size: 14px; }
 
 /* The GitHub release, beside the requirements line. */
 .release__meta { display: flex; flex-wrap: wrap; gap: var(--space-4); }
@@ -293,6 +313,7 @@ body {
   text-transform: uppercase;
 }
 .h-app .settings-panel { width: min(620px, 48%); animation: none; }
+.h-app[data-short] { height: 560px; }
 
 /* The site frame: the changelog page drawn with the website's own CSS. */
 .h-site { display: block; width: 100%; height: 900px; border: 0; background: transparent; }
@@ -418,10 +439,12 @@ body {
   <p>
     <strong>What this page proposes.</strong> The release-notes file gets a fixed
     shape: a one-sentence summary, then a short list per category, and every
-    bullet is a bold lead, one sentence and its references. All three places are
+    bullet is a bold lead, one sentence and, where there is one, its ticket. All three places are
     rendered from that file, so they cannot drift. A scene whose decisions are
-    all in carries a ✅ in the bar. <em>Before you update</em> sits under the
-    summary, with the other categories.
+    all in carries a ✅ in the bar. The review settled on 2026-12-21; a
+    grilling session on 2026-12-22 revised references, limitations and the
+    pane, and this page was redrawn to match. The spec is
+    <code>docs/specs/LC-271h-changelog-format.md</code>.
   </p>
   <p>
     <strong>The release content is example data.</strong> The bullets are 0.4.0,
@@ -471,14 +494,13 @@ const COPY = {
     dmg: "LongClaw_0.4.0_aarch64.dmg",
     from: "0.3.0 or 0.3.1",
     key: "LC-258c",
-    pr: "71",
     siteUrl: "https://longclaw.io/changelog#v0-4-0",
     compareUrl: "https://github.com/sachinjain024/longclaw/compare/v0.3.1...v0.4.0",
   },
   rows: [
     /* The categories: section headings in the file, group labels on the site and in the app, headings on GitHub. */
-    { id: "cat.before", kind: "section heading", where: "File, site, GitHub, app — first, and only when something has to be done before updating", text: "Before you update", status: "new",
-      note: "Rare by design. For a step the reader must take, not a warning about the release; those are Known limitations." },
+    { id: "cat.before", kind: "section heading", where: "File, site, GitHub, app — first, and only when something has to be done before updating. In the app it keeps its sentence.", text: "Before you update", status: "new",
+      note: "Rare by design. For a step the reader must take, not a warning about the release; those are Known limitations. The one category the app shows with its sentence, because the detail is the instruction." },
     { id: "cat.new", kind: "section heading", where: "File, site, GitHub, app", text: "New", status: "new",
       note: "Something you could not do before. A removal, or a change in how something behaves, is written here too. There is no Removed or Changed section." },
     { id: "cat.improved", kind: "section heading", where: "File, site, GitHub, app", text: "Improved", status: "new",
@@ -487,8 +509,10 @@ const COPY = {
       note: "The ticket's “Bug-Fixes”. One word, a past participle like Improved, so the three read as a set." },
     { id: "cat.security", kind: "section heading", where: "File, site, GitHub, app — the same label colour as the other categories", text: "Security", status: "new",
       note: "Only for a change that affects the app as shipped. A bumped dev dependency that never reaches the bundle is not a Security line. The review kept it in the ordinary label colour." },
-    { id: "cat.limitations", kind: "section heading", where: "File, GitHub; the bordered block's label on the site. Not in the app.", text: "Known limitations", status: "existing",
-      note: "The site's label, unchanged. On the site each limitation is its own row. The app does not show this block." },
+    { id: "cat.limitations", kind: "section heading", where: "File, GitHub; the bordered block's label on the site. Not in the app. Optional.", text: "Known limitations", status: "existing",
+      note: "The site's label, unchanged. Only the limitations this release introduces, each its own row. The app does not show this block." },
+    { id: "site.limitations.link", kind: "link", where: "Changelog, last row of a release's limitations block; GitHub, after Known limitations", text: "All known limitations", status: "new",
+      note: "Opens /docs/known-limitations, the standing list. Replaces “everything 0.x listed still applies”." },
 
     /* longclaw.io/changelog */
     { id: "site.eyebrow", kind: "eyebrow", where: "Changelog page, above the h1", text: "Changelog", status: "existing" },
@@ -497,15 +521,13 @@ const COPY = {
     { id: "site.requirements", kind: "note", where: "Changelog, under each release", text: "Requirements: {requirements}", status: "existing" },
     { id: "site.github", kind: "link", where: "Changelog, beside the requirements line", text: "Release on GitHub", status: "new",
       note: "Where the DMG, its checksum and the update manifest are. Not “Download”: the site's Download button is the one way to download." },
-    { id: "site.ref.ticket", kind: "title", where: "Changelog, hover on a ticket reference such as LC-258c", text: "Ticket {key}, in the repository", status: "new" },
-    { id: "site.ref.pr", kind: "title", where: "Not shown. The review links the ticket only.", text: "Pull request #{pr} on GitHub", status: "new",
-      note: "Kept so the pull-request hover has a home if a later review puts #71 back on the page." },
+    { id: "site.ref.ticket", kind: "title", where: "Changelog, hover on a ticket reference such as LC-258c; it opens the ticket at the release's tag", text: "Ticket {key}, in the repository", status: "new" },
     { id: "site.rss", kind: "link", where: "Changelog, foot of the page", text: "RSS feed", status: "existing" },
 
     /* The GitHub release body. No Download and update section and no checksum:
        the release page already has the DMG, and the site publishes the hash. */
-    { id: "gh.full", kind: "footer link", where: "GitHub release, last line", text: "Full changelog: [longclaw.io/changelog]({siteUrl})", status: "new" },
-    { id: "gh.compare", kind: "footer link", where: "GitHub release, last line", text: "Every commit: [v{prev}…v{version}]({compareUrl})", status: "new" },
+    { id: "gh.full", kind: "footer link", where: "GitHub release, second-last line", text: "Full changelog: [longclaw.io/changelog]({siteUrl})", status: "new" },
+    { id: "gh.compare", kind: "footer link", where: "GitHub release, last line, its own line; left out for the first release", text: "Every commit: [v{prev}…v{version}]({compareUrl})", status: "new" },
 
     /* The Updates pane */
     { id: "settings.title", kind: "panel title", where: "Settings panel header", text: "Project settings", status: "existing" },
@@ -530,12 +552,21 @@ const COPY = {
     { id: "pane.check", kind: "button", where: "Updates pane, top right", text: "Check now", status: "existing" },
     { id: "pane.availableTitle", kind: "heading", where: "Updates pane, the available-update card", text: "{version} is available", status: "existing" },
     { id: "pane.availableDate", kind: "note", where: "Updates pane, under the card's title", text: "Released {date}", status: "existing" },
+    { id: "pane.notes.aria", kind: "aria-label", where: "Updates pane, the scrolling notes region, a tab stop", text: "Release notes for {version}", status: "new" },
     { id: "pane.fullNotes", kind: "button", where: "Updates pane, under the notes", text: "Full release notes", status: "new",
-      note: "Opens longclaw.io/changelog at the release's anchor in the browser — the app itself makes no request for it." },
+      note: "Opens longclaw.io/changelog at the release's anchor in the browser — the app itself makes no request for it. No ↗." },
     { id: "pane.fullNotes.aria", kind: "aria-label", where: "Updates pane, the Full release notes button", text: "Full release notes for {version}, on longclaw.io", status: "new" },
     { id: "pane.fullNotes.title", kind: "title", where: "Updates pane, hover on Full release notes", text: "Opens longclaw.io in your browser", status: "new" },
-    { id: "pane.download", kind: "button", where: "Updates pane, top right of the available-update card, on the row with the title", text: "Update", status: "changed",
-      note: "Moved in review, off the foot of the card and onto the title row." },
+    { id: "pane.download", kind: "button", where: "Updates pane, right end of the release title row", text: "Update", status: "moved",
+      note: "Moved in review, off the foot of the card and onto the title row. The primary action of every state sits there." },
+    { id: "pane.progress", kind: "status", where: "Updates pane, under the title while downloading; the title row's action slot is empty", text: "Downloading… {received} of {total}", status: "existing" },
+    { id: "pane.installFailed", kind: "refusal", where: "Updates pane, under the title after a failed install (one of four failure sentences)", text: "The update couldn’t be installed.", status: "existing" },
+    { id: "pane.retry", kind: "button", where: "Updates pane, right end of the title row after a failure", text: "Try again", status: "moved",
+      note: "Ships under the notes, beside Open the download page. Moves to the title row; the download page stays with the failure sentence." },
+    { id: "pane.downloadPage", kind: "button", where: "Updates pane, under the failure sentence", text: "Open the download page", status: "existing" },
+    { id: "pane.ready", kind: "status", where: "Updates pane, under the title once downloaded", text: "Downloaded and verified.", status: "existing" },
+    { id: "pane.restart", kind: "button", where: "Updates pane, right end of the title row once downloaded", text: "Restart to update", status: "moved",
+      note: "Ships under the notes. Moves to the title row." },
     { id: "pane.automaticLabel", kind: "checkbox label", where: "Updates pane, foot", text: "Check for updates automatically", status: "existing" },
     { id: "pane.automaticNote", kind: "note", where: "Updates pane, foot, under the automatic-check checkbox", text: "Once a day, and when the app opens.", status: "changed",
       note: "Confirmed in review. The longer sentence about what the check sends was cut." },
@@ -647,146 +678,135 @@ const RELEASES = {
     summary: "Install the `longclaw` command on any Mac, update without risking the app you have, and zoom the window.",
     requirements: "macOS 13+ · Apple Silicon",
     new: [
-      { lead: "Zoom the window.", text: "⌘+ (or ⌘=), ⌘− and ⌘0 zoom from 50% to 200%, and the *View* menu has the same three items. The level is remembered.", refs: ["LC-258c", 71] },
+      { lead: "Zoom the window.", text: "⌘+ (or ⌘=), ⌘− and ⌘0 zoom from 50% to 200%, from the keyboard or the *View* menu, and the level is remembered.", ticket: "LC-258c" },
     ],
     improved: [
-      { lead: "Install the command on a Mac with no `/usr/local/bin`.", text: "*Install* tries the plain write first and asks macOS for an admin password once, only when that is refused. Before, the app could only hand over a `sudo` line.", refs: ["LC-285r", 109] },
-      { lead: "Cancel or refuse the password safely.", text: "Cancel and nothing is installed; a refused password hands over the `sudo` line and *Try again*. A file LongClaw did not put at `/usr/local/bin/longclaw` is never replaced.", refs: ["LC-285r"] },
+      { lead: "Install the command on a Mac with no `/usr/local/bin`.", text: "*Install* asks macOS for an admin password once, and only when the plain write is refused, instead of handing over a `sudo` line.", ticket: "LC-285r" },
+      { lead: "Cancel or refuse the password safely.", text: "Cancel installs nothing, a refused password offers the `sudo` line and *Try again*, and a file LongClaw did not put there is never replaced.", ticket: "LC-285r" },
     ],
     fixed: [
-      { lead: "A failed update keeps the app you had.", text: "The new version is unpacked beside the installed one and swapped in one step, so a failure leaves your version in place and still opening.", refs: ["LC-267r", 104] },
+      { lead: "A failed update keeps the app you had.", text: "The new version is unpacked beside the installed one and swapped in a single step, so a failure leaves yours in place and still opening.", ticket: "LC-267r" },
     ],
     limitations: [
-      "The admin prompt has not been tried on every kind of Mac. If a wrong password shows anything but *macOS did not accept an administrator password*, please open an issue.",
-      "The safer update protects the update after this one: 0.3.1's code installs 0.4.0.",
-      "Everything 0.3.1 listed still applies.",
+      "The admin prompt has not been tried on every kind of Mac, so if a wrong password shows anything but *macOS did not accept an administrator password*, please open an issue.",
+      "The safer update protects the update after this one, because 0.3.1's code installs 0.4.0.",
     ],
-    inApp: "0.3.0 or 0.3.1", byDmg: "0.2.0 or 0.1.0",
   },
   "0.3.1": {
     version: "0.3.1", prev: "0.3.0", title: "The update that installs", date: "2026-09-22",
-    summary: "0.3.0's update downloaded but would not install. This release fixes that, and three faults in the pane it had been hiding.",
+    summary: "0.3.0's update downloaded but would not install; this release fixes that, and three faults in the pane it had been hiding.",
     requirements: "macOS 13+ · Apple Silicon",
     fixed: [
-      { lead: "Install the update you were offered.", text: "*Restart to update* answered *The download didn't finish*. The download was fine; its archive could not be unpacked. This one can, from the 0.3.0 you have.", refs: ["LC-265y", 60] },
-      { lead: "*Try again* has something to retry.", text: "The download is kept until an install succeeds, so a retry reuses it rather than fetching the file twice.", refs: ["LC-265y"] },
-      { lead: "A failed install says so.", text: "It now reads *The update couldn't be installed.* rather than blaming a network that had done its job.", refs: ["LC-265y"] },
-      { lead: "The download page link goes somewhere.", text: "When the app cannot offer an update it names `longclaw.io`, a page that exists.", refs: ["LC-265y"] },
+      { lead: "Install the update you were offered.", text: "The archive 0.3.0 was handed could not be unpacked, and this one can, straight from the 0.3.0 you have.", ticket: "LC-265y" },
+      { lead: "*Try again* has something to retry.", text: "The download is kept until an install succeeds, so a retry reuses it rather than fetching the file twice.", ticket: "LC-265y" },
+      { lead: "A failed install says so.", text: "It now reads *The update couldn't be installed.* rather than blaming a network that had done its job.", ticket: "LC-265y" },
+      { lead: "The download page link goes somewhere.", text: "When the app cannot offer an update it names `longclaw.io`, a page that exists.", ticket: "LC-265y" },
     ],
     limitations: [
       "A failed install holds the download in memory until you quit, which is what makes *Try again* possible.",
-      "Everything 0.3.0 listed still applies.",
     ],
-    inApp: "0.2.0 or 0.3.0", byDmg: "0.1.0",
   },
   "0.3.0": {
     version: "0.3.0", prev: "0.2.0", title: "The status bar", date: "2026-09-22",
-    summary: "Project numbers stay put, projects drag into the order you want, and a status bar carries the version, updates and a link to LongClaw on GitHub.",
+    summary: "Project numbers stay put, projects drag into the order you want, and a status bar carries the version, updates and a link to GitHub.",
     requirements: "macOS 13+ · Apple Silicon",
     new: [
-      { lead: "Drag a project where you want it.", text: "Or move it with `⌥↑` and `⌥↓`. A row takes its `⌘` number with it, the toast names where it landed, and `⌘Z` puts it back.", refs: ["LC-260j", 55] },
-      { lead: "A status bar along the foot of the window.", text: "The version, the update dot and the *Update* link have moved into it from the side panel.", refs: ["LC-257s", 56] },
-      { lead: "Open LongClaw on GitHub from the status bar.", text: "Starring happens on GitHub; the app has no account. The star count shows from 50 stars.", refs: ["LC-257s", 56] },
+      { lead: "Drag a project where you want it.", text: "Drag the row or press `⌥↑` and `⌥↓`, and the row takes its `⌘` number with it, the toast says where it landed, and `⌘Z` puts it back.", ticket: "LC-260j" },
+      { lead: "A status bar along the foot of the window.", text: "The version, the update dot and the *Update* link have moved into it from the side panel.", ticket: "LC-257s" },
+      { lead: "Open LongClaw on GitHub from the status bar.", text: "Starring happens on GitHub, since the app has no account, and the star count shows from 50 stars.", ticket: "LC-257s" },
     ],
     improved: [
-      { lead: "Project numbers stop moving.", text: "`⌘1`–`⌘9` follow a stored place, so a new project joins last and a rename, a star or an unreachable folder renumbers nothing.", refs: ["LC-259y", 54] },
-      { lead: "One switch for both requests.", text: "The automatic-check preference in *Settings → Updates* governs the star count too. The count is one `GET` a day that sends nothing about you.", refs: ["LC-257s"] },
+      { lead: "Project numbers stop moving.", text: "`⌘1`–`⌘9` follow a stored place, so a new project joins last and a rename, a star or an unreachable folder renumbers nothing.", ticket: "LC-259y" },
+      { lead: "One switch for both requests.", text: "The automatic-check preference in *Settings → Updates* also governs the star count, a single `GET` a day that sends nothing about you.", ticket: "LC-257s" },
     ],
     limitations: [
       "Projects past the ninth have no ⌘ chord.",
       "The star count is drawn only at 50 stars and above, so today the control is the mark alone.",
       "There is still no *Skip this version*.",
-      "Everything 0.2.0 listed still applies.",
     ],
-    inApp: "0.2.0", byDmg: "0.1.0",
   },
-  /* Invented, to show the two sections no release has needed yet. */
+  /* Invented, to show the two sections no release has needed yet, a change
+     with no ticket, and a release with no limitations of its own. */
   "every": {
     version: "0.4.1", prev: "0.4.0", title: "Illustrative — not a release", date: "2026-12-20", illustrative: true,
-    summary: "An invented release with every section filled, to show Before you update and Security. None of these changes exists.",
+    summary: "An invented release with every category filled, to show Before you update and Security; none of these changes exists.",
     requirements: "macOS 13+ · Apple Silicon",
     before: [
-      { lead: "Close any terminal you are using.", text: "Restarting to update ends the shells the app started. Your tickets are not affected.", refs: ["LC-999x"] },
+      { lead: "Close any terminal you are using.", text: "Restarting to update ends the shells the app started, though your tickets are not affected.", ticket: "LC-999x" },
     ],
     new: [
-      { lead: "Example of a new thing you can do.", text: "One sentence on what it does for you, not how it was built.", refs: ["LC-999x", 999] },
+      { lead: "Example of a new thing you can do.", text: "One sentence on what it does for you, not how it was built.", ticket: "LC-999x" },
     ],
     improved: [
-      { lead: "Example of something that works better.", text: "What changed, from where the reader sits.", refs: ["LC-999x"] },
+      { lead: "Example of something that works better.", text: "What changed, from where the reader sits, with no ticket to cite.", ticket: null },
     ],
     fixed: [
-      { lead: "Example of something that was wrong.", text: "What used to happen, and what happens now.", refs: ["LC-999x", 998] },
+      { lead: "Example of something that was wrong.", text: "What used to happen, and what happens now.", ticket: "LC-999x" },
     ],
     security: [
-      { lead: "Example of a fix to the app as shipped.", text: "What was exposed and to whom, in one sentence; the advisory has the detail.", refs: ["LC-999x", 997] },
+      { lead: "Example of a fix to the app as shipped.", text: "What was exposed and to whom, in one sentence.", ticket: "LC-999x" },
     ],
-    limitations: ["Everything 0.4.0 listed still applies."],
-    inApp: "0.3.0 to 0.4.0", byDmg: "0.2.0 or 0.1.0",
+    limitations: [],
   },
 };
 
-const isTicket = (r) => typeof r === "string";
-function refsShown(refs, style) {
-  return refs.filter((r) => style === "both" || (style === "ticket" ? isTicket(r) : !isTicket(r)));
-}
-const ticketUrl = (k) => REPO + "/blob/main/.longclaw/tickets/" + k + "/ticket.md";
+/* The ticket at the release's tag, as it stood when the release shipped. A
+   link to `main` breaks when a ticket is renumbered. */
+const ticketUrl = (k, version) => REPO + "/blob/v" + version + "/.longclaw/tickets/" + k + "/ticket.md";
+const LIMITS_URL = "https://longclaw.io/docs/known-limitations";
 
 /* ------------------------------------------------------- the three renderings */
 
 /* 1. The file in the repository, the one source. */
 function sourceMd(r) {
-  const L = ["---", 'version: "' + r.version + '"', "title: " + r.title, "date: " + r.date,
+  const L = ["---", 'version: "' + r.version + '"', "title: " + r.title, "date: " + r.date, "status: published",
     'summary: "' + r.summary + '"', 'requirements: "' + r.requirements + '"', "---", ""];
   CATS.forEach((c) => {
     if (!r[c] || !r[c].length) return;
     L.push("## " + RAW("cat." + c), "");
-    r[c].forEach((b) => L.push.apply(L, wrap("- **" + b.lead + "** " + b.text + " (" + b.refs.map((x) => (isTicket(x) ? x : "#" + x)).join(", ") + ")")));
+    r[c].forEach((b) => L.push.apply(L, wrap("- **" + b.lead + "** " + b.text + (b.ticket ? " (" + b.ticket + ")" : ""))));
     L.push("");
   });
-  L.push("## " + RAW("cat.limitations"), "");
-  r.limitations.forEach((t) => L.push.apply(L, wrap("- " + t)));
+  if (r.limitations.length) {
+    L.push("## " + RAW("cat.limitations"), "");
+    r.limitations.forEach((t) => L.push.apply(L, wrap("- " + t)));
+  }
   return L.join("\n");
 }
 
 /* 2. The GitHub release body: generated, never pasted. */
-function githubMd(r, o) {
+function githubMd(r) {
   const L = [r.summary, ""];
   CATS.forEach((c) => {
     if (!r[c] || !r[c].length) return;
     L.push("## " + RAW("cat." + c), "");
     r[c].forEach((b) => {
-      const refs = refsShown(b.refs, o.refs).map((x) => (isTicket(x) ? "[" + x + "](" + ticketUrl(x) + ")" : "#" + x));
-      L.push("- **" + b.lead + "** " + b.text + (refs.length ? " (" + refs.join(", ") + ")" : ""));
+      L.push("- **" + b.lead + "** " + b.text + (b.ticket ? " ([" + b.ticket + "](" + ticketUrl(b.ticket, r.version) + "))" : ""));
     });
     L.push("");
   });
-  L.push("## " + RAW("cat.limitations"), "");
-  r.limitations.forEach((t) => L.push("- " + t));
-  L.push("", RAW("gh.full", { siteUrl: "https://longclaw.io/changelog#" + anchor(r.version) }) + " · " +
-    RAW("gh.compare", { prev: r.prev, version: r.version, compareUrl: REPO + "/compare/v" + r.prev + "...v" + r.version }));
+  if (r.limitations.length) {
+    L.push("## " + RAW("cat.limitations"), "");
+    r.limitations.forEach((t) => L.push("- " + t));
+    L.push("", "[" + RAW("site.limitations.link") + "](" + LIMITS_URL + ")", "");
+  }
+  /* Two lines. A first release has no previous version and no compare line. */
+  L.push(RAW("gh.full", { siteUrl: "https://longclaw.io/changelog#" + anchor(r.version) }));
+  if (r.prev) L.push("", RAW("gh.compare", { prev: r.prev, version: r.version, compareUrl: REPO + "/compare/v" + r.prev + "...v" + r.version }));
   return L.join("\n");
 }
 
-/* 3. The manifest's notes, which the Updates pane renders. Leads only, no
-   limitations. `beforePlace` "above" puts Before you update ahead of the
-   summary; otherwise it is the first category under the summary. */
-function manifestMd(r, o) {
-  o = o || {};
-  const section = (c) => {
+/* 3. The manifest's notes, which the Updates pane renders: the summary, then
+   each category with its leads only — except Before you update, which keeps
+   its sentence, because there the detail is the instruction. No references,
+   no limitations. */
+function manifestMd(r) {
+  const L = [r.summary, ""];
+  CATS.forEach((c) => {
     if (!r[c] || !r[c].length) return;
     L.push("## " + RAW("cat." + c), "");
-    r[c].forEach((b) => {
-      const refs = o.appRefs ? refsShown(b.refs, o.refs).map((x) => (isTicket(x) ? x : "#" + x)) : [];
-      L.push("- **" + b.lead + "**" + (refs.length ? " (" + refs.join(", ") + ")" : ""));
-    });
+    r[c].forEach((b) => L.push("- **" + b.lead + "**" + (c === "before" ? " " + b.text : "")));
     L.push("");
-  };
-  const L = [];
-  if (o.beforePlace === "above") section("before");
-  L.push(r.summary, "");
-  CATS.forEach((c) => {
-    if (c === "before" && o.beforePlace === "above") return;
-    section(c);
   });
   return L.join("\n");
 }
@@ -812,12 +832,11 @@ function frontmatter(text) {
   return { data: data, body: m[2] };
 }
 
-function siteRefs(b) {
-  return refsShown(b.refs, app.refs).map((x) => isTicket(x)
-    ? '<a class="release__ref" href="' + ticketUrl(x) + '" title="' + T("site.ref.ticket", { key: x }) + '">' + esc(x) + "</a>"
-    : '<a class="release__ref" href="' + REPO + "/pull/" + x + '" title="' + T("site.ref.pr", { pr: x }) + '">#' + x + "</a>").join("");
-}
-const siteItem = (b) => '<span class="release__item"><strong>' + inline(b.lead).replace(/^<strong>|<\/strong>$/g, "") + "</strong> " + inline(b.text) + siteRefs(b) + "</span>";
+/* Zero or one ticket; a change with none shows no reference. */
+const siteRef = (b, r) => b.ticket
+  ? '<a class="release__ref" href="' + ticketUrl(b.ticket, r.version) + '" title="' + T("site.ref.ticket", { key: b.ticket }) + '">' + esc(b.ticket) + "</a>"
+  : "";
+const siteItem = (b, r) => '<span class="release__item"><strong>' + inline(b.lead).replace(/^<strong>|<\/strong>$/g, "") + "</strong> " + inline(b.text) + siteRef(b, r) + "</span>";
 
 function siteRelease(r) {
   const head = '<div class="release__anchor"><a class="release__version" href="#' + anchor(r.version) + '">v' + esc(r.version) + "</a>" +
@@ -826,10 +845,13 @@ function siteRelease(r) {
   CATS.forEach((c) => {
     if (!r[c] || !r[c].length) return;
     body += '<div class="release__group"><h3 class="release__group-label release__group-label--' + c + '">' + T("cat." + c) + "</h3><ul>" +
-      r[c].map((b) => "<li>" + siteItem(b) + "</li>").join("") + "</ul></div>";
+      r[c].map((b) => "<li>" + siteItem(b, r) + "</li>").join("") + "</ul></div>";
   });
-  body += '<div class="release__note" style="margin-top:32px"><div class="release__note-label">' + T("cat.limitations") + "</div><ul>" +
-    r.limitations.map((t) => "<li><span>" + inline(t) + "</span></li>").join("") + "</ul></div>";
+  /* Optional, and only this release's own; the standing list is one link away. */
+  if (r.limitations.length) {
+    body += '<div class="release__note" style="margin-top:32px"><div class="release__note-label">' + T("cat.limitations") + "</div><ul>" +
+      r.limitations.map((t) => "<li><span>" + inline(t) + "</span></li>").join("") + '</ul><p class="release__note-more"><a href="' + LIMITS_URL + '">' + T("site.limitations.link") + "</a></p></div>";
+  }
   body += '<div class="fineprint release__meta"><span>' + T("site.requirements", { requirements: r.requirements }) + '</span><a href="' + REPO + "/releases/tag/v" + r.version + '">' + T("site.github") + "</a></div>";
   return '<section class="release" id="' + anchor(r.version) + '">' + head + '<div class="release__body doc-body">' + body + "</div></section>";
 }
@@ -872,12 +894,32 @@ function sizeFrames() {
 const NAV = ["general", "theme", "labels", "properties", "status", "shortcuts", "commandLine", "updates", "agents", "danger"];
 const GEAR = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>';
 
-function notesHtml(r, mode, o) {
+function notesHtml(r, mode, proposed) {
   if (mode === "today") {
     return '<div class="upd-notes">' + md(releaseNotesToday(TODAY.notes[r.version] || ""), { offset: 3, listClass: "markdown-list" }) + "</div>";
   }
-  const cls = mode === "old" ? "upd-notes" : "upd-notes upd-notes--grouped";
-  return '<div class="' + cls + '">' + md(manifestMd(r, o), { offset: 3, listClass: "markdown-list" }) + "</div>";
+  /* Proposed, the notes are a scrolling region and a tab stop. */
+  const attrs = proposed ? ' role="region" tabindex="0" aria-label="' + T("pane.notes.aria", { version: r.version }) + '"' : "";
+  return '<div class="upd-notes"' + attrs + ">" + md(manifestMd(r), { offset: 3, listClass: "markdown-list" }) + "</div>";
+}
+
+/* The four states of the card's action, as UpdatesPane.tsx draws them. */
+function actionParts(action) {
+  const btn = (cls, id) => '<button tabindex="0" type="button" class="' + cls + '">' + T(id) + "</button>";
+  if (action === "downloading") return {
+    primary: "",
+    status: '<div class="upd-progress"><div class="upd-bar" aria-hidden="true"><span style="width:62%"></span></div><p class="upd-frame">' + T("pane.progress", { received: "9.4 MB", total: "15.1 MB" }) + "</p></div>",
+  };
+  if (action === "failed") return {
+    primary: btn("secondary", "pane.retry"),
+    status: '<p class="upd-refusal">' + T("pane.installFailed") + "</p>",
+    secondary: btn("ghost", "pane.downloadPage"),
+  };
+  if (action === "downloaded") return {
+    primary: btn("primary", "pane.restart"),
+    status: '<p class="upd-ready">' + T("pane.ready") + "</p>",
+  };
+  return { primary: btn("primary", "pane.download"), status: "" };
 }
 
 function paneHtml(r, opts) {
@@ -885,19 +927,25 @@ function paneHtml(r, opts) {
   const current = opts.current || r.prev;
   const nav = NAV.map((id) => '<button type="button" role="tab" class="settings-nav-row' + (id === "danger" ? " danger" : "") + '" aria-selected="' + (id === "updates") + '" tabindex="' + (id === "updates" ? 0 : -1) + '">' +
     T("nav." + id) + (id === "updates" ? '<span class="nav-dot" aria-hidden="true"></span><span class="visually-hidden">' + T("nav.available") + "</span>" : "") + "</button>").join("");
-  const o = { refs: app.refs, appRefs: false, beforePlace: "below" };
-  const updateBtn = '<button tabindex="0" type="button" class="primary">' + T("pane.download") + "</button>";
   const proposed = opts.mode !== "today" && opts.mode !== "old";
-  const head = proposed
-    ? '<div class="upd-card-head"><div><h3 class="upd-title">' + T("pane.availableTitle", { version: r.version }) + "</h3>" +
-        '<p class="upd-date">' + T("pane.availableDate", { date: r.date }) + "</p></div>" + updateBtn + "</div>"
-    : '<h3 class="upd-title">' + T("pane.availableTitle", { version: r.version }) + "</h3>" +
-        '<p class="upd-date">' + T("pane.availableDate", { date: r.date }) + "</p>";
-  const link = proposed
-    ? '<div class="upd-links"><button tabindex="0" type="button" class="ghost small" aria-label="' + T("pane.fullNotes.aria", { version: r.version }) + '" title="' + T("pane.fullNotes.title") + '">' + T("pane.fullNotes") + " ↗</button></div>"
-    : "";
-  const actions = proposed ? "" : '<div class="upd-actions">' + updateBtn + "</div>";
-  const card = '<section class="upd-available">' + head + notesHtml(r, opts.mode, o) + link + actions + "</section>";
+  const act = actionParts(opts.action || "available");
+  const titles = '<h3 class="upd-title">' + T("pane.availableTitle", { version: r.version }) + "</h3>" +
+    '<p class="upd-date">' + T("pane.availableDate", { date: r.date }) + "</p>";
+  let card;
+  if (proposed) {
+    /* The title row holds the primary action of every state; status text sits
+       under it, above the notes, so the notes can never cover it. */
+    const status = act.secondary
+      ? '<div class="upd-refusal-group">' + act.status + '<div class="upd-actions">' + act.secondary + "</div></div>"
+      : act.status;
+    card = '<section class="upd-available"><div class="upd-card-head"><div>' + titles + "</div>" + act.primary + "</div>" + status +
+      notesHtml(r, opts.mode, true) +
+      '<div class="upd-links"><button tabindex="0" type="button" class="ghost small" aria-label="' + T("pane.fullNotes.aria", { version: r.version }) + '" title="' + T("pane.fullNotes.title") + '">' + T("pane.fullNotes") + "</button></div></section>";
+  } else {
+    /* Today: everything under the notes, as it ships. */
+    const below = (act.status || "") + (act.primary || act.secondary ? '<div class="upd-actions">' + act.primary + (act.secondary || "") + "</div>" : "");
+    card = '<section class="upd-available">' + titles + notesHtml(r, opts.mode, false) + below + "</section>";
+  }
   const star = proposed ? "" : '<p class="upd-auto-note">' + T("pane.starNote") + "</p>";
   const section = '<div class="upd-head"><div class="upd-head-text"><p class="upd-version">' + T("pane.version", { current: current }) + "</p>" +
     '<p class="settings-subhead">' + T("pane.last") + '</p></div><button tabindex="0" type="button" class="secondary">' + T("pane.check") + "</button></div>" +
@@ -906,7 +954,7 @@ function paneHtml(r, opts) {
     '<p class="upd-auto-note">' + T("pane.automaticNote") + "</p>" + star + "</div>";
   return '<div class="h-window h-app" style="width:' + (opts.width || app.width) + 'px">' +
     '<div class="h-board-stub">board</div>' +
-    '<section class="settings-panel" aria-label="' + T("settings.title") + '">' +
+    '<section class="settings-panel' + (proposed ? "" : " h-shipped") + '" aria-label="' + T("settings.title") + '">' +
       '<header class="settings-head">' + GEAR + "<h2>" + T("settings.title") + '</h2><code class="settings-file">' + T("settings.file") + "</code>" +
         '<button tabindex="0" class="ghost small settings-close" aria-label="' + T("settings.close") + '" title="' + T("settings.closeTitle") + '">✕</button></header>' +
       '<div class="settings-split"><nav class="settings-nav" role="tablist" aria-label="' + T("settings.navLabel") + '" aria-orientation="vertical">' + nav +
@@ -935,7 +983,8 @@ const app = {
   gh: "proposed",
   notes: "proposed",
   behind: "one",
-  refs: "ticket",
+  action: "available",
+  length: "short",
   state: "every",
   surface: "pane",
 };
@@ -949,8 +998,8 @@ const SCENES = [
     label: "A · The one file",
     notes: [
       "<strong>Left:</strong> <code>docs/release-notes/v" + "X.md</code> as it is today, a long prose write-up. <strong>Right:</strong> the same release in the proposed shape. Frontmatter carries the title, date, summary and requirements; the body is fixed sections in a fixed order, and a section with nothing in it is left out.",
-      "Every bullet is <code>**Lead.** One sentence. (TICKET, #PR)</code>. A release-notes check in <code>npm run verify</code> would refuse an unknown section, an empty one, and a bullet with no reference. The site, the GitHub release and the app's notes are all generated from this file (scenes B, C and D), so the site's hand-written copy in <code>apps/website/src/content/changelog/</code> goes away.",
-      "<strong>Review.</strong> The four categories stand. A removal or a change in behaviour is a New bullet. <em>Before you update</em> stays. A bullet is a bold lead and one sentence. The long prose is dropped, and so is the file's Updating section, because the GitHub release no longer has a Download and update block to fold it into. The file still records the ticket and the pull request. The site and GitHub show the ticket only, and the app shows neither (scene G).",
+      "Every bullet is <code>**Lead.** One sentence. (TICKET)</code>, and the ticket is optional. A release-notes check in <code>npm run verify</code> refuses an unknown, empty or out-of-order section, a bullet with no bold lead, two tickets on one bullet, a ticket that does not exist, and a summary over 200 characters. It cannot count sentences: one sentence is a writing rule, and review holds it. The site, the GitHub release and the app's notes are all generated from this file (scenes B, C and D), so the site's hand-written copy in <code>apps/website/src/content/changelog/</code> goes away.",
+      "<strong>Review.</strong> The four categories stand. A removal or a change in behaviour is a New bullet. <em>Before you update</em> stays. A bullet is a bold lead and one sentence. The long prose is dropped, and so is the file's Updating section. The file records the ticket only, never the pull request. <code>status</code> is <code>draft</code> until the release PR flips it, and the site skips drafts. Known limitations are only this release's own; the standing list is <code>/docs/known-limitations</code>.",
     ],
     approved: true,
     ask: [
@@ -958,7 +1007,9 @@ const SCENES = [
       "<strong>Settled.</strong> Before you update stays, and only when a reader must do something first. In the app it sits under the summary.",
       "<strong>Settled.</strong> A bullet is a bold lead and one sentence. The app shows the lead only (scene D).",
       "<strong>Settled.</strong> The long prose is dropped.",
-      "<strong>Settled.</strong> The file records the ticket key and the pull-request number. The site and GitHub show the ticket. The app shows no reference.",
+      "<strong>Settled 2026-12-22.</strong> The file records zero or one ticket per bullet, and no pull request. The site and GitHub show the ticket. The app shows no reference.",
+      "<strong>Settled 2026-12-22.</strong> <code>status: draft | published</code>; the summary is one sentence of at most 200 characters.",
+      "<strong>Settled 2026-12-22.</strong> Known limitations are this release's own and optional. No “everything 0.x listed still applies”.",
     ],
     controls: [{ key: "release", label: "release", options: RELEASE_OPTS }],
     render: () => {
@@ -974,7 +1025,7 @@ const SCENES = [
     id: "site",
     label: "B · longclaw.io/changelog",
     notes: [
-      "The changelog page in the website's own stylesheet, with the three latest releases. <strong>Today</strong> is the page as it ships. <strong>Grouped</strong> is the review's page: the summary under the title, one labelled list per category, the ticket reference after the sentence, and Known limitations as a list.",
+      "The changelog page in the website's own stylesheet, with the three latest releases. <strong>Today</strong> is the page as it ships. <strong>Grouped</strong> is the review's page: the summary under the title, one labelled list per category, the ticket reference after the sentence, linked at the release's tag, and Known limitations as a list ending in a link to the standing list.",
       "Use <em>viewport</em> for a phone. The website's fonts do not load from a file, so the type is a system fallback.",
     ],
     approved: true,
@@ -982,7 +1033,7 @@ const SCENES = [
       "<strong>Settled.</strong> Grouped, one labelled list per category.",
       "<strong>Settled.</strong> The summary line stays between the title and the lists.",
       "<strong>Settled.</strong> The faint mono reference stays. It is the ticket only.",
-      "<strong>Settled.</strong> Known limitations are a list.",
+      "<strong>Settled.</strong> Known limitations are a list. <strong>2026-12-22:</strong> it ends in <em>All known limitations</em>.",
     ],
     controls: [
       { key: "site", label: "layout", options: [["today", "today"], ["grouped", "grouped"]] },
@@ -996,27 +1047,28 @@ const SCENES = [
     label: "C · The GitHub release",
     notes: [
       "The body of the v0.4.0 release on GitHub. <strong>Today</strong> it is <code>--notes-file docs/release-notes/v0.4.0.md</code>, pasted whole: the frontmatter renders as a rule and a heading, and <em>How to use it</em> links to <code>../user-guide.md</code>, a 404 from a release page.",
-      "<strong>Proposed</strong> it is generated from the file: the summary, the categories, the limitations, then links back to the site and to the commits. Ticket keys are linked to their file. There is no Download and update section and no SHA-256. The DMG is the release asset GitHub already lists, the checksum stays on the site's download page, and requirements stay in the file and on the changelog. The published v0.1.0 to v0.4.0 bodies are left as they are.",
+      "<strong>Proposed</strong> it is generated from the file: the summary, the categories, the limitations and the standing-list link, then the full changelog and the commit range on two lines. Ticket keys are linked to their file at the release's tag. There is no Download and update section and no SHA-256. The DMG is the release asset GitHub already lists, the checksum stays on the site's download page, and requirements stay in the file and on the changelog. The published v0.1.0 to v0.4.0 bodies are left as they are.",
     ],
     approved: true,
     ask: [
       "<strong>Settled.</strong> No Download and update section, and no SHA-256.",
       "<strong>Settled.</strong> The long prose is left out.",
       "<strong>Settled.</strong> Do not re-edit the v0.1.0 to v0.4.0 release bodies.",
+      "<strong>Settled 2026-12-22.</strong> The footer is two lines; a first release has no compare line.",
     ],
     controls: [
       { key: "gh", label: "body", options: [["today", "today"], ["proposed", "proposed"]] },
     ],
     render: () => app.gh === "today"
       ? githubHtml(TODAY.notes["0.4.0"], app.width, "today: the file pasted whole")
-      : githubHtml(githubMd(RELEASES["0.4.0"], { refs: app.refs }), app.width),
+      : githubHtml(githubMd(RELEASES["0.4.0"]), app.width),
   },
   {
     id: "pane",
     label: "D · The app's Updates pane",
     notes: [
-      "<em>Settings → Updates</em> with 0.4.0 waiting. <strong>Today</strong> the card shows the whole release-notes file, and Update sits under the notes. <strong>Proposed</strong> shows the summary and the bold leads. Update is on the title row. The notes stop at a fixed height, so the section does not scroll. The star-count line is gone. <em>Full release notes</em> opens longclaw.io in the browser.",
-      "The notes still come from the update manifest, as Markdown. Only the pane's CSS changes, so an older app reading the new notes still gets something readable (scene F). <em>You're on</em> changes the version line only. The card stays on the latest release.",
+      "<em>Settings → Updates</em> with 0.4.0 waiting. <strong>Today</strong> the card shows the whole release-notes file, and every action sits under the notes. <strong>Proposed</strong> shows the summary and the bold leads. The primary action of each state is on the title row; use <em>action</em> to step through them. The card fits its content, up to the space left in the section; past that the notes scroll inside their box, which is a tab stop, and the section does not scroll. The star-count line is gone. <em>Full release notes</em> opens longclaw.io in the browser.",
+      "The notes still come from the update manifest, as Markdown. Only the pane's CSS changes, so an older app reading the new notes still gets something readable (scene F). <em>You're on</em> changes the version line only. The card stays on the latest release. Tab: Check now, the action, the notes, Full release notes, the checkbox.",
     ],
     approved: true,
     ask: [
@@ -1024,30 +1076,39 @@ const SCENES = [
       "<strong>Settled.</strong> Known limitations stay off this pane.",
       "<strong>Settled.</strong> Only the latest release's notes, even when you are two behind.",
       "<strong>Settled.</strong> <em>Full release notes</em> stays, and it opens the browser.",
-      "<strong>Settled.</strong> Update sits on the row with the release title.",
-      "<strong>Settled.</strong> The notes have a max height, and the settings section does not scroll.",
+      "<strong>Settled.</strong> Update sits on the row with the release title. <strong>2026-12-22:</strong> so do Try again and Restart to update; nothing while downloading. Status text and Open the download page sit under the title.",
+      "<strong>Settled 2026-12-22.</strong> The card fits its content up to the space left; the notes scroll inside a <code>role=region</code> tab stop; the section does not scroll.",
+      "<strong>Settled 2026-12-22.</strong> No ↗ on Full release notes.",
       "<strong>Settled.</strong> The star-count line is removed. The shortened automatic-check note stays.",
     ],
     controls: [
       { key: "notes", label: "notes", options: [["today", "today"], ["proposed", "proposed"]] },
       { key: "behind", label: "you're on", options: [["one", "0.3.1 · one behind"], ["two", "0.3.0 · two behind"]] },
+      { key: "action", label: "action", options: [["available", "available"], ["downloading", "downloading"], ["failed", "failed"], ["downloaded", "downloaded"]] },
+      { key: "length", label: "notes length", options: [["short", "short · 0.4.0"], ["long", "long · 0.3.0, short window"]] },
     ],
-    render: () => paneHtml(RELEASES["0.4.0"], {
-      mode: app.notes,
-      current: app.behind === "two" ? "0.3.0" : "0.3.1",
-    }),
+    render: () => {
+      const long = app.length === "long";
+      const html = paneHtml(RELEASES[long ? "0.3.0" : "0.4.0"], {
+        mode: app.notes,
+        current: long ? "0.2.0" : app.behind === "two" ? "0.3.0" : "0.3.1",
+        action: app.action,
+      });
+      /* A short window, to show the notes scrolling inside their box. */
+      return long ? html.replace('class="h-window h-app"', 'class="h-window h-app" data-short') : html;
+    },
   },
   {
     id: "states",
     label: "E · Releases of every shape",
     notes: [
-      "The same rendering over releases that are not shaped like 0.4.0. <strong>Fixes only</strong> is 0.3.1: one category, and it keeps its label. <strong>Every section</strong> is invented, and <em>Before you update</em> is the first category under the summary. <strong>Many changes</strong> is 0.3.0. Security uses the same label colour as New.",
+      "The same rendering over releases that are not shaped like 0.4.0. <strong>Fixes only</strong> is 0.3.1: one category, and it keeps its label. <strong>Every section</strong> is invented: <em>Before you update</em> is the first category under the summary and keeps its sentence in the app, one change has no ticket, and there are no limitations, so that block is absent. <strong>Many changes</strong> is 0.3.0. Security uses the same label colour as New.",
     ],
     approved: true,
     ask: [
       "<strong>Settled.</strong> A release with one category still shows the label.",
       "<strong>Settled.</strong> Security stays in the ordinary label colour.",
-      "<strong>Settled.</strong> Before you update sits under the summary, as the first category.",
+      "<strong>Settled.</strong> Before you update sits under the summary, as the first category. <strong>2026-12-22:</strong> in the app it keeps its sentence.",
     ],
     controls: [
       { key: "state", label: "release", options: [["fixes", "fixes only · 0.3.1"], ["every", "every section · invented"], ["many", "many changes · 0.3.0"]] },
@@ -1056,7 +1117,7 @@ const SCENES = [
     render: () => {
       const key = { fixes: "0.3.1", every: "every", many: "0.3.0" }[app.state];
       const r = RELEASES[key];
-      if (app.surface === "github") return githubHtml(githubMd(r, { refs: app.refs }), app.width, r.illustrative ? "invented release" : "");
+      if (app.surface === "github") return githubHtml(githubMd(r), app.width, r.illustrative ? "invented release" : "");
       if (app.surface === "pane") return paneHtml(r, { mode: "proposed", current: r.prev });
       RELEASES.__tmp = r;
       return siteFrame(["__tmp"], app.site === "today" ? "grouped" : app.site, app.viewport === "phone" ? 390 : app.width);
@@ -1086,11 +1147,11 @@ const SCENES = [
     id: "refs",
     label: "G · References",
     notes: [
-      "One bullet, the zoom change, in each place. The file still stores the ticket and the pull request. The site and GitHub show the ticket only, linked to <code>.longclaw/tickets/LC-258c/ticket.md</code>. The app shows no reference. A release built from many pull requests for one ticket lists the ticket once.",
+      "One bullet, the zoom change, in each place. The file stores the ticket only, and at most one. The site and GitHub link it to <code>blob/v0.4.0/.longclaw/tickets/LC-258c/ticket.md</code>, the ticket as it stood at the tag. The app shows no reference.",
     ],
     approved: true,
     ask: [
-      "<strong>Settled.</strong> The site and GitHub show the ticket only.",
+      "<strong>Settled.</strong> The site and GitHub show the ticket only. <strong>2026-12-22:</strong> pinned to the release's tag.",
       "<strong>Settled.</strong> The app hides references.",
     ],
     controls: [],
@@ -1099,7 +1160,7 @@ const SCENES = [
       RELEASES.__tmp = one;
       return '<div class="h-rail" style="flex-direction:column">' +
         '<figure class="h-case"><figcaption>longclaw.io</figcaption>' + siteFrame(["__tmp"], app.site === "today" ? "grouped" : app.site, app.width) + "</figure>" +
-        '<figure class="h-case"><figcaption>GitHub</figcaption>' + githubHtml(githubMd(one, { refs: app.refs }).split("\n## " + RAW("cat.limitations"))[0], app.width) + "</figure>" +
+        '<figure class="h-case"><figcaption>GitHub</figcaption>' + githubHtml(githubMd(one).split("\n## " + RAW("cat.limitations"))[0], app.width) + "</figure>" +
         '<figure class="h-case"><figcaption>app</figcaption>' + paneHtml(one, { mode: "proposed" }) + "</figure>" +
       "</div>";
     },
