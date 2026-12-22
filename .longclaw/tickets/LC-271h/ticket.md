@@ -10,7 +10,7 @@ labels:
 type: chore
 estimate: "3"
 created_at: 2026-09-23T06:38:58.743Z
-updated_at: 2026-12-22T13:10:55.313Z
+updated_at: 2026-12-22T14:18:47.679Z
 ---
 
 - Right now they are very verbose
@@ -159,6 +159,7 @@ Settled 2026-12-21, with rows added or changed on 2026-12-22 marked so. Every us
 - [ ] 5.2 The pane (spec D10): the primary action of every state on the title row, status text under the title; the notes a scrolling role=region tab stop that grows to the space left and no further; the card fits its content; categories in the ordinary label colour; Full release notes opens the browser, no ↗; drop the star-count line, shorten the automatic-check note; strings in updates.ts; tests, keyboard-focus-map and a11y:audit <!-- longclaw:item=ck_652bca8c -->
 - [ ] 5.3 Check that 0.4.0's pane, which renders the next release's notes, still reads them well <!-- longclaw:item=ck_c24c4e43 -->
 - [ ] 6. Close: delete docs/ux/prototypes/LC-271h-Changelog-Format.html, move its README entry into the past-prototypes paragraph naming the commit that added it, run the gate, and mark the ticket done (blocked by: 3, 4, 5) <!-- longclaw:item=ck_516ce80f -->
+- [ ] 7.1 #219 Nit: the fraction parts of the float and sexagesimal frontmatter patterns don't allow _, so a bare 1.5_0 or 1:20.5_0 is read as text where a YAML 1.1 loader reads a number (release-notes.mjs:118-120) <!-- longclaw:item=ck_7ac42e73 -->
 
 ## Ticket References
 
@@ -762,4 +763,19 @@ Dropped:
 - "The safer update starts with the next one": it applied only to the 0.3.1 to 0.4.0 update.
 - "No terminals": terminals are on main (LC-291a) but in no released download yet. The site describes them only once a release carries them (AGENTS.md), so the page should neither claim nor deny them beyond what the download it describes ships.
 - "Agents create tickets through the CLI, not in the app": a design boundary (ADR 0011), not a limitation. 3.4 decides whether the page mentions it.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_07eb1b84
+kind: update
+occurred_at: 2026-12-22T14:18:47.679Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_7ac42e73.added
+    to: "7.1 #219 Nit: the fraction parts of the float and sexagesimal frontmatter patterns don't allow _, so a bare 1.5_0 or 1:20.5_0 is read as text where a YAML 1.1 loader reads a number (release-notes.mjs:118-120)"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
