@@ -10,7 +10,7 @@ labels:
 type: chore
 estimate: "3"
 created_at: 2026-09-23T06:38:58.743Z
-updated_at: 2026-12-22T10:47:42.009Z
+updated_at: 2026-12-22T13:10:55.313Z
 ---
 
 - Right now they are very verbose
@@ -142,10 +142,10 @@ Settled 2026-12-21, with rows added or changed on 2026-12-22 marked so. Every us
 - [x] 1.1 Build docs/ux/prototypes/LC-271h-Changelog-Format.html: the source format, longclaw.io/changelog, the GitHub release body, the app's Updates pane, the states and edges, and the reference style <!-- longclaw:item=ck_99d41468 -->
 - [x] 1.2 Review it and record the decisions and the settled copy deck in this ticket <!-- longclaw:item=ck_591f5457 -->
 - [x] 1.3 Write the format as a spec, docs/specs/LC-271h-changelog-format.md, and record it with ticket reference <!-- longclaw:item=ck_0e5a28d4 -->
-- [ ] 2. One structured source for every release (blocked by: 1) <!-- longclaw:item=ck_cfacebab -->
-- [ ] 2.1 Define the release-notes format (spec D1): frontmatter version, title, date, status (draft | published), summary (one sentence, ≤200 characters), requirements; sections Before you update (only when needed), New, Improved, Fixed, Security, Known limitations (optional, this release's only); a change is a bold lead, one sentence, and zero or one ticket. A removal or a behaviour change is New. No Updating section. <!-- longclaw:item=ck_f9f654e9 -->
-- [ ] 2.2 A release-notes module with --self-test in verify (spec D2, D6): parse; refuse an unknown, empty or out-of-order section, a malformed change, two tickets on one change, a ticket not in the tree, and a summary over 200 characters; render for GitHub and the update manifest; check every file in docs/release-notes <!-- longclaw:item=ck_00a8e992 -->
-- [ ] 2.3 Rewrite v0.1.0 to v0.4.0 into the format, published, citing a ticket where one exists; keep each release's own limitations and resolve the 'still applies' chain into /docs/known-limitations <!-- longclaw:item=ck_097b1125 -->
+- [x] 2. One structured source for every release (blocked by: 1) <!-- longclaw:item=ck_cfacebab -->
+- [x] 2.1 Define the release-notes format (spec D1): frontmatter version, title, date, status (draft | published), summary (one sentence, ≤200 characters), requirements; sections Before you update (only when needed), New, Improved, Fixed, Security, Known limitations (optional, this release's only); a change is a bold lead, one sentence, and zero or one ticket. A removal or a behaviour change is New. No Updating section. <!-- longclaw:item=ck_f9f654e9 -->
+- [x] 2.2 A release-notes module with --self-test in verify (spec D2, D6): parse; refuse an unknown, empty or out-of-order section, a malformed change, two tickets on one change, a ticket not in the tree, and a summary over 200 characters; render for GitHub and the update manifest; check every file in docs/release-notes <!-- longclaw:item=ck_00a8e992 -->
+- [x] 2.3 Rewrite v0.1.0 to v0.4.0 into the format, published, citing a ticket where one exists; keep each release's own limitations and resolve the 'still applies' chain into /docs/known-limitations <!-- longclaw:item=ck_097b1125 -->
 - [ ] 3. longclaw.io/changelog (blocked by: 2) <!-- longclaw:item=ck_a9a83943 -->
 - [ ] 3.1 Load the changelog from docs/release-notes and retire the hand-derived entries in apps/website/src/content/changelog <!-- longclaw:item=ck_e14cedc2 -->
 - [ ] 3.2 Render the summary, grouped categories, the ticket reference pinned to the release tag, limitations as a list with the link to the standing list, and requirements; skip drafts; carry the same in the RSS feed <!-- longclaw:item=ck_b05305ae -->
@@ -662,6 +662,70 @@ actor:
   name: Claude Code
 changes:
   - field: checklist.ck_c680778c.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_78a4b092
+kind: update
+occurred_at: 2026-12-22T13:10:55.250Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f9f654e9.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2e1faea0
+kind: update
+occurred_at: 2026-12-22T13:10:55.272Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_00a8e992.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3c59902d
+kind: update
+occurred_at: 2026-12-22T13:10:55.293Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_097b1125.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1f80249e
+kind: update
+occurred_at: 2026-12-22T13:10:55.313Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_cfacebab.checked
     from: "false"
     to: "true"
 -->
