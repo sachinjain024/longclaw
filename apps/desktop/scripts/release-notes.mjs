@@ -117,14 +117,16 @@ const YAML_NOT_TEXT = [
   /^(~|null|true|false|yes|no|on|off|y|n)$/i,
   /^[-+]?(\d[\d_]*(\.\d*)?([eE][-+]?\d+)?|\.\d+|0x[0-9a-f_]+|0o[0-7_]+|0b[01_]+|\.inf|\.nan)$/i,
   /^\d{4}-\d{1,2}-\d{1,2}([Tt ]|$)/,
+  /^[-+]?\d+(:[0-5]?\d)+(\.\d*)?$/,
 ];
 
 /**
  * One frontmatter value. Double-quoted values are JSON strings; single-quoted
  * ones double their quotes, as YAML has it; a bare value is taken as it is,
  * unless YAML would read it as something other than a string — a null, a
- * boolean, a number or a timestamp, or a flow, anchor, tag, block or comment —
- * and then it is refused, so a YAML loader can never disagree with this one.
+ * boolean, a number (YAML 1.1's sexagesimal `1:20` included) or a timestamp,
+ * or a flow, anchor, tag, block or comment — and then it is refused, so a YAML
+ * loader can never read text where this one does not.
  * `date` is the one field that is bare on purpose, and is checked as a day.
  */
 function scalar(raw, refuse, name) {
@@ -702,6 +704,8 @@ if (process.argv.includes("--self-test")) {
     ["a bare boolean", file(one, { title: "yes" }), "field-shape"],
     ["a bare null", file(one, { requirements: "null" }), "field-shape"],
     ["a bare timestamp", file(one, { title: "2026-11-20" }), "field-shape"],
+    ["a bare sexagesimal", file(one, { title: "1:20" }), "field-shape"],
+    ["a bare time", file(one, { title: "12:30:00" }), "field-shape"],
     [
       "a bare semver-less version",
       file(one, { version: "0.5" }),
