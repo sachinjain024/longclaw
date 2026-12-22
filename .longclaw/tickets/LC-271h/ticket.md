@@ -731,3 +731,35 @@ changes:
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e3f92c94
+kind: comment
+occurred_at: 2026-12-22T13:23:21.204Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+For 3.4 (/docs/known-limitations): the "still applies" chain, resolved in step 2 (PR #219), when v0.1.0 to v0.4.0 were rewritten to carry only their own limitations. Confirm each line against the app before publishing it.
+
+Still holds:
+- macOS 13+ on Apple Silicon only. No Intel, Windows or Linux build, so the updater is the same.
+- No sync, teams or accounts. No custom themes. No hard deletion of tickets.
+- Removing an attachment keeps its bytes recoverable, and there is no purge yet (LC-276x is in progress).
+- The longclaw command has no --version, and nothing in the app removes the link it makes.
+- A start date is stored but appears on no card, row or ordering.
+- There is no Skip this version.
+- Projects past the ninth have no ⌘ chord.
+- The star count is drawn only at 50 stars and above.
+- A failed install holds the download in memory until you quit.
+- The admin prompt for installing the command has not been tried on every kind of Mac (LC-288d and LC-289y are open).
+
+Dropped:
+- "The app cannot open links in a browser": lifted in 0.3.0, when the GitHub control opened the browser.
+- "The safer update starts with the next one": it applied only to the 0.3.1 to 0.4.0 update.
+- "No terminals": terminals are on main (LC-291a) but in no released download yet. The site describes them only once a release carries them (AGENTS.md), so the page should neither claim nor deny them beyond what the download it describes ships.
+- "Agents create tickets through the CLI, not in the app": a design boundary (ADR 0011), not a limitation. 3.4 decides whether the page mentions it.
+<!-- /longclaw:event -->

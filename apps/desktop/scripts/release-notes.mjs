@@ -113,12 +113,21 @@ export class ReleaseNotesRefusal extends Error {
 
 /* ---------------------------------------------------------------- parse */
 
+const YAML_NOT_TEXT = [
+  /^(~|null|true|false|yes|no|on|off|y|n)$/i,
+  /^[-+]?(\d[\d_]*(\.\d*)?([eE][-+]?\d+)?|\.\d+|0x[0-9a-f_]+|0o[0-7_]+|0b[01_]+|\.inf|\.nan)$/i,
+  /^\d{4}-\d{1,2}-\d{1,2}([Tt ]|$)/,
+];
+
 /**
  * One frontmatter value. Double-quoted values are JSON strings; single-quoted
  * ones double their quotes, as YAML has it; a bare value is taken as it is,
- * unless YAML would read it as something other than a string.
+ * unless YAML would read it as something other than a string — a null, a
+ * boolean, a number or a timestamp, or a flow, anchor, tag, block or comment —
+ * and then it is refused, so a YAML loader can never disagree with this one.
+ * `date` is the one field that is bare on purpose, and is checked as a day.
  */
-function scalar(raw, refuse) {
+function scalar(raw, refuse, name) {
   if (raw.startsWith('"')) {
     try {
       const value = JSON.parse(raw);
@@ -135,7 +144,11 @@ function scalar(raw, refuse) {
     }
     refuse("field-shape", `a single-quoted value that does not close: ${raw}`);
   }
-  if (/^[[\]{}&*!|>%@`#,?-]/.test(raw) || /: | #/.test(raw)) {
+  if (
+    /^[[\]{}&*!|>%@`#,?-]/.test(raw) ||
+    /: | #/.test(raw) ||
+    (name !== "date" && YAML_NOT_TEXT.some((re) => re.test(raw)))
+  ) {
     refuse(
       "field-shape",
       `a bare value YAML would not read as text — quote it: ${raw}`,
@@ -185,7 +198,7 @@ export function parse(text, { file, ticketExists } = {}) {
       );
     }
     if (name in fields) refuse("field-shape", `${name} is given twice`);
-    fields[name] = { value: scalar(raw, refuse), line: at + 1 };
+    fields[name] = { value: scalar(raw, refuse, name), line: at + 1 };
   }
   const closing = at;
   for (const name of FIELDS) {
@@ -294,7 +307,9 @@ export function parse(text, { file, ticketExists } = {}) {
       );
     }
     let body = text.slice(lead[0].length).trim();
-    const keys = body.match(TICKET_KEY) ?? [];
+    // Counted over the whole item, lead included: a key in the lead is a
+    // citation too, and the app's notes, which show the lead, carry none.
+    const keys = text.match(TICKET_KEY) ?? [];
     if (keys.length > 1) {
       refuse(
         "change-two-tickets",
@@ -356,6 +371,9 @@ export function parse(text, { file, ticketExists } = {}) {
     }
     if (!section) refuse("prose-outside-section", "text outside a section");
     if (line.startsWith("- ")) {
+      if (line.slice(2).trim() === "") {
+        refuse("not-a-list-item", "a list item with nothing in it");
+      }
       item = { text: line.slice(2).trim(), line: at + 1 };
       section.items.push(item);
       continue;
@@ -680,6 +698,15 @@ if (process.argv.includes("--self-test")) {
     ],
     ["an unclosed quote", file(one, { title: '"The command' }), "field-shape"],
     ["a bare value YAML misreads", file(one, { title: "A: B" }), "field-shape"],
+    ["a bare number", file(one, { title: "123" }), "field-shape"],
+    ["a bare boolean", file(one, { title: "yes" }), "field-shape"],
+    ["a bare null", file(one, { requirements: "null" }), "field-shape"],
+    ["a bare timestamp", file(one, { title: "2026-11-20" }), "field-shape"],
+    [
+      "a bare semver-less version",
+      file(one, { version: "0.5" }),
+      "field-shape",
+    ],
     ["a status of neither", file(one, { status: "shipped" }), "status"],
     ["an empty summary", file(one, { summary: '""' }), "summary-empty"],
     [
@@ -772,6 +799,31 @@ if (process.argv.includes("--self-test")) {
       "change-ticket-placement",
     ],
     [
+      "a ticket in the lead",
+      file(["## New", "", "- **Fix LC-60.** Body."]),
+      "change-ticket-placement",
+    ],
+    [
+      "a ticket in the lead and one at the end",
+      file(["## New", "", "- **Fix LC-60.** Body. (LC-258c)"]),
+      "change-two-tickets",
+    ],
+    [
+      "an unknown ticket in the lead",
+      file(["## New", "", "- **Fix LC-999x.** Body."]),
+      "change-ticket-placement",
+    ],
+    [
+      "an empty change",
+      file(["## New", "", "- **A.** B.", "- "]),
+      "not-a-list-item",
+    ],
+    [
+      "an empty limitation",
+      file([...one, "## Known limitations", "", "- A.", "-  "]),
+      "not-a-list-item",
+    ],
+    [
       "a ticket in a limitation",
       file([...one, "## Known limitations", "", "- A. (LC-60)"]),
       "limitation-ticket",
@@ -793,6 +845,10 @@ if (process.argv.includes("--self-test")) {
   expect(
     "a summary of exactly 200 characters passes",
     refusedAs(file(one, { summary: JSON.stringify("é".repeat(200)) })) === null,
+  );
+  expect(
+    "a quoted number, a bare semver and a bare day are text where they should be",
+    refusedAs(file(one, { title: '"123"', version: "0.5.0" })) === null,
   );
   expect(
     "a ticket goes unchecked when nothing says what the tree holds",
