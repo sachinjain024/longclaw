@@ -20,7 +20,7 @@ npm run site:verify     # astro check + build — what CI runs
 
 ## Why Astro
 
-The site is content first: three Markdown collections and a handful of laid-out
+The site is content first: three content collections and a handful of laid-out
 pages. Astro renders them to static HTML with no client framework, ships script
 only where a page actually needs it (the two tours, the theme toggle, the copy
 buttons, the docs rail), and gives Markdown content collections a typed schema.
@@ -36,11 +36,11 @@ apps/website/
 └── src/
     ├── content/            everything writable
     │   ├── docs/           one .mdx per docs page ('index' is /docs)
-    │   ├── blog/           one .mdx per post
-    │   └── changelog/      one .md per release
-    ├── content.config.ts   the frontmatter schema for all three
+    │   └── blog/           one .mdx per post
+    ├── content.config.ts   the schema for all three; the changelog's loader
     ├── lib/
     │   ├── site.ts         copy, links, and both navigations
+    │   ├── releases.ts     the changelog's releases, and their inline Markdown
     │   ├── format.ts       date and anchor formatting
     │   └── og.ts           social cards, drawn at build time
     ├── components/
@@ -140,12 +140,22 @@ Add `src/content/blog/<slug>.mdx` with `title`, `description`, `date` and
 
 ### A release note
 
-Add `src/content/changelog/<version>.md` with `version`, `title`, `date` and
-optionally `limitations` and `requirements`. The body is a Markdown list.
-Entries render newest first, and the version is the anchor (`#v0-1-0`).
+There is no changelog file in this package. `/changelog` and its RSS feed are
+rendered from the release notes themselves, `docs/release-notes/vX.Y.Z.md`,
+read through the one parser in `apps/desktop/scripts/release-notes.mjs` that
+also renders the GitHub release body and the update manifest (LC-271h). Write
+the release in that file, in the format its header describes, and the site
+follows on the next build:
 
-Keep the wording in step with `docs/release-notes/<version>.md` — that file is
-the source, this one is the published form of it.
+- A file the parser refuses fails the site build, the same refusal
+  `npm run verify` gives.
+- A file with `status: draft` is left off the page and the feed. The release
+  PR flips it to `published`, which is what publishes it here.
+- Releases render newest version first, and the version is the anchor
+  (`#v0-1-0`). A change's ticket links to the ticket at the release's tag.
+- A release lists only the limitations it introduces. The ones that stand
+  across releases are on `/docs/known-limitations`, which every release's
+  limitations link to; a release that adds or lifts one edits that page.
 
 ## SEO
 

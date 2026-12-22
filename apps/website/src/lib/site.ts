@@ -76,6 +76,7 @@ export const DOCS_NAV = [
   { href: '/docs/backups', label: 'Backups and version control' },
   { href: '/docs/working-with-agents', label: 'Working with agents' },
   { href: '/docs/troubleshooting', label: 'When something goes wrong' },
+  { href: '/docs/known-limitations', label: 'Known limitations' },
   { href: '/docs/file-format', label: 'File format reference' },
   { href: '/docs/cli', label: 'CLI' },
 ] as const;

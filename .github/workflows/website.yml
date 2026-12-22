@@ -10,10 +10,18 @@ on:
     branches: [main]
     paths:
       - 'apps/website/**'
+      # The changelog is rendered from the release notes, through their parser
+      # (LC-271h), so a release flipped to published redeploys the site.
+      - 'docs/release-notes/**'
+      - 'apps/desktop/scripts/release-notes.mjs'
       - '.github/workflows/website.yml'
   pull_request:
     paths:
       - 'apps/website/**'
+      # The changelog is rendered from the release notes, through their parser
+      # (LC-271h), so a release flipped to published redeploys the site.
+      - 'docs/release-notes/**'
+      - 'apps/desktop/scripts/release-notes.mjs'
       - '.github/workflows/website.yml'
   workflow_dispatch:
 

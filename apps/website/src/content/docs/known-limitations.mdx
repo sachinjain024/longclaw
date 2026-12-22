@@ -1,0 +1,42 @@
+---
+title: Known limitations
+description: What LongClaw does not do today, in one place. Each release's notes list only the limitations it introduces; the ones that still hold are kept here.
+eyebrow: Reference
+---
+
+This is the standing list for the release behind **Download**. A release that
+lifts one of these takes it off this page in the same change, and a release
+that adds one puts it here.
+
+## Platforms
+
+- LongClaw runs on macOS 13 or later, on Apple Silicon. There is no build for
+  Intel Macs, Windows or Linux, and so no update for them either.
+
+## What is not in the app
+
+- There is no sync, no teams and no accounts. A project is a folder on your
+  Mac.
+- There are no custom themes. The app has five, each in light and dark.
+- A ticket cannot be hard-deleted from the app.
+- A start date is stored, but it appears on no card, row or ordering.
+- Projects past the ninth have no `⌘` chord to switch to them.
+- The GitHub star count is shown only at 50 stars and above.
+
+## Attachments
+
+- Removing an attachment keeps its bytes recoverable, and there is no way yet
+  to purge them from the app.
+
+## The `longclaw` command
+
+- The command has no `--version`.
+- Nothing in the app removes the link it makes at `/usr/local/bin/longclaw`.
+- The admin prompt for installing it has not been tried on every kind of Mac.
+  If a wrong password shows anything but _macOS did not accept an administrator
+  password_, please [open an issue](https://github.com/sachinjain024/longclaw/issues).
+
+## Updates
+
+- There is no _Skip this version_.
+- A failed install holds the download in memory until you quit the app.
