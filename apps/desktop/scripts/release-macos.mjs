@@ -71,6 +71,14 @@
  *                            than building fresh ones
  *   --no-update              skip the update archive and manifest entirely
  *
+ * Every run, --no-update and --no-build included, also needs published release
+ * notes for the version in tauri.conf.json: `docs/release-notes/vX.Y.Z.md`
+ * with `status: published`. A missing file or a draft stops the run before it
+ * builds. That is deliberate (spec D3, user story 30): this script makes the
+ * artefacts a release ships, and they are made only from approved notes. To
+ * rehearse signing ahead of the release, flip `status` on the release branch
+ * first — that is the release PR's own change.
+ *
  * Afterwards: `npm run release:binary-audit`, which fails on every state this
  * script exists to leave behind.
  */
@@ -180,6 +188,9 @@ try {
       `  docs/release-notes/v${version}.md is the file. Nothing was built.`,
   );
 }
+
+/** A path as one shell word, for the commands this prints for a person to paste. */
+const shellWord = (path) => `'${path.replace(/'/g, "'\\''")}'`;
 
 /** Run a command, showing its output, and stop the release if it fails. */
 const step = (what, command, args, options = {}) => {
@@ -486,9 +497,9 @@ if (updateArtefacts.length > 0) {
   console.log(
     `\nThen publish them all as assets of one release, which is what refreshes the manifest:\n` +
       `  gh release create v${version} \\\n` +
-      `    ${dmg} \\\n` +
-      updateArtefacts.map((path) => `    ${path} \\\n`).join("") +
-      `    --notes-file ${githubBodyPath}\n\n` +
+      `    ${shellWord(dmg)} \\\n` +
+      updateArtefacts.map((path) => `    ${shellWord(path)} \\\n`).join("") +
+      `    --notes-file ${shellWord(githubBodyPath)}\n\n` +
       `And then read it back, which is the step that catches a release that updates nobody:\n` +
       `  curl -sSL https://github.com/sachinjain024/longclaw/releases/latest/download/latest.json | jq .version`,
   );

@@ -504,7 +504,9 @@ export function renderGitHub(record, { previous } = {}) {
  * It refuses what the release must not ship — no file for the version, a file
  * that breaks the format or cites a ticket missing from `ticketsDir`, and a
  * draft (D3). The previous version, for the compare line, is the one before
- * among the files in `notesDir`; the first release has none.
+ * among the *published* files in `notesDir`, so a draft for a version that
+ * never shipped cannot point the compare link at a tag that does not exist;
+ * the first release has none.
  */
 export function githubReleaseBody(version, { notesDir, ticketsDir }) {
   const name = `v${version}.md`;
@@ -521,8 +523,10 @@ export function githubReleaseBody(version, { notesDir, ticketsDir }) {
     ticketExists: (key) => existsSync(join(ticketsDir, key, "ticket.md")),
   });
   const versions = readdirSync(notesDir)
-    .map((n) => /^v(\d+\.\d+\.\d+)\.md$/.exec(n)?.[1])
-    .filter(Boolean);
+    .filter((n) => /^v\d+\.\d+\.\d+\.md$/.test(n) && n !== name)
+    .map((n) => parse(readFileSync(join(notesDir, n), "utf8"), { file: n }))
+    .filter((r) => r.status === "published")
+    .map((r) => r.version);
   return renderGitHub(record, {
     previous: previousVersion(version, versions),
   });
@@ -1124,6 +1128,16 @@ if (process.argv.includes("--self-test")) {
       "the release body refuses a draft",
       refusedBodyAs("0.7.0") === "draft",
     );
+    writeFileSync(
+      join(notesDir, "v0.8.0.md"),
+      file(["## New", "", "- **A.** B.", ""], { version: '"0.8.0"' }),
+    );
+    expect(
+      "the compare line skips a draft that never shipped",
+      githubReleaseBody("0.8.0", dirs)
+        .trimEnd()
+        .endsWith("/compare/v0.6.0...v0.8.0)"),
+    );
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -1144,7 +1158,7 @@ if (process.argv.includes("--self-test")) {
   );
   expect(
     "release-macos names the generated body in --notes-file, not the source file",
-    releaseScript.includes("--notes-file ${githubBodyPath}") &&
+    releaseScript.includes("--notes-file ${shellWord(githubBodyPath)}") &&
       !/--notes-file[^\n]*docs\/release-notes/.test(releaseScript),
   );
 
