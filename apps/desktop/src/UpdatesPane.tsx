@@ -42,7 +42,7 @@ import {
   rememberAutomaticUpdateCheck,
   rememberUpdateCheck,
 } from "./devicePreferences";
-import { normalizeError } from "./errors";
+import { isAppError } from "./errors";
 import { MarkdownView } from "./MarkdownView";
 import { useMutationStore } from "./mutations";
 import {
@@ -258,7 +258,12 @@ function BrowserButton(props: {
         onClick={() => {
           setFailed("");
           props.open().catch((error: unknown) => {
-            setFailed(normalizeError(error).message);
+            // Rust's own sentence when Rust refused; anything else is a
+            // fault below the command, and its text was never written for a
+            // person, so the pane says the plain thing instead.
+            setFailed(
+              isAppError(error) ? error.message : UPDATE_COPY.pane.openFailed,
+            );
           });
         }}
       >

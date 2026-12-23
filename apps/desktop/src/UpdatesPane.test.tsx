@@ -515,6 +515,22 @@ it("a browser that would not open is said beside the press, in Rust's own words"
   expect(useMutationStore.getState().toast).toBe(undefined);
 });
 
+it("a failure that is not Rust's refusal is said plainly, not in its own words", async () => {
+  vi.mocked(api.openReleaseNotes).mockRejectedValue(
+    new Error("IPC channel closed: ipc://localhost"),
+  );
+  paneFor(status({ state: "available", available: GROUPED }));
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: UPDATE_COPY.pane.fullNotesAria(GROUPED.version),
+    }),
+  );
+
+  expect(await screen.findByText(UPDATE_COPY.pane.openFailed)).toBeTruthy();
+  expect(screen.queryByText(/IPC channel closed/)).toBe(null);
+});
+
 it("the status beside a browser press is there before it has anything to say", () => {
   paneFor(status({ state: "available", available: GROUPED }));
 
@@ -522,6 +538,8 @@ it("the status beside a browser press is there before it has anything to say", (
   const region = links?.querySelector("[role='status']");
   expect(region).toBeTruthy();
   expect(region?.textContent).toBe("");
+  // What the stylesheet keys the gap on: no node at all, not an empty one.
+  expect(region?.matches(":empty")).toBe(true);
 });
 
 it("Tab goes Check now, the action, the notes, Full release notes, the checkbox", () => {

@@ -87,6 +87,11 @@ export const UPDATE_COPY = {
     installFailed: "The update couldn’t be installed.",
     retry: "Try again",
     downloadPage: "Open the download page",
+    /** `pane.open.failed`: beside a browser press when the rejection is not
+     *  Rust's — a fault below the command, whose text was written for no one.
+     *  Rust's own refusals name the address; this names none, so the address
+     *  stays spelled once, in Rust (LC-265y). */
+    openFailed: "Couldn’t open the browser.",
     unavailable:
       "This build can’t check for updates. That is what a npm run dev window looks like; an app built from the .dmg can.",
   },

@@ -16,7 +16,7 @@ const ERROR_CODES = new Set<ErrorCode>([
   "not_found",
 ]);
 
-function isAppError(error: unknown): error is AppError {
+export function isAppError(error: unknown): error is AppError {
   if (typeof error !== "object" || error === null) return false;
   const candidate = error as Partial<AppError>;
   return (

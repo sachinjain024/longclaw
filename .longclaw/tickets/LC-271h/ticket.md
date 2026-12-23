@@ -10,7 +10,7 @@ labels:
 type: chore
 estimate: "3"
 created_at: 2026-09-23T06:38:58.743Z
-updated_at: 2026-12-23T04:32:55.437Z
+updated_at: 2026-12-23T04:42:52.989Z
 ---
 
 - Right now they are very verbose
@@ -83,7 +83,7 @@ Settled 2026-12-21 over three rounds on the prototype, and revised 2026-12-22 in
 
 ## Copy deck
 
-Settled 2026-12-21, with rows added or changed on 2026-12-22 marked so. Every user-facing string the prototype put on screen or read out, including the neighbours that already ship, so the new lines can be judged against them. `{name}` placeholders are filled at render. The release bullets themselves are not copy: they come from the release-notes file. Changed against what ships today: `cat.before` (new), `cat.new` (new), `cat.improved` (new), `cat.fixed` (new), `cat.security` (new), `site.github` (new), `site.ref.ticket` (new), `site.limitations.link` (new, 2026-12-22), `gh.full` (new), `gh.compare` (new), `pane.notes.aria` (new, 2026-12-22), `pane.fullNotes` (new), `pane.fullNotes.aria` (new), `pane.fullNotes.title` (new), `pane.download` (changed), `pane.retry` (moved, 2026-12-22), `pane.restart` (moved, 2026-12-22), `pane.automaticNote` (changed), `pane.starNote` (changed), `pane.fullNotes.failed` (new, 2026-12-23), `pane.downloadPage.failed` (new, 2026-12-23).
+Settled 2026-12-21, with rows added or changed on 2026-12-22 marked so. Every user-facing string the prototype put on screen or read out, including the neighbours that already ship, so the new lines can be judged against them. `{name}` placeholders are filled at render. The release bullets themselves are not copy: they come from the release-notes file. Changed against what ships today: `cat.before` (new), `cat.new` (new), `cat.improved` (new), `cat.fixed` (new), `cat.security` (new), `site.github` (new), `site.ref.ticket` (new), `site.limitations.link` (new, 2026-12-22), `gh.full` (new), `gh.compare` (new), `pane.notes.aria` (new, 2026-12-22), `pane.fullNotes` (new), `pane.fullNotes.aria` (new), `pane.fullNotes.title` (new), `pane.download` (changed), `pane.retry` (moved, 2026-12-22), `pane.restart` (moved, 2026-12-22), `pane.automaticNote` (changed), `pane.starNote` (changed), `pane.fullNotes.failed` (new, 2026-12-23), `pane.downloadPage.failed` (new, 2026-12-23), `pane.open.failed` (new, 2026-12-23).
 
 | Id | Kind | Where | Text |
 |---|---|---|---|
@@ -134,6 +134,7 @@ Settled 2026-12-21, with rows added or changed on 2026-12-22 marked so. Every us
 | `pane.restart` | button | Updates pane, right end of the title row once downloaded (moved 2026-12-22; ships today under the notes) | Restart to update |
 | `pane.fullNotes.failed` | refusal | Updates pane, beside Full release notes when macOS would not open the browser; Rust's rejection, shown as it is, the address from `update::CHANGELOG_DISPLAY` (new, 2026-12-23) | macOS would not open the release notes. Visit longclaw.io/changelog in your browser. |
 | `pane.downloadPage.failed` | refusal | Updates pane, beside Open the download page when macOS would not open the browser; Rust's rejection, shown as it is, the address from `update::DOWNLOAD_PAGE_DISPLAY`. It ships in 0.4.0's Rust but was never shown (new, 2026-12-23) | macOS would not open the download page. Visit longclaw.io in your browser. |
+| `pane.open.failed` | refusal | Updates pane, beside either browser press when the rejection is not Rust's own (a fault below the command); names no address, so the address stays spelled once, in Rust (new, 2026-12-23) | Couldn’t open the browser. |
 | `pane.automaticLabel` | checkbox label | Updates pane, foot | Check for updates automatically |
 | `pane.automaticNote` | note | Updates pane, foot, under the automatic-check checkbox | Once a day, and when the app opens. |
 | `pane.starNote` | note | Not shown. It shipped under the automatic-check note; the review removes that line. | The star count is fetched the same way, at most once a day, and sends nothing about you or your projects. |
@@ -994,6 +995,20 @@ changes:
 id: evt_c7f1d6b9
 kind: update
 occurred_at: 2026-12-23T04:32:55.437Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f8fa3b3e
+kind: update
+occurred_at: 2026-12-23T04:42:52.989Z
 actor:
   type: agent
   id: claude-code
