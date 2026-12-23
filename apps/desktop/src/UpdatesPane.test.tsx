@@ -460,6 +460,7 @@ it("the notes are a labelled region and a tab stop, grouped under their labels",
 });
 
 it("Full release notes opens the changelog in the browser, and says so", () => {
+  vi.mocked(api.openReleaseNotes).mockResolvedValue(undefined);
   paneFor(status({ state: "available", available: GROUPED }));
 
   const full = screen.getByRole("button", {
@@ -472,6 +473,34 @@ it("Full release notes opens the changelog in the browser, and says so", () => {
 
   fireEvent.click(full);
   expect(api.openReleaseNotes).toHaveBeenCalledTimes(1);
+});
+
+it("a browser that would not open is said beside the press, inside the pane", async () => {
+  vi.mocked(api.openReleaseNotes).mockRejectedValue(refusal("io"));
+  vi.mocked(api.openDownloadPage).mockRejectedValue(refusal("io"));
+  vi.mocked(api.downloadUpdate).mockRejectedValue(refusal("corruptDownload"));
+  paneFor(status({ state: "available", available: GROUPED }));
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: UPDATE_COPY.pane.fullNotesAria(GROUPED.version),
+    }),
+  );
+  await waitFor(() =>
+    expect(screen.getByText(UPDATE_COPY.pane.fullNotesFailed)).toBeTruthy(),
+  );
+
+  fireEvent.click(
+    screen.getByRole("button", { name: UPDATE_COPY.pane.download }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: UPDATE_COPY.pane.downloadPage }),
+  );
+  await waitFor(() =>
+    expect(screen.getByText(UPDATE_COPY.pane.downloadPageFailed)).toBeTruthy(),
+  );
+  // Said in the pane, where the press was: never a toast (D10).
+  expect(useMutationStore.getState().toast).toBe(undefined);
 });
 
 it("Tab goes Check now, the action, the notes, Full release notes, the checkbox", () => {

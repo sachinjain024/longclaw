@@ -7868,13 +7868,15 @@ html.theme-transition *::after {
 }
 
 /* Category headings arrive as `## New` and render at h5 (headingOffset 3).
-   They read as labels, not titles: the faint mono uppercase the settings
-   subheads use. Security included — it takes the same colour as the rest. */
+   They read as labels, not titles: the label type role in faint ink, as the
+   project sections' headings wear it. Security included — it takes the same
+   colour as the rest. */
 .upd-notes h5 {
   margin: 14px 0 6px;
   color: var(--lc-ink-3);
-  font: 500 10.5px var(--lc-font-mono);
-  letter-spacing: 0.08em;
+  font: var(--lc-type-label-weight) var(--lc-type-label-size) /
+    var(--lc-type-label-leading) var(--lc-type-label-font);
+  letter-spacing: var(--lc-type-label-tracking);
   text-transform: uppercase;
 }
 
@@ -7907,6 +7909,15 @@ html.theme-transition *::after {
 
 .upd-refusal-group .upd-actions {
   margin-top: 8px;
+}
+
+/* When macOS would not open the browser: beside the press, in the warn ink
+   the pane's other refusals use. Always in the tree, so the status region is
+   there before its sentence arrives; empty, it is a trailing nothing. */
+.upd-open-failed {
+  align-self: center;
+  color: var(--lc-warn-ink);
+  font-size: var(--lc-type-small-size);
 }
 
 /* The way out to the full notes, under the lists. No glyph: the title and the

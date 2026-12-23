@@ -226,16 +226,53 @@ function FailureActions(props: {
   );
 }
 
+/**
+ * A press that opens the browser, and the sentence for when macOS would not.
+ *
+ * The failure stays beside the control, the way every other failure in this
+ * pane does — no toast (D10). It claims nothing about why, and names where the
+ * page is, so the way out still works by hand.
+ */
+function BrowserButton(props: {
+  className: string;
+  open: () => Promise<void>;
+  failed: string;
+  children: ReactNode;
+  ariaLabel?: string;
+  title?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <>
+      <button
+        tabIndex={0}
+        type="button"
+        className={props.className}
+        aria-label={props.ariaLabel}
+        title={props.title}
+        onClick={() => {
+          setFailed(false);
+          props.open().catch(() => setFailed(true));
+        }}
+      >
+        {props.children}
+      </button>
+      <span className="upd-open-failed" role="status">
+        {failed ? props.failed : ""}
+      </span>
+    </>
+  );
+}
+
 function DownloadPageButton() {
   return (
-    <button
-      tabIndex={0}
-      type="button"
+    <BrowserButton
       className="ghost"
-      onClick={() => void openDownloadPage()}
+      open={openDownloadPage}
+      failed={UPDATE_COPY.pane.downloadPageFailed}
     >
       {UPDATE_COPY.pane.downloadPage}
-    </button>
+    </BrowserButton>
   );
 }
 
@@ -357,16 +394,15 @@ function AvailableUpdate(props: {
         />
       )}
       <div className="upd-links">
-        <button
-          tabIndex={0}
-          type="button"
+        <BrowserButton
           className="ghost small"
-          aria-label={UPDATE_COPY.pane.fullNotesAria(release.version)}
+          open={openReleaseNotes}
+          failed={UPDATE_COPY.pane.fullNotesFailed}
+          ariaLabel={UPDATE_COPY.pane.fullNotesAria(release.version)}
           title={UPDATE_COPY.pane.fullNotesTitle}
-          onClick={() => void openReleaseNotes()}
         >
           {UPDATE_COPY.pane.fullNotes}
-        </button>
+        </BrowserButton>
       </div>
     </section>
   );

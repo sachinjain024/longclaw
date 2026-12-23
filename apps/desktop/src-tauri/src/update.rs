@@ -50,29 +50,30 @@ pub const DOWNLOAD_PAGE_DISPLAY: &str = "longclaw.io";
 
 /// Where *Full release notes* goes (LC-271h, D10): the site's changelog, where
 /// every release is written up with its sentences and its limitations.
-pub const CHANGELOG_URL: &str = "https://longclaw.io/changelog";
+pub const CHANGELOG_URL: &str = "https://longclaw.io/changelog/";
 
 /// The same address, as it is written into a sentence rather than opened.
 pub const CHANGELOG_DISPLAY: &str = "longclaw.io/changelog";
 
 /// The changelog at one release's anchor, `#v0-5-0`, or the page itself.
 ///
+/// The page is served at `/changelog/`, so the anchor goes after the slash
+/// rather than riding a redirect.
+///
 /// The version is the one this process holds as pending, never one the
 /// webview names, and it is used only if it is bare semver: anything else
 /// would be text composed into a URL, and the page is the right answer for a
 /// version the anchor cannot name.
 pub fn release_notes_url(version: Option<&str>) -> String {
-    match version {
-        Some(version)
-            if !version.is_empty()
-                && version.split('.').count() == 3
-                && version
-                    .split('.')
-                    .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())) =>
-        {
-            format!("{CHANGELOG_URL}#v{}", version.replace('.', "-"))
-        }
-        _ => CHANGELOG_URL.to_string(),
+    let parts: Vec<&str> = version.unwrap_or_default().split('.').collect();
+    let bare_semver = parts.len() == 3
+        && parts
+            .iter()
+            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()));
+    if bare_semver {
+        format!("{CHANGELOG_URL}#v{}", parts.join("-"))
+    } else {
+        CHANGELOG_URL.to_string()
     }
 }
 
@@ -550,7 +551,7 @@ mod tests {
     fn full_release_notes_open_the_pending_release_on_the_changelog() {
         assert_eq!(
             release_notes_url(Some("0.5.0")),
-            "https://longclaw.io/changelog#v0-5-0"
+            "https://longclaw.io/changelog/#v0-5-0"
         );
         assert_eq!(release_notes_url(None), CHANGELOG_URL);
         // Nothing but bare semver is composed into the address.
@@ -565,7 +566,7 @@ mod tests {
         ] {
             assert_eq!(release_notes_url(Some(odd)), CHANGELOG_URL, "{odd}");
         }
-        assert_eq!(CHANGELOG_URL, format!("https://{CHANGELOG_DISPLAY}"));
+        assert_eq!(CHANGELOG_URL, format!("https://{CHANGELOG_DISPLAY}/"));
     }
 
     #[test]

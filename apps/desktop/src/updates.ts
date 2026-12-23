@@ -67,6 +67,12 @@ export const UPDATE_COPY = {
       `Full release notes for ${version}, on longclaw.io`,
     /** `pane.fullNotes.title`. */
     fullNotesTitle: "Opens longclaw.io in your browser",
+    /** Beside Full release notes when macOS would not open the browser.
+     *  Not in LC-271h's settled deck: added in the first review round of step 5, so
+     *  the failure the command returns reaches a person. It claims nothing
+     *  about why, and names where the page is. */
+    fullNotesFailed:
+      "Couldn’t open the browser. The notes are at longclaw.io/changelog.",
     /** The first press, at the right of the release's title row (LC-271h).
      *  It downloads; `Restart to update` is what updates. */
     download: "Update",
@@ -87,6 +93,10 @@ export const UPDATE_COPY = {
     installFailed: "The update couldn’t be installed.",
     retry: "Try again",
     downloadPage: "Open the download page",
+    /** Beside Open the download page when macOS would not open the browser.
+     *  Added with `fullNotesFailed` (step 5, first review round), not in a deck. */
+    downloadPageFailed:
+      "Couldn’t open the browser. The download is at longclaw.io.",
     unavailable:
       "This build can’t check for updates. That is what a npm run dev window looks like; an app built from the .dmg can.",
   },
