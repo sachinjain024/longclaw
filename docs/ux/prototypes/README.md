@@ -22,20 +22,6 @@ collected in one scene so the copy can be reviewed as copy rather than found
 scene by scene. The scenes and the deck render from the same object, so the two
 cannot drift. See `AGENTS.md` § UX prototypes for what belongs in it.
 
-- [`LC-271h-Changelog-Format.html`](LC-271h-Changelog-Format.html)
-  — one structured release-notes file and its three renderings: the
-  longclaw.io changelog (grouped, with the summary and limitations as a
-  list), the GitHub release body, and the
-  app's *Settings → Updates* pane in each of its action states, with releases
-  of every shape, an older app reading the new notes, and the reference style
-  (spec: `docs/specs/LC-271h-changelog-format.md`; decisions and copy deck:
-  `.longclaw/tickets/LC-271h/ticket.md`).
-
-  **It embeds today's files** (`docs/release-notes/v0.3.0`–`v0.4.0.md` and the
-  site's changelog entries) as they were when it was built, so the *today*
-  views are the shipped text. The site frame loads the website's own
-  stylesheet but not its fonts, which resolve through Vite.
-
 - [`LC-257s-GitHub-Star-Badge.html`](LC-257s-GitHub-Star-Badge.html)
   — five places a GitHub star control could stand, in two shapes (a solid
   pill and a labelled ghost), with the count states and a proposed floor under
@@ -58,8 +44,13 @@ cannot drift. See `AGENTS.md` § UX prototypes for what belongs in it.
   Read it for the shape, not for the rules: it predates the **copy deck**,
   which `AGENTS.md` has required since LC-249a and which a new prototype owes.
 
-Seven others have been here and are not any more, all deleted when their
-tickets settled: LC-291a (terminals: the project rail, the terminal tab and its
+Eight others have been here and are not any more, all deleted when their
+tickets settled: LC-271h (one structured release-notes file and its three
+renderings — the longclaw.io changelog, the GitHub release body and the
+*Settings → Updates* pane — with releases of every shape, an older app reading
+the new notes, and the reference style; the decisions and the copy deck are in
+`.longclaw/tickets/LC-271h/ticket.md`, the design in
+`docs/specs/LC-271h-changelog-format.md`), at `9b1dc19`; LC-291a (terminals: the project rail, the terminal tab and its
 splits, the menus, warnings and lifecycle states, and every board card with its
 status row, approved over twelve scenes — the decisions and the copy deck are in
 `.longclaw/tickets/LC-291a/ticket.md`, the design in
