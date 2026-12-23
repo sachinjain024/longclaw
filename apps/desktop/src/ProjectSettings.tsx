@@ -215,7 +215,13 @@ export function ProjectSettings(props: {
             onPick={props.onSection}
           />
           <div
-            className="settings-section"
+            // Updates fits its pane rather than scrolling it: the release notes
+            // are the part that gives way, inside their own box (LC-271h, D10).
+            className={
+              props.section === "updates"
+                ? "settings-section upd-section"
+                : "settings-section"
+            }
             role="tabpanel"
             ref={sectionPane}
             id={`${panelId}-panel`}

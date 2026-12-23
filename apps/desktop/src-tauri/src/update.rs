@@ -48,6 +48,34 @@ pub const DOWNLOAD_PAGE_URL: &str = "https://longclaw.io";
 /// other are changed together; two strings in different files are not.
 pub const DOWNLOAD_PAGE_DISPLAY: &str = "longclaw.io";
 
+/// Where *Full release notes* goes (LC-271h, D10): the site's changelog, where
+/// every release is written up with its sentences and its limitations.
+pub const CHANGELOG_URL: &str = "https://longclaw.io/changelog";
+
+/// The same address, as it is written into a sentence rather than opened.
+pub const CHANGELOG_DISPLAY: &str = "longclaw.io/changelog";
+
+/// The changelog at one release's anchor, `#v0-5-0`, or the page itself.
+///
+/// The version is the one this process holds as pending, never one the
+/// webview names, and it is used only if it is bare semver: anything else
+/// would be text composed into a URL, and the page is the right answer for a
+/// version the anchor cannot name.
+pub fn release_notes_url(version: Option<&str>) -> String {
+    match version {
+        Some(version)
+            if !version.is_empty()
+                && version.split('.').count() == 3
+                && version
+                    .split('.')
+                    .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())) =>
+        {
+            format!("{CHANGELOG_URL}#v{}", version.replace('.', "-"))
+        }
+        _ => CHANGELOG_URL.to_string(),
+    }
+}
+
 /// Every host the app may speak to, and the whole of the amendment ADR 0014
 /// makes to the no-network promise.
 ///
@@ -400,6 +428,13 @@ impl UpdatePath {
         updater.install_and_restart().map_err(AppError::from)
     }
 
+    /// Where *Full release notes* opens: the pending release's entry on the
+    /// changelog, or the changelog itself when nothing is pending.
+    pub fn release_notes_url(&self) -> String {
+        let pending = self.pending.lock().expect("update pending lock");
+        release_notes_url(pending.as_ref().map(|release| release.version.as_str()))
+    }
+
     fn state(&self, state: UpdateState, available: Option<Release>) -> UpdateStatus {
         UpdateStatus {
             state,
@@ -509,6 +544,28 @@ mod tests {
 
     fn path_with(updater: Option<Arc<dyn Updater>>, clock: Arc<dyn Clock>) -> UpdatePath {
         UpdatePath::new(updater, clock, "0.1.0")
+    }
+
+    #[test]
+    fn full_release_notes_open_the_pending_release_on_the_changelog() {
+        assert_eq!(
+            release_notes_url(Some("0.5.0")),
+            "https://longclaw.io/changelog#v0-5-0"
+        );
+        assert_eq!(release_notes_url(None), CHANGELOG_URL);
+        // Nothing but bare semver is composed into the address.
+        for odd in [
+            "",
+            "v0.5.0",
+            "0.5",
+            "0.5.0-beta",
+            "0.5.0#x",
+            "0..5",
+            "a.b.c",
+        ] {
+            assert_eq!(release_notes_url(Some(odd)), CHANGELOG_URL, "{odd}");
+        }
+        assert_eq!(CHANGELOG_URL, format!("https://{CHANGELOG_DISPLAY}"));
     }
 
     #[test]

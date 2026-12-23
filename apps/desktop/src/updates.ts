@@ -45,8 +45,9 @@ export const UPDATE_COPY = {
   pane: {
     version: (version: string) => `LongClaw ${version}`,
     automaticLabel: "Check for updates automatically",
-    automaticNote:
-      "Once a day, and when the app opens. The check fetches one file from LongClaw’s GitHub release and sends nothing about you or your projects.",
+    /** Shortened by LC-271h's review, which also removed the star-count line
+     *  that used to follow it (`pane.starNote`, not shown). */
+    automaticNote: "Once a day, and when the app opens.",
     check: "Check now",
     checking: "Checking…",
     last: (age: string) => `Last checked ${age}`,
@@ -54,7 +55,20 @@ export const UPDATE_COPY = {
     upToDate: "You’re on the latest version.",
     availableTitle: (version: string) => `${version} is available`,
     availableDate: (date: string) => `Released ${date}`,
-    /** The first press. It downloads; `Restart to update` is what updates. */
+    /** `pane.notes.aria` (LC-271h): the notes box, a scrolling region and a
+     *  tab stop, is announced as this. */
+    notesAria: (version: string) => `Release notes for ${version}`,
+    /** `pane.fullNotes`, under the notes. It opens longclaw.io/changelog at the
+     *  release in the browser, and carries no `↗`: the title and the
+     *  aria-label say where it goes. */
+    fullNotes: "Full release notes",
+    /** `pane.fullNotes.aria`. */
+    fullNotesAria: (version: string) =>
+      `Full release notes for ${version}, on longclaw.io`,
+    /** `pane.fullNotes.title`. */
+    fullNotesTitle: "Opens longclaw.io in your browser",
+    /** The first press, at the right of the release's title row (LC-271h).
+     *  It downloads; `Restart to update` is what updates. */
     download: "Update",
     progress: (received: string, total: string) =>
       `Downloading… ${received} of ${total}`,

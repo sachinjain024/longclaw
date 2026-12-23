@@ -362,6 +362,13 @@ pub fn open_download_page() -> bool {
     platform::macos::open_web_url(crate::update::DOWNLOAD_PAGE_URL)
 }
 
+/// Opens the changelog in the default browser, at `url` — which is
+/// `UpdatePath::release_notes_url`, built from a constant and the pending
+/// version, never from anything the webview sent (LC-271h, D10).
+pub fn open_release_notes(url: &str) -> bool {
+    platform::macos::open_web_url(url)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

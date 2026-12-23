@@ -608,6 +608,24 @@ fn open_download_page() -> AppResult<()> {
     ))
 }
 
+/// *Full release notes* (LC-271h, D10): the pending release's entry on
+/// longclaw.io/changelog, in the default browser. The webview names neither a
+/// URL nor a version; the version is the one the last check left pending.
+#[tauri::command]
+fn open_release_notes(updates: State<'_, Arc<UpdatePath>>) -> AppResult<()> {
+    if update_plugin::open_release_notes(&updates.release_notes_url()) {
+        return Ok(());
+    }
+    Err(core::AppError::new(
+        core::ErrorCode::Io,
+        format!(
+            "macOS would not open the release notes. Visit {} in your browser.",
+            update::CHANGELOG_DISPLAY
+        ),
+        true,
+    ))
+}
+
 /// Opens the LongClaw repository on GitHub, in the default browser.
 ///
 /// The webview names no URL: it asks for *the repository* and `github.rs` holds
@@ -1252,6 +1270,7 @@ pub fn run() {
             download_update,
             install_update,
             open_download_page,
+            open_release_notes,
             zoom_app,
             restore_zoom
         ])

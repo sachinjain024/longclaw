@@ -28,12 +28,13 @@
  * user-facing is typed in this file.
  */
 
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useState, type ReactNode } from "react";
 import {
   checkForUpdate,
   downloadUpdate,
   installUpdate,
   openDownloadPage,
+  openReleaseNotes,
 } from "./api";
 import {
   readAutomaticUpdateCheck,
@@ -41,7 +42,6 @@ import {
   rememberAutomaticUpdateCheck,
   rememberUpdateCheck,
 } from "./devicePreferences";
-import { GITHUB_COPY } from "./github";
 import { MarkdownView } from "./MarkdownView";
 import { useMutationStore } from "./mutations";
 import {
@@ -198,6 +198,11 @@ function DownloadProgress(props: { progress: Progress }) {
  * Two buttons, always together: trying again is the cheap answer and the
  * download page is the one that always works. A failure with only a retry is a
  * dead end on a network that is not coming back.
+ *
+ * This is the pane's own failure — a check that failed with nothing pending.
+ * Inside the release card the two are split (LC-271h, D10): *Try again* is the
+ * card's primary action on the title row, and the download page stays beside
+ * the sentence, under the title (`.upd-refusal-group`).
  */
 function FailureActions(props: {
   reason: UpdateFailureReason | undefined;
@@ -215,20 +220,43 @@ function FailureActions(props: {
         >
           {UPDATE_COPY.pane.retry}
         </button>
-        <button
-          tabIndex={0}
-          type="button"
-          className="ghost"
-          onClick={() => void openDownloadPage()}
-        >
-          {UPDATE_COPY.pane.downloadPage}
-        </button>
+        <DownloadPageButton />
       </div>
     </>
   );
 }
 
-/** The version on offer, what changed in it, and the two presses. */
+function DownloadPageButton() {
+  return (
+    <button
+      tabIndex={0}
+      type="button"
+      className="ghost"
+      onClick={() => void openDownloadPage()}
+    >
+      {UPDATE_COPY.pane.downloadPage}
+    </button>
+  );
+}
+
+/**
+ * The version on offer, the one action its state allows, what changed in it,
+ * and the way out to the whole write-up (LC-271h, spec D10).
+ *
+ * **The action does not move.** The release's title row ends in the primary
+ * action of every state — *Update*, *Try again* after a failure, *Restart to
+ * update* once downloaded, and nothing while downloading — so the press is
+ * where the last one was. The status text (the progress bar, the failure with
+ * *Open the download page*, the ready line, the held-restart reason) sits under
+ * the title and above the notes, so a long release can never push it out of
+ * sight.
+ *
+ * **The notes give way, not the section.** The box grows with its content up
+ * to the room the settings section has left, and then scrolls inside itself;
+ * the card ends where its content ends. It is a labelled region and a tab
+ * stop, because WebKit scrolls a box from the keyboard only once it can take
+ * focus.
+ */
 function AvailableUpdate(props: {
   status: UpdateStatus;
   work: ReturnType<typeof useUpdateWork>;
@@ -238,78 +266,108 @@ function AvailableUpdate(props: {
   const work = props.work;
   if (!release) return null;
   const held = props.writesInFlight > 0;
+  const downloading = work.activity === "downloading";
+
+  /* A check can fail while a version is already pending, so the retry repeats
+     the press that failed rather than the one the state implies. */
+  const retry = () => {
+    if (work.failedAt === "check") void work.check(true);
+    else if (work.failedAt === "restart") void work.restart();
+    else void work.download();
+  };
+
+  let action: ReactNode = null;
+  let status: ReactNode = null;
+  if (work.failedAt) {
+    action = (
+      <button tabIndex={0} type="button" className="secondary" onClick={retry}>
+        {UPDATE_COPY.pane.retry}
+      </button>
+    );
+    status = (
+      <div className="upd-refusal-group">
+        <p className="upd-refusal">{updateFailureSentence(work.failure)}</p>
+        <div className="upd-actions">
+          <DownloadPageButton />
+        </div>
+      </div>
+    );
+  } else if (props.status.downloaded) {
+    action = (
+      <button
+        tabIndex={0}
+        type="button"
+        className="primary"
+        // `aria-disabled`, not `disabled`: the button keeps its tab stop so a
+        // press can announce why it is being held.
+        aria-disabled={held || work.activity === "restarting"}
+        onClick={() => {
+          if (work.activity === "restarting") return;
+          void work.restart();
+        }}
+      >
+        {work.activity === "restarting"
+          ? UPDATE_COPY.pane.restarting
+          : UPDATE_COPY.pane.restart}
+      </button>
+    );
+    status = (
+      <div className="upd-status">
+        <p className="upd-ready">{UPDATE_COPY.pane.ready}</p>
+        {held && <p className="upd-why">{UPDATE_COPY.pane.restartBlocked}</p>}
+      </div>
+    );
+  } else if (downloading) {
+    status = work.progress && <DownloadProgress progress={work.progress} />;
+  } else {
+    action = (
+      <button
+        tabIndex={0}
+        type="button"
+        className="primary"
+        onClick={() => void work.download()}
+      >
+        {UPDATE_COPY.pane.download}
+      </button>
+    );
+  }
+
   return (
     <section className="upd-available">
-      <h3 className="upd-title">
-        {UPDATE_COPY.pane.availableTitle(release.version)}
-      </h3>
-      {release.date && (
-        <p className="upd-date">
-          {UPDATE_COPY.pane.availableDate(release.date)}
-        </p>
-      )}
+      <div className="upd-card-head">
+        <div>
+          <h3 className="upd-title">
+            {UPDATE_COPY.pane.availableTitle(release.version)}
+          </h3>
+          {release.date && (
+            <p className="upd-date">
+              {UPDATE_COPY.pane.availableDate(release.date)}
+            </p>
+          )}
+        </div>
+        {action}
+      </div>
+      {status}
       {release.notes && (
         <MarkdownView
           className="upd-notes"
           source={release.notes}
           headingOffset={3}
+          regionLabel={UPDATE_COPY.pane.notesAria(release.version)}
         />
       )}
-
-      {work.activity === "downloading" && work.progress && (
-        <DownloadProgress progress={work.progress} />
-      )}
-
-      {/* A check can fail while a version is already pending, so the retry
-          repeats the press that failed rather than the one the state implies. */}
-      {work.failedAt ? (
-        <FailureActions
-          reason={work.failure}
-          onRetry={() => {
-            if (work.failedAt === "check") void work.check(true);
-            else if (work.failedAt === "restart") void work.restart();
-            else void work.download();
-          }}
-        />
-      ) : props.status.downloaded ? (
-        <>
-          <p className="upd-ready">{UPDATE_COPY.pane.ready}</p>
-          <div className="upd-actions">
-            <button
-              tabIndex={0}
-              type="button"
-              className="primary"
-              // `aria-disabled`, not `disabled`: the button keeps its tab stop
-              // so a press can announce why it is being held.
-              aria-disabled={held || work.activity === "restarting"}
-              onClick={() => {
-                if (work.activity === "restarting") return;
-                void work.restart();
-              }}
-            >
-              {work.activity === "restarting"
-                ? UPDATE_COPY.pane.restarting
-                : UPDATE_COPY.pane.restart}
-            </button>
-            {held && (
-              <span className="why">{UPDATE_COPY.pane.restartBlocked}</span>
-            )}
-          </div>
-        </>
-      ) : (
-        work.activity !== "downloading" && (
-          <div className="upd-actions">
-            <button
-              tabIndex={0}
-              type="button"
-              className="primary"
-              onClick={() => void work.download()}
-            >
-              {UPDATE_COPY.pane.download}
-            </button>
-          </div>
-        )
-      )}
+      <div className="upd-links">
+        <button
+          tabIndex={0}
+          type="button"
+          className="ghost small"
+          aria-label={UPDATE_COPY.pane.fullNotesAria(release.version)}
+          title={UPDATE_COPY.pane.fullNotesTitle}
+          onClick={() => void openReleaseNotes()}
+        >
+          {UPDATE_COPY.pane.fullNotes}
+        </button>
+      </div>
     </section>
   );
 }
@@ -403,14 +461,6 @@ export function UpdatesSection(props: {
             <label htmlFor={toggleId}>{UPDATE_COPY.pane.automaticLabel}</label>
           </div>
           <p className="upd-auto-note">{UPDATE_COPY.pane.automaticNote}</p>
-          {/* The second caller on the same road, said in the same place
-              (LC-257s, ADR 0015). ADR 0014 moved the promise from *no
-              connection* to *no information*; the price of a second request is
-              that it is stated where the first one is, so a reader deciding
-              about the network decides about all of it here. Two sentences
-              about one mechanism, not two mechanisms — which is why this is
-              that paragraph's sibling and not a section of its own. */}
-          <p className="upd-auto-note">{GITHUB_COPY.settingsNote}</p>
         </div>
       )}
     </>

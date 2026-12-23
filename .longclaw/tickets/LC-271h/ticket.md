@@ -10,7 +10,7 @@ labels:
 type: chore
 estimate: "3"
 created_at: 2026-09-23T06:38:58.743Z
-updated_at: 2026-12-23T03:27:44.745Z
+updated_at: 2026-12-23T04:05:46.290Z
 ---
 
 - Right now they are very verbose
@@ -154,10 +154,10 @@ Settled 2026-12-21, with rows added or changed on 2026-12-22 marked so. Every us
 - [x] 4. The GitHub release (blocked by: 2) <!-- longclaw:item=ck_b289f50f -->
 - [x] 4.1 Generate the release body from the file: summary, categories, limitations with the link to the standing list, ticket links pinned to the tag, then gh.full and gh.compare on their own lines (no compare line for the first release). No Download and update section and no SHA-256. <!-- longclaw:item=ck_ecc65da3 -->
 - [x] 4.2 Point release-macos.mjs at the generated body for new releases, and refuse a draft. Leave the published v0.1.0 to v0.4.0 GitHub bodies as they are. <!-- longclaw:item=ck_96a26862 -->
-- [ ] 5. The app's Updates pane (blocked by: 2) <!-- longclaw:item=ck_b7ccb74f -->
-- [ ] 5.1 Compact manifest notes: summary, categories under it, leads only except Before you update (lead and sentence), the latest release only, no limitations, no references; update-manifest self-test refuses notes not in the grouped shape <!-- longclaw:item=ck_31575a4f -->
-- [ ] 5.2 The pane (spec D10): the primary action of every state on the title row, status text under the title; the notes a scrolling role=region tab stop that grows to the space left and no further; the card fits its content; categories in the ordinary label colour; Full release notes opens the browser, no ↗; drop the star-count line, shorten the automatic-check note; strings in updates.ts; tests, keyboard-focus-map and a11y:audit <!-- longclaw:item=ck_652bca8c -->
-- [ ] 5.3 Check that 0.4.0's pane, which renders the next release's notes, still reads them well <!-- longclaw:item=ck_c24c4e43 -->
+- [x] 5. The app's Updates pane (blocked by: 2) <!-- longclaw:item=ck_b7ccb74f -->
+- [x] 5.1 Compact manifest notes: summary, categories under it, leads only except Before you update (lead and sentence), the latest release only, no limitations, no references; update-manifest self-test refuses notes not in the grouped shape <!-- longclaw:item=ck_31575a4f -->
+- [x] 5.2 The pane (spec D10): the primary action of every state on the title row, status text under the title; the notes a scrolling role=region tab stop that grows to the space left and no further; the card fits its content; categories in the ordinary label colour; Full release notes opens the browser, no ↗; drop the star-count line, shorten the automatic-check note; strings in updates.ts; tests, keyboard-focus-map and a11y:audit <!-- longclaw:item=ck_652bca8c -->
+- [x] 5.3 Check that 0.4.0's pane, which renders the next release's notes, still reads them well <!-- longclaw:item=ck_c24c4e43 -->
 - [ ] 6. Close: delete docs/ux/prototypes/LC-271h-Changelog-Format.html, move its README entry into the past-prototypes paragraph naming the commit that added it, run the gate, and mark the ticket done (blocked by: 3, 4, 5) <!-- longclaw:item=ck_516ce80f -->
 - [ ] 7.1 #219 Nit: the fraction parts of the float and sexagesimal frontmatter patterns don't allow _, so a bare 1.5_0 or 1:20.5_0 is read as text where a YAML 1.1 loader reads a number (release-notes.mjs:118-120) <!-- longclaw:item=ck_7ac42e73 -->
 - [ ] 7.2 #221 Optional: built-from is written after a successful build but never cleared before one starts, so a rebuild that fails at the DMG step leaves an old built-from beside a new .app, and the refusal's 'check out <old sha>' advice would notarize the new app with the old DMG and --target; rmSync it before the build step (release-macos.mjs:260-266) <!-- longclaw:item=ck_4ac2f593 -->
@@ -920,6 +920,70 @@ actor:
 changes:
   - field: checklist.ck_4ac2f593.added
     to: "7.2 #221 Optional: built-from is written after a successful build but never cleared before one starts, so a rebuild that fails at the DMG step leaves an old built-from beside a new .app, and the refusal's 'check out <old sha>' advice would notarize the new app with the old DMG and --target; rmSync it before the build step (release-macos.mjs:260-266)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e79ec23d
+kind: update
+occurred_at: 2026-12-23T04:05:46.213Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_31575a4f.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9e754b90
+kind: update
+occurred_at: 2026-12-23T04:05:46.240Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_652bca8c.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c12ebdb5
+kind: update
+occurred_at: 2026-12-23T04:05:46.265Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c24c4e43.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_0d9dbc73
+kind: update
+occurred_at: 2026-12-23T04:05:46.290Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b7ccb74f.checked
+    from: "false"
+    to: "true"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

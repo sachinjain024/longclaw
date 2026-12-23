@@ -1653,6 +1653,12 @@ async function auditPanelResize(browser) {
  * from a literal and makes no request, so the row proves a keyboard path
  * without ADR 0014's one request happening anywhere near it.
  *
+ * LC-271h moved each state's press onto the release's title row and made the
+ * notes a scrolling region and a tab stop (spec D10), so the pane's walk is now
+ * `Check now` → the press → the notes → *Full release notes* → the toggle, and
+ * the notes have to be reachable *and scrollable* from the keyboard at the
+ * smallest window, where they are the part of the section that gives way.
+ *
  * The held restart is the check worth the setup. `aria-disabled` rather than
  * `disabled` is a decision about *the keyboard*: a `disabled` button leaves the
  * tab order, so a reader arriving at the pane would find the press missing and
@@ -1687,10 +1693,15 @@ async function auditUpdates(browser) {
           if (this.classList?.contains("upd-link")) return undefined;
           return real.apply(this, rest);
         };
-        const strip = () =>
+        // And the notes lose their tab stop (LC-271h): the region is still
+        // drawn and still scrolls under a pointer, and the keyboard can no
+        // longer reach it, which is the defect the stop exists to prevent.
+        const strip = () => {
           document
             .querySelector(".app-statusbar .gh-star")
             ?.removeAttribute("aria-label");
+          document.querySelector(".upd-notes")?.removeAttribute("tabindex");
+        };
         strip();
         new globalThis.MutationObserver(strip).observe(document.body, {
           childList: true,
@@ -1717,6 +1728,9 @@ async function auditUpdates(browser) {
         text: (element?.textContent ?? "").trim().slice(0, 40),
         inAuto: Boolean(element?.closest(".upd-auto")),
         inPane: Boolean(element?.closest(".settings-section")),
+        inHead: Boolean(element?.closest(".upd-card-head")),
+        role: element?.getAttribute("role") ?? "",
+        label: element?.getAttribute("aria-label") ?? "",
       };
     });
   try {
@@ -1820,18 +1834,64 @@ async function auditUpdates(browser) {
     await page.keyboard.press("Tab");
     const onDownload = await activeShape();
     await page.keyboard.press("Tab");
+    const onNotes = await activeShape();
+    await page.keyboard.press("Tab");
+    const onFull = await activeShape();
+    await page.keyboard.press("Tab");
     const onToggle = await activeShape();
     check(
-      "the pane's order is `Check now` → `Update` → the automatic toggle",
+      "the pane's order is `Check now` → `Update` on the title row → the notes → `Full release notes` → the toggle",
       onDownload.text === "Update" &&
+        onDownload.inHead &&
+        onNotes.role === "region" &&
+        onNotes.label === "Release notes for 0.2.0" &&
+        onFull.text === "Full release notes" &&
+        onFull.label === "Full release notes for 0.2.0, on longclaw.io" &&
         onToggle.tag === "input" &&
         onToggle.type === "checkbox" &&
         onToggle.inAuto,
-      `${onDownload.text} → ${onToggle.tag}[type=${onToggle.type}]`,
+      `${onDownload.text}${onDownload.inHead ? " (title row)" : ""} → ${onNotes.role || onNotes.tag}[${JSON.stringify(onNotes.label)}] → ${onFull.text} → ${onToggle.tag}[type=${onToggle.type}]`,
       "keyboard-focus-map.md:202 — the pane's Tab order",
     );
 
-    // The first press. Back onto it, since the walk above went past.
+    // The notes give way, not the section: at the smallest window the box
+    // scrolls inside itself, from the keyboard, and the section does not.
+    await page.setViewportSize({ width: VIEWPORT.width, height: 620 });
+    await settle(page);
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Shift+Tab");
+    const regionAgain = await activeShape();
+    const before = await page.evaluate(() => {
+      const notes = document.querySelector(".upd-notes");
+      const section = document.querySelector(".settings-section");
+      return {
+        overflows: notes ? notes.scrollHeight > notes.clientHeight + 1 : false,
+        top: notes?.scrollTop ?? -1,
+        sectionScrolls: section
+          ? section.scrollHeight > section.clientHeight + 1
+          : true,
+      };
+    });
+    await page.keyboard.press("PageDown");
+    await page.keyboard.press("ArrowDown");
+    await settle(page);
+    const after = await page.evaluate(
+      () => document.querySelector(".upd-notes")?.scrollTop ?? -1,
+    );
+    check(
+      "at the smallest window the notes scroll from the keyboard, and the section does not",
+      regionAgain.role === "region" &&
+        before.overflows &&
+        before.top === 0 &&
+        after > 0 &&
+        !before.sectionScrolls,
+      `focus=${regionAgain.role || regionAgain.tag} overflows=${before.overflows} scrollTop ${before.top}→${after} sectionScrolls=${before.sectionScrolls}`,
+      "keyboard-focus-map.md:202 — the notes are a region and a stop",
+    );
+    await page.setViewportSize(VIEWPORT);
+    await settle(page);
+
+    // The first press. Back onto it, from the notes.
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Enter");
     let sawProgress = false;
@@ -1883,17 +1943,15 @@ async function auditUpdates(browser) {
     await page.keyboard.press("Enter");
     await settle(page);
     const held = await page.evaluate(() => {
-      const button = [...document.querySelectorAll(".upd-actions button")].find(
-        (node) => node.textContent?.trim() === "Restart to update",
-      );
+      const button = [
+        ...document.querySelectorAll(".upd-card-head button"),
+      ].find((node) => node.textContent?.trim() === "Restart to update");
       return {
         found: Boolean(button),
         said: button?.getAttribute("aria-disabled") ?? "",
         stop: button?.getAttribute("tabindex") ?? "",
         disabled: button?.hasAttribute("disabled") ?? false,
-        why:
-          document.querySelector(".upd-actions .why")?.textContent?.trim() ??
-          "",
+        why: document.querySelector(".upd-why")?.textContent?.trim() ?? "",
       };
     });
     check(
