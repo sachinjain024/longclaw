@@ -1,19 +1,33 @@
 ---
-import { getCollection, render } from 'astro:content';
 import SiteFooter from '../../components/SiteFooter.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { formatDate, versionAnchor } from '../../lib/format';
+import { KNOWN_LIMITATIONS_PATH, inline, releaseUrl, releases, ticketUrl } from '../../lib/releases';
 import { SITE, absolute } from '../../lib/site';
 
-const entries = (await getCollection('changelog')).sort(
-  (a, b) => b.data.date.valueOf() - a.data.date.valueOf()
-);
-
-/* Each entry's body is Markdown, so a release note is written the same way a
-   ticket is — and rendered here rather than being retyped into the page. */
-const releases = await Promise.all(
-  entries.map(async (entry) => ({ entry, Content: (await render(entry)).Content }))
+/* The page renders the parsed release notes, not a Markdown body: a change is
+   a lead, a body and a ticket, and needs one wrapper element so the flex row
+   the mid-dot sits in holds it as one item (LC-271h, spec D7). Every inline
+   string is rendered here, up front, so the markup below stays synchronous. */
+const entries = await Promise.all(
+  (await releases()).map(async ({ data }) => ({
+    ...data,
+    summaryHtml: await inline(data.summary),
+    categories: await Promise.all(
+      data.categories.map(async (category) => ({
+        ...category,
+        changes: await Promise.all(
+          category.changes.map(async (change) => ({
+            ...change,
+            leadHtml: await inline(change.lead),
+            bodyHtml: await inline(change.body),
+          }))
+        ),
+      }))
+    ),
+    limitationsHtml: await Promise.all(data.limitations.map(inline)),
+  }))
 );
 
 const description = 'Every LongClaw release, in order, with what changed and what it does not do yet.';
@@ -38,32 +52,67 @@ const jsonLd = [
     <p class="lead" style="margin-bottom:48px;">Every release, in order. Version numbers are anchors.</p>
 
     {
-      releases.map(({ entry, Content }) => {
-        const anchor = versionAnchor(entry.data.version);
+      entries.map((release) => {
+        const anchor = versionAnchor(release.version);
         return (
           <section class="release" id={anchor}>
             <div class="release__anchor">
               <a class="release__version" href={`#${anchor}`}>
-                v{entry.data.version}
+                v{release.version}
               </a>
-              <time class="release__date" datetime={entry.data.date.toISOString().slice(0, 10)}>
-                {formatDate(entry.data.date)}
+              <time class="release__date" datetime={release.date.toISOString().slice(0, 10)}>
+                {formatDate(release.date)}
               </time>
             </div>
 
             <div class="release__body doc-body">
-              <h2>{entry.data.title}</h2>
-              <Content />
+              <h2>{release.title}</h2>
+              <p class="release__summary" set:html={release.summaryHtml} />
 
-              {entry.data.limitations && (
+              {release.categories.map((category) => (
+                <div class="release__group">
+                  <h3 class="release__group-label">{category.heading}</h3>
+                  <ul>
+                    {category.changes.map((change) => (
+                      <li>
+                        <span class="release__item">
+                          <strong set:html={change.leadHtml} /> <Fragment set:html={change.bodyHtml} />
+                          {change.ticket && ' '}
+                          {change.ticket && (
+                            <a
+                              class="release__ref"
+                              href={ticketUrl(change.ticket, release.version)}
+                              title={`Ticket ${change.ticket}, in the repository`}
+                            >
+                              {change.ticket}
+                            </a>
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+
+              {release.limitationsHtml.length > 0 && (
                 <div class="release__note">
                   <div class="release__note-label">Known limitations</div>
-                  <p>{entry.data.limitations}</p>
+                  <ul>
+                    {release.limitationsHtml.map((html) => (
+                      <li>
+                        <span class="release__item" set:html={html} />
+                      </li>
+                    ))}
+                  </ul>
+                  <p class="release__note-more">
+                    <a href={KNOWN_LIMITATIONS_PATH}>All known limitations</a>
+                  </p>
                 </div>
               )}
-              {entry.data.requirements && (
-                <div class="fineprint">Requirements: {entry.data.requirements}</div>
-              )}
+              <div class="fineprint release__meta">
+                <span>Requirements: {release.requirements}</span>
+                <a href={releaseUrl(release.version)}>Release on GitHub</a>
+              </div>
             </div>
           </section>
         );

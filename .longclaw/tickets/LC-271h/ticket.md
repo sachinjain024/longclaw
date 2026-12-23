@@ -10,7 +10,7 @@ labels:
 type: chore
 estimate: "3"
 created_at: 2026-09-23T06:38:58.743Z
-updated_at: 2026-12-22T14:18:47.679Z
+updated_at: 2026-12-23T02:18:01.692Z
 ---
 
 - Right now they are very verbose
@@ -146,11 +146,11 @@ Settled 2026-12-21, with rows added or changed on 2026-12-22 marked so. Every us
 - [x] 2.1 Define the release-notes format (spec D1): frontmatter version, title, date, status (draft | published), summary (one sentence, ≤200 characters), requirements; sections Before you update (only when needed), New, Improved, Fixed, Security, Known limitations (optional, this release's only); a change is a bold lead, one sentence, and zero or one ticket. A removal or a behaviour change is New. No Updating section. <!-- longclaw:item=ck_f9f654e9 -->
 - [x] 2.2 A release-notes module with --self-test in verify (spec D2, D6): parse; refuse an unknown, empty or out-of-order section, a malformed change, two tickets on one change, a ticket not in the tree, and a summary over 200 characters; render for GitHub and the update manifest; check every file in docs/release-notes <!-- longclaw:item=ck_00a8e992 -->
 - [x] 2.3 Rewrite v0.1.0 to v0.4.0 into the format, published, citing a ticket where one exists; keep each release's own limitations and resolve the 'still applies' chain into /docs/known-limitations <!-- longclaw:item=ck_097b1125 -->
-- [ ] 3. longclaw.io/changelog (blocked by: 2) <!-- longclaw:item=ck_a9a83943 -->
-- [ ] 3.1 Load the changelog from docs/release-notes and retire the hand-derived entries in apps/website/src/content/changelog <!-- longclaw:item=ck_e14cedc2 -->
-- [ ] 3.2 Render the summary, grouped categories, the ticket reference pinned to the release tag, limitations as a list with the link to the standing list, and requirements; skip drafts; carry the same in the RSS feed <!-- longclaw:item=ck_b05305ae -->
-- [ ] 3.3 Update the changelog-entry skill and the website README; site:verify, and check the page at phone width in both appearances <!-- longclaw:item=ck_cf5b8530 -->
-- [ ] 3.4 Write /docs/known-limitations, the standing list, and add it to DOCS_NAV; it must not oversell (content brief §6) <!-- longclaw:item=ck_cbf78584 -->
+- [x] 3. longclaw.io/changelog (blocked by: 2) <!-- longclaw:item=ck_a9a83943 -->
+- [x] 3.1 Load the changelog from docs/release-notes and retire the hand-derived entries in apps/website/src/content/changelog <!-- longclaw:item=ck_e14cedc2 -->
+- [x] 3.2 Render the summary, grouped categories, the ticket reference pinned to the release tag, limitations as a list with the link to the standing list, and requirements; skip drafts; carry the same in the RSS feed <!-- longclaw:item=ck_b05305ae -->
+- [x] 3.3 Update the changelog-entry skill and the website README; site:verify, and check the page at phone width in both appearances <!-- longclaw:item=ck_cf5b8530 -->
+- [x] 3.4 Write /docs/known-limitations, the standing list, and add it to DOCS_NAV; it must not oversell (content brief §6) <!-- longclaw:item=ck_cbf78584 -->
 - [ ] 4. The GitHub release (blocked by: 2) <!-- longclaw:item=ck_b289f50f -->
 - [ ] 4.1 Generate the release body from the file: summary, categories, limitations with the link to the standing list, ticket links pinned to the tag, then gh.full and gh.compare on their own lines (no compare line for the first release). No Download and update section and no SHA-256. <!-- longclaw:item=ck_ecc65da3 -->
 - [ ] 4.2 Point release-macos.mjs at the generated body for new releases, and refuse a draft. Leave the published v0.1.0 to v0.4.0 GitHub bodies as they are. <!-- longclaw:item=ck_96a26862 -->
@@ -776,6 +776,86 @@ actor:
 changes:
   - field: checklist.ck_7ac42e73.added
     to: "7.1 #219 Nit: the fraction parts of the float and sexagesimal frontmatter patterns don't allow _, so a bare 1.5_0 or 1:20.5_0 is read as text where a YAML 1.1 loader reads a number (release-notes.mjs:118-120)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_320d76ae
+kind: update
+occurred_at: 2026-12-23T02:18:01.576Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_e14cedc2.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1e81ee62
+kind: update
+occurred_at: 2026-12-23T02:18:01.609Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b05305ae.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_10d161a4
+kind: update
+occurred_at: 2026-12-23T02:18:01.635Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_cf5b8530.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b56d6d2b
+kind: update
+occurred_at: 2026-12-23T02:18:01.656Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_cbf78584.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5b27ea4a
+kind: update
+occurred_at: 2026-12-23T02:18:01.692Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_a9a83943.checked
+    from: "false"
+    to: "true"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

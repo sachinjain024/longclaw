@@ -1517,6 +1517,93 @@ h3:hover > .heading-anchor,
   text-wrap: pretty;
 }
 
+/* The one-sentence summary under the release title: the line a skimmer
+   reads instead of the lists (LC-271h). */
+.release__summary {
+  margin: 0 0 var(--space-6);
+  color: var(--text-muted);
+  font-size: 17px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+/* A bullet is a flex row (the mid-dot and the text), so a change with a bold
+   lead and a link in it is held in one wrapper; otherwise every inline element
+   would become its own flex item. */
+.release__item {
+  min-width: 0;
+}
+
+.release__body .release__item strong {
+  color: var(--text-body);
+}
+
+/* The ticket reference, after the sentence: mono and faint, there for the
+   reader who wants it and quiet for the rest. It opens the ticket at the
+   release's tag, as it stood when the release shipped. */
+/* A real space precedes it, so copied text and reader views keep the two
+   apart; the margin tops that space up to the design's gap. */
+.release__ref {
+  margin-left: 2px;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.doc-body a.release__ref {
+  text-decoration: none;
+}
+
+.doc-body a.release__ref:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
+/* One labelled list per category, Security in the same faint label colour as
+   the rest. */
+.release__group + .release__group {
+  margin-top: var(--space-6);
+}
+
+.release__body .release__group-label {
+  margin: 0 0 var(--space-3);
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+}
+
+/* A release's own limitations are a list; the last row links to the standing
+   list on /docs/known-limitations. */
+.release__group + .release__note {
+  margin-top: var(--space-8);
+}
+
+.release__note ul {
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.release__note li {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.release__note .release__note-more {
+  margin: var(--space-3) 0 0;
+  font-size: 14px;
+}
+
+/* The requirements line, and the GitHub release beside it. */
+.release__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
 @media (max-width: 640px) {
   .release {
     grid-template-columns: 1fr;
