@@ -190,6 +190,11 @@ of its routes want a credential in a file at build time. So the build signs and
 
 ## Shipping a release
 
+The run needs this version's release notes, `docs/release-notes/vX.Y.Z.md`,
+with `status: published`, and refuses a draft before it builds anything. Flip it
+on the release branch first, in the order the
+[`changelog-entry` skill](../.agents/skills/changelog-entry/SKILL.md) gives.
+
 ```sh
 export APPLE_SIGNING_IDENTITY="Developer ID Application: Sachin Jain (97864HG7U4)"
 npm run release:macos

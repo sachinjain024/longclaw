@@ -52,6 +52,14 @@
  * changed. `update-manifest.mjs` holds that step and has its own self-test in
  * the gate — a release must never be the first time it runs.
  *
+ * **The notes are checked first, and a draft stops the release** (LC-271h, D3
+ * and D8). The GitHub release body is generated from the same file by
+ * `release-notes.mjs`, before anything is built, so a missing, malformed or
+ * draft file costs nothing; the release PR is what flips `status` to
+ * `published`. The body is written beside the bundle and named in the
+ * `gh release create --notes-file` this prints — never the source file, whose
+ * frontmatter and repository-relative links do not render on GitHub.
+ *
  * Usage: npm run release:macos [-- --no-build] [-- --no-update]
  *   APPLE_SIGNING_IDENTITY   required, e.g. "Developer ID Application: … (TEAMID)"
  *   LONGCLAW_NOTARY_PROFILE  optional, defaults to longclaw-notary
@@ -62,6 +70,19 @@
  *   --no-build               notarize the artefacts already in target/, rather
  *                            than building fresh ones
  *   --no-update              skip the update archive and manifest entirely
+ *
+ * Every run, --no-update and --no-build included, also needs published release
+ * notes for the version in tauri.conf.json: `docs/release-notes/vX.Y.Z.md`
+ * with `status: published`. A missing file or a draft stops the run before it
+ * builds. That is deliberate (spec D3, user story 30): this script makes the
+ * artefacts a release ships, and they are made only from approved notes. To
+ * rehearse signing ahead of the release, flip `status` on the release branch
+ * first — that is the release PR's own change.
+ *
+ * It also needs a clean working tree, committed: the printed `gh release
+ * create --target` names a commit, so the build has to be that commit and
+ * nothing beside it. A build records its commit in `bundle/built-from`, and a
+ * --no-build run refuses when the checkout has moved off it.
  *
  * Afterwards: `npm run release:binary-audit`, which fails on every state this
  * script exists to leave behind.
@@ -87,6 +108,7 @@ import {
   stapleBySwap,
   stapleRepair,
 } from "./staple.mjs";
+import { ReleaseNotesRefusal, githubReleaseBody } from "./release-notes.mjs";
 import {
   archiveComplaints,
   releaseNotesFor,
@@ -98,6 +120,10 @@ const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BUNDLE_DIR = join(appRoot, "src-tauri/target/release/bundle");
 const APP_BUNDLE = join(BUNDLE_DIR, "macos/LongClaw.app");
 const DMG_DIR = join(BUNDLE_DIR, "dmg");
+/** The commit the bundle was built from, written by a build and read by --no-build. */
+const BUILT_FROM = join(BUNDLE_DIR, "built-from");
+const NOTES_DIR = join(appRoot, "../../docs/release-notes");
+const TICKETS_DIR = join(appRoot, "../../.longclaw/tickets");
 
 const identity = process.env.APPLE_SIGNING_IDENTITY;
 const profile = process.env.LONGCLAW_NOTARY_PROFILE ?? "longclaw-notary";
@@ -149,6 +175,58 @@ if (!identity) {
   );
 }
 
+const version = JSON.parse(
+  readFileSync(join(appRoot, "src-tauri/tauri.conf.json"), "utf8"),
+).version;
+
+/* The commit being released. The printed `gh release create` names it with
+   --target, because without one GitHub makes a missing tag on the head of
+   main, which does not yet hold the release branch's commits — the version
+   bump and the notes' flip to published. v0.4.0's tag is a release-branch
+   commit that never reached main, so this is the ordinary case. */
+const head = spawnSync("git", ["rev-parse", "HEAD"], {
+  cwd: appRoot,
+  encoding: "utf8",
+});
+if (head.status !== 0)
+  die("could not read the commit being released (git rev-parse HEAD)");
+const releaseCommit = head.stdout.trim();
+
+/* An uncommitted change — the notes' flip itself, most likely — would be in
+   the signed bundle and not in the tagged tree. Refused before the build,
+   where it costs nothing. */
+const dirty = spawnSync("git", ["status", "--porcelain"], {
+  cwd: appRoot,
+  encoding: "utf8",
+});
+if (dirty.status !== 0 || dirty.stdout.trim() !== "") {
+  die(
+    `the working tree is not clean, so the build would not be the commit --target tags:\n  ${
+      dirty.stdout.trimEnd().split("\n").join("\n  ") || "git status failed"
+    }\n  Commit (and push) the release branch, then run this again.`,
+  );
+}
+
+/* The GitHub body is generated now, before twenty minutes of build and a trip
+   through Apple's queue, because a draft must stop the release and a file that
+   cannot be rendered is better found here than at the last step. */
+let githubBody;
+try {
+  githubBody = githubReleaseBody(version, {
+    notesDir: NOTES_DIR,
+    ticketsDir: TICKETS_DIR,
+  });
+} catch (error) {
+  if (!(error instanceof ReleaseNotesRefusal)) throw error;
+  die(
+    `the release notes for v${version} cannot ship:\n  ${error.message}\n` +
+      `  docs/release-notes/v${version}.md is the file. Nothing was built.`,
+  );
+}
+
+/** A path as one shell word, for the commands this prints for a person to paste. */
+const shellWord = (path) => `'${path.replace(/'/g, "'\\''")}'`;
+
 /** Run a command, showing its output, and stop the release if it fails. */
 const step = (what, command, args, options = {}) => {
   console.log(`\n▸ ${what}\n  ${command} ${args.join(" ")}`);
@@ -185,8 +263,22 @@ if (rebuild) {
     cwd: appRoot,
     env: { ...process.env, APPLE_SIGNING_IDENTITY: identity },
   });
+  writeFileSync(BUILT_FROM, `${releaseCommit}\n`);
 } else if (!existsSync(APP_BUNDLE)) {
   die(`--no-build, but there is no bundle at ${APP_BUNDLE} to notarize`);
+} else {
+  /* A rerun notarizes what an earlier run built, so --target must name that
+     run's commit, and HEAD must still be it. */
+  const builtFrom = existsSync(BUILT_FROM)
+    ? readFileSync(BUILT_FROM, "utf8").trim()
+    : null;
+  if (builtFrom !== releaseCommit) {
+    die(
+      builtFrom
+        ? `--no-build, but the bundle was built from ${builtFrom} and the checkout is at ${releaseCommit}.\n  Check out ${builtFrom}, or rebuild.`
+        : `--no-build, but ${BUILT_FROM} does not say which commit the bundle was built from,\n  so --target could not name it. Rebuild with this script.`,
+    );
+  }
 }
 
 const dmgs = readdirSync(DMG_DIR).filter((name) => name.endsWith(".dmg"));
@@ -338,9 +430,6 @@ try {
  */
 const updateArtefacts = [];
 if (makeUpdate) {
-  const version = JSON.parse(
-    readFileSync(join(appRoot, "src-tauri/tauri.conf.json"), "utf8"),
-  ).version;
   const archive = join(DMG_DIR, `LongClaw_${version}_aarch64.app.tar.gz`);
 
   /* A key with no password in the environment is two failures, not one: the
@@ -424,10 +513,7 @@ if (makeUpdate) {
       `${JSON.stringify(
         updateManifest({
           version,
-          notes: releaseNotesFor(
-            version,
-            join(appRoot, "../../docs/release-notes"),
-          ),
+          notes: releaseNotesFor(version, NOTES_DIR),
           signature: readFileSync(`${archive}.sig`, "utf8").trim(),
           archiveUrl: `https://github.com/sachinjain024/longclaw/releases/download/v${version}/${basename(archive)}`,
           pubDate: new Date().toISOString(),
@@ -443,9 +529,13 @@ if (makeUpdate) {
   }
 }
 
+/* Written last, so no build step can clear it. */
+const githubBodyPath = join(BUNDLE_DIR, `github-release-v${version}.md`);
+writeFileSync(githubBodyPath, githubBody);
+
 console.log(
   `\nrelease-macos: signed as ${identity}, notarized through ${profile}, and stapled.\n` +
-    `  ${APP_BUNDLE}\n  ${dmg}\n\nNow run: npm run release:binary-audit`,
+    `  ${APP_BUNDLE}\n  ${dmg}\n\nThe GitHub release body, generated from docs/release-notes/v${version}.md:\n  ${githubBodyPath}\n\nNow run: npm run release:binary-audit`,
 );
 
 if (updateArtefacts.length > 0) {
@@ -454,11 +544,14 @@ if (updateArtefacts.length > 0) {
      (ADR 0014, D4). `latest.json` must be among them: the app reads it from the
      release's stable `latest/download` URL. */
   console.log(
-    `\nThen publish them all as assets of one release, which is what refreshes the manifest:\n` +
-      `  gh release create v${JSON.parse(readFileSync(join(appRoot, "src-tauri/tauri.conf.json"), "utf8")).version} \\\n` +
-      `    ${dmg} \\\n` +
-      updateArtefacts.map((path) => `    ${path} \\\n`).join("") +
-      `    --notes-file ../../docs/release-notes/v${JSON.parse(readFileSync(join(appRoot, "src-tauri/tauri.conf.json"), "utf8")).version}.md\n\n` +
+    `\nThen push the release branch, so GitHub has ${releaseCommit.slice(0, 7)}, and publish them all as\n` +
+      `assets of one release, which is what refreshes the manifest. --target tags the commit\n` +
+      `that was built, not the head of main:\n` +
+      `  gh release create v${version} \\\n` +
+      `    --target ${shellWord(releaseCommit)} \\\n` +
+      `    ${shellWord(dmg)} \\\n` +
+      updateArtefacts.map((path) => `    ${shellWord(path)} \\\n`).join("") +
+      `    --notes-file ${shellWord(githubBodyPath)}\n\n` +
       `And then read it back, which is the step that catches a release that updates nobody:\n` +
       `  curl -sSL https://github.com/sachinjain024/longclaw/releases/latest/download/latest.json | jq .version`,
   );

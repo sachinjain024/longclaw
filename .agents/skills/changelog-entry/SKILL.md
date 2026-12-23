@@ -105,12 +105,23 @@ not behind it makes the page a liar, and its ticket links point at a tag that
 does not exist yet.
 
 `status` is the switch. Write the file as `draft` and merge it with the work:
-the site and the feed skip drafts. (The release script does not check `status`
-yet; it will refuse a draft once LC-271h step 4.2 lands.) The release PR flips
-it to `published`, in the same change that puts the `.dmg` in
-`apps/website/public/downloads/` and moves `SITE.download`. Before flipping it,
-check that the artefact is published with a matching `sha256`; if not, say so
-and stop.
+the site and the feed skip drafts, and `npm run release:macos` refuses one
+before it builds anything — no build, no notarization, no update manifest and
+no `gh release create` step. What must wait for the artefact is the release
+PR's **merge**, which is what puts the release on the site — not the flip. In
+order:
+
+1. On the release branch, flip `status` to `published`, commit, and push. The
+   script refuses a working tree with anything uncommitted.
+2. Run `npm run release:macos` from that branch's pushed head, and publish the
+   GitHub release with the `gh release create` it prints. It passes `--target`
+   with the commit that was built, so the tag lands on the release branch and
+   not on the head of `main`, which does not have the release's commits yet.
+3. In the same release PR, put the `.dmg` in `apps/website/public/downloads/`
+   and move `SITE.download`.
+4. Before the release PR merges, check that the GitHub release is published
+   and its `.dmg` matches the `sha256` the site states. If not, say so and stop
+   — do not merge.
 
 ## Verify
 
