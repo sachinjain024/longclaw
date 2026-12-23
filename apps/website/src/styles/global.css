@@ -1541,8 +1541,10 @@ h3:hover > .heading-anchor,
 /* The ticket reference, after the sentence: mono and faint, there for the
    reader who wants it and quiet for the rest. It opens the ticket at the
    release's tag, as it stood when the release shipped. */
+/* A real space precedes it, so copied text and reader views keep the two
+   apart; the margin tops that space up to the design's gap. */
 .release__ref {
-  margin-left: 6px;
+  margin-left: 2px;
   color: var(--text-faint);
   font-family: var(--font-mono);
   font-size: var(--text-xs);

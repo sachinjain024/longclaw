@@ -105,8 +105,9 @@ not behind it makes the page a liar, and its ticket links point at a tag that
 does not exist yet.
 
 `status` is the switch. Write the file as `draft` and merge it with the work:
-the site and the feed skip drafts, and the release script refuses one. The
-release PR flips it to `published`, in the same change that puts the `.dmg` in
+the site and the feed skip drafts. (The release script does not check `status`
+yet; it will refuse a draft once LC-271h step 4.2 lands.) The release PR flips
+it to `published`, in the same change that puts the `.dmg` in
 `apps/website/public/downloads/` and moves `SITE.download`. Before flipping it,
 check that the artefact is published with a matching `sha256`; if not, say so
 and stop.

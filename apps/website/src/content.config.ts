@@ -54,17 +54,37 @@ const change = z.object({
 const changelog = defineCollection({
   loader: {
     name: 'release-notes',
-    load: async ({ store, parseData, watcher }) => {
-      const { records, refusals } = check({ notesDir: RELEASE_NOTES, ticketsDir: TICKETS });
-      if (refusals.length > 0) {
-        throw new Error(`docs/release-notes is refused:\n  ${refusals.join('\n  ')}`);
-      }
-      store.clear();
-      for (const record of published(records)) {
-        const id = record.version;
-        store.set({ id, data: await parseData({ id, data: record }) });
-      }
-      watcher?.add(RELEASE_NOTES);
+    load: async ({ store, parseData, watcher, logger }) => {
+      const sync = async () => {
+        const { records, refusals } = check({ notesDir: RELEASE_NOTES, ticketsDir: TICKETS });
+        if (refusals.length > 0) {
+          throw new Error(`docs/release-notes is refused:\n  ${refusals.join('\n  ')}`);
+        }
+        store.clear();
+        for (const record of published(records)) {
+          const id = record.version;
+          store.set({ id, data: await parseData({ id, data: record }) });
+        }
+      };
+      await sync();
+
+      /* Under `astro dev`, an edit to a release-notes file reloads the
+         changelog. Astro re-runs a loader only through listeners it registers
+         itself, as the glob loader does; adding the folder alone is not enough.
+         A refusal there is logged, not thrown, so the server keeps running. */
+      if (!watcher) return;
+      watcher.add(RELEASE_NOTES);
+      const onChange = async (path: string) => {
+        if (!path.startsWith(RELEASE_NOTES)) return;
+        try {
+          await sync();
+        } catch (error) {
+          logger.error(error instanceof Error ? error.message : String(error));
+        }
+      };
+      watcher.on('change', onChange);
+      watcher.on('add', onChange);
+      watcher.on('unlink', onChange);
     },
   },
   schema: z.object({
