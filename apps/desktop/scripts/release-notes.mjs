@@ -498,6 +498,37 @@ export function renderGitHub(record, { previous } = {}) {
 }
 
 /**
+ * The GitHub release body for one version, read from `notesDir` (D8): what
+ * `release-macos.mjs` writes out and names in `gh release create --notes-file`.
+ *
+ * It refuses what the release must not ship — no file for the version, a file
+ * that breaks the format or cites a ticket missing from `ticketsDir`, and a
+ * draft (D3). The previous version, for the compare line, is the one before
+ * among the files in `notesDir`; the first release has none.
+ */
+export function githubReleaseBody(version, { notesDir, ticketsDir }) {
+  const name = `v${version}.md`;
+  const path = join(notesDir, name);
+  if (!existsSync(path)) {
+    throw new ReleaseNotesRefusal(
+      "notes-missing",
+      `there are no release notes for v${version} in ${notesDir} — write them with the work, as a draft, and publish them in the release PR`,
+      { file: name },
+    );
+  }
+  const record = parse(readFileSync(path, "utf8"), {
+    file: name,
+    ticketExists: (key) => existsSync(join(ticketsDir, key, "ticket.md")),
+  });
+  const versions = readdirSync(notesDir)
+    .map((n) => /^v(\d+\.\d+\.\d+)\.md$/.exec(n)?.[1])
+    .filter(Boolean);
+  return renderGitHub(record, {
+    previous: previousVersion(version, versions),
+  });
+}
+
+/**
  * The update manifest's `notes` (D9): the summary, then each category with
  * its leads only — except Before you update, which keeps its body, because
  * there the detail is the instruction. No references, no limitations.
@@ -1043,9 +1074,79 @@ if (process.argv.includes("--self-test")) {
         (r) => r.startsWith("README.md:") && r.endsWith("[file-name]"),
       ),
     );
+
+    /* The body the release script writes for `gh release create`. */
+    const dirs = { notesDir, ticketsDir };
+    const refusedBodyAs = (version) => {
+      try {
+        githubReleaseBody(version, dirs);
+        return null;
+      } catch (error) {
+        if (!(error instanceof ReleaseNotesRefusal)) throw error;
+        return error.rule;
+      }
+    };
+    const body = githubReleaseBody("0.5.0", dirs);
+    expect(
+      "the release body is the GitHub rendering, compared with the file before",
+      body ===
+        renderGitHub(parse(readFileSync(join(notesDir, "v0.5.0.md"), "utf8")), {
+          previous: "0.4.0",
+        }) &&
+        body.includes(
+          "([LC-60](https://github.com/sachinjain024/longclaw/blob/v0.5.0/.longclaw/tickets/LC-60/ticket.md))",
+        ) &&
+        body.trimEnd().endsWith("/compare/v0.4.0...v0.5.0)"),
+    );
+    expect(
+      "the release body of the first file has no compare line",
+      !githubReleaseBody("0.4.0", dirs).includes("Every commit") &&
+        githubReleaseBody("0.4.0", dirs)
+          .trimEnd()
+          .endsWith("(https://longclaw.io/changelog#v0-4-0)"),
+    );
+    expect(
+      "the release body refuses a ticket missing from the tree",
+      refusedBodyAs("0.6.0") === "ticket-missing",
+    );
+    expect(
+      "the release body refuses a version with no notes",
+      refusedBodyAs("0.9.0") === "notes-missing",
+    );
+    writeFileSync(
+      join(notesDir, "v0.7.0.md"),
+      file(["## New", "", "- **A.** B.", ""], {
+        version: '"0.7.0"',
+        status: "draft",
+      }),
+    );
+    expect(
+      "the release body refuses a draft",
+      refusedBodyAs("0.7.0") === "draft",
+    );
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+
+  /* The release script cannot run in the gate — it signs, builds and talks to
+     Apple — so what is held here is that it uses the body above: generated
+     before the build, so a draft stops it before anything is spent, and named
+     in --notes-file in place of the source file. */
+  const releaseScript = readFileSync(join(here, "release-macos.mjs"), "utf8");
+  const generatedAt = releaseScript.indexOf("githubReleaseBody(version");
+  expect(
+    "release-macos generates the body, and refuses a draft, before it builds",
+    generatedAt !== -1 &&
+      generatedAt < releaseScript.indexOf('step("Building and signing"') &&
+      /error instanceof ReleaseNotesRefusal\)\) throw error;\s*die\(/.test(
+        releaseScript,
+      ),
+  );
+  expect(
+    "release-macos names the generated body in --notes-file, not the source file",
+    releaseScript.includes("--notes-file ${githubBodyPath}") &&
+      !/--notes-file[^\n]*docs\/release-notes/.test(releaseScript),
+  );
 
   if (failures.length > 0) {
     console.error(

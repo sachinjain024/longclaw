@@ -10,7 +10,7 @@ labels:
 type: chore
 estimate: "3"
 created_at: 2026-09-23T06:38:58.743Z
-updated_at: 2026-12-23T02:18:01.692Z
+updated_at: 2026-12-23T02:55:43.713Z
 ---
 
 - Right now they are very verbose
@@ -151,9 +151,9 @@ Settled 2026-12-21, with rows added or changed on 2026-12-22 marked so. Every us
 - [x] 3.2 Render the summary, grouped categories, the ticket reference pinned to the release tag, limitations as a list with the link to the standing list, and requirements; skip drafts; carry the same in the RSS feed <!-- longclaw:item=ck_b05305ae -->
 - [x] 3.3 Update the changelog-entry skill and the website README; site:verify, and check the page at phone width in both appearances <!-- longclaw:item=ck_cf5b8530 -->
 - [x] 3.4 Write /docs/known-limitations, the standing list, and add it to DOCS_NAV; it must not oversell (content brief §6) <!-- longclaw:item=ck_cbf78584 -->
-- [ ] 4. The GitHub release (blocked by: 2) <!-- longclaw:item=ck_b289f50f -->
-- [ ] 4.1 Generate the release body from the file: summary, categories, limitations with the link to the standing list, ticket links pinned to the tag, then gh.full and gh.compare on their own lines (no compare line for the first release). No Download and update section and no SHA-256. <!-- longclaw:item=ck_ecc65da3 -->
-- [ ] 4.2 Point release-macos.mjs at the generated body for new releases, and refuse a draft. Leave the published v0.1.0 to v0.4.0 GitHub bodies as they are. <!-- longclaw:item=ck_96a26862 -->
+- [x] 4. The GitHub release (blocked by: 2) <!-- longclaw:item=ck_b289f50f -->
+- [x] 4.1 Generate the release body from the file: summary, categories, limitations with the link to the standing list, ticket links pinned to the tag, then gh.full and gh.compare on their own lines (no compare line for the first release). No Download and update section and no SHA-256. <!-- longclaw:item=ck_ecc65da3 -->
+- [x] 4.2 Point release-macos.mjs at the generated body for new releases, and refuse a draft. Leave the published v0.1.0 to v0.4.0 GitHub bodies as they are. <!-- longclaw:item=ck_96a26862 -->
 - [ ] 5. The app's Updates pane (blocked by: 2) <!-- longclaw:item=ck_b7ccb74f -->
 - [ ] 5.1 Compact manifest notes: summary, categories under it, leads only except Before you update (lead and sentence), the latest release only, no limitations, no references; update-manifest self-test refuses notes not in the grouped shape <!-- longclaw:item=ck_31575a4f -->
 - [ ] 5.2 The pane (spec D10): the primary action of every state on the title row, status text under the title; the notes a scrolling role=region tab stop that grows to the space left and no further; the card fits its content; categories in the ordinary label colour; Full release notes opens the browser, no ↗; drop the star-count line, shorten the automatic-check note; strings in updates.ts; tests, keyboard-focus-map and a11y:audit <!-- longclaw:item=ck_652bca8c -->
@@ -854,6 +854,54 @@ actor:
   name: Claude Code
 changes:
   - field: checklist.ck_a9a83943.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a19b02e3
+kind: update
+occurred_at: 2026-12-23T02:55:43.666Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_ecc65da3.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ff3cb5c3
+kind: update
+occurred_at: 2026-12-23T02:55:43.690Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_96a26862.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d798600b
+kind: update
+occurred_at: 2026-12-23T02:55:43.713Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b289f50f.checked
     from: "false"
     to: "true"
 -->

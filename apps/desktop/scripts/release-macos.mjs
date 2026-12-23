@@ -52,6 +52,14 @@
  * changed. `update-manifest.mjs` holds that step and has its own self-test in
  * the gate — a release must never be the first time it runs.
  *
+ * **The notes are checked first, and a draft stops the release** (LC-271h, D3
+ * and D8). The GitHub release body is generated from the same file by
+ * `release-notes.mjs`, before anything is built, so a missing, malformed or
+ * draft file costs nothing; the release PR is what flips `status` to
+ * `published`. The body is written beside the bundle and named in the
+ * `gh release create --notes-file` this prints — never the source file, whose
+ * frontmatter and repository-relative links do not render on GitHub.
+ *
  * Usage: npm run release:macos [-- --no-build] [-- --no-update]
  *   APPLE_SIGNING_IDENTITY   required, e.g. "Developer ID Application: … (TEAMID)"
  *   LONGCLAW_NOTARY_PROFILE  optional, defaults to longclaw-notary
@@ -87,6 +95,7 @@ import {
   stapleBySwap,
   stapleRepair,
 } from "./staple.mjs";
+import { ReleaseNotesRefusal, githubReleaseBody } from "./release-notes.mjs";
 import {
   archiveComplaints,
   releaseNotesFor,
@@ -98,6 +107,8 @@ const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BUNDLE_DIR = join(appRoot, "src-tauri/target/release/bundle");
 const APP_BUNDLE = join(BUNDLE_DIR, "macos/LongClaw.app");
 const DMG_DIR = join(BUNDLE_DIR, "dmg");
+const NOTES_DIR = join(appRoot, "../../docs/release-notes");
+const TICKETS_DIR = join(appRoot, "../../.longclaw/tickets");
 
 const identity = process.env.APPLE_SIGNING_IDENTITY;
 const profile = process.env.LONGCLAW_NOTARY_PROFILE ?? "longclaw-notary";
@@ -146,6 +157,27 @@ if (!identity) {
     "APPLE_SIGNING_IDENTITY is not set. It is the certificate's full name —\n" +
       "  security find-identity -v -p codesigning\n" +
       "names it. Without it this would build the same ad-hoc bundle as npm run build:app.",
+  );
+}
+
+const version = JSON.parse(
+  readFileSync(join(appRoot, "src-tauri/tauri.conf.json"), "utf8"),
+).version;
+
+/* The GitHub body is generated now, before twenty minutes of build and a trip
+   through Apple's queue, because a draft must stop the release and a file that
+   cannot be rendered is better found here than at the last step. */
+let githubBody;
+try {
+  githubBody = githubReleaseBody(version, {
+    notesDir: NOTES_DIR,
+    ticketsDir: TICKETS_DIR,
+  });
+} catch (error) {
+  if (!(error instanceof ReleaseNotesRefusal)) throw error;
+  die(
+    `the release notes for v${version} cannot ship:\n  ${error.message}\n` +
+      `  docs/release-notes/v${version}.md is the file. Nothing was built.`,
   );
 }
 
@@ -338,9 +370,6 @@ try {
  */
 const updateArtefacts = [];
 if (makeUpdate) {
-  const version = JSON.parse(
-    readFileSync(join(appRoot, "src-tauri/tauri.conf.json"), "utf8"),
-  ).version;
   const archive = join(DMG_DIR, `LongClaw_${version}_aarch64.app.tar.gz`);
 
   /* A key with no password in the environment is two failures, not one: the
@@ -424,10 +453,7 @@ if (makeUpdate) {
       `${JSON.stringify(
         updateManifest({
           version,
-          notes: releaseNotesFor(
-            version,
-            join(appRoot, "../../docs/release-notes"),
-          ),
+          notes: releaseNotesFor(version, NOTES_DIR),
           signature: readFileSync(`${archive}.sig`, "utf8").trim(),
           archiveUrl: `https://github.com/sachinjain024/longclaw/releases/download/v${version}/${basename(archive)}`,
           pubDate: new Date().toISOString(),
@@ -443,9 +469,13 @@ if (makeUpdate) {
   }
 }
 
+/* Written last, so no build step can clear it. */
+const githubBodyPath = join(BUNDLE_DIR, `github-release-v${version}.md`);
+writeFileSync(githubBodyPath, githubBody);
+
 console.log(
   `\nrelease-macos: signed as ${identity}, notarized through ${profile}, and stapled.\n` +
-    `  ${APP_BUNDLE}\n  ${dmg}\n\nNow run: npm run release:binary-audit`,
+    `  ${APP_BUNDLE}\n  ${dmg}\n\nThe GitHub release body, generated from docs/release-notes/v${version}.md:\n  ${githubBodyPath}\n\nNow run: npm run release:binary-audit`,
 );
 
 if (updateArtefacts.length > 0) {
@@ -455,10 +485,10 @@ if (updateArtefacts.length > 0) {
      release's stable `latest/download` URL. */
   console.log(
     `\nThen publish them all as assets of one release, which is what refreshes the manifest:\n` +
-      `  gh release create v${JSON.parse(readFileSync(join(appRoot, "src-tauri/tauri.conf.json"), "utf8")).version} \\\n` +
+      `  gh release create v${version} \\\n` +
       `    ${dmg} \\\n` +
       updateArtefacts.map((path) => `    ${path} \\\n`).join("") +
-      `    --notes-file ../../docs/release-notes/v${JSON.parse(readFileSync(join(appRoot, "src-tauri/tauri.conf.json"), "utf8")).version}.md\n\n` +
+      `    --notes-file ${githubBodyPath}\n\n` +
       `And then read it back, which is the step that catches a release that updates nobody:\n` +
       `  curl -sSL https://github.com/sachinjain024/longclaw/releases/latest/download/latest.json | jq .version`,
   );
