@@ -3,14 +3,14 @@ format: longclaw.ticket/v1
 id: 0db27047-fd19-4715-b90a-6df1111c2aa5
 key: LC-271h
 title: Improve the contents of ChangeLog that we show in the app
-status: in_progress
+status: done
 priority: p1
 labels:
   - ready-for-agent
 type: chore
 estimate: "3"
 created_at: 2026-09-23T06:38:58.743Z
-updated_at: 2026-12-23T05:09:49.243Z
+updated_at: 2026-12-23T07:45:36.287Z
 ---
 
 - Right now they are very verbose
@@ -1036,4 +1036,20 @@ changes:
 ### Claude Code updated this ticket
 
 Step 6: deleted docs/ux/prototypes/LC-271h-Changelog-Format.html (in the history at 9b1dc19), moved its README entry into the past-prototypes paragraph, and repointed the spec and this description at the history. Gate green. Status left as is: 7.1 and 7.2 are still open, so closing is the user's call.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8ac599e2
+kind: update
+occurred_at: 2026-12-23T07:45:36.287Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: in_progress
+    to: done
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
