@@ -50,9 +50,10 @@ renderings — the longclaw.io changelog, the GitHub release body and the
 *Settings → Updates* pane — with releases of every shape, an older app reading
 the new notes, and the reference style; the decisions and the copy deck are in
 `.longclaw/tickets/LC-271h/ticket.md`, the design in
-`docs/specs/LC-271h-changelog-format.md`), at `9b1dc19`; LC-291a (terminals: the project rail, the terminal tab and its
-splits, the menus, warnings and lifecycle states, and every board card with its
-status row, approved over twelve scenes — the decisions and the copy deck are in
+`docs/specs/LC-271h-changelog-format.md`), at `9b1dc19`; LC-291a (terminals:
+the project rail, the terminal tab and its splits, the menus, warnings and
+lifecycle states, and every board card with its status row, approved over
+twelve scenes — the decisions and the copy deck are in
 `.longclaw/tickets/LC-291a/ticket.md`, the design in
 `docs/specs/LC-291a-terminals.md`), at `7511358`; LC-285r (installing
 `longclaw` through an administrator prompt — the decisions and the copy deck

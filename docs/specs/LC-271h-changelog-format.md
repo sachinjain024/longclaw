@@ -400,8 +400,8 @@ the module's public functions, never its regexes.
 - The prototype was `docs/ux/prototypes/LC-271h-Changelog-Format.html`. Its
   proposed CSS (`<style id="proposed">` for the app,
   `<style id="proposed-site">` for the website) was the starting point for
-  D7 and D10. It was deleted when the ticket closed and is in the history at
-  `9b1dc19`.
+  D7 and D10. It was deleted at checklist step 6 (PR #223) and is in the
+  history at `9b1dc19`.
 - The decisions here extend the review recorded in the ticket on 2026-12-21,
   following a grilling session on 2026-12-22 that changed references (ticket
   only; zero or one; pinned to the tag), limitations (per release, plus a
