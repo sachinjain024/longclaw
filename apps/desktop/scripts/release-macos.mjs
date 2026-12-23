@@ -111,7 +111,7 @@ import {
 import { ReleaseNotesRefusal, githubReleaseBody } from "./release-notes.mjs";
 import {
   archiveComplaints,
-  releaseNotesFor,
+  manifestNotesFor,
   tarEntryNames,
   updateManifest,
 } from "./update-manifest.mjs";
@@ -207,12 +207,18 @@ if (dirty.status !== 0 || dirty.stdout.trim() !== "") {
   );
 }
 
-/* The GitHub body is generated now, before twenty minutes of build and a trip
-   through Apple's queue, because a draft must stop the release and a file that
-   cannot be rendered is better found here than at the last step. */
+/* The GitHub body and the manifest's notes are generated now, before twenty
+   minutes of build and a trip through Apple's queue, because a draft must stop
+   the release and a file that cannot be rendered is better found here than at
+   the last step. */
 let githubBody;
+let manifestNotes;
 try {
   githubBody = githubReleaseBody(version, {
+    notesDir: NOTES_DIR,
+    ticketsDir: TICKETS_DIR,
+  });
+  manifestNotes = manifestNotesFor(version, {
     notesDir: NOTES_DIR,
     ticketsDir: TICKETS_DIR,
   });
@@ -513,7 +519,7 @@ if (makeUpdate) {
       `${JSON.stringify(
         updateManifest({
           version,
-          notes: releaseNotesFor(version, NOTES_DIR),
+          notes: manifestNotes,
           signature: readFileSync(`${archive}.sig`, "utf8").trim(),
           archiveUrl: `https://github.com/sachinjain024/longclaw/releases/download/v${version}/${basename(archive)}`,
           pubDate: new Date().toISOString(),

@@ -586,7 +586,14 @@ export function check({ notesDir, ticketsDir }) {
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "../../..");
 
-if (process.argv.includes("--check")) {
+/* The two flags are this file's own, and only when it is the script being run:
+   `update-manifest.mjs --self-test` imports this module, and without the guard
+   its flag would run this self-test as well. */
+const runDirectly =
+  process.argv[1] !== undefined &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (runDirectly && process.argv.includes("--check")) {
   const notesDir = join(repoRoot, "docs/release-notes");
   const { records, refusals } = check({
     notesDir,
@@ -605,7 +612,7 @@ if (process.argv.includes("--check")) {
 
 /* ------------------------------------------------------------- self-test */
 
-if (process.argv.includes("--self-test")) {
+if (runDirectly && process.argv.includes("--self-test")) {
   const failures = [];
   const expect = (what, condition) => {
     if (!condition) failures.push(what);

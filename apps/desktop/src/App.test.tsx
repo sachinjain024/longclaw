@@ -52,6 +52,8 @@ vi.mock("./api", () => ({
   chooseOpenFolder: vi.fn(),
   chooseProjectFolder: vi.fn(),
   checkForUpdate: vi.fn(),
+  openDownloadPage: vi.fn(),
+  openReleaseNotes: vi.fn(),
   commandLineStatus: vi.fn(),
   createProjectInFolder: vi.fn(),
   createTicket: vi.fn(),

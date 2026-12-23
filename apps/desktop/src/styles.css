@@ -7759,10 +7759,25 @@ html.theme-transition *::after {
   line-height: 1.55;
 }
 
+/* The Updates section does not scroll (LC-271h, D10). It is a column, and
+   the release card is the one thing in it that may shrink, to the room the
+   header and the automatic-check setting leave; inside the card, the notes box
+   is what gives way. `overflow-y: auto` stays from `.settings-section` only as
+   the floor for a window too short to hold even the fixed rows. */
+.settings-section.upd-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.upd-section > * {
+  flex: none;
+}
+
 /* The version on offer, its date, what changed in it, and the presses. A card
    in the board card's geometry — radius 8, one hairline, the whisper shadow —
    because it is the same kind of object: a bounded thing you read and then act
-   on. */
+   on. It ends where its content ends, so a short release is a short card with
+   the automatic-check setting directly under it. */
 .upd-available {
   margin-top: 18px;
   border: var(--lc-border-hairline) solid var(--lc-line);
@@ -7770,6 +7785,35 @@ html.theme-transition *::after {
   padding: 14px 16px;
   background: var(--lc-surface);
   box-shadow: var(--lc-shadow-card);
+}
+
+.upd-section > .upd-available {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.upd-available > * {
+  flex: none;
+}
+
+/* The title row: the release on the left, the one primary action for the
+   state on the right — Update, Try again, or Restart to update; nothing while
+   downloading. Status text sits under it, above the notes. */
+.upd-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.upd-card-head > div {
+  min-width: 0;
+}
+
+.upd-card-head > button {
+  flex: none;
 }
 
 .upd-title {
@@ -7787,12 +7831,59 @@ html.theme-transition *::after {
 
 /* The release notes, rendered as Markdown from the manifest. Not copy: they
    are the release-notes file the site's changelog already follows, so the app
-   and the changelog cannot disagree about what changed. */
+   and the changelog cannot disagree about what changed.
+
+   They are grouped (LC-271h, D9): a summary, then one short list of leads per
+   category. A pane built with this only ever shows a release newer than
+   itself, which is always in that shape — `update-manifest.mjs` refuses notes
+   that are not — so the rules below apply unconditionally. */
 .upd-notes {
   margin: 12px 0 0;
   color: var(--lc-ink-2);
   font-size: var(--lc-type-small-size);
   line-height: 1.55;
+}
+
+/* A region and a tab stop that scrolls inside itself once it has grown to the
+   room left: WebKit scrolls a box from the keyboard only once it can take
+   focus. */
+.upd-available > .upd-notes {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--lc-radius-control);
+}
+
+.upd-notes:focus-visible {
+  outline: none;
+  box-shadow: var(--lc-focus-ring);
+}
+
+/* The summary is the one sentence most people read; it takes the ink the title
+   does, and the lists below stay in ink-2. */
+.upd-notes > p:first-child {
+  margin: 0;
+  color: var(--lc-ink);
+}
+
+/* Category headings arrive as `## New` and render at h5 (headingOffset 3).
+   They read as labels, not titles: the label type role in faint ink, as the
+   project sections' headings wear it. Security included — it takes the same
+   colour as the rest. */
+.upd-notes h5 {
+  margin: 14px 0 6px;
+  color: var(--lc-ink-3);
+  font: var(--lc-type-label-weight) var(--lc-type-label-size) /
+    var(--lc-type-label-leading) var(--lc-type-label-font);
+  letter-spacing: var(--lc-type-label-tracking);
+  text-transform: uppercase;
+}
+
+/* The bold lead is the change. Before you update keeps its sentence after it. */
+.upd-notes strong {
+  color: var(--lc-ink);
+  font-weight: 600;
 }
 
 .upd-notes ul {
@@ -7810,17 +7901,48 @@ html.theme-transition *::after {
   margin-top: 14px;
 }
 
-/* The reason a press is being refused, beside the control that is refusing —
-   never instead of it. */
-.upd-actions .why {
-  color: var(--lc-ink-3);
+/* After a failure inside the card, the sentence and the way out that always
+   works, under the title; Try again is on the title row. */
+.upd-card-head + .upd-refusal-group {
+  margin-top: 12px;
+}
+
+.upd-refusal-group .upd-actions {
+  margin-top: 8px;
+}
+
+/* When macOS would not open the browser: beside the press, in the warn ink
+   the pane's other refusals use. Always in the tree, so the status region is
+   there before its sentence arrives; empty, it hands back the row's gap, so it
+   takes no room however the row is ever aligned. Both rows it sits in use
+   `--lc-space-2` as their gap. */
+.upd-open-failed {
+  align-self: center;
+  color: var(--lc-warn-ink);
   font-size: var(--lc-type-small-size);
+}
+
+.upd-open-failed:empty {
+  margin-left: calc(-1 * var(--lc-space-2));
+}
+
+/* The way out to the full notes, under the lists. No glyph: the title and the
+   aria-label say it opens longclaw.io. */
+.upd-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lc-space-2);
+  margin: 12px 0 0;
 }
 
 .upd-progress {
   display: grid;
   gap: 7px;
   margin-top: 14px;
+}
+
+.upd-card-head + .upd-progress {
+  margin-top: 12px;
 }
 
 .upd-bar {
@@ -7849,8 +7971,20 @@ html.theme-transition *::after {
    command-line pane's installed state is: what it reports is that a person
    pressed a button and it worked. */
 .upd-ready {
-  margin: 0 0 10px;
+  margin: 0;
   color: var(--lc-accent-human-text);
+  font-size: var(--lc-type-small-size);
+}
+
+.upd-status {
+  margin-top: 10px;
+}
+
+/* The reason Restart to update is being held, under the title with the ready
+   line — beside the control's state, never instead of the control. */
+.upd-why {
+  margin: 2px 0 0;
+  color: var(--lc-ink-3);
   font-size: var(--lc-type-small-size);
 }
 

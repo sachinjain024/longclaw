@@ -43,6 +43,7 @@ import {
   resetDevicePreferences,
 } from "./devicePreferences";
 import { useMutationStore, resetMutations } from "./mutations";
+import { MarkdownView } from "./MarkdownView";
 import { UPDATE_COPY } from "./updates";
 import { UNREAD_UPDATE_STATUS, UpdatesSection } from "./UpdatesPane";
 import type { UpdateProgress, UpdateStatus } from "./types";
@@ -52,6 +53,7 @@ vi.mock("./api", () => ({
   downloadUpdate: vi.fn(),
   installUpdate: vi.fn(),
   openDownloadPage: vi.fn(),
+  openReleaseNotes: vi.fn(),
 }));
 
 afterEach(cleanup);
@@ -313,4 +315,300 @@ it("no label promises a dialog it does not open", () => {
     // frame, which no resting render shows.
     expect(button.textContent ?? "").not.toMatch(/…$/);
   }
+});
+
+/* ------------------------------------------------ the card (LC-271h, D10) */
+
+/** Notes in the grouped shape `renderManifest` writes (spec D9). */
+const GROUPED = {
+  version: "0.5.0",
+  date: "2026-12-30",
+  notes: [
+    "Zoom the window, and install the command anywhere.",
+    "",
+    "## Before you update",
+    "",
+    "- **Close any terminal you are using.** Restarting ends the shells the app started.",
+    "",
+    "## New",
+    "",
+    "- **Zoom the window.**",
+    "",
+    "## Security",
+    "",
+    "- **Links open only in the browser.**",
+  ].join("\n"),
+};
+
+/** The card's title row, where the one primary action of each state sits. */
+function titleRow() {
+  const heading = screen.getByRole("heading", {
+    name: UPDATE_COPY.pane.availableTitle(GROUPED.version),
+  });
+  const row = heading.closest(".upd-card-head");
+  if (!row) throw new Error("the release title is not on a title row");
+  return row as HTMLElement;
+}
+
+function notesRegion() {
+  return screen.getByRole("region", {
+    name: UPDATE_COPY.pane.notesAria(GROUPED.version),
+  });
+}
+
+/** Whether `a` comes before `b` in the document. */
+function precedes(a: Element, b: Element) {
+  return Boolean(
+    a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+}
+
+it("Update sits on the release's title row, above the notes", () => {
+  paneFor(status({ state: "available", available: GROUPED }));
+
+  const update = screen.getByRole("button", {
+    name: UPDATE_COPY.pane.download,
+  });
+  expect(titleRow().contains(update)).toBe(true);
+  expect(precedes(update, notesRegion())).toBe(true);
+});
+
+it("after a failure, Try again takes the title row and the way out stays with the sentence", async () => {
+  vi.mocked(api.downloadUpdate).mockRejectedValue(refusal("corruptDownload"));
+  paneFor(status({ state: "available", available: GROUPED }));
+
+  fireEvent.click(
+    screen.getByRole("button", { name: UPDATE_COPY.pane.download }),
+  );
+  await waitFor(() =>
+    expect(screen.getByText(UPDATE_COPY.pane.downloadFailed)).toBeTruthy(),
+  );
+
+  const row = titleRow();
+  const retry = screen.getByRole("button", { name: UPDATE_COPY.pane.retry });
+  const page = screen.getByRole("button", {
+    name: UPDATE_COPY.pane.downloadPage,
+  });
+  expect(row.contains(retry)).toBe(true);
+  // Not a primary action: it stays beside the failure, under the title.
+  expect(row.contains(page)).toBe(false);
+  const sentence = screen.getByText(UPDATE_COPY.pane.downloadFailed);
+  expect(sentence.closest(".upd-refusal-group")?.contains(page)).toBe(true);
+  // Status text precedes the notes, so a long release cannot cover it.
+  expect(precedes(sentence, notesRegion())).toBe(true);
+});
+
+it("Restart to update takes the title row once downloaded, the ready line under the title", () => {
+  useMutationStore.getState().beginWrite("ticket.md");
+  paneFor(status({ state: "available", available: GROUPED, downloaded: true }));
+
+  const restart = screen.getByRole("button", {
+    name: UPDATE_COPY.pane.restart,
+  });
+  expect(titleRow().contains(restart)).toBe(true);
+  const ready = screen.getByText(UPDATE_COPY.pane.ready);
+  const held = screen.getByText(UPDATE_COPY.pane.restartBlocked);
+  expect(titleRow().contains(ready)).toBe(false);
+  expect(precedes(ready, notesRegion())).toBe(true);
+  expect(precedes(held, notesRegion())).toBe(true);
+
+  useMutationStore.getState().endWrite("ticket.md");
+});
+
+it("the title row holds no action while downloading, and the progress sits under it", async () => {
+  let finish: (value: UpdateStatus) => void = () => {};
+  vi.mocked(api.downloadUpdate).mockImplementation(
+    (onProgress: (frame: UpdateProgress) => void) => {
+      onProgress({ event: "progress", data: { received: 1024, total: 4096 } });
+      return new Promise<UpdateStatus>((resolve) => {
+        finish = resolve;
+      });
+    },
+  );
+  paneFor(status({ state: "available", available: GROUPED }));
+
+  fireEvent.click(
+    screen.getByRole("button", { name: UPDATE_COPY.pane.download }),
+  );
+  const frame = await screen.findByText(/^Downloading…/);
+
+  expect(titleRow().querySelector("button")).toBe(null);
+  expect(precedes(frame, notesRegion())).toBe(true);
+
+  await act(async () =>
+    finish(
+      status({ state: "available", available: GROUPED, downloaded: true }),
+    ),
+  );
+});
+
+it("the notes are a labelled region and a tab stop, grouped under their labels", () => {
+  paneFor(status({ state: "available", available: GROUPED }));
+
+  const notes = notesRegion();
+  expect(notes.getAttribute("tabindex")).toBe("0");
+  expect(notes.querySelector("p")?.textContent).toBe(
+    "Zoom the window, and install the command anywhere.",
+  );
+  expect([...notes.querySelectorAll("h5")].map((h) => h.textContent)).toEqual([
+    "Before you update",
+    "New",
+    "Security",
+  ]);
+  // Before you update keeps its sentence; the rest are leads.
+  expect(notes.textContent).toContain("Restarting ends the shells");
+});
+
+it("Full release notes opens the changelog in the browser, and says so", () => {
+  vi.mocked(api.openReleaseNotes).mockResolvedValue(undefined);
+  paneFor(status({ state: "available", available: GROUPED }));
+
+  const full = screen.getByRole("button", {
+    name: UPDATE_COPY.pane.fullNotesAria(GROUPED.version),
+  });
+  expect(full.textContent).toBe(UPDATE_COPY.pane.fullNotes);
+  expect(full.textContent).not.toContain("↗");
+  expect(full.getAttribute("title")).toBe(UPDATE_COPY.pane.fullNotesTitle);
+  expect(precedes(notesRegion(), full)).toBe(true);
+
+  fireEvent.click(full);
+  expect(api.openReleaseNotes).toHaveBeenCalledTimes(1);
+});
+
+it("a browser that would not open is said beside the press, in Rust's own words", async () => {
+  // The sentences Rust writes from `update::CHANGELOG_DISPLAY` and
+  // `update::DOWNLOAD_PAGE_DISPLAY` (lib.rs); the pane shows the rejection's
+  // message rather than a second spelling of the address.
+  const notesRefused = {
+    code: "io",
+    message:
+      "macOS would not open the release notes. Visit longclaw.io/changelog in your browser.",
+    recoverable: true,
+  };
+  const pageRefused = {
+    code: "io",
+    message:
+      "macOS would not open the download page. Visit longclaw.io in your browser.",
+    recoverable: true,
+  };
+  vi.mocked(api.openReleaseNotes).mockRejectedValue(notesRefused);
+  vi.mocked(api.openDownloadPage).mockRejectedValue(pageRefused);
+  vi.mocked(api.downloadUpdate).mockRejectedValue(refusal("corruptDownload"));
+  paneFor(status({ state: "available", available: GROUPED }));
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: UPDATE_COPY.pane.fullNotesAria(GROUPED.version),
+    }),
+  );
+  const notesStatus = await screen.findByText(notesRefused.message);
+  expect(notesStatus.getAttribute("role")).toBe("status");
+
+  fireEvent.click(
+    screen.getByRole("button", { name: UPDATE_COPY.pane.download }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: UPDATE_COPY.pane.downloadPage }),
+  );
+  expect(await screen.findByText(pageRefused.message)).toBeTruthy();
+  // Said in the pane, where the press was: never a toast (D10).
+  expect(useMutationStore.getState().toast).toBe(undefined);
+});
+
+it("a failure that is not Rust's refusal is said plainly, not in its own words", async () => {
+  vi.mocked(api.openReleaseNotes).mockRejectedValue(
+    new Error("IPC channel closed: ipc://localhost"),
+  );
+  paneFor(status({ state: "available", available: GROUPED }));
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: UPDATE_COPY.pane.fullNotesAria(GROUPED.version),
+    }),
+  );
+
+  expect(await screen.findByText(UPDATE_COPY.pane.openFailed)).toBeTruthy();
+  expect(screen.queryByText(/IPC channel closed/)).toBe(null);
+});
+
+it("the status beside a browser press is there before it has anything to say", () => {
+  paneFor(status({ state: "available", available: GROUPED }));
+
+  const links = document.querySelector(".upd-links");
+  const region = links?.querySelector("[role='status']");
+  expect(region).toBeTruthy();
+  expect(region?.textContent).toBe("");
+  // What the stylesheet keys the gap on: no node at all, not an empty one.
+  expect(region?.matches(":empty")).toBe(true);
+});
+
+it("Tab goes Check now, the action, the notes, Full release notes, the checkbox", () => {
+  paneFor(status({ state: "available", available: GROUPED }));
+
+  const stops = [
+    ...document.body.querySelectorAll<HTMLElement>("[tabindex='0']"),
+  ];
+  expect(stops).toEqual([
+    screen.getByRole("button", { name: UPDATE_COPY.pane.check }),
+    screen.getByRole("button", { name: UPDATE_COPY.pane.download }),
+    notesRegion(),
+    screen.getByRole("button", {
+      name: UPDATE_COPY.pane.fullNotesAria(GROUPED.version),
+    }),
+    screen.getByLabelText(UPDATE_COPY.pane.automaticLabel),
+  ]);
+});
+
+it("the foot is the setting and one short note, with no star-count line", () => {
+  paneFor(status({ state: "available", available: GROUPED }));
+
+  const notes = [...document.querySelectorAll(".upd-auto-note")];
+  expect(notes.map((note) => note.textContent)).toEqual([
+    UPDATE_COPY.pane.automaticNote,
+  ]);
+  expect(UPDATE_COPY.pane.automaticNote).toBe(
+    "Once a day, and when the app opens.",
+  );
+  expect(document.body.textContent).not.toMatch(/star count/i);
+});
+
+/*
+ * LC-271h 5.3: the pane that shipped in 0.4.0 reads the next release's notes.
+ *
+ * 0.4.0 renders `update.body` as `<MarkdownView className="upd-notes"
+ * headingOffset={3}>`, and `MarkdownView.tsx` and `markdown.ts` are unchanged
+ * since `v0.4.0` — so this render, without the region and without any LC-271h
+ * CSS, is the markup 0.4.0 puts on screen. The review accepted it for one
+ * release (decision F): the summary a paragraph, the categories plain
+ * headings, the changes lists of bold leads, and no Markdown left showing.
+ */
+it("0.4.0's renderer reads grouped notes as a paragraph, headings and lists of leads", () => {
+  const { container } = render(
+    <MarkdownView
+      className="upd-notes"
+      source={GROUPED.notes}
+      headingOffset={3}
+    />,
+  );
+  const root = container.querySelector(".upd-notes");
+  if (!root) throw new Error("no notes rendered");
+  expect(root.getAttribute("role")).toBe(null);
+  expect([...root.children].map((child) => child.tagName)).toEqual([
+    "P",
+    "H5",
+    "UL",
+    "H5",
+    "UL",
+    "H5",
+    "UL",
+  ]);
+  expect(
+    [...root.querySelectorAll("li strong")].map((lead) => lead.textContent),
+  ).toEqual([
+    "Close any terminal you are using.",
+    "Zoom the window.",
+    "Links open only in the browser.",
+  ]);
+  // No syntax shows through as text.
+  expect(root.textContent).not.toMatch(/##|\*\*|^- /m);
 });

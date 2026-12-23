@@ -809,6 +809,15 @@ export async function openDownloadPage(): Promise<void> {
 }
 
 /**
+ * *Full release notes* (LC-271h, D10): the pending release on
+ * longclaw.io/changelog, in the browser. The webview names neither a URL nor a
+ * version — Rust opens the entry for the version its last check left pending.
+ */
+export async function openReleaseNotes(): Promise<void> {
+  return invoke("open_release_notes");
+}
+
+/**
  * Opens the LongClaw repository on GitHub, in the default browser (LC-257s).
  *
  * The webview names no URL, the same way it names none for `openTicketFile` or

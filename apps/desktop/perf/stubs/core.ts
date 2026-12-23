@@ -334,11 +334,43 @@ function ticketDetail(key: string): TicketDetail {
 
 /* ----------------------------------------------------------------- updates */
 
-/** The release `?update=available` puts on offer. A literal, not a fetch. */
+/**
+ * The release `?update=available` puts on offer. A literal, not a fetch.
+ *
+ * Its notes are in the grouped shape `renderManifest` writes (LC-271h, D9),
+ * and long enough — v0.1.0's leads — that at the smallest window the notes box
+ * has to scroll inside itself, which is what `a11y:audit` A7 drives.
+ */
 const RELEASE = {
   version: "0.2.0",
   date: "2026-09-19",
-  notes: "- The board remembers where it was scrolled to.",
+  notes: [
+    "The local core: you plan, coding agents execute, and both of you read and write the same tickets.",
+    "",
+    "## New",
+    "",
+    "- **Tickets on a board and a list.**",
+    "- **Comments you can reword or withdraw.**",
+    "- **Ticket properties, per project.**",
+    "- **Due dates the way you say them.**",
+    "- **Search, filter and a command palette.**",
+    "- **Edits from agents appear as they happen.**",
+    "- **Recovery you can see.**",
+    "",
+    "## Improved",
+    "",
+    "- **The board remembers where it was scrolled to.**",
+    "- **Five themes, light and dark.**",
+    "",
+    "## Fixed",
+    "",
+    "- **The `longclaw` command, with one press.**",
+    "- **Signed and notarized.**",
+    "",
+    "## Security",
+    "",
+    "- **Local only.**",
+  ].join("\n"),
 };
 
 /** Set by a finished `download_update`, which is what unlocks the second press. */
@@ -721,6 +753,7 @@ export async function invoke<T>(
   // The real command opens a browser. Nothing here does, and nothing may: a
   // harness that opened a page would be a run with a second window in it.
   if (command === "open_download_page") return undefined as T;
+  if (command === "open_release_notes") return undefined as T;
   if (command === "open_project" || command === "rebuild_index") {
     // A folder a driver has taken away (LC-291a 3.9, `a11y:audit` A16) stays
     // gone: a read of it fails the way the engine's does, rather than

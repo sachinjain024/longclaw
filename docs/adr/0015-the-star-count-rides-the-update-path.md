@@ -179,3 +179,14 @@ two more that belong to this feature:
 - The frozen crate set has to be re-measured, deliberately, whenever the updater
   plugin changes its own dependencies. A red run there is a decision to make,
   never a list to paste into.
+
+**LC-271h amendment, 2026-12-23.** LC-257s also stated this request in
+*Settings → Updates*, as a line under the automatic-check note ("The star count
+is fetched the same way, at most once a day, and sends nothing about you or
+your projects."), and that note itself ended by saying the check sends nothing
+about you. LC-271h's review removed the line and shortened the note to "Once a
+day, and when the app opens." (its copy deck, `pane.starNote` and
+`pane.automaticNote`). The request is unchanged — the same `GET`, the same slot,
+the same switch, which turns it off before it is made — and so is the promise;
+what changed is that the pane no longer repeats it. This record, ADR 0014, and
+the runtime audit are where it is stated.

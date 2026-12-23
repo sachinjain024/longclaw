@@ -53,6 +53,12 @@ interface MarkdownViewProps {
    * refused, which is right for anything that is not a ticket's own text.
    */
   attachments?: TicketAttachments;
+  /**
+   * Makes the block a labelled, focusable region (LC-271h): for text that
+   * scrolls inside its own box, which WebKit scrolls from the keyboard only
+   * once the box can take focus (`keyboard-focus-map.md` rule 1).
+   */
+  regionLabel?: string;
 }
 
 export function MarkdownView(props: MarkdownViewProps) {
@@ -63,7 +69,14 @@ export function MarkdownView(props: MarkdownViewProps) {
   );
   return (
     <AttachmentScope.Provider value={props.attachments}>
-      <div className={props.className ?? "markdown"}>
+      <div
+        className={props.className ?? "markdown"}
+        {...(props.regionLabel !== undefined && {
+          role: "region",
+          tabIndex: 0,
+          "aria-label": props.regionLabel,
+        })}
+      >
         <Blocks blocks={blocks} offset={props.headingOffset ?? 0} />
       </div>
     </AttachmentScope.Provider>

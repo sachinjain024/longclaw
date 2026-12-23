@@ -10,7 +10,7 @@ labels:
 type: chore
 estimate: "3"
 created_at: 2026-09-23T06:38:58.743Z
-updated_at: 2026-12-23T03:27:44.745Z
+updated_at: 2026-12-23T04:42:52.989Z
 ---
 
 - Right now they are very verbose
@@ -83,7 +83,7 @@ Settled 2026-12-21 over three rounds on the prototype, and revised 2026-12-22 in
 
 ## Copy deck
 
-Settled 2026-12-21, with rows added or changed on 2026-12-22 marked so. Every user-facing string the prototype put on screen or read out, including the neighbours that already ship, so the new lines can be judged against them. `{name}` placeholders are filled at render. The release bullets themselves are not copy: they come from the release-notes file. Changed against what ships today: `cat.before` (new), `cat.new` (new), `cat.improved` (new), `cat.fixed` (new), `cat.security` (new), `site.github` (new), `site.ref.ticket` (new), `site.limitations.link` (new, 2026-12-22), `gh.full` (new), `gh.compare` (new), `pane.notes.aria` (new, 2026-12-22), `pane.fullNotes` (new), `pane.fullNotes.aria` (new), `pane.fullNotes.title` (new), `pane.download` (changed), `pane.retry` (moved, 2026-12-22), `pane.restart` (moved, 2026-12-22), `pane.automaticNote` (changed), `pane.starNote` (changed).
+Settled 2026-12-21, with rows added or changed on 2026-12-22 marked so. Every user-facing string the prototype put on screen or read out, including the neighbours that already ship, so the new lines can be judged against them. `{name}` placeholders are filled at render. The release bullets themselves are not copy: they come from the release-notes file. Changed against what ships today: `cat.before` (new), `cat.new` (new), `cat.improved` (new), `cat.fixed` (new), `cat.security` (new), `site.github` (new), `site.ref.ticket` (new), `site.limitations.link` (new, 2026-12-22), `gh.full` (new), `gh.compare` (new), `pane.notes.aria` (new, 2026-12-22), `pane.fullNotes` (new), `pane.fullNotes.aria` (new), `pane.fullNotes.title` (new), `pane.download` (changed), `pane.retry` (moved, 2026-12-22), `pane.restart` (moved, 2026-12-22), `pane.automaticNote` (changed), `pane.starNote` (changed), `pane.fullNotes.failed` (new, 2026-12-23), `pane.downloadPage.failed` (new, 2026-12-23), `pane.open.failed` (new, 2026-12-23).
 
 | Id | Kind | Where | Text |
 |---|---|---|---|
@@ -132,6 +132,9 @@ Settled 2026-12-21, with rows added or changed on 2026-12-22 marked so. Every us
 | `pane.download` | button | Updates pane, right end of the release title row | Update |
 | `pane.retry` | button | Updates pane, right end of the title row after a failure (moved 2026-12-22; ships today under the notes) | Try again |
 | `pane.restart` | button | Updates pane, right end of the title row once downloaded (moved 2026-12-22; ships today under the notes) | Restart to update |
+| `pane.fullNotes.failed` | refusal | Updates pane, beside Full release notes when macOS would not open the browser; Rust's rejection, shown as it is, the address from `update::CHANGELOG_DISPLAY` (new, 2026-12-23) | macOS would not open the release notes. Visit longclaw.io/changelog in your browser. |
+| `pane.downloadPage.failed` | refusal | Updates pane, beside Open the download page when macOS would not open the browser; Rust's rejection, shown as it is, the address from `update::DOWNLOAD_PAGE_DISPLAY`. It ships in 0.4.0's Rust but was never shown (new, 2026-12-23) | macOS would not open the download page. Visit longclaw.io in your browser. |
+| `pane.open.failed` | refusal | Updates pane, beside either browser press when the rejection is not Rust's own (a fault below the command); names no address, so the address stays spelled once, in Rust (new, 2026-12-23) | Couldn’t open the browser. |
 | `pane.automaticLabel` | checkbox label | Updates pane, foot | Check for updates automatically |
 | `pane.automaticNote` | note | Updates pane, foot, under the automatic-check checkbox | Once a day, and when the app opens. |
 | `pane.starNote` | note | Not shown. It shipped under the automatic-check note; the review removes that line. | The star count is fetched the same way, at most once a day, and sends nothing about you or your projects. |
@@ -154,10 +157,10 @@ Settled 2026-12-21, with rows added or changed on 2026-12-22 marked so. Every us
 - [x] 4. The GitHub release (blocked by: 2) <!-- longclaw:item=ck_b289f50f -->
 - [x] 4.1 Generate the release body from the file: summary, categories, limitations with the link to the standing list, ticket links pinned to the tag, then gh.full and gh.compare on their own lines (no compare line for the first release). No Download and update section and no SHA-256. <!-- longclaw:item=ck_ecc65da3 -->
 - [x] 4.2 Point release-macos.mjs at the generated body for new releases, and refuse a draft. Leave the published v0.1.0 to v0.4.0 GitHub bodies as they are. <!-- longclaw:item=ck_96a26862 -->
-- [ ] 5. The app's Updates pane (blocked by: 2) <!-- longclaw:item=ck_b7ccb74f -->
-- [ ] 5.1 Compact manifest notes: summary, categories under it, leads only except Before you update (lead and sentence), the latest release only, no limitations, no references; update-manifest self-test refuses notes not in the grouped shape <!-- longclaw:item=ck_31575a4f -->
-- [ ] 5.2 The pane (spec D10): the primary action of every state on the title row, status text under the title; the notes a scrolling role=region tab stop that grows to the space left and no further; the card fits its content; categories in the ordinary label colour; Full release notes opens the browser, no ↗; drop the star-count line, shorten the automatic-check note; strings in updates.ts; tests, keyboard-focus-map and a11y:audit <!-- longclaw:item=ck_652bca8c -->
-- [ ] 5.3 Check that 0.4.0's pane, which renders the next release's notes, still reads them well <!-- longclaw:item=ck_c24c4e43 -->
+- [x] 5. The app's Updates pane (blocked by: 2) <!-- longclaw:item=ck_b7ccb74f -->
+- [x] 5.1 Compact manifest notes: summary, categories under it, leads only except Before you update (lead and sentence), the latest release only, no limitations, no references; update-manifest self-test refuses notes not in the grouped shape <!-- longclaw:item=ck_31575a4f -->
+- [x] 5.2 The pane (spec D10): the primary action of every state on the title row, status text under the title; the notes a scrolling role=region tab stop that grows to the space left and no further; the card fits its content; categories in the ordinary label colour; Full release notes opens the browser, no ↗; drop the star-count line, shorten the automatic-check note; strings in updates.ts; tests, keyboard-focus-map and a11y:audit <!-- longclaw:item=ck_652bca8c -->
+- [x] 5.3 Check that 0.4.0's pane, which renders the next release's notes, still reads them well <!-- longclaw:item=ck_c24c4e43 -->
 - [ ] 6. Close: delete docs/ux/prototypes/LC-271h-Changelog-Format.html, move its README entry into the past-prototypes paragraph naming the commit that added it, run the gate, and mark the ticket done (blocked by: 3, 4, 5) <!-- longclaw:item=ck_516ce80f -->
 - [ ] 7.1 #219 Nit: the fraction parts of the float and sexagesimal frontmatter patterns don't allow _, so a bare 1.5_0 or 1:20.5_0 is read as text where a YAML 1.1 loader reads a number (release-notes.mjs:118-120) <!-- longclaw:item=ck_7ac42e73 -->
 - [ ] 7.2 #221 Optional: built-from is written after a successful build but never cleared before one starts, so a rebuild that fails at the DMG step leaves an old built-from beside a new .app, and the refusal's 'check out <old sha>' advice would notarize the new app with the old DMG and --target; rmSync it before the build step (release-macos.mjs:260-266) <!-- longclaw:item=ck_4ac2f593 -->
@@ -920,6 +923,98 @@ actor:
 changes:
   - field: checklist.ck_4ac2f593.added
     to: "7.2 #221 Optional: built-from is written after a successful build but never cleared before one starts, so a rebuild that fails at the DMG step leaves an old built-from beside a new .app, and the refusal's 'check out <old sha>' advice would notarize the new app with the old DMG and --target; rmSync it before the build step (release-macos.mjs:260-266)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e79ec23d
+kind: update
+occurred_at: 2026-12-23T04:05:46.213Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_31575a4f.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9e754b90
+kind: update
+occurred_at: 2026-12-23T04:05:46.240Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_652bca8c.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c12ebdb5
+kind: update
+occurred_at: 2026-12-23T04:05:46.265Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c24c4e43.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_0d9dbc73
+kind: update
+occurred_at: 2026-12-23T04:05:46.290Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b7ccb74f.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c7f1d6b9
+kind: update
+occurred_at: 2026-12-23T04:32:55.437Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f8fa3b3e
+kind: update
+occurred_at: 2026-12-23T04:42:52.989Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

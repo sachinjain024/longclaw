@@ -73,14 +73,6 @@ export const GITHUB_COPY = {
    * returned an error".
    */
   openFailed: "Couldn’t open GitHub.",
-  /**
-   * Settings › Updates, under the automatic-check note. ADR 0014 moved the
-   * promise from *no connection* to *no information*; the price of a second
-   * caller on that road is that it is stated in the same place as the first.
-   * Two sentences about one mechanism, not two mechanisms.
-   */
-  settingsNote:
-    "The star count is fetched the same way, at most once a day, and sends nothing about you or your projects.",
 } as const;
 
 /**

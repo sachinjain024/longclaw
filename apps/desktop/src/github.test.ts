@@ -84,15 +84,4 @@ describe("what the control reads out", () => {
   it("claims nothing about why an open failed", () => {
     expect(GITHUB_COPY.openFailed).toBe("Couldn’t open GitHub.");
   });
-
-  it("explains the request where the update check is explained", () => {
-    // ADR 0015: the price of a second caller on ADR 0014's road is that it is
-    // stated in the same place as the first. `UpdatesPane` renders this under
-    // `automaticNote`, and this asserts the sentence makes the two promises it
-    // has to — how often, and that nothing about the reader goes with it.
-    expect(GITHUB_COPY.settingsNote).toContain("at most once a day");
-    expect(GITHUB_COPY.settingsNote).toContain(
-      "sends nothing about you or your projects",
-    );
-  });
 });

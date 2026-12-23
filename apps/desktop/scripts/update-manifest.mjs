@@ -23,9 +23,18 @@
  * Usage: node scripts/update-manifest.mjs --self-test
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { Buffer } from "node:buffer";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
+
+import {
+  CATEGORIES,
+  ReleaseNotesRefusal,
+  parse,
+  renderManifest,
+} from "./release-notes.mjs";
 
 /**
  * The one platform v0 ships, as Tauri's updater names it.
@@ -36,30 +45,146 @@ import { gunzipSync, gzipSync } from "node:zlib";
 export const PLATFORM = "darwin-aarch64";
 
 /**
- * The release notes for a version, as prose the pane can render.
+ * The update manifest's notes for one version (LC-271h, spec D9).
  *
- * Three things come off: the YAML frontmatter, which is document metadata and
- * not news; the `# LongClaw x.y.z` title, because the pane already says the
- * version in its own heading and would otherwise say it twice; and the
- * repository-relative links, which resolve to nothing inside an app.
+ * **One parser.** The notes are `renderManifest` over the record
+ * `release-notes.mjs` parses — the parser the site's changelog and the GitHub
+ * body use — so the pane cannot read a release differently from them. What
+ * the pane gets is the summary, then each category as `##` with its leads
+ * only, except *Before you update*, which keeps its sentence. No references,
+ * no limitations, and only this version: someone two releases behind reads the
+ * latest.
  *
- * What is left is Markdown, which is what the pane renders.
+ * It refuses what the release must not ship: no file for the version, a file
+ * that breaks the format or cites a missing ticket, a draft, and notes that
+ * came out of the renderer in any shape but the grouped one.
  */
-export function releaseNotes(markdown) {
-  let text = markdown.replace(/^---\n[\s\S]*?\n---\n/, "");
-  text = text.replace(/^#\s+LongClaw[^\n]*\n/m, "");
-  // `[label](../path.md)` becomes `label`: a relative link is a dead link in
-  // the pane, and a dead link reads as a broken app rather than as a document
-  // that was written for a repository.
-  text = text.replace(/\[([^\]]+)\]\((?!https?:)[^)]*\)/g, "$1");
-  return text.trim();
+export function manifestNotesFor(version, { notesDir, ticketsDir }) {
+  const name = `v${version}.md`;
+  const path = join(notesDir, name);
+  if (!existsSync(path)) {
+    throw new ReleaseNotesRefusal(
+      "notes-missing",
+      `no release notes at ${path} — the manifest takes its notes from there, so write them before shipping`,
+      { file: name },
+    );
+  }
+  const notes = renderManifest(
+    parse(readFileSync(path, "utf8"), {
+      file: name,
+      ticketExists: (key) => existsSync(join(ticketsDir, key, "ticket.md")),
+    }),
+  );
+  const complaints = notesComplaints(notes);
+  if (complaints.length > 0) {
+    throw new ReleaseNotesRefusal(
+      "manifest-shape",
+      `the manifest notes for v${version} are not in the grouped shape: ${complaints.join("; ")}`,
+      { file: name },
+    );
+  }
+  return notes;
+}
+
+const CATEGORY_HEADINGS = CATEGORIES.map((category) => category.heading);
+const BEFORE = CATEGORIES.find((category) => category.id === "before").heading;
+
+/**
+ * What is wrong with a manifest's notes, as sentences, or nothing (D9).
+ *
+ * **The pane cannot tell new notes from old prose, so this is what does.** A
+ * pane built with LC-271h styles `.upd-notes` as a summary and labelled lists
+ * unconditionally, because it is only ever handed a release newer than itself
+ * (ticket decision D). That promise is kept here: the grouped shape is
+ *
+ *     One-sentence summary.
+ *
+ *     ## New
+ *
+ *     - **A lead.**
+ *
+ * — a summary line, then one or more category headings in the one order, each
+ * over a list of bold leads. Only *Before you update* carries a sentence after
+ * its lead. Nothing else: no frontmatter, no title, no prose paragraph, no
+ * Known limitations, no ticket reference.
+ */
+export function notesComplaints(notes) {
+  const found = [];
+  if (typeof notes !== "string" || notes.trim() === "") {
+    return ["the notes are empty"];
+  }
+  const lines = notes.split("\n");
+  const summary = lines[0];
+  if (summary.trim() === "" || /^(#|-|\*|>|---)/.test(summary)) {
+    found.push(`the notes do not open on the one-sentence summary: ${summary}`);
+  } else if (lines[1] !== undefined && lines[1].trim() !== "") {
+    found.push("the summary is more than one line");
+  }
+
+  let heading = null;
+  let last = -1;
+  let changes = 0;
+  const close = () => {
+    if (heading !== null && changes === 0) {
+      found.push(`## ${heading} has no changes under it`);
+    }
+  };
+  for (const [index, line] of lines.entries()) {
+    if (index === 0 || line.trim() === "") continue;
+    const section = line.match(/^## (.+)$/);
+    if (section) {
+      close();
+      const at = CATEGORY_HEADINGS.indexOf(section[1]);
+      if (at === -1) {
+        found.push(
+          `## ${section[1]} is not a category — the pane shows ${CATEGORY_HEADINGS.join(", ")}`,
+        );
+      } else if (at <= last) {
+        found.push(`## ${section[1]} is out of order, or repeated`);
+      } else {
+        last = at;
+      }
+      heading = section[1];
+      changes = 0;
+      continue;
+    }
+    const change = line.match(/^- \*\*([^*]+)\*\*(?: (.+))?$/);
+    if (!change) {
+      found.push(
+        heading === null
+          ? `prose after the summary and before any category: ${line}`
+          : `not a lead under ## ${heading}: ${line}`,
+      );
+      continue;
+    }
+    if (heading === null) {
+      found.push(`a change before any category: ${line}`);
+    }
+    changes += 1;
+    if (change[2] !== undefined && heading !== BEFORE) {
+      found.push(
+        `a change under ## ${heading} carries its sentence; only ${BEFORE} does: ${line}`,
+      );
+    }
+    if (change[2] === undefined && heading === BEFORE) {
+      found.push(`a change under ## ${BEFORE} lost its sentence: ${line}`);
+    }
+  }
+  close();
+  if (last === -1) found.push("the notes have no category");
+  if (/\bLC-\d+[a-z]?\b/.test(notes)) {
+    found.push("the notes carry a ticket reference, which the pane hides");
+  }
+  return found;
 }
 
 /**
  * The manifest, exactly as Tauri's updater reads it.
  *
  * `version` carries no leading `v`: the plugin compares it as semver against
- * the running bundle's own version, and `v0.2.0` does not parse.
+ * the running bundle's own version, and `v0.2.0` does not parse. `notes` must
+ * be in the grouped shape (`notesComplaints`), because the pane styles them as
+ * that shape without asking.
  */
 export function updateManifest({
   version,
@@ -86,9 +211,15 @@ export function updateManifest({
   if (!archiveUrl.startsWith("https://")) {
     throw new Error(`the archive URL must be https, got ${archiveUrl}`);
   }
+  const complaints = notesComplaints(notes);
+  if (complaints.length > 0) {
+    throw new Error(
+      `the notes are not in the grouped shape the pane reads: ${complaints.join("; ")}`,
+    );
+  }
   return {
     version,
-    notes: notes ?? "",
+    notes,
     pub_date: pubDate,
     platforms: {
       [PLATFORM]: { signature, url: archiveUrl },
@@ -268,18 +399,6 @@ export function archiveComplaints(names, bundleName) {
   return found;
 }
 
-/** Reads the notes file for one version, or dies saying which one is missing. */
-export function releaseNotesFor(version, directory) {
-  const path = `${directory}/v${version}.md`;
-  try {
-    return releaseNotes(readFileSync(path, "utf8"));
-  } catch {
-    throw new Error(
-      `no release notes at ${path} — the manifest takes its notes from there, so write them before shipping`,
-    );
-  }
-}
-
 /* ------------------------------------------------------------------ self-test */
 
 if (process.argv.includes("--self-test")) {
@@ -288,37 +407,154 @@ if (process.argv.includes("--self-test")) {
     if (!condition) failures.push(what);
   };
 
-  const notes = releaseNotes(
-    [
-      "---",
-      'title: "LongClaw 0.2.0 release notes"',
-      "status: published",
-      "---",
-      "",
-      "# LongClaw 0.2.0",
-      "",
-      "The board remembers its scroll.",
-      "",
-      "**[How to use it](../user-guide.md)** — project folders.",
-      "See [the site](https://longclaw.io) as well.",
-      "",
-    ].join("\n"),
+  /* The notes: a release-notes file through the one parser and renderer, and
+     then the shape the pane reads, held in both directions. */
+  const release = [
+    "---",
+    'version: "0.5.0"',
+    "title: The command, anywhere",
+    "date: 2026-11-20",
+    "status: published",
+    'summary: "Zoom the window, and install the command anywhere."',
+    'requirements: "macOS 13+ · Apple Silicon"',
+    "---",
+    "",
+    "## Before you update",
+    "",
+    "- **Close any terminal you are using.** Restarting ends the shells the app started.",
+    "",
+    "## New",
+    "",
+    "- **Zoom the window.** ⌘+, ⌘− and ⌘0 zoom from 50% to 200%. (LC-258c)",
+    "",
+    "## Fixed",
+    "",
+    "- **A failed update keeps the app you had.** It is swapped in one step.",
+    "",
+    "## Known limitations",
+    "",
+    "- The admin prompt has not been tried on every kind of Mac.",
+    "",
+  ].join("\n");
+  const notes = renderManifest(parse(release));
+  check(
+    "the rendered notes are in the grouped shape",
+    notesComplaints(notes).length === 0,
+  );
+  check(
+    "the notes open on the summary",
+    notes.startsWith("Zoom the window, and install the command anywhere."),
+  );
+  check(
+    "Before you update keeps its sentence",
+    notes.includes(
+      "- **Close any terminal you are using.** Restarting ends the shells",
+    ),
+  );
+  check(
+    "the other categories carry their leads only",
+    notes.includes("- **Zoom the window.**\n") && !notes.includes("50%"),
+  );
+  check(
+    "no reference and no limitation reaches the notes",
+    !notes.includes("LC-258c") && !notes.includes("admin prompt"),
   );
 
-  check("the frontmatter is not news", !notes.includes("status: published"));
-  check(
-    "the title is not repeated under the pane's own heading",
-    !notes.includes("# LongClaw 0.2.0"),
+  /* Every published release in the tree renders to the shape, so the file the
+     next release ships is checked in every PR rather than on release day. */
+  const notesDir = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    "../../../docs/release-notes",
   );
-  check("the prose survives", notes.includes("board remembers its scroll"));
-  check(
-    "a repository-relative link becomes its label",
-    notes.includes("**How to use it**") && !notes.includes("../user-guide.md"),
+  const ticketsDir = resolve(notesDir, "../../.longclaw/tickets");
+  for (const name of readdirSync(notesDir)) {
+    const version = name.match(/^v(\d+\.\d+\.\d+)\.md$/)?.[1];
+    if (!version) continue;
+    if (
+      !readFileSync(join(notesDir, name), "utf8").includes("status: published")
+    )
+      continue;
+    try {
+      manifestNotesFor(version, { notesDir, ticketsDir });
+    } catch (error) {
+      failures.push(
+        `${name} does not render to manifest notes: ${error.message}`,
+      );
+    }
+  }
+
+  /* The other direction: what 0.4.0's manifest carried, and each way the shape
+     can be broken, is refused. */
+  const complains = (what, text) =>
+    check(what, notesComplaints(text).length > 0);
+  complains(
+    "the old prose notes are refused",
+    [
+      "Three changes. The `longclaw` command now installs anywhere.",
+      "",
+      "**How to use it** — project folders.",
+      "",
+      "## Requirements",
+      "",
+      "- macOS 13 or later.",
+    ].join("\n"),
   );
-  check(
-    "an absolute link is left alone",
-    notes.includes("[the site](https://longclaw.io)"),
+  complains(
+    "frontmatter is refused",
+    "---\nstatus: published\n---\n\n## New\n\n- **A lead.**",
   );
+  complains("empty notes are refused", "");
+  complains("a summary with no category is refused", "Just a sentence.");
+  complains(
+    "Known limitations is refused",
+    "Summary.\n\n## New\n\n- **A lead.**\n\n## Known limitations\n\n- **Something.**",
+  );
+  complains(
+    "a category out of order is refused",
+    "Summary.\n\n## Fixed\n\n- **A lead.**\n\n## New\n\n- **A lead.**",
+  );
+  complains(
+    "a body after a lead outside Before you update is refused",
+    "Summary.\n\n## New\n\n- **A lead.** And its sentence.",
+  );
+  complains(
+    "a Before you update lead without its sentence is refused",
+    "Summary.\n\n## Before you update\n\n- **Close the terminal.**",
+  );
+  complains(
+    "a ticket reference is refused",
+    "Summary.\n\n## New\n\n- **A lead (LC-258c).**",
+  );
+  complains(
+    "a category with no changes is refused",
+    "Summary.\n\n## New\n\n## Fixed\n\n- **A lead.**",
+  );
+  complains(
+    "a paragraph under a category is refused",
+    "Summary.\n\n## New\n\nSome prose.",
+  );
+  let refusedOldNotes = false;
+  try {
+    updateManifest({
+      version: "0.2.0",
+      notes: "The board remembers its scroll.\n\nMore prose.",
+      signature: "x",
+      archiveUrl: "https://x/v0.2.0/a.tar.gz",
+      pubDate: "now",
+    });
+  } catch {
+    refusedOldNotes = true;
+  }
+  check("a manifest is not built from notes in the old shape", refusedOldNotes);
+  let refusedDraft = false;
+  try {
+    renderManifest(
+      parse(release.replace("status: published", "status: draft")),
+    );
+  } catch (error) {
+    refusedDraft = error instanceof ReleaseNotesRefusal;
+  }
+  check("a draft never becomes manifest notes", refusedDraft);
 
   const manifest = updateManifest({
     version: "0.2.0",
@@ -582,6 +818,6 @@ if (process.argv.includes("--self-test")) {
     process.exit(1);
   }
   console.log(
-    "update-manifest: notes extraction and the manifest shape hold, in both directions",
+    "update-manifest: the grouped notes and the manifest shape hold, in both directions",
   );
 }

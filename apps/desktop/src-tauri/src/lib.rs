@@ -597,12 +597,34 @@ fn open_download_page() -> AppResult<()> {
     // Spelled from the constant rather than beside it. The two were written out
     // separately and then drifted from the site: both named a `/download` page
     // that does not exist, so the one way out of a failed update was a 404
-    // (LC-265y). A sentence that quotes the URL cannot disagree with it.
+    // (LC-265y). A sentence that quotes the URL cannot disagree with it. The
+    // Updates pane shows it beside the button as it is (LC-271h,
+    // `pane.downloadPage.failed`).
     Err(core::AppError::new(
         core::ErrorCode::Io,
         format!(
             "macOS would not open the download page. Visit {} in your browser.",
             update::DOWNLOAD_PAGE_DISPLAY
+        ),
+        true,
+    ))
+}
+
+/// *Full release notes* (LC-271h, D10): the pending release's entry on
+/// longclaw.io/changelog, in the default browser. The webview names neither a
+/// URL nor a version; the version is the one the last check left pending.
+#[tauri::command]
+fn open_release_notes(updates: State<'_, Arc<UpdatePath>>) -> AppResult<()> {
+    if update_plugin::open_release_notes(&updates.release_notes_url()) {
+        return Ok(());
+    }
+    // Shown beside *Full release notes* as it is (`pane.fullNotes.failed`), and
+    // spelled from the constant for the reason `open_download_page` gives.
+    Err(core::AppError::new(
+        core::ErrorCode::Io,
+        format!(
+            "macOS would not open the release notes. Visit {} in your browser.",
+            update::CHANGELOG_DISPLAY
         ),
         true,
     ))
@@ -1252,6 +1274,7 @@ pub fn run() {
             download_update,
             install_update,
             open_download_page,
+            open_release_notes,
             zoom_app,
             restore_zoom
         ])
