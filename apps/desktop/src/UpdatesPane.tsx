@@ -42,6 +42,7 @@ import {
   rememberAutomaticUpdateCheck,
   rememberUpdateCheck,
 } from "./devicePreferences";
+import { normalizeError } from "./errors";
 import { MarkdownView } from "./MarkdownView";
 import { useMutationStore } from "./mutations";
 import {
@@ -230,18 +231,22 @@ function FailureActions(props: {
  * A press that opens the browser, and the sentence for when macOS would not.
  *
  * The failure stays beside the control, the way every other failure in this
- * pane does — no toast (D10). It claims nothing about why, and names where the
- * page is, so the way out still works by hand.
+ * pane does — no toast (D10). The sentence is the rejection's own: Rust writes
+ * it from `update::CHANGELOG_DISPLAY` or `update::DOWNLOAD_PAGE_DISPLAY`, so
+ * the address it names is spelled once, beside the URL it opens (LC-265y).
+ *
+ * The `role="status"` span is always in the tree, empty until there is
+ * something to say: a live region inserted together with its text is not
+ * reliably announced, and one that exists before its text is.
  */
 function BrowserButton(props: {
   className: string;
   open: () => Promise<void>;
-  failed: string;
   children: ReactNode;
   ariaLabel?: string;
   title?: string;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState("");
   return (
     <>
       <button
@@ -251,14 +256,16 @@ function BrowserButton(props: {
         aria-label={props.ariaLabel}
         title={props.title}
         onClick={() => {
-          setFailed(false);
-          props.open().catch(() => setFailed(true));
+          setFailed("");
+          props.open().catch((error: unknown) => {
+            setFailed(normalizeError(error).message);
+          });
         }}
       >
         {props.children}
       </button>
       <span className="upd-open-failed" role="status">
-        {failed ? props.failed : ""}
+        {failed}
       </span>
     </>
   );
@@ -266,11 +273,7 @@ function BrowserButton(props: {
 
 function DownloadPageButton() {
   return (
-    <BrowserButton
-      className="ghost"
-      open={openDownloadPage}
-      failed={UPDATE_COPY.pane.downloadPageFailed}
-    >
+    <BrowserButton className="ghost" open={openDownloadPage}>
       {UPDATE_COPY.pane.downloadPage}
     </BrowserButton>
   );
@@ -397,7 +400,6 @@ function AvailableUpdate(props: {
         <BrowserButton
           className="ghost small"
           open={openReleaseNotes}
-          failed={UPDATE_COPY.pane.fullNotesFailed}
           ariaLabel={UPDATE_COPY.pane.fullNotesAria(release.version)}
           title={UPDATE_COPY.pane.fullNotesTitle}
         >

@@ -7913,11 +7913,17 @@ html.theme-transition *::after {
 
 /* When macOS would not open the browser: beside the press, in the warn ink
    the pane's other refusals use. Always in the tree, so the status region is
-   there before its sentence arrives; empty, it is a trailing nothing. */
+   there before its sentence arrives; empty, it hands back the row's gap, so it
+   takes no room however the row is ever aligned. Both rows it sits in use
+   `--lc-space-2` as their gap. */
 .upd-open-failed {
   align-self: center;
   color: var(--lc-warn-ink);
   font-size: var(--lc-type-small-size);
+}
+
+.upd-open-failed:empty {
+  margin-left: calc(-1 * var(--lc-space-2));
 }
 
 /* The way out to the full notes, under the lists. No glyph: the title and the
@@ -7925,7 +7931,7 @@ html.theme-transition *::after {
 .upd-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--lc-space-2);
   margin: 12px 0 0;
 }
 

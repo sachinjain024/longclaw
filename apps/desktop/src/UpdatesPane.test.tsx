@@ -475,9 +475,24 @@ it("Full release notes opens the changelog in the browser, and says so", () => {
   expect(api.openReleaseNotes).toHaveBeenCalledTimes(1);
 });
 
-it("a browser that would not open is said beside the press, inside the pane", async () => {
-  vi.mocked(api.openReleaseNotes).mockRejectedValue(refusal("io"));
-  vi.mocked(api.openDownloadPage).mockRejectedValue(refusal("io"));
+it("a browser that would not open is said beside the press, in Rust's own words", async () => {
+  // The sentences Rust writes from `update::CHANGELOG_DISPLAY` and
+  // `update::DOWNLOAD_PAGE_DISPLAY` (lib.rs); the pane shows the rejection's
+  // message rather than a second spelling of the address.
+  const notesRefused = {
+    code: "io",
+    message:
+      "macOS would not open the release notes. Visit longclaw.io/changelog in your browser.",
+    recoverable: true,
+  };
+  const pageRefused = {
+    code: "io",
+    message:
+      "macOS would not open the download page. Visit longclaw.io in your browser.",
+    recoverable: true,
+  };
+  vi.mocked(api.openReleaseNotes).mockRejectedValue(notesRefused);
+  vi.mocked(api.openDownloadPage).mockRejectedValue(pageRefused);
   vi.mocked(api.downloadUpdate).mockRejectedValue(refusal("corruptDownload"));
   paneFor(status({ state: "available", available: GROUPED }));
 
@@ -486,9 +501,8 @@ it("a browser that would not open is said beside the press, inside the pane", as
       name: UPDATE_COPY.pane.fullNotesAria(GROUPED.version),
     }),
   );
-  await waitFor(() =>
-    expect(screen.getByText(UPDATE_COPY.pane.fullNotesFailed)).toBeTruthy(),
-  );
+  const notesStatus = await screen.findByText(notesRefused.message);
+  expect(notesStatus.getAttribute("role")).toBe("status");
 
   fireEvent.click(
     screen.getByRole("button", { name: UPDATE_COPY.pane.download }),
@@ -496,11 +510,18 @@ it("a browser that would not open is said beside the press, inside the pane", as
   fireEvent.click(
     await screen.findByRole("button", { name: UPDATE_COPY.pane.downloadPage }),
   );
-  await waitFor(() =>
-    expect(screen.getByText(UPDATE_COPY.pane.downloadPageFailed)).toBeTruthy(),
-  );
+  expect(await screen.findByText(pageRefused.message)).toBeTruthy();
   // Said in the pane, where the press was: never a toast (D10).
   expect(useMutationStore.getState().toast).toBe(undefined);
+});
+
+it("the status beside a browser press is there before it has anything to say", () => {
+  paneFor(status({ state: "available", available: GROUPED }));
+
+  const links = document.querySelector(".upd-links");
+  const region = links?.querySelector("[role='status']");
+  expect(region).toBeTruthy();
+  expect(region?.textContent).toBe("");
 });
 
 it("Tab goes Check now, the action, the notes, Full release notes, the checkbox", () => {
