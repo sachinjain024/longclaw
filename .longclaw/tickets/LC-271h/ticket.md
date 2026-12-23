@@ -10,7 +10,7 @@ labels:
 type: chore
 estimate: "3"
 created_at: 2026-09-23T06:38:58.743Z
-updated_at: 2026-12-23T02:55:43.713Z
+updated_at: 2026-12-23T03:27:44.745Z
 ---
 
 - Right now they are very verbose
@@ -160,6 +160,7 @@ Settled 2026-12-21, with rows added or changed on 2026-12-22 marked so. Every us
 - [ ] 5.3 Check that 0.4.0's pane, which renders the next release's notes, still reads them well <!-- longclaw:item=ck_c24c4e43 -->
 - [ ] 6. Close: delete docs/ux/prototypes/LC-271h-Changelog-Format.html, move its README entry into the past-prototypes paragraph naming the commit that added it, run the gate, and mark the ticket done (blocked by: 3, 4, 5) <!-- longclaw:item=ck_516ce80f -->
 - [ ] 7.1 #219 Nit: the fraction parts of the float and sexagesimal frontmatter patterns don't allow _, so a bare 1.5_0 or 1:20.5_0 is read as text where a YAML 1.1 loader reads a number (release-notes.mjs:118-120) <!-- longclaw:item=ck_7ac42e73 -->
+- [ ] 7.2 #221 Optional: built-from is written after a successful build but never cleared before one starts, so a rebuild that fails at the DMG step leaves an old built-from beside a new .app, and the refusal's 'check out <old sha>' advice would notarize the new app with the old DMG and --target; rmSync it before the build step (release-macos.mjs:260-266) <!-- longclaw:item=ck_4ac2f593 -->
 
 ## Ticket References
 
@@ -904,6 +905,21 @@ changes:
   - field: checklist.ck_b289f50f.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_03114aba
+kind: update
+occurred_at: 2026-12-23T03:27:44.745Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_4ac2f593.added
+    to: "7.2 #221 Optional: built-from is written after a successful build but never cleared before one starts, so a rebuild that fails at the DMG step leaves an old built-from beside a new .app, and the refusal's 'check out <old sha>' advice would notarize the new app with the old DMG and --target; rmSync it before the build step (release-macos.mjs:260-266)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
