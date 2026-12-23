@@ -10,7 +10,7 @@ labels:
 type: chore
 estimate: "3"
 created_at: 2026-09-23T06:38:58.743Z
-updated_at: 2026-12-23T04:42:52.989Z
+updated_at: 2026-12-23T05:09:49.243Z
 ---
 
 - Right now they are very verbose
@@ -19,7 +19,7 @@ updated_at: 2026-12-23T04:42:52.989Z
 
 **Scope:** the format on all three places a release is read — longclaw.io/changelog, the GitHub release body, and the app's *Settings → Updates* pane. Today each gets it differently: the site has a second, hand-written bullet list; the GitHub release is `docs/release-notes/vX.md` pasted whole, frontmatter and repository-relative links included; and the pane shows that whole prose file above the Update button.
 
-The review of [`docs/ux/prototypes/LC-271h-Changelog-Format.html`](../../../docs/ux/prototypes/LC-271h-Changelog-Format.html) settled on 2026-12-21, and a grilling session on 2026-12-22 revised it. The decisions and the copy deck below are what ships; the spec, `docs/specs/LC-271h-changelog-format.md`, is recorded as a reference and carries the detail. The prototype was brought in line with the revision and stays in the tree until the closing checklist item deletes it.
+The review of the prototype, `docs/ux/prototypes/LC-271h-Changelog-Format.html`, settled on 2026-12-21, and a grilling session on 2026-12-22 revised it. The decisions and the copy deck below are what ships; the spec, `docs/specs/LC-271h-changelog-format.md`, is recorded as a reference and carries the detail. The prototype was brought in line with the revision, and the closing checklist item deleted it; it is in the history at `9b1dc19`.
 
 ## Review decisions
 
@@ -161,7 +161,7 @@ Settled 2026-12-21, with rows added or changed on 2026-12-22 marked so. Every us
 - [x] 5.1 Compact manifest notes: summary, categories under it, leads only except Before you update (lead and sentence), the latest release only, no limitations, no references; update-manifest self-test refuses notes not in the grouped shape <!-- longclaw:item=ck_31575a4f -->
 - [x] 5.2 The pane (spec D10): the primary action of every state on the title row, status text under the title; the notes a scrolling role=region tab stop that grows to the space left and no further; the card fits its content; categories in the ordinary label colour; Full release notes opens the browser, no ↗; drop the star-count line, shorten the automatic-check note; strings in updates.ts; tests, keyboard-focus-map and a11y:audit <!-- longclaw:item=ck_652bca8c -->
 - [x] 5.3 Check that 0.4.0's pane, which renders the next release's notes, still reads them well <!-- longclaw:item=ck_c24c4e43 -->
-- [ ] 6. Close: delete docs/ux/prototypes/LC-271h-Changelog-Format.html, move its README entry into the past-prototypes paragraph naming the commit that added it, run the gate, and mark the ticket done (blocked by: 3, 4, 5) <!-- longclaw:item=ck_516ce80f -->
+- [x] 6. Close: delete docs/ux/prototypes/LC-271h-Changelog-Format.html, move its README entry into the past-prototypes paragraph naming the commit that added it, run the gate, and mark the ticket done (blocked by: 3, 4, 5) <!-- longclaw:item=ck_516ce80f -->
 - [ ] 7.1 #219 Nit: the fraction parts of the float and sexagesimal frontmatter patterns don't allow _, so a bare 1.5_0 or 1:20.5_0 is read as text where a YAML 1.1 loader reads a number (release-notes.mjs:118-120) <!-- longclaw:item=ck_7ac42e73 -->
 - [ ] 7.2 #221 Optional: built-from is written after a successful build but never cleared before one starts, so a rebuild that fails at the DMG step leaves an old built-from beside a new .app, and the refusal's 'check out <old sha>' advice would notarize the new app with the old DMG and --target; rmSync it before the build step (release-macos.mjs:260-266) <!-- longclaw:item=ck_4ac2f593 -->
 
@@ -1017,4 +1017,23 @@ changes:
   - field: description
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_91cb1077
+kind: update
+occurred_at: 2026-12-23T05:09:49.243Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_516ce80f.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Step 6: deleted docs/ux/prototypes/LC-271h-Changelog-Format.html (in the history at 9b1dc19), moved its README entry into the past-prototypes paragraph, and repointed the spec and this description at the history. Gate green. Status left as is: 7.1 and 7.2 are still open, so closing is the user's call.
 <!-- /longclaw:event -->

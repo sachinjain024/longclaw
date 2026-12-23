@@ -284,8 +284,8 @@ Per release, in order: the version anchor and date, the title, the summary,
 one labelled list per category (`release__group`, labels in the ordinary faint
 mono, Security included), the reference after each body (`release__ref`), the
 limitations block as a list with a link to `/docs/known-limitations`, then the
-requirements line and *Release on GitHub* (`site.github`). The proposed CSS is
-in the prototype's `<style id="proposed-site">`.
+requirements line and *Release on GitHub* (`site.github`). The proposed CSS was
+in the prototype's `<style id="proposed-site">`, now in the history (see below).
 
 The RSS item carries the summary and the grouped changes as text.
 
@@ -397,10 +397,11 @@ the module's public functions, never its regexes.
 
 ## Further Notes
 
-- The prototype is `docs/ux/prototypes/LC-271h-Changelog-Format.html`. Its
+- The prototype was `docs/ux/prototypes/LC-271h-Changelog-Format.html`. Its
   proposed CSS (`<style id="proposed">` for the app,
-  `<style id="proposed-site">` for the website) is the starting point for
-  D7 and D10. It is deleted when the ticket closes.
+  `<style id="proposed-site">` for the website) was the starting point for
+  D7 and D10. It was deleted at checklist step 6 (PR #223) and is in the
+  history at `9b1dc19`.
 - The decisions here extend the review recorded in the ticket on 2026-12-21,
   following a grilling session on 2026-12-22 that changed references (ticket
   only; zero or one; pinned to the tag), limitations (per release, plus a
