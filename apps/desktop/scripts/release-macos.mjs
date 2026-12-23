@@ -79,6 +79,11 @@
  * rehearse signing ahead of the release, flip `status` on the release branch
  * first — that is the release PR's own change.
  *
+ * It also needs a clean working tree, committed: the printed `gh release
+ * create --target` names a commit, so the build has to be that commit and
+ * nothing beside it. A build records its commit in `bundle/built-from`, and a
+ * --no-build run refuses when the checkout has moved off it.
+ *
  * Afterwards: `npm run release:binary-audit`, which fails on every state this
  * script exists to leave behind.
  */
@@ -115,6 +120,8 @@ const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BUNDLE_DIR = join(appRoot, "src-tauri/target/release/bundle");
 const APP_BUNDLE = join(BUNDLE_DIR, "macos/LongClaw.app");
 const DMG_DIR = join(BUNDLE_DIR, "dmg");
+/** The commit the bundle was built from, written by a build and read by --no-build. */
+const BUILT_FROM = join(BUNDLE_DIR, "built-from");
 const NOTES_DIR = join(appRoot, "../../docs/release-notes");
 const TICKETS_DIR = join(appRoot, "../../.longclaw/tickets");
 
@@ -185,6 +192,21 @@ if (head.status !== 0)
   die("could not read the commit being released (git rev-parse HEAD)");
 const releaseCommit = head.stdout.trim();
 
+/* An uncommitted change — the notes' flip itself, most likely — would be in
+   the signed bundle and not in the tagged tree. Refused before the build,
+   where it costs nothing. */
+const dirty = spawnSync("git", ["status", "--porcelain"], {
+  cwd: appRoot,
+  encoding: "utf8",
+});
+if (dirty.status !== 0 || dirty.stdout.trim() !== "") {
+  die(
+    `the working tree is not clean, so the build would not be the commit --target tags:\n  ${
+      dirty.stdout.trimEnd().split("\n").join("\n  ") || "git status failed"
+    }\n  Commit (and push) the release branch, then run this again.`,
+  );
+}
+
 /* The GitHub body is generated now, before twenty minutes of build and a trip
    through Apple's queue, because a draft must stop the release and a file that
    cannot be rendered is better found here than at the last step. */
@@ -241,8 +263,22 @@ if (rebuild) {
     cwd: appRoot,
     env: { ...process.env, APPLE_SIGNING_IDENTITY: identity },
   });
+  writeFileSync(BUILT_FROM, `${releaseCommit}\n`);
 } else if (!existsSync(APP_BUNDLE)) {
   die(`--no-build, but there is no bundle at ${APP_BUNDLE} to notarize`);
+} else {
+  /* A rerun notarizes what an earlier run built, so --target must name that
+     run's commit, and HEAD must still be it. */
+  const builtFrom = existsSync(BUILT_FROM)
+    ? readFileSync(BUILT_FROM, "utf8").trim()
+    : null;
+  if (builtFrom !== releaseCommit) {
+    die(
+      builtFrom
+        ? `--no-build, but the bundle was built from ${builtFrom} and the checkout is at ${releaseCommit}.\n  Check out ${builtFrom}, or rebuild.`
+        : `--no-build, but ${BUILT_FROM} does not say which commit the bundle was built from,\n  so --target could not name it. Rebuild with this script.`,
+    );
+  }
 }
 
 const dmgs = readdirSync(DMG_DIR).filter((name) => name.endsWith(".dmg"));

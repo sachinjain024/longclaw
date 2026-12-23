@@ -111,7 +111,8 @@ no `gh release create` step. What must wait for the artefact is the release
 PR's **merge**, which is what puts the release on the site — not the flip. In
 order:
 
-1. On the release branch, flip `status` to `published`, commit, and push.
+1. On the release branch, flip `status` to `published`, commit, and push. The
+   script refuses a working tree with anything uncommitted.
 2. Run `npm run release:macos` from that branch's pushed head, and publish the
    GitHub release with the `gh release create` it prints. It passes `--target`
    with the commit that was built, so the tag lands on the release branch and

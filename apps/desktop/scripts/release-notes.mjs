@@ -1156,6 +1156,19 @@ if (process.argv.includes("--self-test")) {
         releaseScript,
       ),
   );
+  const cleanAt = releaseScript.indexOf(
+    'spawnSync("git", ["status", "--porcelain"]',
+  );
+  expect(
+    "release-macos refuses a dirty tree before it builds, and --no-build holds the built commit",
+    cleanAt !== -1 &&
+      cleanAt < releaseScript.indexOf('step("Building and signing"') &&
+      /dirty\.stdout\.trim\(\) !== ""\) \{\s*die\(/.test(releaseScript) &&
+      releaseScript.includes(
+        "writeFileSync(BUILT_FROM, `${releaseCommit}\\n`)",
+      ) &&
+      /if \(builtFrom !== releaseCommit\) \{\s*die\(/.test(releaseScript),
+  );
   expect(
     "release-macos names the generated body in --notes-file, not the source file, and tags the commit it built with --target",
     releaseScript.includes("--notes-file ${shellWord(githubBodyPath)}") &&
