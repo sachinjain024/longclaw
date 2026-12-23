@@ -111,9 +111,11 @@ no `gh release create` step. What must wait for the artefact is the release
 PR's **merge**, which is what puts the release on the site — not the flip. In
 order:
 
-1. On the release branch, flip `status` to `published`.
-2. Run `npm run release:macos` from that branch, and publish the GitHub release
-   with the `gh release create` it prints.
+1. On the release branch, flip `status` to `published`, commit, and push.
+2. Run `npm run release:macos` from that branch's pushed head, and publish the
+   GitHub release with the `gh release create` it prints. It passes `--target`
+   with the commit that was built, so the tag lands on the release branch and
+   not on the head of `main`, which does not have the release's commits yet.
 3. In the same release PR, put the `.dmg` in `apps/website/public/downloads/`
    and move `SITE.download`.
 4. Before the release PR merges, check that the GitHub release is published

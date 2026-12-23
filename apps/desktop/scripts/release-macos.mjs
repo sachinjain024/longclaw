@@ -172,6 +172,19 @@ const version = JSON.parse(
   readFileSync(join(appRoot, "src-tauri/tauri.conf.json"), "utf8"),
 ).version;
 
+/* The commit being released. The printed `gh release create` names it with
+   --target, because without one GitHub makes a missing tag on the head of
+   main, which does not yet hold the release branch's commits — the version
+   bump and the notes' flip to published. v0.4.0's tag is a release-branch
+   commit that never reached main, so this is the ordinary case. */
+const head = spawnSync("git", ["rev-parse", "HEAD"], {
+  cwd: appRoot,
+  encoding: "utf8",
+});
+if (head.status !== 0)
+  die("could not read the commit being released (git rev-parse HEAD)");
+const releaseCommit = head.stdout.trim();
+
 /* The GitHub body is generated now, before twenty minutes of build and a trip
    through Apple's queue, because a draft must stop the release and a file that
    cannot be rendered is better found here than at the last step. */
@@ -495,8 +508,11 @@ if (updateArtefacts.length > 0) {
      (ADR 0014, D4). `latest.json` must be among them: the app reads it from the
      release's stable `latest/download` URL. */
   console.log(
-    `\nThen publish them all as assets of one release, which is what refreshes the manifest:\n` +
+    `\nThen push the release branch, so GitHub has ${releaseCommit.slice(0, 7)}, and publish them all as\n` +
+      `assets of one release, which is what refreshes the manifest. --target tags the commit\n` +
+      `that was built, not the head of main:\n` +
       `  gh release create v${version} \\\n` +
+      `    --target ${shellWord(releaseCommit)} \\\n` +
       `    ${shellWord(dmg)} \\\n` +
       updateArtefacts.map((path) => `    ${shellWord(path)} \\\n`).join("") +
       `    --notes-file ${shellWord(githubBodyPath)}\n\n` +

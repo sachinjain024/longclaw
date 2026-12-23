@@ -1157,8 +1157,9 @@ if (process.argv.includes("--self-test")) {
       ),
   );
   expect(
-    "release-macos names the generated body in --notes-file, not the source file",
+    "release-macos names the generated body in --notes-file, not the source file, and tags the commit it built with --target",
     releaseScript.includes("--notes-file ${shellWord(githubBodyPath)}") &&
+      releaseScript.includes("--target ${shellWord(releaseCommit)}") &&
       !/--notes-file[^\n]*docs\/release-notes/.test(releaseScript),
   );
 
