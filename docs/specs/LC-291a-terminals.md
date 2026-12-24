@@ -452,7 +452,9 @@ checklist as a small pie.
 - **Design tokens.** The terminal gets one fixed dark palette as tokens (its
   background, ink, selection and 16 colours), the same in every theme and
   appearance, and type of its own (LC-309v). The card's properties-row
-  heights are removed from the tokens.
+  heights are removed from the tokens. Prompt icons come from a bundled
+  symbols-only font, last in the terminal's font list, so they draw with no
+  font to install.
 
 ### The host
 
@@ -911,7 +913,8 @@ library, and it is checked in a real WebKit by the gates below.
 - **`a11y:audit`.** New rows for the rail, tabs, terminal list, menus and dialogs,
   keyboard-only.
 - **`probe:header`.** The terminal header stays one row at every window width.
-- **`npm run matrix`.** The terminal palette, unchanged across theme × appearance.
+- **`npm run matrix`.** The terminal palette, unchanged across theme × appearance,
+  and the prompt icons, with their font loaded, blocked and late (LC-309v).
 - **`audit:network`.** The host adds no peer.
 
   As built in 7.2: no release has shipped a terminal host, so `probe:terminal`

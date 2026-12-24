@@ -163,6 +163,10 @@ palette's hex in the token file. The palette is one fixed dark theme, so the
 answer is the same on every axis: a palette that moved with the switch, a token
 xterm could not parse, or a renderer that fell back from WebGL all fail the run.
 
+`?icons` draws the prompt icons instead (LC-309v, `perf/promptIcons.ts`). The
+matrix opens it with the icon font loaded, blocked and late: every symbol must
+draw, and with the font blocked most must be found missing.
+
 ## The server every harness shares
 
 `perf/preview-server.mjs` is where all seven of them get one, and none of them

@@ -9,7 +9,8 @@
  *
  * `?theme=&appearance=` stamp an axis on `<html>` before the view mounts, so
  * the matrix can mount it under every theme and appearance. `&unfocused` puts
- * the view in a split whose keys go to another pane (LC-309v).
+ * the view in a split whose keys go to another pane (LC-309v). `&icons` draws
+ * the prompt icons (`promptIcons.ts`) in place of the colours.
  */
 
 import { StrictMode } from "react";
@@ -21,16 +22,20 @@ import {
   type TerminalSession,
   type TerminalSize,
 } from "../src/terminal";
+import { ICON_CARD, ICON_CELLS } from "./promptIcons";
 import "../src/styles.css";
 
 /** Columns of each colour's background block at the start of its row. */
 const BLOCK = 6;
 
-const card = TERMINAL_COLOURS.map((name, index) => {
+const axis = new URLSearchParams(location.search);
+
+const colours = TERMINAL_COLOURS.map((name, index) => {
   const base = index < 8 ? index : index - 8;
   const [fg, bg] = index < 8 ? [30 + base, 40 + base] : [90 + base, 100 + base];
   return `\x1b[${bg}m${" ".repeat(BLOCK)}\x1b[0m \x1b[${fg}m${name}\x1b[0m`;
 }).join("\r\n");
+const card = axis.has("icons") ? ICON_CARD : `${colours}\r\n$ `;
 
 const harness = {
   /** The pane's size, as the view last reported it or the snapshot set it. */
@@ -38,6 +43,7 @@ const harness = {
   inputs: [] as string[],
   block: BLOCK,
   links: [] as string[],
+  icons: ICON_CELLS,
 };
 declare global {
   interface Window {
@@ -58,7 +64,7 @@ const session: TerminalSession = {
     listener = onFrame;
     onFrame({
       event: "snapshot",
-      data: { ...harness.size, bytes: bytes(`${card}\r\n$ `) },
+      data: { ...harness.size, bytes: bytes(card) },
     });
     return () => {
       listener = undefined;
@@ -77,7 +83,6 @@ const session: TerminalSession = {
   },
 };
 
-const axis = new URLSearchParams(location.search);
 const root = document.documentElement;
 root.dataset.lcTheme = axis.get("theme") ?? root.dataset.lcTheme;
 root.dataset.theme = axis.get("appearance") ?? root.dataset.theme;

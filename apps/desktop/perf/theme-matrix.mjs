@@ -702,6 +702,175 @@ async function checkTerminal(theme, appearance, pane) {
   console.log(`${axis}: checked the ${pane && `${pane} `}terminal palette`);
 }
 
+/* ---------- the terminal's prompt icons (LC-309v 4) ----------
+ * The same view over the icon card (`perf/promptIcons.ts`), which prints every
+ * symbol Powerlevel10k and Starship are documented to print. A missing symbol
+ * draws nothing or a placeholder, so each one's cell is compared with cells
+ * holding code points no font has. The terminal draws the same on every axis,
+ * so the card is drawn once per state of the font instead:
+ *
+ *   - loaded: every symbol draws inside its row, and no wider than its cell
+ *     and the space that follows an icon in a prompt;
+ *   - blocked: the pane opens all the same, its text and its cells are to the
+ *     pixel what they were, and the symbols are missing. That last part is the
+ *     check's own inversion: a check that still passed here would be blind;
+ *   - late: the pane opens without the font and draws the symbols when it
+ *     comes. */
+
+const ICON_FONT = "**/SymbolsNerdFontMono*.woff2";
+
+/** Powerline Extra's separators reach a pixel over their edge on purpose, so
+ *  that no seam shows between two segments. */
+const isSeparator = (symbol) => /^e0[cd]/.test(symbol);
+
+/** What is drawn in each box of a screenshot: its ink, counted in pixels that
+ *  are not the background, and a key two boxes share when they look the same. */
+const BOXES = `async (args) => {
+  const image = new Image();
+  image.src = "data:image/png;base64," + args.png;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const context = canvas.getContext("2d");
+  context.drawImage(image, 0, 0);
+  return args.boxes.map((box) => {
+    const { data } = context.getImageData(...box.map(Math.round));
+    let ink = 0;
+    const seen = [];
+    for (let i = 0; i < data.length; i += 4) {
+      const off = Math.max(
+        ...args.background.map((channel, c) => Math.abs(channel - data[i + c])),
+      );
+      if (off > args.tolerance) ink += 1;
+      seen.push(data[i], data[i + 1], data[i + 2]);
+    }
+    return { ink, key: seen.join() };
+  });
+}`;
+
+/** Reads the icon card back off the screen. */
+async function readIcons(page, name) {
+  const layout = await page.evaluate(() => {
+    const view = document.querySelector(".terminal-view");
+    const { left, top, width, height } = view
+      .querySelector(".xterm-screen")
+      .getBoundingClientRect();
+    const { size, icons } = window.__longclawTerminal;
+    return { left, top, width, height, size, icons };
+  });
+  const cell = {
+    width: layout.width / layout.size.cols,
+    height: layout.height / layout.size.rows,
+  };
+  const box = (column, row, columns = 1, rows = 1) =>
+    [
+      layout.left + column * cell.width,
+      layout.top + row * cell.height,
+      columns * cell.width,
+      rows * cell.height,
+    ].map((value) => value * TERMINAL_SCALE);
+  const { icons } = layout;
+  const symbols = [...icons.missing, ...icons.drawn, ...icons.fromFont];
+  const png = await page.screenshot({
+    path: resolve(OUT, `terminal-icons-${name}.png`),
+  });
+  const [text, ...boxes] = await page.evaluate(
+    `(${BOXES})(${JSON.stringify({
+      png: png.toString("base64"),
+      background: hexRgb(TERMINAL_PALETTE.background),
+      tolerance: PIXEL_TOLERANCE,
+      boxes: [
+        box(0, icons.textRow, layout.size.cols),
+        ...symbols.map(({ column, row }) => box(column, row, 2)),
+        // The same, and the empty cells around them.
+        ...symbols.map(({ column, row }) => box(column - 1, row - 1, 3, 3)),
+      ],
+    })})`,
+  );
+  const cells = boxes.slice(0, symbols.length);
+  const placeholders = new Set(
+    cells.slice(0, icons.missing.length).map(({ key }) => key),
+  );
+  const missing = [];
+  const outside = [];
+  symbols.forEach(({ symbol }, index) => {
+    if (index < icons.missing.length) return;
+    const { ink, key } = cells[index];
+    if (ink === 0 || placeholders.has(key)) missing.push(symbol);
+    else if (!isSeparator(symbol) && boxes[symbols.length + index].ink !== ink)
+      outside.push(symbol);
+  });
+  return { cell, text, missing, outside, icons };
+}
+
+async function checkTerminalIcons() {
+  const fail = (what) => failures.push(`terminal icons — ${what}`);
+  /** Opens the card with the font's request handled by `route`. */
+  const open = async (route) => {
+    const page = await browser.newPage({
+      viewport: { width: 900, height: 600 },
+      deviceScaleFactor: TERMINAL_SCALE,
+      reducedMotion: "reduce",
+    });
+    const requests = [];
+    await page.route(ICON_FONT, (request) => {
+      requests.push(request);
+      return route(request);
+    });
+    await page.goto(`${preview.origin}/terminal.html?icons`, {
+      waitUntil: "commit",
+    });
+    await page.waitForSelector(".terminal-view[data-renderer] .xterm-screen", {
+      timeout: 5_000,
+    });
+    // xterm draws on the frame after the snapshot is parsed.
+    await page.waitForTimeout(300);
+    return { page, requests };
+  };
+  const isMissing = ({ missing, icons }) =>
+    missing.length > icons.fromFont.length / 2;
+
+  const loaded = await open((route) => route.continue());
+  const whole = await readIcons(loaded.page, "loaded");
+  await loaded.page.close();
+  if (whole.missing.length > 0) fail(`missing: ${whole.missing.join(" ")}`);
+  if (whole.outside.length > 0)
+    fail(`drawn outside its cell and the next: ${whole.outside.join(" ")}`);
+
+  const blocked = await open((route) => route.abort());
+  const without = await readIcons(blocked.page, "blocked");
+  await blocked.page.close();
+  if (blocked.requests.length === 0) fail("the font was never asked for");
+  if (!isMissing(without)) fail("the check passes with the font blocked");
+  const needed = without.icons.drawn
+    .map(({ symbol }) => symbol)
+    .filter((symbol) => without.missing.includes(symbol));
+  if (needed.length > 0)
+    fail(`xterm did not draw these itself: ${needed.join(" ")}`);
+  if (without.text.key !== whole.text.key)
+    fail("the icon font changed how ordinary text is drawn");
+  if (
+    without.cell.width !== whole.cell.width ||
+    without.cell.height !== whole.cell.height
+  )
+    fail("the icon font changed the size of a cell");
+
+  const late = await open(() => {});
+  if (!isMissing(await readIcons(late.page, "waiting")))
+    fail("the late font was not late");
+  await Promise.all(late.requests.map((request) => request.continue()));
+  await late.page.waitForTimeout(500);
+  const after = await readIcons(late.page, "late");
+  await late.page.close();
+  if (after.missing.length > 0)
+    fail(`missing after a late font: ${after.missing.join(" ")}`);
+
+  console.log(
+    `terminal: checked ${whole.icons.drawn.length + whole.icons.fromFont.length} prompt icons, with the font loaded, blocked (${without.missing.length} missing) and late`,
+  );
+}
+
 /* ---------- drive ---------- */
 
 const preview = await startPreview();
@@ -1116,6 +1285,7 @@ try {
         ["", "unfocused"].map((pane) => checkTerminal(theme, appearance, pane)),
       );
   }
+  await checkTerminalIcons();
   for (const name of TERMINAL_EXEMPT) {
     exempt.push(
       `terminal ${name} — under the floor as declared, checked as lifted text instead (design-tokens.json)`,

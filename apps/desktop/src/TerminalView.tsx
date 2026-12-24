@@ -37,6 +37,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import "./terminalFont.css";
 import { PaneMenu, type PaneActions } from "./PaneMenu";
 import { TerminalFind } from "./TerminalFind";
 import type { Point } from "./popover";
@@ -44,6 +45,7 @@ import {
   findClearing,
   framePlayer,
   linkActivator,
+  openWithFonts,
   terminalTheme,
   type TerminalSession,
 } from "./terminal";
@@ -159,7 +161,6 @@ export function TerminalView(props: {
     const priority = snapshotPriority(element);
     const tokens = tokenReader(element);
     let unmount: (() => void) | undefined;
-    let gone = false;
 
     const mount = () => {
       const term = new Terminal({
@@ -278,17 +279,18 @@ export function TerminalView(props: {
       };
     };
 
-    // xterm measures its cell once, when it opens: opened while the mono face
-    // is still loading, every cell would keep the fallback's width.
+    // xterm measures its cell once and keeps every glyph it has drawn: opened
+    // while a face is still loading, it would keep the fallback's.
     const font = `${tokens.value("type-terminal-size")} ${tokens.value("font-terminal")}`;
-    const open = () => {
-      if (!gone) unmount = mount();
-    };
-    // A face that fails to load leaves the fallback, and the pane opens anyway.
-    void document.fonts.load(font).then(open, open);
+    const cancelOpen = openWithFonts(document.fonts, font, {
+      open: () => {
+        unmount = mount();
+      },
+      redraw: () => terminal.current?.clearTextureAtlas(),
+    });
 
     return () => {
-      gone = true;
+      cancelOpen();
       priority.release?.();
       unmount?.();
       tokens.dispose();

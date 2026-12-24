@@ -225,3 +225,42 @@ export function findClearing(
     },
   };
 }
+
+/** How long a pane waits for its fonts before it opens without them. */
+export const FONT_WAIT_MS = 500;
+
+/** Powerline's branch, in the range of the bundled symbols font. */
+const ICON = "\ue0a0";
+
+/**
+ * Opens a pane once the faces in `font` are loaded: the text's, and the
+ * bundled symbols' (`terminalFont.css`). A face that fails, or that is not in
+ * within `FONT_WAIT_MS`, does not hold the pane back; one that comes later is
+ * drawn then, by `redraw`. Returns the function that cancels it.
+ *
+ * The icon is asked for by name because the browser loads a face only for text
+ * in its range, and by default that text is a space.
+ */
+export function openWithFonts(
+  fonts: Pick<FontFaceSet, "load">,
+  font: string,
+  pane: { open(): void; redraw(): void },
+): () => void {
+  let state: "waiting" | "open" | "gone" = "waiting";
+  const open = () => {
+    state = "open";
+    pane.open();
+  };
+  const timer = setTimeout(open, FONT_WAIT_MS);
+  void Promise.allSettled([fonts.load(font), fonts.load(font, ICON)]).then(
+    () => {
+      clearTimeout(timer);
+      if (state === "waiting") open();
+      else if (state === "open") pane.redraw();
+    },
+  );
+  return () => {
+    clearTimeout(timer);
+    state = "gone";
+  };
+}
