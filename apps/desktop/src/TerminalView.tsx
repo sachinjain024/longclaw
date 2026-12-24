@@ -53,6 +53,9 @@ import { followCursor } from "./terminalCursor";
 import {
   fenceTerminalKeys,
   isFindChord,
+  isNewLineKey,
+  isRestartKey,
+  NEW_LINE,
   TERMINAL_VIEW_CLASS,
   xtermSkipsKey,
 } from "./terminalKeys";
@@ -219,6 +222,14 @@ export function TerminalView(props: {
           if (event.type === "keydown") restart.current?.();
           return false;
         }
+        if (isNewLineKey(event)) {
+          if (event.type === "keydown") {
+            // Keeps the line break out of xterm's own textarea.
+            event.preventDefault();
+            term.input(NEW_LINE);
+          }
+          return false;
+        }
         if (lost) return event.key === "Tab" ? false : !xtermSkipsKey(event);
         return !xtermSkipsKey(event);
       });
@@ -363,18 +374,6 @@ export function TerminalView(props: {
         />
       )}
     </>
-  );
-}
-
-/** Return alone, not mid-composition: what restarts an ended shell. */
-function isRestartKey(event: KeyboardEvent): boolean {
-  return (
-    event.key === "Enter" &&
-    !event.isComposing &&
-    !event.metaKey &&
-    !event.ctrlKey &&
-    !event.altKey &&
-    !event.shiftKey
   );
 }
 

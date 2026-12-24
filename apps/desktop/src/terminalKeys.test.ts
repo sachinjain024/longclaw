@@ -7,7 +7,10 @@ import {
   insideTerminal,
   isCloseChord,
   isFindChord,
+  isNewLineKey,
   isQuitAndStopChord,
+  isRestartKey,
+  NEW_LINE,
   paneChord,
   splitChord,
   xtermSkipsKey,
@@ -204,5 +207,41 @@ describe("the split chords (LC-291a 5.1)", () => {
     expect(paneChord(cmd("ArrowLeft"))).toBeUndefined();
     expect(paneChord(key("ArrowLeft", { altKey: true }))).toBeUndefined();
     expect(xtermSkipsKey(cmd("ArrowUp", { altKey: true }))).toBe(true);
+  });
+});
+
+describe("Return and ⇧Return (LC-309v 5)", () => {
+  const enter = (more: Partial<KeyPress> = {}) => key("Enter", more);
+
+  it("adds a line on ⇧Return, with the bytes of ⌥Return", () => {
+    expect(isNewLineKey(enter({ shiftKey: true }))).toBe(true);
+    expect(isNewLineKey(enter({ shiftKey: true, code: "NumpadEnter" }))).toBe(
+      true,
+    );
+    expect(NEW_LINE).toBe("\x1b\r");
+  });
+
+  it("leaves plain Return, and ⇧Return with ⌘, ⌃ or ⌥, to xterm", () => {
+    expect(isNewLineKey(enter())).toBe(false);
+    for (const held of ["metaKey", "ctrlKey", "altKey"] as const) {
+      const press = enter({ shiftKey: true, [held]: true });
+      expect(isNewLineKey(press), held).toBe(false);
+    }
+    expect(isNewLineKey(key("a", { shiftKey: true }))).toBe(false);
+  });
+
+  it("restarts an ended shell on Return alone", () => {
+    expect(isRestartKey(enter())).toBe(true);
+    expect(isRestartKey(enter({ code: "NumpadEnter" }))).toBe(true);
+    for (const held of ["shiftKey", "metaKey", "ctrlKey", "altKey"] as const) {
+      expect(isRestartKey(enter({ [held]: true })), held).toBe(false);
+    }
+  });
+
+  it("does neither while an input method is composing", () => {
+    for (const composing of [{ isComposing: true }, { keyCode: 229 }]) {
+      expect(isRestartKey(enter(composing))).toBe(false);
+      expect(isNewLineKey(enter({ shiftKey: true, ...composing }))).toBe(false);
+    }
   });
 });

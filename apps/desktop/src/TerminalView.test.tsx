@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 /**
- * Where the keys go while a pane waits for its fonts (LC-309v 4). What xterm
- * draws is `npm run matrix`'s, in a real WebKit; this needs only its textarea.
+ * Where the keys go while a pane waits for its fonts (LC-309v 4), and what
+ * Return and ⇧Return send (LC-309v 5). What xterm draws is `npm run matrix`'s,
+ * in a real WebKit; this needs only its textarea.
  */
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { TerminalSession } from "./terminal";
+import type { TerminalFrame, TerminalSession } from "./terminal";
 import { TerminalView } from "./TerminalView";
 
 vi.mock("@xterm/addon-webgl", () => ({
@@ -86,4 +87,57 @@ it("leaves focus alone when it stopped being the active pane while waiting", asy
   await loadFonts();
   expect(document.querySelector(".xterm-helper-textarea")).not.toBeNull();
   expect(shellHasFocus()).toBe(false);
+});
+
+/** Opens a pane whose input is recorded; `press` is one whole key press. */
+async function typing(onRestart?: () => void) {
+  const sent: string[] = [];
+  let play: (frame: TerminalFrame) => void = () => {};
+  render(
+    <TerminalView
+      session={{
+        ...session,
+        attach: (onFrame) => {
+          play = onFrame;
+          return () => {};
+        },
+        input: (bytes) => sent.push(new TextDecoder().decode(bytes)),
+      }}
+      name="Terminal 1"
+      active
+      onOpenLink={() => {}}
+      onRestart={onRestart}
+    />,
+  );
+  await loadFonts();
+  const textarea = document.querySelector(".xterm-helper-textarea")!;
+  const press = (init: KeyboardEventInit) => {
+    const key = { key: "Enter", keyCode: 13, ...init };
+    // A browser sends no keypress after a keydown that was prevented. ⇧Return
+    // gets one anyway: it must not send a second sequence either.
+    if (fireEvent.keyDown(textarea, key) || key.shiftKey) {
+      fireEvent.keyPress(textarea, { ...key, charCode: 13 });
+    }
+    fireEvent.keyUp(textarea, key);
+  };
+  return { sent, press, play: (frame: TerminalFrame) => play(frame) };
+}
+
+it("sends one sequence for each Return: ⇧ adds a line, plain submits", async () => {
+  const { sent, press } = await typing();
+  press({ shiftKey: true });
+  expect(sent).toEqual(["\x1b\r"]);
+  press({});
+  expect(sent).toEqual(["\x1b\r", "\r"]);
+});
+
+it("restarts an ended shell on Return and not on ⇧Return", async () => {
+  const restart = vi.fn();
+  const { sent, press, play } = await typing(restart);
+  play({ event: "exit", data: { code: 0, signal: null } });
+  press({ shiftKey: true });
+  expect(restart).not.toHaveBeenCalled();
+  press({});
+  expect(restart).toHaveBeenCalledTimes(1);
+  expect(sent).toEqual([]);
 });

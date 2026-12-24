@@ -801,6 +801,8 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
     ⇧⌘[ / ⇧⌘], ⌃Tab / ⌃⇧Tab, ⌘Q, ⌥⌘Q, ⌘C / ⌘V / ⌘A, ⌘+ / ⌘− / ⌘0,
     ⌥⌘ + arrows and ⌘F. Every other key goes to the shell.
   - The Ctrl-as-⌘ rule is off inside a terminal.
+  - ⇧Return sends Esc+Return, so it adds a line in an agent's prompt instead of
+    submitting (LC-309v). An ended shell restarts only on plain Return.
   - _Close Window_ loses ⌘W and gets no shortcut. The menu item and the red
     traffic-light button stay, and both quit the app.
 - **The terminal row's menu** opens on right-click, ⇧F10 or the context-menu key:
