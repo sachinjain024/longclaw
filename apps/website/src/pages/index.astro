@@ -60,11 +60,23 @@ const claims = [
       </p>
 
       <div class="cta-row">
-        <Button href={SITE.download} size="lg">
+        <Button
+          href={SITE.download}
+          size="lg"
+          data-umami-event="Download clicked"
+          data-umami-event-location="hero"
+        >
           <Icon name="apple" size={16} />
           Download for Mac
         </Button>
-        <Button href={SITE.repo} size="lg" variant="secondary" external>
+        <Button
+          href={SITE.repo}
+          size="lg"
+          variant="secondary"
+          external
+          data-umami-event="View on GitHub clicked"
+          data-umami-event-location="hero"
+        >
           <Icon name="github" size={16} />
           View on GitHub
         </Button>
@@ -135,11 +147,23 @@ const claims = [
         </h2>
 
         <div class="cta-row">
-          <Button href={SITE.download} size="lg">
+          <Button
+            href={SITE.download}
+            size="lg"
+            data-umami-event="Download clicked"
+            data-umami-event-location="closing"
+          >
             <Icon name="apple" size={16} />
             Download for Mac
           </Button>
-          <Button href={SITE.repo} size="lg" variant="secondary" external>
+          <Button
+            href={SITE.repo}
+            size="lg"
+            variant="secondary"
+            external
+            data-umami-event="View on GitHub clicked"
+            data-umami-event-location="closing"
+          >
             <Icon name="github" size={16} />
             View on GitHub
           </Button>

@@ -58,10 +58,22 @@ function isCurrent(href: string): boolean {
       )
     }
 
-    <a class="icon-link" href={SITE.repo} rel="noopener" aria-label="LongClaw on GitHub">
+    <a
+      class="icon-link"
+      href={SITE.repo}
+      rel="noopener"
+      aria-label="LongClaw on GitHub"
+      data-umami-event="View on GitHub clicked"
+      data-umami-event-location="header"
+    >
       <Icon name="github" size={18} />
     </a>
     <ThemeToggle />
-    <Button href={SITE.download} size="sm">Download for Mac</Button>
+    <Button
+      href={SITE.download}
+      size="sm"
+      data-umami-event="Download clicked"
+      data-umami-event-location="header">Download for Mac</Button
+    >
   </div>
 </header>

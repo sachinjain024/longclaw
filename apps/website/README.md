@@ -89,6 +89,11 @@ headline.
 website; the app carries none of it, so `No telemetry` on the home page is still
 a statement about the app.
 
+Clicks are counted by attribute, not by script: `data-umami-event` names the
+event and `data-umami-event-location` says which button it was. The events are
+`Download clicked`, `View on GitHub clicked` and `Contact email clicked`. Give a
+new Download or GitHub button the same names, or its clicks go uncounted.
+
 **Honesty constraints.** Nothing on the site may promise what the release behind
 `SITE.download` does not do: no sync, teams, accounts or billing, no Windows,
 Linux or Intel build, no custom themes, no hard deletion. Terminals left that
