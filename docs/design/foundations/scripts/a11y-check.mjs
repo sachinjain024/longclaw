@@ -132,7 +132,7 @@ const pct = (app, key) => parseFloat(tokens.mix[app][key]) / 100;
 
 /* ---------- checks ---------- */
 
-const results = { text: [], nonText: [], cvd: [] };
+const results = { text: [], terminal: [], nonText: [], cvd: [] };
 let failures = 0;
 
 const check = (bucket, scope, fg, bg, label, min) => {
@@ -189,14 +189,17 @@ for (const app of APPEARANCES) {
 }
 
 /* The terminal palette (LC-291a): one fixed dark theme, so it is checked
-   once, outside the themes. `exempt` is `black`: a block colour, not an ink. */
+   once, outside the themes. The ink takes the text gate; the ANSI colours take
+   `min-contrast` (LC-309v), the floor xterm.js lifts dim text to as it draws.
+   `exempt` sits under that floor as declared, and the matrix checks the lift. */
 {
   const { background, foreground, exempt, colours } = tokens.color.terminal;
+  const floor = tokens.color.terminal["min-contrast"];
   const scope = "terminal";
   check("text", scope, foreground, background, "terminal ink on its background", 4.5);
   for (const [name, value] of Object.entries(colours)) {
     if (exempt.includes(name)) continue;
-    check("text", scope, value, background, `terminal ${name} on its background`, 4.5);
+    check("terminal", scope, value, background, `terminal ${name} on its background`, floor);
   }
 }
 
@@ -247,7 +250,7 @@ for (const theme of THEMES) {
 const fmt = (n) => n.toFixed(2);
 const failWord = (p) => (p ? "pass" : "**FAIL**");
 
-for (const row of [...results.text, ...results.nonText]) {
+for (const row of [...results.text, ...results.terminal, ...results.nonText]) {
   if (!row.pass)
     console.error(`FAIL  [${row.scope}] ${row.label}: ${row.fg} on ${row.bg} = ${fmt(row.ratio)} (needs ${row.min})`);
 }
@@ -257,7 +260,7 @@ for (const row of results.cvd) {
 }
 
 console.log(
-  `\n${results.text.length + results.nonText.length} contrast pairs, ${results.cvd.length} CVD pairs — ${
+  `\n${results.text.length + results.terminal.length + results.nonText.length} contrast pairs, ${results.cvd.length} CVD pairs — ${
     failures === 0 ? "all pass" : failures + " failure(s)"
   }`
 );
@@ -270,7 +273,8 @@ if (process.argv.includes("--write")) {
   lines.push("");
   lines.push("## Method");
   lines.push("");
-  lines.push("- **Text contrast** — WCAG 2.1 AA for normal text (≥ 4.5:1). LongClaw's UI type runs 10.5–17 px, all below the AA large-text threshold, so 4.5:1 is applied everywhere text appears.");
+  lines.push("- **Text contrast** — WCAG 2.1 AA for normal text (≥ 4.5:1). LongClaw's UI type runs 10.5–17 px, all below the AA large-text threshold, so 4.5:1 is applied everywhere text appears, except the terminal's ANSI colours.");
+  lines.push(`- **Terminal ANSI colours** — ≥ ${tokens.color.terminal["min-contrast"]}:1, the palette's \`min-contrast\` token, which is below AA for text of this size. xterm.js lifts text to the same floor as it draws, so ${tokens.color.terminal.exempt.map((name) => `\`${name}\``).join(" and ")}, declared under it, are not listed; \`npm run matrix\` checks them as drawn. The terminal's default ink is held to 4.5:1 with the rest of the text.`);
   lines.push("- **Non-text contrast** — WCAG 2.1 AA for UI components and graphical objects (≥ 3:1): status and priority glyphs, accent fills, check marks, focus indication.");
   lines.push("- **Soft/tint surfaces** are computed with the same `color-mix(in oklab, …)` math the shipped CSS uses, so tested values are shipped values.");
   lines.push("- **Color-vision deficiency** — accents simulated with Machado, Oliveira & Fernandes (2009) matrices at severity 1.0 (protanopia, deuteranopia, tritanopia), compared as CIE76 ΔE and lightness delta ΔL.");
@@ -281,6 +285,13 @@ if (process.argv.includes("--write")) {
   lines.push("| Scope | Pair | Colors | Ratio | Result |");
   lines.push("|---|---|---|---:|---|");
   for (const r of results.text)
+    lines.push(`| ${r.scope} | ${r.label} | \`${r.fg}\` on \`${r.bg}\` | ${fmt(r.ratio)} | ${failWord(r.pass)} |`);
+  lines.push("");
+  lines.push(`## Terminal ANSI colours (≥ ${tokens.color.terminal["min-contrast"]}:1, not AA)`);
+  lines.push("");
+  lines.push("| Scope | Pair | Colors | Ratio | Result |");
+  lines.push("|---|---|---|---:|---|");
+  for (const r of results.terminal)
     lines.push(`| ${r.scope} | ${r.label} | \`${r.fg}\` on \`${r.bg}\` | ${fmt(r.ratio)} | ${failWord(r.pass)} |`);
   lines.push("");
   lines.push("## Non-text contrast (AA ≥ 3:1)");

@@ -87,6 +87,7 @@ for (const [k, v] of Object.entries({
   background: t.color.terminal.background,
   foreground: t.color.terminal.foreground,
   selection: t.color.terminal.selection,
+  "selection-foreground": t.color.terminal["selection-foreground"],
   ...t.color.terminal.colours,
 })) {
   if (typeof v !== "string" || v === "") missing.push(`color.terminal.${k}`);
@@ -95,6 +96,10 @@ if (missing.length > 0) {
   throw new Error(
     `design-tokens.json is missing theme values:\n  ${missing.join("\n  ")}`,
   );
+}
+
+if (typeof t.color.terminal["min-contrast"] !== "number") {
+  throw new Error("design-tokens.json: color.terminal.min-contrast is missing");
 }
 
 const P = "--lc-";
@@ -110,6 +115,8 @@ for (const [k, v] of Object.entries(t.type)) {
   staticLines.push(line(`type-${k}-font`, `var(${P}font-${v.font})`));
   staticLines.push(line(`type-${k}-size`, px(v.size)));
   staticLines.push(line(`type-${k}-weight`, v.weight));
+  if (v.weightBold)
+    staticLines.push(line(`type-${k}-weight-bold`, v.weightBold));
   staticLines.push(line(`type-${k}-leading`, v.lineHeight));
   staticLines.push(line(`type-${k}-tracking`, v.tracking));
 }
@@ -133,10 +140,16 @@ for (const [k, v] of Object.entries(t.z)) {
 }
 
 /* ---------- the terminal palette (LC-291a) ----------
- * One fixed dark theme: the background, the ink, the selection and the
- * sixteen ANSI colours in xterm's order, the same in every theme and
- * appearance, so they are static. */
-for (const k of ["background", "foreground", "selection"]) {
+ * One fixed dark theme: the background, the ink, the selection, the contrast
+ * floor its text is lifted to (LC-309v) and the sixteen ANSI colours in
+ * xterm's order, the same in every theme and appearance, so they are static. */
+for (const k of [
+  "background",
+  "foreground",
+  "selection",
+  "selection-foreground",
+  "min-contrast",
+]) {
   staticLines.push(line(`terminal-${k}`, t.color.terminal[k]));
 }
 for (const [k, v] of Object.entries(t.color.terminal.colours)) {

@@ -47,6 +47,7 @@ import {
   terminalTheme,
   type TerminalSession,
 } from "./terminal";
+import { followCursor } from "./terminalCursor";
 import {
   fenceTerminalKeys,
   isFindChord,
@@ -163,15 +164,26 @@ export function TerminalView(props: {
     const mount = () => {
       const term = new Terminal({
         allowProposedApi: true, // the Unicode 11 width tables
-        fontFamily: tokens.value("font-mono"),
-        fontSize: parseFloat(tokens.value("type-code-size")),
-        lineHeight: parseFloat(tokens.value("type-code-leading")),
+        // The terminal's own type, not the app's code type (LC-309v).
+        fontFamily: tokens.value("font-terminal"),
+        fontSize: parseFloat(tokens.value("type-terminal-size")),
+        fontWeight: parseFloat(tokens.value("type-terminal-weight")),
+        fontWeightBold: parseFloat(tokens.value("type-terminal-weight-bold")),
+        lineHeight: parseFloat(tokens.value("type-terminal-leading")),
+        // With focus, the cursor is `followCursor`'s.
+        cursorInactiveStyle: "outline",
+        // Lifts dim text, bright black above all, to a readable ink.
+        minimumContrastRatio: parseFloat(tokens.value("terminal-min-contrast")),
         // Spec § Terminals: 10,000 lines per pane in the app.
         scrollback: 10_000,
         // ⌥+key types the macOS character. "Option sends Esc+" can come later.
         macOptionIsMeta: false,
         theme: terminalTheme(tokens.colour),
       });
+      const unfollowCursor = followCursor(
+        term,
+        window.matchMedia("(prefers-reduced-motion: reduce)"),
+      );
       const fitAddon = new FitAddon();
       const searchAddon = new SearchAddon();
       term.loadAddon(fitAddon);
@@ -209,6 +221,10 @@ export function TerminalView(props: {
       });
       term.open(element);
       element.dataset.renderer = loadWebgl(term, element) ? "webgl" : "dom";
+      // xterm draws no cursor until a terminal has had focus, so the other
+      // panes of a restored split had none. Leaving the alternate screen, which
+      // a new terminal is not on, changes nothing but that.
+      term.write("\x1b[?1047l");
       terminal.current = term;
       search.current = searchAddon;
 
@@ -251,6 +267,7 @@ export function TerminalView(props: {
 
       return () => {
         resizing.disconnect();
+        unfollowCursor();
         detach();
         typed.dispose();
         binary.dispose();
@@ -263,7 +280,7 @@ export function TerminalView(props: {
 
     // xterm measures its cell once, when it opens: opened while the mono face
     // is still loading, every cell would keep the fallback's width.
-    const font = `${tokens.value("type-code-size")} ${tokens.value("font-mono")}`;
+    const font = `${tokens.value("type-terminal-size")} ${tokens.value("font-terminal")}`;
     const open = () => {
       if (!gone) unmount = mount();
     };

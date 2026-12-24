@@ -203,6 +203,7 @@ describe("the terminal theme (LC-291a)", () => {
     expect(theme.cursor).toBe("<terminal-foreground>");
     expect(theme.cursorAccent).toBe("<terminal-background>");
     expect(theme.selectionBackground).toBe("<terminal-selection>");
+    expect(theme.selectionForeground).toBe("<terminal-selection-foreground>");
   });
 
   it("names the palette the tokens declare, in xterm's order", () => {

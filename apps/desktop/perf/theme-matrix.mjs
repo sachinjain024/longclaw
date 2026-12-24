@@ -527,9 +527,10 @@ const SAMPLER = `(() => {
  *
  * The block is what is read, not the name beside it: a glyph's pixels are
  * antialiased into the background, while a block is the palette entry solid.
- * Both are the same entry (`\e[31m` and `\e[41m` are colour 1), and xterm
- * leaves an ink as given at its default `minimumContrastRatio` of 1, so the
- * block's colour is the ink's, and its AA on the background is the ink's. */
+ * Both are the same entry (`\e[31m` and `\e[41m` are colour 1). The ink may
+ * not be: xterm lifts text to the palette's `min-contrast` (LC-309v), so the
+ * name is read too, by its most contrasting pixel, and that is what shows the
+ * lift reached the two colours declared under the floor. */
 
 const TERMINAL_PALETTE = JSON.parse(
   readFileSync(resolve(here, "../src/tokens/design-tokens.json"), "utf8"),
@@ -538,7 +539,12 @@ const TERMINAL_PALETTE = JSON.parse(
 const TERMINAL_COLOURS = Object.keys(TERMINAL_PALETTE.colours);
 /** WebGL blends at the edges; a cell's middle is within a step or two. */
 const PIXEL_TOLERANCE = 3;
-/** Block colours for reverse video, not inks: the tokens exempt them from AA. */
+/** What xterm lifts text to. */
+const TERMINAL_FLOOR = TERMINAL_PALETTE["min-contrast"];
+/** Drawn at 2x a stroke holds its own colour, give or take a rounding step. */
+const INK_FLOOR = TERMINAL_FLOOR - 0.05;
+const TERMINAL_SCALE = 2;
+/** Declared under the floor, and lifted when drawn as text. */
 const TERMINAL_EXEMPT = new Set(TERMINAL_PALETTE.exempt);
 const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -558,11 +564,13 @@ const PIXELS = `async (args) => {
   });
 }`;
 
-async function checkTerminal(theme, appearance) {
+/** `pane` is "" for a terminal alone, "unfocused" for one the keys are not in. */
+async function checkTerminal(theme, appearance, pane) {
   const axis = `${theme}-${appearance}`;
-  const label = (what) => `${axis} terminal — ${what}`;
+  const label = (what) => `${axis} ${pane && `${pane} `}terminal — ${what}`;
   const page = await browser.newPage({
     viewport: { width: 900, height: 600 },
+    deviceScaleFactor: TERMINAL_SCALE,
     reducedMotion: "reduce",
   });
   try {
@@ -570,7 +578,7 @@ async function checkTerminal(theme, appearance) {
     // reads its tokens under it: a palette that took any value from the theme
     // or the appearance draws differently somewhere.
     await page.goto(
-      `${preview.origin}/terminal.html?theme=${theme}&appearance=${appearance}`,
+      `${preview.origin}/terminal.html?theme=${theme}&appearance=${appearance}&${pane}`,
     );
     await page.waitForSelector(".terminal-view[data-renderer] .xterm-screen");
 
@@ -612,15 +620,38 @@ async function checkTerminal(theme, appearance) {
       ),
       cell(layout.size.cols - 2, 0),
     ];
+    // Every pixel of the first three letters of each colour's name.
+    const inkPoints = TERMINAL_COLOURS.map((_, row) => {
+      const [left, top] = [
+        layout.screen.left + cellWidth * (layout.block + 1),
+        layout.screen.top + cellHeight * row,
+      ];
+      const inside = [];
+      const step = 1 / TERMINAL_SCALE;
+      for (let y = 1; y < cellHeight - 1; y += step)
+        for (let x = 0; x < cellWidth * 3; x += step)
+          inside.push([left + x, top + y]);
+      return inside;
+    });
+    // The cell after the prompt on the row under the card. Nothing here has had
+    // focus, so its cursor must be an outline: ink at the edge, none inside.
+    const cursorAt = cell(2, TERMINAL_COLOURS.length);
+    const cursorPoints = [cursorAt];
+    for (let x = -0.5; x <= 0.5; x += 0.05)
+      cursorPoints.push([cursorAt[0] + x * cellWidth, cursorAt[1]]);
     const png = await page.screenshot({
-      path: resolve(OUT, `${axis}-terminal.png`),
+      path: resolve(OUT, `${axis}-terminal${pane && `-${pane}`}.png`),
     });
     const drawn = await page.evaluate(
       `(${PIXELS})(${JSON.stringify({
         png: png.toString("base64"),
-        points,
+        points: [...points, ...cursorPoints, ...inkPoints.flat()].map(
+          ([x, y]) => [x * TERMINAL_SCALE, y * TERMINAL_SCALE],
+        ),
       })})`,
     );
+    const inks = drawn.splice(points.length);
+    const [middle, ...across] = inks.splice(0, cursorPoints.length);
 
     const near = (a, b) =>
       a.every((channel, i) => Math.abs(channel - b[i]) <= PIXEL_TOLERANCE);
@@ -630,18 +661,37 @@ async function checkTerminal(theme, appearance) {
         label(`the pane is ${drawn.at(-1)}, not the background ${background}`),
       );
     }
+    const cursorInk = hexRgb(TERMINAL_PALETTE.foreground);
+    if (
+      !near(middle, background) ||
+      !across.some((pixel) => near(pixel, cursorInk))
+    ) {
+      failures.push(label("the cursor without focus is not an outline"));
+    }
     TERMINAL_COLOURS.forEach((name, row) => {
       const want = hexRgb(TERMINAL_PALETTE.colours[name]);
       const got = drawn[row];
+      const ink = Math.max(
+        ...inks
+          .splice(0, inkPoints[row].length)
+          .map((pixel) => contrast(pixel, background)),
+      );
+      if (ink < INK_FLOOR) {
+        failures.push(
+          label(
+            `${name} as text is ${ink.toFixed(2)}:1, under the ${TERMINAL_FLOOR} floor`,
+          ),
+        );
+      }
       if (!near(got, want)) {
         failures.push(label(`${name} drew ${got}, but the palette is ${want}`));
       }
       if (TERMINAL_EXEMPT.has(name)) return;
       const ratio = contrast(got, background);
-      if (ratio < AA_TEXT) {
+      if (ratio < TERMINAL_FLOOR) {
         failures.push(
           label(
-            `${name} is ${ratio.toFixed(2)}:1 on the background, under ${AA_TEXT}`,
+            `${name} is ${ratio.toFixed(2)}:1 on the background, under ${TERMINAL_FLOOR}`,
           ),
         );
       }
@@ -649,7 +699,7 @@ async function checkTerminal(theme, appearance) {
   } finally {
     await page.close();
   }
-  console.log(`${axis}: checked the terminal palette`);
+  console.log(`${axis}: checked the ${pane && `${pane} `}terminal palette`);
 }
 
 /* ---------- drive ---------- */
@@ -1062,11 +1112,13 @@ try {
 
   for (const theme of THEMES) {
     for (const appearance of APPEARANCES)
-      await checkTerminal(theme, appearance);
+      await Promise.all(
+        ["", "unfocused"].map((pane) => checkTerminal(theme, appearance, pane)),
+      );
   }
   for (const name of TERMINAL_EXEMPT) {
     exempt.push(
-      `terminal ${name} — a block colour for reverse video, not an ink (design-tokens.json)`,
+      `terminal ${name} — under the floor as declared, checked as lifted text instead (design-tokens.json)`,
     );
   }
 } finally {

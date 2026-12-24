@@ -8234,8 +8234,8 @@ html.theme-transition *::after {
   font-size: var(--lc-type-small-size);
 }
 
-/* A terminal pane (LC-291a, checklist 3.1). The pane is the tile — near-black
-   in both appearances — so it names the tile's ink rather than inheriting one
+/* A terminal pane (LC-291a, checklist 3.1). The pane is the tile — dark in
+   both appearances — so it names the tile's ink rather than inheriting one
    (tile-contrast-guard). xterm.js paints the cells itself from the
    `--lc-terminal-*` tokens (`TerminalView.tsx`); this is the frame round them,
    and the inner box is what the fit add-on measures. */
@@ -8291,14 +8291,17 @@ html.theme-transition *::after {
     );
 }
 
-/* The pane the keys go to is the bright one, as in iTerm2: the others dim,
-   since a 1px focus line alone is lost against output. */
-.terminal-splits[data-split] .terminal-cell:not([data-focused]) .terminal-view {
-  opacity: 0.72;
-}
-
+/* The pane the keys go to is outlined, in the terminal's own ink: the app's
+   accent is too dark for this background in the light appearance. The others
+   are not dimmed, which would take text at the palette's contrast floor under
+   it (LC-309v). Their cursor is an outline too. */
 .terminal-splits[data-split] .terminal-cell[data-focused] .terminal-pane {
-  box-shadow: inset 0 0 0 1px var(--lc-accent-human);
+  box-shadow: inset 0 0 0 var(--lc-border-rail)
+    color-mix(
+      in oklab,
+      var(--lc-terminal-foreground) 60%,
+      var(--lc-terminal-background)
+    );
 }
 
 /* After every cell in the box, so it paints over them without a z-index. */

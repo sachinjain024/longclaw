@@ -11,6 +11,7 @@
   --lc-font-ui:
     Geist, "Geist Fallback", -apple-system, "Segoe UI", system-ui, sans-serif;
   --lc-font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --lc-font-terminal: "SF Mono", Menlo, Monaco, monospace;
   --lc-type-display-font: var(--lc-font-display);
   --lc-type-display-size: 26px;
   --lc-type-display-weight: 600;
@@ -61,6 +62,12 @@
   --lc-type-kbd-weight: 500;
   --lc-type-kbd-leading: 1.2;
   --lc-type-kbd-tracking: 0.02em;
+  --lc-type-terminal-font: var(--lc-font-terminal);
+  --lc-type-terminal-size: 14px;
+  --lc-type-terminal-weight: 500;
+  --lc-type-terminal-weight-bold: 700;
+  --lc-type-terminal-leading: 1;
+  --lc-type-terminal-tracking: 0;
   --lc-space-1: 4px;
   --lc-space-2: 8px;
   --lc-space-3: 12px;
@@ -118,25 +125,27 @@
   --lc-z-modal: 4;
   --lc-z-toast: 5;
   --lc-z-popover: 6;
-  --lc-terminal-background: #171923;
-  --lc-terminal-foreground: #e9eaf2;
-  --lc-terminal-selection: rgba(148, 192, 250, 0.35);
-  --lc-terminal-black: #2a2d3a;
-  --lc-terminal-red: #f0717a;
-  --lc-terminal-green: #7fd39a;
-  --lc-terminal-yellow: #e8c46a;
-  --lc-terminal-blue: #6fa8f5;
-  --lc-terminal-magenta: #c990f0;
-  --lc-terminal-cyan: #5fcfd0;
-  --lc-terminal-white: #c4c7d3;
-  --lc-terminal-bright-black: #8a8fa3;
-  --lc-terminal-bright-red: #ff8f95;
-  --lc-terminal-bright-green: #9be5b1;
-  --lc-terminal-bright-yellow: #f5d98c;
-  --lc-terminal-bright-blue: #94c0fa;
-  --lc-terminal-bright-magenta: #dbadf6;
-  --lc-terminal-bright-cyan: #8de2e2;
-  --lc-terminal-bright-white: #e9eaf2;
+  --lc-terminal-background: #282c34;
+  --lc-terminal-foreground: #ffffff;
+  --lc-terminal-selection: #5a7898;
+  --lc-terminal-selection-foreground: #ffffff;
+  --lc-terminal-min-contrast: 3;
+  --lc-terminal-black: #1d1f21;
+  --lc-terminal-red: #cc6666;
+  --lc-terminal-green: #b5bd68;
+  --lc-terminal-yellow: #f0c674;
+  --lc-terminal-blue: #81a2be;
+  --lc-terminal-magenta: #b294bb;
+  --lc-terminal-cyan: #8abeb7;
+  --lc-terminal-white: #c5c8c6;
+  --lc-terminal-bright-black: #666666;
+  --lc-terminal-bright-red: #d54e53;
+  --lc-terminal-bright-green: #b9ca4a;
+  --lc-terminal-bright-yellow: #e7c547;
+  --lc-terminal-bright-blue: #7aa6da;
+  --lc-terminal-bright-magenta: #c397d8;
+  --lc-terminal-bright-cyan: #70c0b1;
+  --lc-terminal-bright-white: #eaeaea;
 }
 
 /* Fallbacks so a bare document renders as light Indigo (the defaults). */
