@@ -3,10 +3,10 @@ format: longclaw.ticket/v1
 id: 77e5e99a-bab3-4b25-b990-0ff4bc01a4ce
 key: LC-216
 title: Explore daily app opens
-status: in_progress
+status: done
 priority: urgent
 created_at: 2026-08-11T14:58:17.500Z
-updated_at: 2026-12-24T11:56:26.380Z
+updated_at: 2026-12-24T12:46:02.016Z
 ---
 
 We need to know how many users are using app on weekly/monthly basis.
@@ -174,4 +174,20 @@ changes:
 ### Claude Code updated this ticket
 
 Moved the dashboard to longclaw.io/stats, which reads the stats branch directly; a Claude artifact page cannot fetch from GitHub. The private artifact (https://claude.ai/artifact/4TuBbywCXRYqs3kVir7S2o) is superseded.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_91b3b454
+kind: update
+occurred_at: 2026-12-24T12:46:02.016Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: in_progress
+    to: done
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
