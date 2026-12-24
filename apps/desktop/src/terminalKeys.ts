@@ -5,8 +5,8 @@
  * Inside a pane every key is the shell's except one fixed list of app chords.
  * Everything else, every ⌃+letter and `Esc` included, goes to the shell and
  * never reaches an app handler: the Ctrl-as-⌘ rule (`isChord`) is off there,
- * and `Esc` never closes or clears app UI. ⌥+key types the macOS character,
- * because xterm's `macOptionIsMeta` stays off.
+ * and `Esc` never closes or clears app UI. ⌥+key types the macOS character, or
+ * is Alt for the shell, as the setting says (`optionAsAlt.ts`).
  *
  * The list is written once, here, because two places ask it: xterm, which must
  * not also send a kept chord to the shell (⌥⌘← is an arrow to it), and the
@@ -113,6 +113,71 @@ export function isNewLineKey(event: KeyPress): boolean {
  * protocol's own `CSI 13;2u` prints `3;2u` in a shell that did not ask for it.
  */
 export const NEW_LINE = "\x1b\r";
+
+/** Settings → Terminal → _Option as Alt_: which ⌥ is Alt for the shell. */
+export type OptionAsAlt = "auto" | "on" | "off" | "left" | "right";
+
+export function isOptionAsAlt(value: unknown): value is OptionAsAlt {
+  return ["auto", "on", "off", "left", "right"].includes(value as string);
+}
+
+/** The keys beside the letters, plain and with ⇧, as a US layout has them. */
+const US_KEYS: Record<string, string> = {
+  Digit1: "1!",
+  Digit2: "2@",
+  Digit3: "3#",
+  Digit4: "4$",
+  Digit5: "5%",
+  Digit6: "6^",
+  Digit7: "7&",
+  Digit8: "8*",
+  Digit9: "9(",
+  Digit0: "0)",
+  Backquote: "`~",
+  Minus: "-_",
+  Equal: "=+",
+  BracketLeft: "[{",
+  BracketRight: "]}",
+  Backslash: "\\|",
+  Semicolon: ";:",
+  Quote: "'\"",
+  Comma: ",<",
+  Period: ".>",
+  Slash: "/?",
+};
+
+/**
+ * What a key types without ⌥. macOS has already composed the event's own `key`
+ * (⌥B is `∫`), so this reads the physical key and ⇧. A letter goes by `keyCode`
+ * first, which WebKit takes from the layout, so ⌥ with the key marked B is Alt+B
+ * on Dvorak too. A dead key has no letter there and goes by its place on a US
+ * layout.
+ */
+function withoutOption(event: KeyPress): string | undefined {
+  const { code = "", keyCode = 0, shiftKey } = event;
+  const letter =
+    keyCode >= 65 && keyCode <= 90
+      ? String.fromCharCode(keyCode)
+      : /^Key([A-Z])$/.exec(code)?.[1];
+  if (letter) return shiftKey ? letter : letter.toLowerCase();
+  if (code === "Space") return " ";
+  if (US_KEYS[code]) return US_KEYS[code][shiftKey ? 1 : 0];
+  // The number pad, whose keys ⌥ does not change.
+  return event.key.length === 1 ? event.key : undefined;
+}
+
+/**
+ * What ⌥ and a key send while ⌥ is Alt: Esc, then what the key types without
+ * it, or its control character with ⌃ where it has one: a letter, Space and
+ * `@ [ \ ] ^ _`. Undefined for a key that types nothing: xterm sends the
+ * arrows, Delete and Return with ⌥ itself.
+ */
+export function altSequence(event: KeyPress): string | undefined {
+  const typed = withoutOption(event);
+  if (typed === undefined) return undefined;
+  const control = event.ctrlKey && /^[@-_a-z ]$/.test(typed);
+  return `\x1b${control ? String.fromCharCode(typed.charCodeAt(0) & 0x1f) : typed}`;
+}
 
 /** ⌘F, which in a terminal finds in the scrollback rather than the board. */
 export function isFindChord(event: KeyPress): boolean {

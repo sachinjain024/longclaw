@@ -14,6 +14,12 @@ pub mod macos {
         WakeObserver
     }
 
+    pub fn input_source() -> Option<String> {
+        None
+    }
+
+    pub fn observe_input_source(_callback: impl Fn() + 'static) {}
+
     /// v0 ships macOS only, so there is no second implementation to keep honest:
     /// off the shipped platform this reports that nothing was opened rather than
     /// claiming a window the human will never see.

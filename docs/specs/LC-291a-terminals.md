@@ -212,8 +212,8 @@ checklist as a small pie.
     ⌃A behave as they do in any terminal.
 50. As a shell user, I want Esc to go to the shell and never close app UI from
     inside a terminal, so that vim and agent prompts get their Esc.
-51. As someone typing accents, I want ⌥+key to type the macOS character, so that my
-    keyboard layout works.
+51. As someone typing accents, I want ⌥+key to type the macOS character where my
+    keyboard layout needs it, and to be Alt where it does not (LC-309v).
 
 ### Statuses
 
@@ -801,6 +801,10 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
     ⇧⌘[ / ⇧⌘], ⌃Tab / ⌃⇧Tab, ⌘Q, ⌥⌘Q, ⌘C / ⌘V / ⌘A, ⌘+ / ⌘− / ⌘0,
     ⌥⌘ + arrows and ⌘F. Every other key goes to the shell.
   - The Ctrl-as-⌘ rule is off inside a terminal.
+  - ⌥ is Alt or types the macOS characters, as Settings → Terminal → _Option as
+    Alt_ says: Auto, On, Off, Left only or Right only (LC-309v). Auto is Alt when
+    the input source is U.S. or ABC, and characters for any other. It is kept in
+    the device preferences and applies to open terminals at once.
   - ⇧Return sends Esc+Return, so it adds a line in an agent's prompt instead of
     submitting (LC-309v). An ended shell restarts only on plain Return.
   - _Close Window_ loses ⌘W and gets no shortcut. The menu item and the red
@@ -958,7 +962,6 @@ library, and it is checked in a real WebKit by the gates below.
 - Starting an agent from LongClaw, and per-project agent commands.
 - Prompt marks and other shell integration that edits rc files: a later, opt-in
   feature.
-- An "Option sends Esc+" setting.
 - An "unread output" state.
 - Hooks for Cursor's terminal agent until it is confirmed to run them. Resume for
   Antigravity until it can resume a chosen session.

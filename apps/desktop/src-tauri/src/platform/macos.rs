@@ -10,7 +10,10 @@ use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2_app_kit::{NSWorkspace, NSWorkspaceDidWakeNotification};
-use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol, NSString, NSURL};
+use objc2_foundation::{
+    MainThreadMarker, NSDistributedNotificationCenter, NSNotification, NSNotificationCenter,
+    NSObjectProtocol, NSOperationQueue, NSString, NSURL,
+};
 use uuid::Uuid;
 
 use super::command_line::{self, CommandLineState, CommandLineStatus, COMMAND_NAME};
@@ -49,6 +52,49 @@ pub fn observe_wake(callback: Arc<dyn Fn() + Send + Sync + 'static>) -> WakeObse
         center,
         block,
         token,
+    }
+}
+
+// Text Input Sources, in the Carbon framework the window layer already links.
+#[link(name = "Carbon", kind = "framework")]
+extern "C" {
+    static kTISPropertyInputSourceID: &'static NSString;
+    static kTISNotifySelectedKeyboardInputSourceChanged: &'static NSString;
+    fn TISCopyCurrentKeyboardInputSource() -> *mut AnyObject;
+    fn TISGetInputSourceProperty(source: &AnyObject, key: &NSString) -> *const NSString;
+}
+
+/// The keyboard layout or input method in force, by its id, such as
+/// `com.apple.keylayout.US`. `None` when macOS does not say, and off the main
+/// thread, where asking ends the process.
+pub fn input_source() -> Option<String> {
+    MainThreadMarker::new()?;
+    // SAFETY: on the main thread. The copy is ours to release, and the id is
+    // borrowed from it and copied out before it goes. A Core Foundation
+    // object is released, and a `CFString` read, as an Objective-C one.
+    unsafe {
+        let source = Retained::from_raw(TISCopyCurrentKeyboardInputSource())?;
+        let id = TISGetInputSourceProperty(&source, kTISPropertyInputSourceID);
+        id.as_ref().map(NSString::to_string)
+    }
+}
+
+/// Calls back on the main thread whenever the input source changes, for as
+/// long as the app runs. macOS holds the news while the app is in the
+/// background and gives it on return.
+pub fn observe_input_source(callback: impl Fn() + 'static) {
+    let block = RcBlock::new(move |_notification: NonNull<NSNotification>| callback());
+    // SAFETY: the main queue runs the block on the main thread, where this is
+    // called from. The center keeps the observer until it is removed, which
+    // it never is, so its token has no use.
+    unsafe {
+        NSDistributedNotificationCenter::defaultCenter()
+            .addObserverForName_object_queue_usingBlock(
+                Some(kTISNotifySelectedKeyboardInputSourceChanged),
+                None,
+                Some(&NSOperationQueue::mainQueue()),
+                &block,
+            );
     }
 }
 

@@ -57,7 +57,7 @@ const TICKETS = Number(argument("tickets", "600"));
  */
 const ONLY = argument(
   "only",
-  "A1,A3,A4,A5,A6,A7,A9,A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21,A22",
+  "A1,A3,A4,A5,A6,A7,A9,A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21,A22,A23",
 ).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
 /** 1440×900 is the matrix's window; halving the CSS viewport is A5's 200%. */
@@ -4308,6 +4308,116 @@ async function auditAgents(browser) {
   }
 }
 
+/* ---------- A23: Option as Alt (LC-309v 6) ---------- */
+
+const OPTION_AS_ALT =
+  "LC-309v 6 — Settings → Terminal → Option as Alt is reached by keyboard and applies to an open terminal at once";
+
+/**
+ * ⌥B is not Alt+B until _On_ is chosen from the keyboard, and then it is, in
+ * the terminal that was open all along. _Left only_ leaves the right ⌥ out.
+ * Playwright's WebKit types nothing for a key with ⌥ held and starts no
+ * composition, so ∫ and the dead keys are not in this row.
+ */
+async function auditOptionAsAlt(browser) {
+  row("A23", "Option as Alt is chosen by keyboard, and an open shell has it");
+  const { context, page } = await board(browser, {
+    query: { projects: "3" },
+    // The buttons take no press, so the setting never changes.
+    selfTest: (target) =>
+      target.evaluate(() => {
+        window.addEventListener(
+          "click",
+          (event) => {
+            if (event.target?.closest?.(".settings-section"))
+              event.stopImmediatePropagation();
+          },
+          true,
+        );
+      }),
+  });
+  const inShell = () =>
+    page
+      .waitForFunction(
+        () => !!document.activeElement?.closest(".terminal-view"),
+        undefined,
+        { timeout: 5000 },
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+  /** What ⌥B sends the shell, with this ⌥. */
+  const optionB = async (side) => {
+    const sent = () =>
+      page.evaluate(() =>
+        (window.terminalInput ?? []).map((bytes) => bytes.join(",")),
+      );
+    const before = (await sent()).length;
+    await page.keyboard.down(side);
+    await page.keyboard.press("KeyB");
+    await page.keyboard.up(side);
+    await settle(page);
+    return (await sent()).slice(before).join(" ");
+  };
+  /** From the shell to Settings → Terminal, a choice, and back. */
+  const choose = async (label) => {
+    const { all } = await openAllSettings(page);
+    await tabTo(page, (at) => at.role === "tab", 12, "Shift+Tab");
+    const nav = await tabTo(
+      page,
+      (at) => at.role === "tab" && at.text === "Terminal",
+      14,
+      "ArrowDown",
+    );
+    const button = await tabTo(page, (at) => at.text === label, 8);
+    await page.keyboard.press(" ");
+    await settle(page);
+    const pressed = await page.evaluate(
+      () => document.activeElement?.getAttribute("aria-pressed") === "true",
+    );
+    check(
+      `Settings → Terminal → ${label} is reached by keyboard, and Space chooses it`,
+      all.found && nav.found && button.found && pressed,
+      `all=${all.found} nav=${nav.found} button=${button.found} pressed=${pressed} focus=${where(await focused(page))}`,
+      OPTION_AS_ALT,
+    );
+    await page.keyboard.press("Escape");
+    await settle(page);
+    await page.keyboard.press("Control+Tab");
+    return inShell();
+  };
+  try {
+    if (!(await drawsTheRail(page))) return;
+    await page.keyboard.press("Meta+t");
+    if (!(await inShell())) {
+      check("⌘T opens a terminal", false, "", OPTION_AS_ALT);
+      return;
+    }
+    await settle(page);
+    const auto = await optionB("AltLeft");
+    const back = await choose("On");
+    const on = await optionB("AltLeft");
+    check(
+      "⌥B is not Alt+B on Auto with no layout read, and is once On is chosen",
+      back && auto === "" && on === "27,98",
+      `shell=${back} auto=${JSON.stringify(auto)} on=${JSON.stringify(on)}`,
+      OPTION_AS_ALT,
+    );
+    const again = await choose("Left only");
+    const left = await optionB("AltLeft");
+    const right = await optionB("AltRight");
+    check(
+      "on Left only, the left ⌥ is Alt and the right one is not",
+      again && left === "27,98" && right === "",
+      `shell=${again} left=${JSON.stringify(left)} right=${JSON.stringify(right)}`,
+      OPTION_AS_ALT,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 /* ---------- A22: Settings beside the board (LC-291a 7.2b) ---------- */
 
 /**
@@ -4359,7 +4469,7 @@ const obscured = (page, scope) =>
 
 /**
  * The gear's menu, then its _All settings…_, from wherever focus is: the path
- * A19 and A22 both open Settings by. ⌃Tab first, so the main area is on Board
+ * A19, A22 and A23 open Settings by. ⌃Tab first, so the main area is on Board
  * and the gear is in the header.
  */
 async function openAllSettings(page) {
@@ -4487,6 +4597,7 @@ const AUDITS = [
   ["A20", auditResume],
   ["A21", auditFailedHandover],
   ["A22", auditSettingsBeside],
+  ["A23", auditOptionAsAlt],
 ];
 
 async function main() {

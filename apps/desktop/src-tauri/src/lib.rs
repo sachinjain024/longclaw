@@ -1182,6 +1182,9 @@ pub fn run() {
                     });
                 });
             }
+            // Whether ⌥ is Alt in a terminal under this keyboard layout
+            // (LC-309v), and again whenever the layout changes.
+            terminal::option_key::follow(app.handle());
             // Tauri installs its default menu on macOS on its own; this is that
             // menu with the zoom items added to View (LC-258c).
             #[cfg(target_os = "macos")]
@@ -1263,6 +1266,7 @@ pub fn run() {
             terminal::commands::terminal_show_log,
             terminal::commands::agent_hooks_read,
             terminal::commands::agent_hooks_set,
+            terminal::option_key::terminal_option_is_alt,
             report_visible_ui,
             read_preferences,
             write_preferences,

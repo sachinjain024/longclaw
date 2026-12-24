@@ -160,6 +160,8 @@ describe("the settings panel's side nav (LC-208)", () => {
       // menu and was never added to it, which is what `SettingsMenu.test.tsx`
       // pins — the nav is the one surface that lists every pane.
       "Updates",
+      // How a terminal behaves on this Mac (LC-309v).
+      "Terminal",
       // The agents' hooks (LC-291a 6.2), the other app-level pane.
       "Agents",
       "Danger zone",

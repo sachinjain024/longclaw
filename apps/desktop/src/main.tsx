@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { restoreDevicePreferences } from "./devicePreferences";
+import { followKeyboardLayout } from "./optionAsAlt";
 import { installZoom, restoreZoom } from "./zoom";
 import "./styles.css";
 
@@ -16,6 +17,8 @@ await restoreDevicePreferences();
 // line above restored, so it has to come after it.
 await restoreZoom();
 installZoom();
+// Whether ⌥ is Alt in a terminal under this keyboard layout (LC-309v).
+void followKeyboardLayout();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -3,7 +3,8 @@
 //! (`commands.rs`), the native menu's Close Window and Quit and Stop All
 //! Terminals (`menu.rs`), the per-machine layout the app reopens with
 //! (`store.rs`), the agents' hooks (`hooks.rs`, 6.2), the host's launchd jobs
-//! and an update's handover between them (`launchd.rs`, 7.1), and the rule a link
+//! and an update's handover between them (`launchd.rs`, 7.1), whether ⌥ is Alt
+//! under the keyboard layout in force (`option_key.rs`), and the rule a link
 //! must pass to be opened. The webview
 //! never opens a socket (spec § Modules, the host client).
 
@@ -14,6 +15,7 @@ mod json;
 pub mod launchd;
 #[cfg(target_os = "macos")]
 pub mod menu;
+pub mod option_key;
 pub mod store;
 
 use serde::Serialize;
