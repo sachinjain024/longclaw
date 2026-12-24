@@ -451,7 +451,7 @@ checklist as a small pie.
 
 - **Design tokens.** The terminal gets one fixed dark palette as tokens (its
   background, ink, selection and 16 colours), the same in every theme and
-  appearance, and it uses `--lc-font-mono`. The card's properties-row
+  appearance, and type of its own (LC-309v). The card's properties-row
   heights are removed from the tokens.
 
 ### The host

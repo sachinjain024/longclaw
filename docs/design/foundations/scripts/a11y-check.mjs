@@ -189,14 +189,17 @@ for (const app of APPEARANCES) {
 }
 
 /* The terminal palette (LC-291a): one fixed dark theme, so it is checked
-   once, outside the themes. `exempt` is `black`: a block colour, not an ink. */
+   once, outside the themes. The ink takes the text gate; the ANSI colours take
+   `min-contrast` (LC-309v), the floor xterm.js lifts dim text to as it draws.
+   `exempt` sits under that floor as declared, and the matrix checks the lift. */
 {
   const { background, foreground, exempt, colours } = tokens.color.terminal;
+  const floor = tokens.color.terminal["min-contrast"];
   const scope = "terminal";
   check("text", scope, foreground, background, "terminal ink on its background", 4.5);
   for (const [name, value] of Object.entries(colours)) {
     if (exempt.includes(name)) continue;
-    check("text", scope, value, background, `terminal ${name} on its background`, 4.5);
+    check("text", scope, value, background, `terminal ${name} on its background`, floor);
   }
 }
 

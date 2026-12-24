@@ -527,9 +527,10 @@ const SAMPLER = `(() => {
  *
  * The block is what is read, not the name beside it: a glyph's pixels are
  * antialiased into the background, while a block is the palette entry solid.
- * Both are the same entry (`\e[31m` and `\e[41m` are colour 1), and xterm
- * leaves an ink as given at its default `minimumContrastRatio` of 1, so the
- * block's colour is the ink's, and its AA on the background is the ink's. */
+ * Both are the same entry (`\e[31m` and `\e[41m` are colour 1). The ink may
+ * not be: xterm lifts text to the palette's `min-contrast` (LC-309v), so the
+ * name is read too, by its most contrasting pixel, and that is what shows the
+ * lift reached the two colours declared under the floor. */
 
 const TERMINAL_PALETTE = JSON.parse(
   readFileSync(resolve(here, "../src/tokens/design-tokens.json"), "utf8"),
@@ -538,7 +539,11 @@ const TERMINAL_PALETTE = JSON.parse(
 const TERMINAL_COLOURS = Object.keys(TERMINAL_PALETTE.colours);
 /** WebGL blends at the edges; a cell's middle is within a step or two. */
 const PIXEL_TOLERANCE = 3;
-/** Block colours for reverse video, not inks: the tokens exempt them from AA. */
+/** What xterm lifts text to. */
+const TERMINAL_FLOOR = TERMINAL_PALETTE["min-contrast"];
+/** A glyph's strokes are antialiased, so its best pixel may fall just short. */
+const INK_FLOOR = TERMINAL_FLOOR - 0.3;
+/** Declared under the floor, and lifted when drawn as text. */
 const TERMINAL_EXEMPT = new Set(TERMINAL_PALETTE.exempt);
 const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -612,15 +617,28 @@ async function checkTerminal(theme, appearance) {
       ),
       cell(layout.size.cols - 2, 0),
     ];
+    // Every pixel of the first three letters of each colour's name.
+    const inkPoints = TERMINAL_COLOURS.map((_, row) => {
+      const [left, top] = [
+        layout.screen.left + cellWidth * (layout.block + 1),
+        layout.screen.top + cellHeight * row,
+      ];
+      const inside = [];
+      for (let y = 1; y < cellHeight - 1; y += 1)
+        for (let x = 0; x < cellWidth * 3; x += 1)
+          inside.push([left + x, top + y]);
+      return inside;
+    });
     const png = await page.screenshot({
       path: resolve(OUT, `${axis}-terminal.png`),
     });
     const drawn = await page.evaluate(
       `(${PIXELS})(${JSON.stringify({
         png: png.toString("base64"),
-        points,
+        points: [...points, ...inkPoints.flat()],
       })})`,
     );
+    const inks = drawn.splice(points.length);
 
     const near = (a, b) =>
       a.every((channel, i) => Math.abs(channel - b[i]) <= PIXEL_TOLERANCE);
@@ -633,15 +651,27 @@ async function checkTerminal(theme, appearance) {
     TERMINAL_COLOURS.forEach((name, row) => {
       const want = hexRgb(TERMINAL_PALETTE.colours[name]);
       const got = drawn[row];
+      const ink = Math.max(
+        ...inks
+          .splice(0, inkPoints[row].length)
+          .map((pixel) => contrast(pixel, background)),
+      );
+      if (ink < INK_FLOOR) {
+        failures.push(
+          label(
+            `${name} as text is ${ink.toFixed(2)}:1, under the ${TERMINAL_FLOOR} floor`,
+          ),
+        );
+      }
       if (!near(got, want)) {
         failures.push(label(`${name} drew ${got}, but the palette is ${want}`));
       }
       if (TERMINAL_EXEMPT.has(name)) return;
       const ratio = contrast(got, background);
-      if (ratio < AA_TEXT) {
+      if (ratio < TERMINAL_FLOOR) {
         failures.push(
           label(
-            `${name} is ${ratio.toFixed(2)}:1 on the background, under ${AA_TEXT}`,
+            `${name} is ${ratio.toFixed(2)}:1 on the background, under ${TERMINAL_FLOOR}`,
           ),
         );
       }
@@ -1066,7 +1096,7 @@ try {
   }
   for (const name of TERMINAL_EXEMPT) {
     exempt.push(
-      `terminal ${name} — a block colour for reverse video, not an ink (design-tokens.json)`,
+      `terminal ${name} — under the floor as declared, checked as lifted text instead (design-tokens.json)`,
     );
   }
 } finally {

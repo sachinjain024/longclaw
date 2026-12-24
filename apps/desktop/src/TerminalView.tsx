@@ -161,17 +161,34 @@ export function TerminalView(props: {
     let gone = false;
 
     const mount = () => {
+      const reduceMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      );
       const term = new Terminal({
         allowProposedApi: true, // the Unicode 11 width tables
-        fontFamily: tokens.value("font-mono"),
-        fontSize: parseFloat(tokens.value("type-code-size")),
-        lineHeight: parseFloat(tokens.value("type-code-leading")),
+        // The terminal's own type, not the app's code type (LC-309v).
+        fontFamily: tokens.value("font-terminal"),
+        fontSize: parseFloat(tokens.value("type-terminal-size")),
+        fontWeight: parseFloat(tokens.value("type-terminal-weight")),
+        fontWeightBold: 700,
+        lineHeight: parseFloat(tokens.value("type-terminal-leading")),
+        // A blinking block, an outline without focus, still under Reduce
+        // Motion. A program that sets its own cursor overrides both.
+        cursorStyle: "block",
+        cursorInactiveStyle: "outline",
+        cursorBlink: !reduceMotion.matches,
+        // Lifts dim text, bright black above all, to a readable ink.
+        minimumContrastRatio: parseFloat(tokens.value("terminal-min-contrast")),
         // Spec § Terminals: 10,000 lines per pane in the app.
         scrollback: 10_000,
         // ⌥+key types the macOS character. "Option sends Esc+" can come later.
         macOptionIsMeta: false,
         theme: terminalTheme(tokens.colour),
       });
+      const onMotion = () => {
+        term.options.cursorBlink = !reduceMotion.matches;
+      };
+      reduceMotion.addEventListener("change", onMotion);
       const fitAddon = new FitAddon();
       const searchAddon = new SearchAddon();
       term.loadAddon(fitAddon);
@@ -251,6 +268,7 @@ export function TerminalView(props: {
 
       return () => {
         resizing.disconnect();
+        reduceMotion.removeEventListener("change", onMotion);
         detach();
         typed.dispose();
         binary.dispose();
@@ -263,7 +281,7 @@ export function TerminalView(props: {
 
     // xterm measures its cell once, when it opens: opened while the mono face
     // is still loading, every cell would keep the fallback's width.
-    const font = `${tokens.value("type-code-size")} ${tokens.value("font-mono")}`;
+    const font = `${tokens.value("type-terminal-size")} ${tokens.value("font-terminal")}`;
     const open = () => {
       if (!gone) unmount = mount();
     };

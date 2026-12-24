@@ -955,6 +955,7 @@ impl Terminal {
         let term = Term::new(
             Config {
                 scrolling_history: SCROLLBACK,
+                default_cursor_style: snapshot::DEFAULT_CURSOR,
                 ..Config::default()
             },
             &size,

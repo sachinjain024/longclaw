@@ -1,0 +1,258 @@
+---
+format: longclaw.ticket/v1
+id: b0f2cab6-63f4-43d7-b442-7463ccb349a9
+key: LC-309v
+title: "Terminals: fix the default font, colours, cursor and keys"
+status: in_progress
+priority: none
+labels:
+  - frontend
+  - design
+type: bug
+created_at: 2026-12-24T11:48:15.487Z
+updated_at: 2026-12-24T12:12:05.962Z
+---
+
+A LongClaw terminal is harder to read and type in than it should be with its defaults. Text is 12px at a 1.5 line height, so it is small and rows are far apart; the cursor does not blink; the palette needs a retune; and prompt icons depend on a Nerd Font the font list does not name. Two keys also get in the way of shells and agents: Shift+Enter reaches the program as a plain Return, and ⌥ always types the macOS character, so ⌥B and ⌥F cannot move by word.
+
+This ticket fixes those defaults, adds settings for the font and for Option as Alt, and fills the gaps around them: dropped files and pasted images, clipboard access for programs, line-editing keys, clickable file paths, and typing speed.
+
+## Where it lives
+
+- `apps/desktop/src/TerminalView.tsx`: the xterm.js options. It sets no cursor or font weight, and takes its size and leading from the app's shared code type tokens.
+- `apps/desktop/src/tokens/`: the `terminal` palette, and `type-code-*`, which other surfaces share. The terminal needs tokens of its own rather than a change to those.
+- `apps/desktop/src/terminalKeys.ts`: which keys the app keeps and which go to the shell.
+- `apps/desktop/src/terminalSession.ts` and `apps/desktop/src-tauri/src/terminal/commands.rs`: input and output between the pane and the host.
+
+## Decisions
+
+- The terminal stays dark in every appearance, as spec story 97 of `docs/specs/LC-291a-terminals.md` says. There is no light palette.
+- The same spec lists an "Option sends Esc+" setting as out of scope. Item 6 brings it in.
+
+## Not in this ticket
+
+Installing or choosing colour themes is LC-301h.
+
+## Checklist
+
+- [x] 1 Font and line height: the terminal has its own type tokens instead of the shared code ones: SF Mono where installed, then Menlo, at 14px, line height 1.0, weight 500 and bold 700. Box-drawing lines join and descenders are not clipped. Other code text in the app does not change size <!-- longclaw:item=ck_74efc60b -->
+- [x] 2 Cursor: a blinking block in the focused pane and a steady outline in an unfocused one, in the colour of the text. No blinking under Reduce Motion, and a program that sets its own cursor shape still gets it. The host's snapshot leaves an unset cursor to the pane, so blinking survives a reattach <!-- longclaw:item=ck_3ee9fecf -->
+- [x] 3 Colours: one dark palette, the same in every theme and appearance, on #282C34 with white text. Text clears 4.5:1 and the ANSI colours 3:1; black and bright black sit under that as declared and are lifted to 3:1 when drawn as text. The matrix checks the drawn colours and the lift <!-- longclaw:item=ck_c3e87508 -->
+- [ ] 4 Prompt icons: Powerline and Nerd Font symbols draw in a default install with no font to add. Bundle a symbols-only font as the fallback, check its licence and size, and load it before the pane opens so cells measure right. Check a Powerlevel10k or Starship prompt for missing glyphs, clipping and misaligned cells <!-- longclaw:item=ck_3585f767 -->
+- [ ] 5 Shift+Enter: adds a new line in Claude Code, Codex, Gemini CLI and Grok instead of submitting, with no setup by the user. Plain Return still submits, and an ended shell still restarts only on Return. Choose between sending Esc+Return and supporting the Kitty keyboard protocol, and record why; the protocol's state would also have to survive a reattach. Shift+Enter in plain zsh and bash must not print stray characters. Unit tests in terminalKeys <!-- longclaw:item=ck_7487b523 -->
+- [ ] 6 Option as Alt: a setting with Auto, On, Off, Left only and Right only, Auto by default. Auto reads the macOS keyboard layout natively, since WebKit cannot: ⌥ is Alt on a US layout, and types characters on a layout that needs it or one we do not recognise. It follows a layout change, applies to open terminals at once and is kept across restarts. As Alt, ⌥B, ⌥F, ⌥D and ⌥Delete work by word in zsh; ⌥⌘ arrows and ⌥⌘Q stay the app's in every mode. Copy follows the copy guidelines, and the control is reachable by keyboard <!-- longclaw:item=ck_dcb5f946 -->
+- [ ] 7 Font settings: choose the terminal's font family and size, with a reset to the default. A change applies to open terminals at once, refits them without losing the screen, and is kept across restarts. A font that is not installed falls back to the default, and prompt icons still draw with any choice. Settle how size combines with app zoom <!-- longclaw:item=ck_9f03e785 -->
+- [ ] 8 Dropped files and pasted images: dropping files on a pane inserts their full paths, escaped for the shell, without pressing Return, and never navigates the window. ⌘V with an image on the clipboard gets it to the agent, by a temporary file's path or the agent's own paste key; choose one and record why. Dragging tickets and terminals still works, so run probe:drag. WebKit hides a dropped file's path, so this needs native help <!-- longclaw:item=ck_ac769e1e -->
+- [ ] 9 Clipboard access for programs (OSC 52): a program in the terminal, such as vim, tmux or an SSH session, can copy text to the Mac clipboard. Write only: a request to read the clipboard is never answered. Cap the size, and never replay an old copy when a terminal is reattached. Tests cover the read refusal, the cap and the reattach <!-- longclaw:item=ck_293b34a2 -->
+- [ ] 10 Line-editing keys: ⌘← and ⌘→ go to the start and end of the line, and ⌘Delete deletes back to the start, in zsh, bash and the agents' prompts. Record what each key does today first. The app's own chords do not change; add the keys to the keyboard map and the unit tests <!-- longclaw:item=ck_9a3e46b1 -->
+- [ ] 11 Clickable file paths: ⌘-click on a path such as src/App.tsx:42 or an absolute path opens the file, at its line where the editor allows. Relative paths resolve from the shell's current folder, and only a file that exists becomes a link. Clicking never runs a file: open it in an editor or reveal it in Finder. Decide how the editor is chosen <!-- longclaw:item=ck_86b184f1 -->
+- [ ] 12 Typing speed: measure key-to-screen delay before changing anything, idle and under heavy output, with perf:terminal extended if it does not cover it. Keys are sent one at a time, each waiting for the last, and output crosses to the window as arrays of numbers. Batch input or send raw bytes only if the numbers call for it, keep the order of input, and quote before and after <!-- longclaw:item=ck_005e8b0a -->
+- [ ] 13 Verify together: npm run verify, matrix, a11y:audit, probe:terminal and perf:terminal, with the numbers quoted. By hand in a built app: an agent session, vim, a split, a restart with terminals open, both appearances and app zoom <!-- longclaw:item=ck_1785aaf7 -->
+
+## Activity
+
+<!-- longclaw:event
+id: evt_953f86f2
+kind: create
+occurred_at: 2026-12-24T11:48:15.487Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code created this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_42a2df55
+kind: update
+occurred_at: 2026-12-24T11:58:02.992Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_adb0f586
+kind: update
+occurred_at: 2026-12-24T11:58:03.014Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3ee9fecf.text
+    from: "2 Cursor: a blinking block in the focused pane and a steady outline in an unfocused one, in a colour that shows on both palettes. No blinking under Reduce Motion, and a program that sets its own cursor shape still gets it"
+    to: "2 Cursor: a blinking block in the focused pane and a steady outline in an unfocused one, in a colour that stands out on the terminal background. No blinking under Reduce Motion, and a program that sets its own cursor shape still gets it"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_78402752
+kind: update
+occurred_at: 2026-12-24T11:58:03.036Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c3e87508.text
+    from: "3 Colours: retune the dark palette and add a light one that follows the app's appearance, switching live in an open terminal without losing its screen or scrollback. All 16 ANSI colours, the text, the cursor and the selection are readable on their background, with contrast measured. Update spec story 97 and the matrix assertion"
+    to: "3 Colours: retune the one dark palette, which stays the same in every theme and appearance. All 16 ANSI colours, the text, the cursor and the selection are readable on the background, with contrast measured, except black, which programs use as a background. Check an agent session, a coloured diff and ls output"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_97335337
+kind: update
+occurred_at: 2026-12-24T11:58:03.054Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_dcb5f946.text
+    from: "6 Option as Alt: a setting for whether ⌥ types macOS characters or acts as Alt, applied to open terminals at once and kept across restarts. With it on, ⌥B, ⌥F, ⌥D and ⌥Delete work by word in zsh; with it off, ⌥ types as it does today. ⌥⌘ arrows and ⌥⌘Q stay the app's either way. Decide the default and whether left and right ⌥ can differ. Copy follows the copy guidelines, and the control is reachable by keyboard"
+    to: "6 Option as Alt: a setting with Auto, On, Off, Left only and Right only, Auto by default. Auto reads the macOS keyboard layout natively, since WebKit cannot: ⌥ is Alt on a US layout, and types characters on a layout that needs it or one we do not recognise. It follows a layout change, applies to open terminals at once and is kept across restarts. As Alt, ⌥B, ⌥F, ⌥D and ⌥Delete work by word in zsh; ⌥⌘ arrows and ⌥⌘Q stay the app's in every mode. Copy follows the copy guidelines, and the control is reachable by keyboard"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e706fd03
+kind: update
+occurred_at: 2026-12-24T11:58:03.074Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1785aaf7.text
+    from: "7 Verify together: npm run verify, matrix, a11y:audit, probe:terminal and perf:terminal, with the numbers quoted. By hand in a built app: an agent session, vim, a split, a restart with terminals open, both appearances and app zoom"
+    to: "13 Verify together: npm run verify, matrix, a11y:audit, probe:terminal and perf:terminal, with the numbers quoted. By hand in a built app: an agent session, vim, a split, a restart with terminals open, both appearances and app zoom"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_28b96fac
+kind: update
+occurred_at: 2026-12-24T11:58:03.092Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_9f03e785.added
+    to: "7 Font settings: choose the terminal's font family and size, with a reset to the default. A change applies to open terminals at once, refits them without losing the screen, and is kept across restarts. A font that is not installed falls back to the default, and prompt icons still draw with any choice. Settle how size combines with app zoom"
+  - field: checklist.ck_ac769e1e.added
+    to: "8 Dropped files and pasted images: dropping files on a pane inserts their full paths, escaped for the shell, without pressing Return, and never navigates the window. ⌘V with an image on the clipboard gets it to the agent, by a temporary file's path or the agent's own paste key; choose one and record why. Dragging tickets and terminals still works, so run probe:drag. WebKit hides a dropped file's path, so this needs native help"
+  - field: checklist.ck_293b34a2.added
+    to: "9 Clipboard access for programs (OSC 52): a program in the terminal, such as vim, tmux or an SSH session, can copy text to the Mac clipboard. Write only: a request to read the clipboard is never answered. Cap the size, and never replay an old copy when a terminal is reattached. Tests cover the read refusal, the cap and the reattach"
+  - field: checklist.ck_9a3e46b1.added
+    to: "10 Line-editing keys: ⌘← and ⌘→ go to the start and end of the line, and ⌘Delete deletes back to the start, in zsh, bash and the agents' prompts. Record what each key does today first. The app's own chords do not change; add the keys to the keyboard map and the unit tests"
+  - field: checklist.ck_86b184f1.added
+    to: "11 Clickable file paths: ⌘-click on a path such as src/App.tsx:42 or an absolute path opens the file, at its line where the editor allows. Relative paths resolve from the shell's current folder, and only a file that exists becomes a link. Clicking never runs a file: open it in an editor or reveal it in Finder. Decide how the editor is chosen"
+  - field: checklist.ck_005e8b0a.added
+    to: "12 Typing speed: measure key-to-screen delay before changing anything, idle and under heavy output, with perf:terminal extended if it does not cover it. Keys are sent one at a time, each waiting for the last, and output crosses to the window as arrays of numbers. Batch input or send raw bytes only if the numbers call for it, keep the order of input, and quote before and after"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8d09cbde
+kind: update
+occurred_at: 2026-12-24T11:58:03.141Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1785aaf7.moved
+    from: "7"
+    to: "13"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_cbfb169c
+kind: update
+occurred_at: 2026-12-24T12:05:43.749Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_74efc60b.text
+    from: "1 Font and line height: give the terminal its own type tokens instead of the shared code ones. Start from 14px at a line height of 1.2, and set the normal and bold weights on purpose. Compare 1.0, 1.1 and 1.2 in WebKit with an agent's boxes and a prompt on screen, and keep the one where box-drawing lines join and descenders are not clipped. Other code text in the app does not change size"
+    to: "1 Font and line height: the terminal has its own type tokens instead of the shared code ones: SF Mono where installed, then Menlo, at 14px, line height 1.0, weight 500 and bold 700. Box-drawing lines join and descenders are not clipped. Other code text in the app does not change size"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_434f04b9
+kind: update
+occurred_at: 2026-12-24T12:05:43.772Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3ee9fecf.text
+    from: "2 Cursor: a blinking block in the focused pane and a steady outline in an unfocused one, in a colour that stands out on the terminal background. No blinking under Reduce Motion, and a program that sets its own cursor shape still gets it"
+    to: "2 Cursor: a blinking block in the focused pane and a steady outline in an unfocused one, in the colour of the text. No blinking under Reduce Motion, and a program that sets its own cursor shape still gets it. The host's snapshot leaves an unset cursor to the pane, so blinking survives a reattach"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ca5ccc4c
+kind: update
+occurred_at: 2026-12-24T12:05:43.797Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c3e87508.text
+    from: "3 Colours: retune the one dark palette, which stays the same in every theme and appearance. All 16 ANSI colours, the text, the cursor and the selection are readable on the background, with contrast measured, except black, which programs use as a background. Check an agent session, a coloured diff and ls output"
+    to: "3 Colours: one dark palette, the same in every theme and appearance, on #282C34 with white text. Text clears 4.5:1 and the ANSI colours 3:1; black and bright black sit under that as declared and are lifted to 3:1 when drawn as text. The matrix checks the drawn colours and the lift"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6252d999
+kind: update
+occurred_at: 2026-12-24T12:12:05.962Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: todo
+    to: in_progress
+  - field: checklist.ck_74efc60b.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_3ee9fecf.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_c3e87508.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Items 1 to 3 are built. verify passes in full, matrix is clean on all 8 axes and fails when the contrast lift is removed, probe:terminal passes 7 of 7. perf:terminal is within every budget (keydown to echo p95 37 ms, shown pane 392 ms, 18.9 MB/s) but called itself not comparable, because the Mac was drawing at 30 Hz; run it again at 60 Hz. Not yet seen in a built app. A shell already open when the app updates keeps a steady cursor until a program resets it.
+<!-- /longclaw:event -->

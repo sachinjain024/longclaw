@@ -58,22 +58,21 @@
 | system · dark | danger text on raised | `#E06C6C` on `#1C1E27` | 5.17 | pass |
 | system · dark | priority P1–P4 chip text on bg | `#9DA2B5` on `#0F1015` | 7.48 | pass |
 | system · dark | priority P1–P4 chip text on surface | `#9DA2B5` on `#16171E` | 7.03 | pass |
-| terminal | terminal ink on its background | `#E9EAF2` on `#171923` | 14.60 | pass |
-| terminal | terminal red on its background | `#F0717A` on `#171923` | 6.12 | pass |
-| terminal | terminal green on its background | `#7FD39A` on `#171923` | 9.74 | pass |
-| terminal | terminal yellow on its background | `#E8C46A` on `#171923` | 10.45 | pass |
-| terminal | terminal blue on its background | `#6FA8F5` on `#171923` | 7.16 | pass |
-| terminal | terminal magenta on its background | `#C990F0` on `#171923` | 7.28 | pass |
-| terminal | terminal cyan on its background | `#5FCFD0` on `#171923` | 9.44 | pass |
-| terminal | terminal white on its background | `#C4C7D3` on `#171923` | 10.38 | pass |
-| terminal | terminal bright-black on its background | `#8A8FA3` on `#171923` | 5.45 | pass |
-| terminal | terminal bright-red on its background | `#FF8F95` on `#171923` | 8.01 | pass |
-| terminal | terminal bright-green on its background | `#9BE5B1` on `#171923` | 11.87 | pass |
-| terminal | terminal bright-yellow on its background | `#F5D98C` on `#171923` | 12.66 | pass |
-| terminal | terminal bright-blue on its background | `#94C0FA` on `#171923` | 9.32 | pass |
-| terminal | terminal bright-magenta on its background | `#DBADF6` on `#171923` | 9.44 | pass |
-| terminal | terminal bright-cyan on its background | `#8DE2E2` on `#171923` | 11.76 | pass |
-| terminal | terminal bright-white on its background | `#E9EAF2` on `#171923` | 14.60 | pass |
+| terminal | terminal ink on its background | `#FFFFFF` on `#282C34` | 14.00 | pass |
+| terminal | terminal red on its background | `#CC6666` on `#282C34` | 3.77 | pass |
+| terminal | terminal green on its background | `#B5BD68` on `#282C34` | 6.96 | pass |
+| terminal | terminal yellow on its background | `#F0C674` on `#282C34` | 8.69 | pass |
+| terminal | terminal blue on its background | `#81A2BE` on `#282C34` | 5.23 | pass |
+| terminal | terminal magenta on its background | `#B294BB` on `#282C34` | 5.23 | pass |
+| terminal | terminal cyan on its background | `#8ABEB7` on `#282C34` | 6.75 | pass |
+| terminal | terminal white on its background | `#C5C8C6` on `#282C34` | 8.30 | pass |
+| terminal | terminal bright-red on its background | `#D54E53` on `#282C34` | 3.36 | pass |
+| terminal | terminal bright-green on its background | `#B9CA4A` on `#282C34` | 7.74 | pass |
+| terminal | terminal bright-yellow on its background | `#E7C547` on `#282C34` | 8.32 | pass |
+| terminal | terminal bright-blue on its background | `#7AA6DA` on `#282C34` | 5.53 | pass |
+| terminal | terminal bright-magenta on its background | `#C397D8` on `#282C34` | 5.83 | pass |
+| terminal | terminal bright-cyan on its background | `#70C0B1` on `#282C34` | 6.58 | pass |
+| terminal | terminal bright-white on its background | `#EAEAEA` on `#282C34` | 11.64 | pass |
 | indigo · light | button label on human accent | `#FFFFFF` on `#5B4DEF` | 5.60 | pass |
 | indigo · light | human accent text on surface | `#5B4DEF` on `#FFFFFF` | 5.60 | pass |
 | indigo · light | human accent text on soft chip | `#5B4DEF` on `#ECEFFF` | 4.89 | pass |

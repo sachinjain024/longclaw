@@ -186,6 +186,7 @@ export function terminalTheme(resolve: (token: string) => string): ITheme {
     cursor: resolve("terminal-foreground"),
     cursorAccent: resolve("terminal-background"),
     selectionBackground: resolve("terminal-selection"),
+    selectionForeground: resolve("terminal-selection-foreground"),
   };
   for (const name of TERMINAL_COLOURS) {
     theme[THEME_KEYS[name]] = resolve(`terminal-${name}`);

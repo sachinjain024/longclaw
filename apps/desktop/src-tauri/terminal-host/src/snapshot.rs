@@ -19,9 +19,18 @@ use alacritty_terminal::grid::{Dimensions, Grid};
 use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::{Term, TermMode};
-use alacritty_terminal::vte::ansi::{Color, CursorShape, NamedColor};
+use alacritty_terminal::vte::ansi::{Color, CursorShape, CursorStyle, NamedColor};
 
 use crate::protocol::Size;
+
+/// The cursor a host's model has until a program sets one: a blinking block,
+/// as the pane draws it (LC-309v). A snapshot says "the default" for it rather
+/// than naming it, so the pane keeps its own say over blinking, which Reduce
+/// Motion turns off.
+pub const DEFAULT_CURSOR: CursorStyle = CursorStyle {
+    shape: CursorShape::Block,
+    blinking: true,
+};
 
 /// A host's size is the model's: the screen is all of it, with no history
 /// counted, as a new terminal's is.
@@ -226,6 +235,10 @@ fn write_modes<T: EventListener>(out: &mut String, term: &Term<T>) {
         out.push_str("\x1b=");
     }
     let style = term.cursor_style();
+    if style == DEFAULT_CURSOR {
+        out.push_str("\x1b[0 q");
+        return;
+    }
     let shape = match style.shape {
         CursorShape::Block | CursorShape::HollowBlock | CursorShape::Hidden => 1,
         CursorShape::Underline => 3,
@@ -421,6 +434,26 @@ mod tests {
         let replayed = model(columns, rows, &snapshot);
         assert_same(&original, &replayed, history);
         replayed
+    }
+
+    #[test]
+    fn a_cursor_no_program_set_is_left_to_the_pane() {
+        let config = Config {
+            default_cursor_style: DEFAULT_CURSOR,
+            ..Config::default()
+        };
+        let size = Size { cols: 20, rows: 5 };
+        let mut term = Term::new(config, &size, VoidListener);
+        let said = |term: &mut Term<VoidListener>| {
+            String::from_utf8(snapshot(term, 0)).expect("a snapshot is UTF-8")
+        };
+        assert!(said(&mut term).contains("\x1b[0 q"));
+        // One a program did set is named, and its reset is the default again.
+        let mut parser: Processor = Processor::new();
+        parser.advance(&mut term, b"\x1b[6 q");
+        assert!(said(&mut term).contains("\x1b[6 q"));
+        parser.advance(&mut term, b"\x1b[0 q");
+        assert!(said(&mut term).contains("\x1b[0 q"));
     }
 
     #[test]

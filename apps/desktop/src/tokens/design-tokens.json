@@ -15,7 +15,8 @@
   "font": {
     "display": "\"Familjen Grotesk\", \"Familjen Grotesk Fallback\", -apple-system, \"Segoe UI\", sans-serif",
     "ui": "Geist, \"Geist Fallback\", -apple-system, \"Segoe UI\", system-ui, sans-serif",
-    "mono": "\"JetBrains Mono\", ui-monospace, \"SF Mono\", Menlo, monospace"
+    "mono": "\"JetBrains Mono\", ui-monospace, \"SF Mono\", Menlo, monospace",
+    "terminal": "\"SF Mono\", Menlo, Monaco, monospace"
   },
 
   "type": {
@@ -89,6 +90,13 @@
       "weight": 500,
       "lineHeight": 1.2,
       "tracking": "0.02em"
+    },
+    "terminal": {
+      "font": "terminal",
+      "size": 14,
+      "weight": 500,
+      "lineHeight": 1,
+      "tracking": "0"
     }
   },
 
@@ -399,28 +407,30 @@
       "2-fg": { "light": "#9A5A22", "dark": "#E5B98A" }
     },
     "terminal": {
-      "note": "The terminal's palette (LC-291a): one fixed dark theme, the same in every theme and appearance — the app's theme colours the rail and the board, not the shell (decided 2026-12-14). Emitted on :root as static tokens. Every colour but `black` clears AA 4.5:1 on `background` (a11y-check.mjs); `black` is a block colour for reverse video and `\\e[40m`, not an ink, and is deliberately `exempt`.",
-      "background": "#171923",
-      "foreground": "#E9EAF2",
-      "selection": "rgba(148, 192, 250, 0.35)",
-      "exempt": ["black"],
+      "note": "The terminal's palette (LC-291a, retuned in LC-309v): one fixed dark theme, the same in every theme and appearance — the app's theme colours the rail and the board, not the shell (decided 2026-12-14). Emitted on :root as static tokens. The ink clears AA 4.5:1 on `background`; an ANSI colour clears `min-contrast` (a11y-check.mjs), the floor xterm.js also lifts text to as it draws. The two in `exempt` sit under the floor as declared: they are drawn as given in a block and lifted as ink.",
+      "background": "#282C34",
+      "foreground": "#FFFFFF",
+      "selection": "#5A7898",
+      "selection-foreground": "#FFFFFF",
+      "min-contrast": 3,
+      "exempt": ["black", "bright-black"],
       "colours": {
-        "black": "#2A2D3A",
-        "red": "#F0717A",
-        "green": "#7FD39A",
-        "yellow": "#E8C46A",
-        "blue": "#6FA8F5",
-        "magenta": "#C990F0",
-        "cyan": "#5FCFD0",
-        "white": "#C4C7D3",
-        "bright-black": "#8A8FA3",
-        "bright-red": "#FF8F95",
-        "bright-green": "#9BE5B1",
-        "bright-yellow": "#F5D98C",
-        "bright-blue": "#94C0FA",
-        "bright-magenta": "#DBADF6",
-        "bright-cyan": "#8DE2E2",
-        "bright-white": "#E9EAF2"
+        "black": "#1D1F21",
+        "red": "#CC6666",
+        "green": "#B5BD68",
+        "yellow": "#F0C674",
+        "blue": "#81A2BE",
+        "magenta": "#B294BB",
+        "cyan": "#8ABEB7",
+        "white": "#C5C8C6",
+        "bright-black": "#666666",
+        "bright-red": "#D54E53",
+        "bright-green": "#B9CA4A",
+        "bright-yellow": "#E7C547",
+        "bright-blue": "#7AA6DA",
+        "bright-magenta": "#C397D8",
+        "bright-cyan": "#70C0B1",
+        "bright-white": "#EAEAEA"
       }
     }
   },
