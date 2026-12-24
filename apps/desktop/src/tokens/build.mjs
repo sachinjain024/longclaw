@@ -115,6 +115,8 @@ for (const [k, v] of Object.entries(t.type)) {
   staticLines.push(line(`type-${k}-font`, `var(${P}font-${v.font})`));
   staticLines.push(line(`type-${k}-size`, px(v.size)));
   staticLines.push(line(`type-${k}-weight`, v.weight));
+  if (v.weightBold)
+    staticLines.push(line(`type-${k}-weight-bold`, v.weightBold));
   staticLines.push(line(`type-${k}-leading`, v.lineHeight));
   staticLines.push(line(`type-${k}-tracking`, v.tracking));
 }

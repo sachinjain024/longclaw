@@ -19,8 +19,8 @@ This ticket fixes those defaults, adds settings for the font and for Option as A
 
 ## Where it lives
 
-- `apps/desktop/src/TerminalView.tsx`: the xterm.js options. It sets no cursor or font weight, and takes its size and leading from the app's shared code type tokens.
-- `apps/desktop/src/tokens/`: the `terminal` palette, and `type-code-*`, which other surfaces share. The terminal needs tokens of its own rather than a change to those.
+- `apps/desktop/src/TerminalView.tsx`: the xterm.js options. `terminalCursor.ts` beside it drives the cursor.
+- `apps/desktop/src/tokens/`: the `terminal` palette, and the terminal's own type, `type-terminal-*`. `type-code-*` is for the rest of the app.
 - `apps/desktop/src/terminalKeys.ts`: which keys the app keeps and which go to the shell.
 - `apps/desktop/src/terminalSession.ts` and `apps/desktop/src-tauri/src/terminal/commands.rs`: input and output between the pane and the host.
 

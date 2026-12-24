@@ -95,6 +95,7 @@
       "font": "terminal",
       "size": 14,
       "weight": 500,
+      "weightBold": 700,
       "lineHeight": 1,
       "tracking": "0"
     }

@@ -235,16 +235,17 @@ fn write_modes<T: EventListener>(out: &mut String, term: &Term<T>) {
         out.push_str("\x1b=");
     }
     let style = term.cursor_style();
-    if style == DEFAULT_CURSOR {
-        out.push_str("\x1b[0 q");
-        return;
-    }
     let shape = match style.shape {
         CursorShape::Block | CursorShape::HollowBlock | CursorShape::Hidden => 1,
         CursorShape::Underline => 3,
         CursorShape::Beam => 5,
     };
-    let _ = write!(out, "\x1b[{} q", shape + u8::from(!style.blinking));
+    let request = if style == DEFAULT_CURSOR {
+        0
+    } else {
+        shape + u8::from(!style.blinking)
+    };
+    let _ = write!(out, "\x1b[{request} q");
 }
 
 /// What SGR sets for a cell: its colours and its drawn flags.

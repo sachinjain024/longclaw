@@ -47,6 +47,7 @@ import {
   terminalTheme,
   type TerminalSession,
 } from "./terminal";
+import { followCursor } from "./terminalCursor";
 import {
   fenceTerminalKeys,
   isFindChord,
@@ -161,22 +162,16 @@ export function TerminalView(props: {
     let gone = false;
 
     const mount = () => {
-      const reduceMotion = window.matchMedia(
-        "(prefers-reduced-motion: reduce)",
-      );
       const term = new Terminal({
         allowProposedApi: true, // the Unicode 11 width tables
         // The terminal's own type, not the app's code type (LC-309v).
         fontFamily: tokens.value("font-terminal"),
         fontSize: parseFloat(tokens.value("type-terminal-size")),
         fontWeight: parseFloat(tokens.value("type-terminal-weight")),
-        fontWeightBold: 700,
+        fontWeightBold: parseFloat(tokens.value("type-terminal-weight-bold")),
         lineHeight: parseFloat(tokens.value("type-terminal-leading")),
-        // A blinking block, an outline without focus, still under Reduce
-        // Motion. A program that sets its own cursor overrides both.
-        cursorStyle: "block",
+        // With focus, the cursor is `followCursor`'s.
         cursorInactiveStyle: "outline",
-        cursorBlink: !reduceMotion.matches,
         // Lifts dim text, bright black above all, to a readable ink.
         minimumContrastRatio: parseFloat(tokens.value("terminal-min-contrast")),
         // Spec § Terminals: 10,000 lines per pane in the app.
@@ -185,10 +180,10 @@ export function TerminalView(props: {
         macOptionIsMeta: false,
         theme: terminalTheme(tokens.colour),
       });
-      const onMotion = () => {
-        term.options.cursorBlink = !reduceMotion.matches;
-      };
-      reduceMotion.addEventListener("change", onMotion);
+      const unfollowCursor = followCursor(
+        term,
+        window.matchMedia("(prefers-reduced-motion: reduce)"),
+      );
       const fitAddon = new FitAddon();
       const searchAddon = new SearchAddon();
       term.loadAddon(fitAddon);
@@ -268,7 +263,7 @@ export function TerminalView(props: {
 
       return () => {
         resizing.disconnect();
-        reduceMotion.removeEventListener("change", onMotion);
+        unfollowCursor();
         detach();
         typed.dispose();
         binary.dispose();

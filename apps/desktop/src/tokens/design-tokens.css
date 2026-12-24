@@ -65,6 +65,7 @@
   --lc-type-terminal-font: var(--lc-font-terminal);
   --lc-type-terminal-size: 14px;
   --lc-type-terminal-weight: 500;
+  --lc-type-terminal-weight-bold: 700;
   --lc-type-terminal-leading: 1;
   --lc-type-terminal-tracking: 0;
   --lc-space-1: 4px;

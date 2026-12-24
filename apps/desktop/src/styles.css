@@ -8292,9 +8292,10 @@ html.theme-transition *::after {
 }
 
 /* The pane the keys go to is the bright one, as in iTerm2: the others dim,
-   since a 1px focus line alone is lost against output. */
+   since a 1px focus line alone is lost against output. Only slightly, or text
+   at the palette's contrast floor could not be read there (LC-309v). */
 .terminal-splits[data-split] .terminal-cell:not([data-focused]) .terminal-view {
-  opacity: 0.72;
+  opacity: 0.9;
 }
 
 .terminal-splits[data-split] .terminal-cell[data-focused] .terminal-pane {
