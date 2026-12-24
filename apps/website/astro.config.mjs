@@ -18,9 +18,10 @@ export default defineConfig({
   integrations: [
     mdx(),
     sitemap({
-      // The roadmap is designed but deliberately unpublished (LC-205 §4.6):
-      // it must not appear in the sitemap or be indexed.
-      filter: (page) => !page.includes('/roadmap'),
+      // The roadmap is designed but deliberately unpublished (LC-205 §4.6),
+      // and /stats is an unlisted internal dashboard (LC-216): neither may
+      // appear in the sitemap or be indexed.
+      filter: (page) => !page.includes('/roadmap') && !page.includes('/stats'),
     }),
   ],
   markdown: {

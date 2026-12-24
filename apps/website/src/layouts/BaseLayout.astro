@@ -21,6 +21,8 @@ interface Props {
   bodyClass?: string;
   /** Absolute-from-root path to a page-specific share card. */
   ogImage?: string;
+  /** false leaves Umami off this page — /stats, so our own visits are not counted. */
+  analytics?: boolean;
 }
 
 const {
@@ -33,6 +35,7 @@ const {
   publishedTime,
   bodyClass,
   ogImage: ogImagePath = '/og.png',
+  analytics = true,
 } = Astro.props;
 
 const canonical = absolute(path);
@@ -105,7 +108,7 @@ const ogImage = absolute(ogImagePath);
 
     {/* Umami page analytics: the site only, never the app. Left out of `site:dev`. */}
     {
-      import.meta.env.PROD && (
+      import.meta.env.PROD && analytics && (
         <script
           is:inline
           defer
