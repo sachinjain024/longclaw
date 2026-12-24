@@ -54,7 +54,7 @@ export interface Summary extends Window {
   avgOpens: number;
   peakOpens: number;
   peakDay: string;
-  /** Percentage change against the same number of days just before; null when there is no such period or it was zero. */
+  /** Unrounded percentage change against the same number of days just before; null when there is no such period or it was zero. */
   opensChange: number | null;
   updatesChange: number | null;
   hasPrevious: boolean;
@@ -147,7 +147,7 @@ export function windowOf(
   let start: string;
   let end: string;
   if (range === 'custom' && from && to) {
-    [start, end] = from <= to ? [from, to] : [to, from];
+    [start, end] = orderedRange(from, to);
   } else if (range === 'all' || range === 'custom') {
     [start, end] = [h.firstDay, h.lastDay];
   } else {
@@ -178,8 +178,8 @@ export function series(h: History, start: string, end: string, version = ''): Da
 }
 
 const sum = (rows: DayRow[], k: 'opens' | 'updates') => rows.reduce((n, r) => n + r[k], 0);
-const pct = (now: number, before: number) =>
-  before > 0 ? Math.round(((now - before) / before) * 100) : null;
+// Unrounded: changeLabel rounds, so a small change is not mistaken for none.
+const pct = (now: number, before: number) => (before > 0 ? ((now - before) / before) * 100 : null);
 
 export function summarize(h: History, w: Window, version = ''): { rows: DayRow[]; summary: Summary } {
   const rows = series(h, w.start, w.end, version);
@@ -244,5 +244,13 @@ export function changeLabel(
   if (!hasPrevious) return { text: '', tone: 'flat' };
   if (change == null) return now > 0 ? { text: 'new', tone: 'up' } : { text: 'unchanged', tone: 'flat' };
   if (change === 0) return { text: 'unchanged', tone: 'flat' };
-  return { text: `${change > 0 ? '+' : ''}${change}%`, tone: change > 0 ? 'up' : 'down' };
+  const tone = change > 0 ? 'up' : 'down';
+  if (Math.abs(change) < 1) return { text: `${tone} <1%`, tone };
+  const rounded = Math.round(change);
+  return { text: `${rounded > 0 ? '+' : ''}${rounded}%`, tone };
+}
+
+/** Two picked dates as a range, earliest first, whichever field was changed. */
+export function orderedRange(a: string, b: string): [string, string] {
+  return a <= b ? [a, b] : [b, a];
 }

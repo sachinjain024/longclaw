@@ -6,6 +6,7 @@ import {
   changeLabel,
   history,
   knownVersion,
+  orderedRange,
   parseCsv,
   releases,
   summarize,
@@ -74,5 +75,26 @@ test('the change label says new only for a count after zero', () => {
   assert.deepEqual(changeLabel(0, true, 5), { text: 'unchanged', tone: 'flat' });
   assert.deepEqual(changeLabel(-20, true, 4), { text: '-20%', tone: 'down' });
   assert.deepEqual(changeLabel(15, true, 4), { text: '+15%', tone: 'up' });
+  assert.deepEqual(changeLabel(14.6, true, 4), { text: '+15%', tone: 'up' });
   assert.deepEqual(changeLabel(null, false, 4), { text: '', tone: 'flat' });
+});
+
+test('a small change is not "unchanged": 1,000 to 1,004 is up <1%', () => {
+  // Two consecutive 1-day windows: 1,000 opens, then 1,004.
+  const rows = `date,captured_at,tag,published_at,latest_json,app_tar_gz,dmg
+2026-12-01,2026-12-01T00:15:00Z,v1,2026-11-01T00:00:00Z,0,0,0
+2026-12-02,2026-12-02T00:15:00Z,v1,2026-11-01T00:00:00Z,1000,0,0
+2026-12-03,2026-12-03T00:15:00Z,v1,2026-11-01T00:00:00Z,2004,0,0
+`;
+  const h = history(parseCsv(rows));
+  const { summary } = summarize(h, windowOf(h, 'custom', '2026-12-02', '2026-12-02'));
+  assert.equal(summary.opens, 1004);
+  assert.deepEqual(changeLabel(summary.opensChange, summary.hasPrevious, summary.opens), { text: 'up <1%', tone: 'up' });
+  assert.deepEqual(changeLabel(-0.4, true, 996), { text: 'down <1%', tone: 'down' });
+});
+
+test('picked dates are ordered whichever end was moved', () => {
+  assert.deepEqual(orderedRange('2026-12-24', '2026-12-26'), ['2026-12-24', '2026-12-26']);
+  assert.deepEqual(orderedRange('2026-12-23', '2026-12-24'), ['2026-12-23', '2026-12-24']);
+  assert.deepEqual(orderedRange('2026-12-26', '2026-12-23'), ['2026-12-23', '2026-12-26']);
 });

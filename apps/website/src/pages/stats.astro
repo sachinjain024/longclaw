@@ -494,6 +494,7 @@ import { SITE } from '../lib/site';
     changeLabel,
     history,
     knownVersion,
+    orderedRange,
     parseCsv,
     releases,
     summarize,
@@ -559,9 +560,20 @@ import { SITE } from '../lib/site';
     $$<HTMLInputElement>('[data-date]').forEach((input) => {
       input.addEventListener('change', () => {
         if (!(input.value && input.validity.valid)) return;
-        const key = input.dataset.date as 'from' | 'to';
-        const other = key === 'from' ? $<HTMLInputElement>('[data-date="to"]')?.value : $<HTMLInputElement>('[data-date="from"]')?.value;
-        setState({ [key]: input.value, ...(other ? { range: 'custom' as Range, [key === 'from' ? 'to' : 'from']: other } : {}) });
+        const fromInput = $<HTMLInputElement>('[data-date="from"]');
+        const toInput = $<HTMLInputElement>('[data-date="to"]');
+        const other = (input === fromInput ? toInput : fromInput)?.value;
+        if (!other) return;
+        // A committed change writes both fields, the focused one too: picking
+        // a date past the other end reorders the range, and both fields must
+        // show the period the chart and totals cover.
+        const [from, to] = orderedRange(input.value, other);
+        setState({ range: 'custom', from, to });
+        const w = windowOf(hist, 'custom', from, to);
+        if (w && fromInput && toInput) {
+          fromInput.value = w.start;
+          toInput.value = w.end;
+        }
       });
     });
     const select = $<HTMLSelectElement>('#usage-version');
