@@ -19,7 +19,7 @@ export interface Snapshot {
   tag: string;
   publishedAt: string;
   opens: number; // latest.json: the update check, the proxy for app opens
-  updates: number; // .app.tar.gz: updates actually taken
+  updates: number; // .app.tar.gz: update downloads (installing is a separate press)
   dmg: number; // .dmg: manual downloads from the GitHub release page only
 }
 
@@ -228,4 +228,21 @@ export function releases(snaps: Snapshot[]): ReleaseRow[] {
       };
     })
     .sort((a, b) => b.published.localeCompare(a.published));
+}
+
+/** The version filter, or '' (every version) when the data has no such release. */
+export function knownVersion(rels: ReleaseRow[], version: string): string {
+  return rels.some((r) => r.tag === version) ? version : '';
+}
+
+/** How a tile words its change against the period before. */
+export function changeLabel(
+  change: number | null,
+  hasPrevious: boolean,
+  now: number
+): { text: string; tone: 'up' | 'down' | 'flat' } {
+  if (!hasPrevious) return { text: '', tone: 'flat' };
+  if (change == null) return now > 0 ? { text: 'new', tone: 'up' } : { text: 'unchanged', tone: 'flat' };
+  if (change === 0) return { text: 'unchanged', tone: 'flat' };
+  return { text: `${change > 0 ? '+' : ''}${change}%`, tone: change > 0 ? 'up' : 'down' };
 }

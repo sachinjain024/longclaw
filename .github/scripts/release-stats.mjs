@@ -7,8 +7,9 @@
 //
 //   latest.json            the update check: every installed copy fetches it
 //                          on launch and every 24h while open (ADR 0014), so
-//                          its daily change is the proxy for app opens
-//   *.app.tar.gz           the in-app updater's download: updates actually taken
+//                          its daily change is a proxy for app opens
+//   *.app.tar.gz           the in-app updater's download: update downloads
+//                          (installing is a separate press, so not installs)
 //   *.dmg                  a manual download from the GitHub release page only;
 //                          the site's Download button serves its own copy
 //

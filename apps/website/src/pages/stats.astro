@@ -31,8 +31,8 @@ import { SITE } from '../lib/site';
     <p class="lead usage__lede" data-state="loading">Loading the daily snapshots…</p>
     <p class="lead usage__lede" data-state="ready" hidden>
       From <b data-out="start"></b> to <b data-out="end"></b>, LongClaw checked for updates{' '}
-      <b data-out="opens"></b> times, our proxy for app opens, and <b data-out="updates"></b> updates
-      were installed.
+      <b data-out="opens"></b> times, our proxy for app opens, and <b data-out="updates"></b> update
+      archives were downloaded.
     </p>
     <p class="lead usage__lede" data-state="no-history" hidden>
       Daily history starts with the first snapshot, taken <b data-out="history-start"></b>. Daily figures
@@ -76,7 +76,7 @@ import { SITE } from '../lib/site';
         <p class="usage__sub"><span data-out="t-opens-change"></span> <span data-out="t-compare"></span></p>
       </div>
       <div class="usage__card">
-        <p class="usage__tile-head"><span class="usage__dot usage__dot--updates"></span><span class="usage__label">Updates taken</span></p>
+        <p class="usage__tile-head"><span class="usage__dot usage__dot--updates"></span><span class="usage__label">Update downloads</span></p>
         <p class="usage__value" data-out="t-updates">—</p>
         <p class="usage__sub"><span data-out="t-updates-change"></span> <span data-out="t-compare"></span></p>
       </div>
@@ -97,7 +97,7 @@ import { SITE } from '../lib/site';
         <h2 class="usage__h2">App opens and updates per day</h2>
         <div class="usage__legend" aria-hidden="true">
           <span><span class="usage__dot usage__dot--opens"></span>App opens</span>
-          <span><span class="usage__dot usage__dot--updates"></span>Updates taken</span>
+          <span><span class="usage__dot usage__dot--updates"></span>Update downloads</span>
           <span><span class="usage__rule"></span>Release</span>
         </div>
       </div>
@@ -115,7 +115,7 @@ import { SITE } from '../lib/site';
               <th scope="col">Release</th>
               <th scope="col">Published</th>
               <th scope="col">App opens</th>
-              <th scope="col">Updates taken</th>
+              <th scope="col">Update downloads</th>
               <th scope="col">GitHub DMG</th>
               <th scope="col">Opens / day</th>
             </tr>
@@ -135,13 +135,14 @@ import { SITE } from '../lib/site';
         <dt>App opens</dt>
         <dd>
           How many times <code>latest.json</code> was fetched. Every installed copy fetches it once when it
-          opens and once a day while it stays open, so this is a ceiling on opens, not a count of
-          people. Copies that turned off update checks are missing, and our own machines are included.
+          opens and once a day while it stays open, so it is a proxy for opens, not a count of them or of
+          people: a copy left open for days counts more than once, copies that turned off update checks
+          are missing, and our own machines are included.
         </dd>
-        <dt>Updates taken</dt>
+        <dt>Update downloads</dt>
         <dd>
           Downloads of the <code>.app.tar.gz</code> archive, which the in-app updater fetches only after
-          someone presses Download.
+          someone presses Download. Installing is a separate press, so a download is not an install.
         </dd>
         <dt>GitHub DMG</dt>
         <dd>
@@ -490,7 +491,9 @@ import { SITE } from '../lib/site';
 
 <script>
   import {
+    changeLabel,
     history,
+    knownVersion,
     parseCsv,
     releases,
     summarize,
@@ -528,7 +531,7 @@ import { SITE } from '../lib/site';
     let hist: History = history([]);
     let rels: ReleaseRow[] = [];
 
-    function setState(next: Partial<typeof state>) {
+    function setState(next: Partial<typeof state>, draw = true) {
       Object.assign(state, next);
       const q = new URLSearchParams();
       if (state.range !== '30') q.set('range', state.range);
@@ -538,7 +541,7 @@ import { SITE } from '../lib/site';
       }
       if (state.version) q.set('version', state.version);
       history_replace(q);
-      render();
+      if (draw) render();
     }
     function history_replace(q: URLSearchParams) {
       const s = q.toString();
@@ -575,9 +578,14 @@ import { SITE } from '../lib/site';
         snaps = parseCsv(text);
         hist = history(snaps);
         rels = releases(snaps);
+        // A link naming a release the data does not have shows every version,
+        // in the URL, the controls and the totals alike.
+        const version = knownVersion(rels, state.version);
+        if (version !== state.version) setState({ version }, false);
         if (select) {
           select.replaceChildren(new Option('All versions', ''), ...rels.map((r) => new Option(r.tag, r.tag)));
         }
+        renderReleases();
         render();
       })
       .catch((e: Error) => {
@@ -587,8 +595,8 @@ import { SITE } from '../lib/site';
 
     function render() {
       $$<HTMLButtonElement>('[data-range]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.range === state.range)));
-      if (select) select.value = rels.some((r) => r.tag === state.version) ? state.version : '';
-      renderReleases();
+      if (select) select.value = state.version;
+      $$('[data-out="releases"] tr').forEach((tr) => tr.setAttribute('aria-selected', String(tr.dataset.key === state.version)));
       if (snaps.length === 0) return;
 
       const w = windowOf(hist, state.range, state.from, state.to);
@@ -619,15 +627,18 @@ import { SITE } from '../lib/site';
       out('t-peak', fmtInt.format(s.peakOpens));
       out('t-peak-day', fmtShort.format(asDate(s.peakDay)));
       out('t-compare', s.hasPrevious ? `vs the ${s.days} days before` : 'no earlier period to compare yet');
-      change('t-opens-change', s.opensChange, s.hasPrevious);
-      change('t-updates-change', s.updatesChange, s.hasPrevious);
+      change('t-opens-change', s.opensChange, s.hasPrevious, s.opens);
+      change('t-updates-change', s.updatesChange, s.hasPrevious, s.updates);
       drawChart(rows);
     }
 
-    function change(name: string, v: number | null, hasPrevious: boolean) {
+    function change(name: string, v: number | null, hasPrevious: boolean, now: number) {
+      // A null change with an earlier period means that period was zero:
+      // "new" only if this one is not, "unchanged" if both are.
+      const label = changeLabel(v, hasPrevious, now);
       $$(`[data-out="${name}"]`).forEach((el) => {
-        el.className = v == null || v === 0 ? '' : v > 0 ? 'usage__up' : 'usage__down';
-        el.textContent = v == null ? (hasPrevious ? 'new' : '') : `${v > 0 ? '+' : ''}${v}%`;
+        el.className = label.tone === 'up' ? 'usage__up' : label.tone === 'down' ? 'usage__down' : '';
+        el.textContent = label.text;
       });
     }
 
@@ -638,6 +649,7 @@ import { SITE } from '../lib/site';
       for (const r of rels) {
         const tr = document.createElement('tr');
         tr.tabIndex = 0;
+        tr.dataset.key = r.tag;
         tr.setAttribute('aria-selected', String(r.tag === state.version));
         const cells = [
           r.tag,
@@ -709,7 +721,7 @@ import { SITE } from '../lib/site';
       const index = new Map(rows.map((r, i) => [r.day, i]));
 
       const peak = Math.max(...rows.map((r) => r.opens));
-      svg.setAttribute('aria-label', `Bar chart of app opens per day with a line of updates taken, ${rows[0].day} to ${rows[rows.length - 1].day}, peaking at ${peak} opens.`);
+      svg.setAttribute('aria-label', `Bar chart of app opens per day with a line of update downloads, ${rows[0].day} to ${rows[rows.length - 1].day}, peaking at ${peak} opens.`);
 
       for (const t of yTicks) {
         el('line', { class: t === 0 ? 'usage__axis' : 'usage__grid', x1: left, x2: width - right, y1: y(t), y2: y(t) }, svg);
@@ -761,7 +773,7 @@ import { SITE } from '../lib/site';
         };
         line(fmtDay.format(asDate(r.day)), 'usage__tip-day');
         line(`App opens: ${fmtInt.format(r.opens)}`);
-        line(`Updates taken: ${fmtInt.format(r.updates)}`);
+        line(`Update downloads: ${fmtInt.format(r.updates)}`);
         const tags = marks.filter((m) => m.published === r.day).map((m) => m.tag);
         if (tags.length) line(`Released ${tags.join(', ')}`, 'usage__tip-day');
         tip.hidden = false;
