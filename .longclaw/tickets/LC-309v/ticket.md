@@ -256,3 +256,17 @@ changes:
 
 Items 1 to 3 are built. verify passes in full, matrix is clean on all 8 axes and fails when the contrast lift is removed, probe:terminal passes 7 of 7. perf:terminal is within every budget (keydown to echo p95 37 ms, shown pane 392 ms, 18.9 MB/s) but called itself not comparable, because the Mac was drawing at 30 Hz; run it again at 60 Hz. Not yet seen in a built app. A shell already open when the app updates keeps a steady cursor until a program resets it.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3d2db4bf
+kind: comment
+occurred_at: 2026-12-24T12:36:26.337Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Review of #228 by Codex: unfocused split panes are no longer dimmed, so dim text keeps its 3:1 contrast there, and the focused pane has a 2px outline in the terminal's own ink. The matrix checks an unfocused split. The accessibility report lists the ANSI colours apart, at the 3:1 they are held to.
+<!-- /longclaw:event -->

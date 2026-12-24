@@ -4,7 +4,8 @@
 
 ## Method
 
-- **Text contrast** — WCAG 2.1 AA for normal text (≥ 4.5:1). LongClaw's UI type runs 10.5–17 px, all below the AA large-text threshold, so 4.5:1 is applied everywhere text appears.
+- **Text contrast** — WCAG 2.1 AA for normal text (≥ 4.5:1). LongClaw's UI type runs 10.5–17 px, all below the AA large-text threshold, so 4.5:1 is applied everywhere text appears, except the terminal's ANSI colours.
+- **Terminal ANSI colours** — ≥ 3:1, the palette's `min-contrast` token, which is below AA for text of this size. xterm.js lifts text to the same floor as it draws, so `black` and `bright-black`, declared under it, are not listed; `npm run matrix` checks them as drawn. The terminal's default ink is held to 4.5:1 with the rest of the text.
 - **Non-text contrast** — WCAG 2.1 AA for UI components and graphical objects (≥ 3:1): status and priority glyphs, accent fills, check marks, focus indication.
 - **Soft/tint surfaces** are computed with the same `color-mix(in oklab, …)` math the shipped CSS uses, so tested values are shipped values.
 - **Color-vision deficiency** — accents simulated with Machado, Oliveira & Fernandes (2009) matrices at severity 1.0 (protanopia, deuteranopia, tritanopia), compared as CIE76 ΔE and lightness delta ΔL.
@@ -59,20 +60,6 @@
 | system · dark | priority P1–P4 chip text on bg | `#9DA2B5` on `#0F1015` | 7.48 | pass |
 | system · dark | priority P1–P4 chip text on surface | `#9DA2B5` on `#16171E` | 7.03 | pass |
 | terminal | terminal ink on its background | `#FFFFFF` on `#282C34` | 14.00 | pass |
-| terminal | terminal red on its background | `#CC6666` on `#282C34` | 3.77 | pass |
-| terminal | terminal green on its background | `#B5BD68` on `#282C34` | 6.96 | pass |
-| terminal | terminal yellow on its background | `#F0C674` on `#282C34` | 8.69 | pass |
-| terminal | terminal blue on its background | `#81A2BE` on `#282C34` | 5.23 | pass |
-| terminal | terminal magenta on its background | `#B294BB` on `#282C34` | 5.23 | pass |
-| terminal | terminal cyan on its background | `#8ABEB7` on `#282C34` | 6.75 | pass |
-| terminal | terminal white on its background | `#C5C8C6` on `#282C34` | 8.30 | pass |
-| terminal | terminal bright-red on its background | `#D54E53` on `#282C34` | 3.36 | pass |
-| terminal | terminal bright-green on its background | `#B9CA4A` on `#282C34` | 7.74 | pass |
-| terminal | terminal bright-yellow on its background | `#E7C547` on `#282C34` | 8.32 | pass |
-| terminal | terminal bright-blue on its background | `#7AA6DA` on `#282C34` | 5.53 | pass |
-| terminal | terminal bright-magenta on its background | `#C397D8` on `#282C34` | 5.83 | pass |
-| terminal | terminal bright-cyan on its background | `#70C0B1` on `#282C34` | 6.58 | pass |
-| terminal | terminal bright-white on its background | `#EAEAEA` on `#282C34` | 11.64 | pass |
 | indigo · light | button label on human accent | `#FFFFFF` on `#5B4DEF` | 5.60 | pass |
 | indigo · light | human accent text on surface | `#5B4DEF` on `#FFFFFF` | 5.60 | pass |
 | indigo · light | human accent text on soft chip | `#5B4DEF` on `#ECEFFF` | 4.89 | pass |
@@ -133,6 +120,25 @@
 | graphite · dark | agent accent text on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
 | graphite · dark | agent accent text on soft chip | `#66D4A1` on `#232F30` | 7.56 | pass |
 | graphite · dark | agent accent text on checklist wash | `#66D4A1` on `#1E272A` | 8.34 | pass |
+
+## Terminal ANSI colours (≥ 3:1, not AA)
+
+| Scope | Pair | Colors | Ratio | Result |
+|---|---|---|---:|---|
+| terminal | terminal red on its background | `#CC6666` on `#282C34` | 3.77 | pass |
+| terminal | terminal green on its background | `#B5BD68` on `#282C34` | 6.96 | pass |
+| terminal | terminal yellow on its background | `#F0C674` on `#282C34` | 8.69 | pass |
+| terminal | terminal blue on its background | `#81A2BE` on `#282C34` | 5.23 | pass |
+| terminal | terminal magenta on its background | `#B294BB` on `#282C34` | 5.23 | pass |
+| terminal | terminal cyan on its background | `#8ABEB7` on `#282C34` | 6.75 | pass |
+| terminal | terminal white on its background | `#C5C8C6` on `#282C34` | 8.30 | pass |
+| terminal | terminal bright-red on its background | `#D54E53` on `#282C34` | 3.36 | pass |
+| terminal | terminal bright-green on its background | `#B9CA4A` on `#282C34` | 7.74 | pass |
+| terminal | terminal bright-yellow on its background | `#E7C547` on `#282C34` | 8.32 | pass |
+| terminal | terminal bright-blue on its background | `#7AA6DA` on `#282C34` | 5.53 | pass |
+| terminal | terminal bright-magenta on its background | `#C397D8` on `#282C34` | 5.83 | pass |
+| terminal | terminal bright-cyan on its background | `#70C0B1` on `#282C34` | 6.58 | pass |
+| terminal | terminal bright-white on its background | `#EAEAEA` on `#282C34` | 11.64 | pass |
 
 ## Non-text contrast (AA ≥ 3:1)
 

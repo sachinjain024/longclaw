@@ -541,8 +541,9 @@ const TERMINAL_COLOURS = Object.keys(TERMINAL_PALETTE.colours);
 const PIXEL_TOLERANCE = 3;
 /** What xterm lifts text to. */
 const TERMINAL_FLOOR = TERMINAL_PALETTE["min-contrast"];
-/** A glyph's strokes are antialiased, so its best pixel may fall just short. */
-const INK_FLOOR = TERMINAL_FLOOR - 0.3;
+/** Drawn at 2x a stroke holds its own colour, give or take a rounding step. */
+const INK_FLOOR = TERMINAL_FLOOR - 0.05;
+const TERMINAL_SCALE = 2;
 /** Declared under the floor, and lifted when drawn as text. */
 const TERMINAL_EXEMPT = new Set(TERMINAL_PALETTE.exempt);
 const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -563,11 +564,13 @@ const PIXELS = `async (args) => {
   });
 }`;
 
-async function checkTerminal(theme, appearance) {
+/** `pane` is "" for a terminal alone, "unfocused" for one the keys are not in. */
+async function checkTerminal(theme, appearance, pane) {
   const axis = `${theme}-${appearance}`;
-  const label = (what) => `${axis} terminal — ${what}`;
+  const label = (what) => `${axis} ${pane} terminal — ${what}`;
   const page = await browser.newPage({
     viewport: { width: 900, height: 600 },
+    deviceScaleFactor: TERMINAL_SCALE,
     reducedMotion: "reduce",
   });
   try {
@@ -575,7 +578,7 @@ async function checkTerminal(theme, appearance) {
     // reads its tokens under it: a palette that took any value from the theme
     // or the appearance draws differently somewhere.
     await page.goto(
-      `${preview.origin}/terminal.html?theme=${theme}&appearance=${appearance}`,
+      `${preview.origin}/terminal.html?theme=${theme}&appearance=${appearance}&${pane}`,
     );
     await page.waitForSelector(".terminal-view[data-renderer] .xterm-screen");
 
@@ -624,18 +627,22 @@ async function checkTerminal(theme, appearance) {
         layout.screen.top + cellHeight * row,
       ];
       const inside = [];
-      for (let y = 1; y < cellHeight - 1; y += 1)
-        for (let x = 0; x < cellWidth * 3; x += 1)
+      const step = 1 / TERMINAL_SCALE;
+      for (let y = 1; y < cellHeight - 1; y += step)
+        for (let x = 0; x < cellWidth * 3; x += step)
           inside.push([left + x, top + y]);
       return inside;
     });
     const png = await page.screenshot({
-      path: resolve(OUT, `${axis}-terminal.png`),
+      path: resolve(OUT, `${axis}-terminal${pane && `-${pane}`}.png`),
     });
     const drawn = await page.evaluate(
       `(${PIXELS})(${JSON.stringify({
         png: png.toString("base64"),
-        points: [...points, ...inkPoints.flat()],
+        points: [...points, ...inkPoints.flat()].map(([x, y]) => [
+          x * TERMINAL_SCALE,
+          y * TERMINAL_SCALE,
+        ]),
       })})`,
     );
     const inks = drawn.splice(points.length);
@@ -679,7 +686,7 @@ async function checkTerminal(theme, appearance) {
   } finally {
     await page.close();
   }
-  console.log(`${axis}: checked the terminal palette`);
+  console.log(`${axis}: checked the ${pane} terminal palette`);
 }
 
 /* ---------- drive ---------- */
@@ -1092,7 +1099,9 @@ try {
 
   for (const theme of THEMES) {
     for (const appearance of APPEARANCES)
-      await checkTerminal(theme, appearance);
+      await Promise.all(
+        ["", "unfocused"].map((pane) => checkTerminal(theme, appearance, pane)),
+      );
   }
   for (const name of TERMINAL_EXEMPT) {
     exempt.push(

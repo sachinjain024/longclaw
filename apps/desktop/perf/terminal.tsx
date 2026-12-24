@@ -8,7 +8,8 @@
  * colour back off the rendered pixels. Typing echoes, as a shell would.
  *
  * `?theme=&appearance=` stamp an axis on `<html>` before the view mounts, so
- * the matrix can mount it under every theme and appearance.
+ * the matrix can mount it under every theme and appearance. `&unfocused` puts
+ * the view in a split whose keys go to another pane (LC-309v).
  */
 
 import { StrictMode } from "react";
@@ -81,14 +82,30 @@ const root = document.documentElement;
 root.dataset.lcTheme = axis.get("theme") ?? root.dataset.lcTheme;
 root.dataset.theme = axis.get("appearance") ?? root.dataset.theme;
 
+const view = (
+  <TerminalView
+    session={session}
+    name="Terminal 1"
+    onOpenLink={(uri) => harness.links.push(uri)}
+  />
+);
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <div style={{ height: "100vh" }}>
-      <TerminalView
-        session={session}
-        name="Terminal 1"
-        onOpenLink={(uri) => harness.links.push(uri)}
-      />
+      {axis.has("unfocused") ? (
+        <div
+          className="terminal-splits"
+          data-split=""
+          style={{ height: "100%" }}
+        >
+          <div className="terminal-cell" style={{ inset: 0 }}>
+            {view}
+          </div>
+        </div>
+      ) : (
+        view
+      )}
     </div>
   </StrictMode>,
 );
