@@ -124,3 +124,17 @@ changes:
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_aab9db03
+kind: comment
+occurred_at: 2026-12-24T11:46:21.856Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Dashboard (private Claude artifact): https://claude.ai/artifact/4TuBbywCXRYqs3kVir7S2o — reads a copy of stats/github.csv attached to the dashboard, since an artifact page cannot fetch from GitHub. The copy has to be re-uploaded to pick up new snapshots; steps 2–3 stay open until that refresh is settled.
+<!-- /longclaw:event -->
