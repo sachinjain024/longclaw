@@ -23,6 +23,8 @@ export interface KeyPress {
   ctrlKey: boolean;
   altKey: boolean;
   shiftKey: boolean;
+  isComposing?: boolean;
+  keyCode?: number;
 }
 
 /** ⌘ and a letter, with nothing else held. */
@@ -76,6 +78,41 @@ export function xtermSkipsKey(event: KeyPress): boolean {
   }
   return true;
 }
+
+/**
+ * A Return the shell or the app may act on. While an input method is composing
+ * it commits the candidate instead; WebKit marks that press by key code 229
+ * once the composition has ended.
+ */
+function isReturn(event: KeyPress): boolean {
+  return (
+    event.key === "Enter" &&
+    !event.isComposing &&
+    event.keyCode !== 229 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey
+  );
+}
+
+/** Return alone: what restarts an ended shell (3.8). */
+export function isRestartKey(event: KeyPress): boolean {
+  return isReturn(event) && !event.shiftKey;
+}
+
+/** ⇧Return alone, which adds a line instead of submitting (LC-309v). */
+export function isNewLineKey(event: KeyPress): boolean {
+  return isReturn(event) && event.shiftKey;
+}
+
+/**
+ * What ⇧Return sends: Esc+Return, the bytes of ⌥Return. xterm sends a plain
+ * Return, so a program cannot tell the two apart. The agents and zsh add a line
+ * for these bytes with nothing to negotiate, so there is no state for a
+ * reattach to restore, as the Kitty keyboard protocol's would be. That
+ * protocol's own `CSI 13;2u` prints `3;2u` in a shell that did not ask for it.
+ */
+export const NEW_LINE = "\x1b\r";
 
 /** ⌘F, which in a terminal finds in the scrollback rather than the board. */
 export function isFindChord(event: KeyPress): boolean {

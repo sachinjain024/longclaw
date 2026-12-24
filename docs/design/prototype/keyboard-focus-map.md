@@ -326,7 +326,7 @@ This section is appended so that no cited line above it moves.
   ⌘C / ⌘V / ⌘A, ⌘+ / ⌘− / ⌘0, ⌥⌘ + arrows, ⌘F (scrollback search) and ⌘L.
   Every ⌃+letter goes to the shell, so the Ctrl-as-⌘ rule is off there. `Esc`
   goes to the shell and never closes or clears app UI. ⌥+key types the macOS
-  character.
+  character. ⇧Return sends Esc+Return: a new line in an agent's prompt (LC-309v).
 - **⌘F in a pane** opens the scrollback search over the pane's top right, its
   field focused; ⌘F again selects the query. Typing finds as it goes, `Return`
   and `⇧Return` step to the next and previous match, and its buttons are Tab

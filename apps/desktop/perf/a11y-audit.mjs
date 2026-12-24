@@ -2827,6 +2827,20 @@ async function auditTerminalKeys(browser) {
       SHELL_KEYS,
     );
 
+    // Each press must send once: a keypress let through after ⇧Return's
+    // keydown would submit the line it had just added.
+    const before = (await sent()).length;
+    await page.keyboard.press("Shift+Enter");
+    await page.keyboard.press("Enter");
+    await settle(page);
+    const returns = (await sent()).slice(before);
+    check(
+      "⇧Return sends Esc+Return once, and Return sends only itself",
+      returns.join(" ") === "27,13 13",
+      `sent=${JSON.stringify(returns)}`,
+      SHELL_KEYS,
+    );
+
     await page.keyboard.press("Meta+,");
     await settle(page);
     check(
