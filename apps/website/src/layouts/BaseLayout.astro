@@ -102,6 +102,18 @@ const ogImage = absolute(ogImagePath);
         /* storage unavailable — fall through to the system appearance */
       }
     </script>
+
+    {/* Umami page analytics: the site only, never the app. Left out of `site:dev`. */}
+    {
+      import.meta.env.PROD && (
+        <script
+          is:inline
+          defer
+          src="https://cloud.umami.is/script.js"
+          data-website-id="dc83825b-19aa-4c5c-88ff-886e38a54bb3"
+        />
+      )
+    }
   </head>
 
   <body class={bodyClass}>

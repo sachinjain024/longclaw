@@ -84,6 +84,11 @@ Google Fonts; this site does not. A page whose whole claim is that nothing
 leaves your machine should not open a third-party connection to draw its own
 headline.
 
+**One third-party script, and only one.** `BaseLayout.astro` loads Umami
+(`cloud.umami.is`) for page analytics in production builds. It measures the
+website; the app carries none of it, so `No telemetry` on the home page is still
+a statement about the app.
+
 **Honesty constraints.** Nothing on the site may promise what the release behind
 `SITE.download` does not do: no sync, teams, accounts or billing, no Windows,
 Linux or Intel build, no custom themes, no hard deletion. Terminals left that
