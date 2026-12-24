@@ -270,3 +270,17 @@ actor:
 
 Review of #228 by Codex: unfocused split panes are no longer dimmed, so dim text keeps its 3:1 contrast there, and the focused pane has a 2px outline in the terminal's own ink. The matrix checks an unfocused split. The accessibility report lists the ANSI colours apart, at the 3:1 they are held to.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2da85d3c
+kind: comment
+occurred_at: 2026-12-24T12:44:53.021Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Independent review of #228: a curses program such as vim turned the pane's own blinking off as it exited. Mode 12 now changes only a cursor a program has set, in the pane and in the host's snapshot.
+<!-- /longclaw:event -->

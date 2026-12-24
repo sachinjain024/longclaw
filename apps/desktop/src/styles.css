@@ -8234,8 +8234,8 @@ html.theme-transition *::after {
   font-size: var(--lc-type-small-size);
 }
 
-/* A terminal pane (LC-291a, checklist 3.1). The pane is the tile — near-black
-   in both appearances — so it names the tile's ink rather than inheriting one
+/* A terminal pane (LC-291a, checklist 3.1). The pane is the tile — dark in
+   both appearances — so it names the tile's ink rather than inheriting one
    (tile-contrast-guard). xterm.js paints the cells itself from the
    `--lc-terminal-*` tokens (`TerminalView.tsx`); this is the frame round them,
    and the inner box is what the fit add-on measures. */

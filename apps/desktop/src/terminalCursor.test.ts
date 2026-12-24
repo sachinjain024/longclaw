@@ -53,7 +53,7 @@ describe("the pane's cursor (LC-309v)", () => {
     expect(cursor()).toEqual([style, blinks]);
   });
 
-  it.each(["\x1b[0 q", "\x1b[ q", "\x1bc"])(
+  it.each(["\x1b[0 q", "\x1b[ q", "\x1bc", "\x1b[!p"])(
     "goes back to its own on %j",
     async (sequence) => {
       const { write, cursor } = start();
@@ -69,12 +69,20 @@ describe("the pane's cursor (LC-309v)", () => {
     expect(cursor()).toEqual(["bar", false]);
   });
 
-  it("follows the blinking mode, alone or among others", async () => {
-    const { term, write, cursor } = start();
-    await write("\x1b[?12;2004l");
-    expect(cursor()).toEqual(["block", false]);
-    await write("\x1b[?12;2004h");
+  it("keeps its own cursor blinking after a curses program", async () => {
+    const { write, cursor } = start();
+    // cvvis and cnorm in xterm-256color's terminfo, as vim sends them.
+    await write("\x1b[?12;25h");
+    await write("\x1b[?12l\x1b[?25h");
     expect(cursor()).toEqual(["block", true]);
+  });
+
+  it("follows the blinking mode for a program's own cursor", async () => {
+    const { term, write, cursor } = start();
+    await write("\x1b[5 q\x1b[?12;2004l");
+    expect(cursor()).toEqual(["bar", false]);
+    await write("\x1b[?12;2004h");
+    expect(cursor()).toEqual(["bar", true]);
     // The modes beside it still reach xterm.
     expect(term.modes.bracketedPasteMode).toBe(true);
   });

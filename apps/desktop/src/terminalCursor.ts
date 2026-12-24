@@ -28,6 +28,8 @@ export function followCursor(
 ): () => void {
   let style: CursorStyle = "block";
   let blinking = true;
+  // Whether a program has set the cursor, so that it is no longer the pane's.
+  let requested = false;
 
   const apply = () => {
     term.options.cursorStyle = style;
@@ -36,13 +38,18 @@ export function followCursor(
   const reset = () => {
     style = "block";
     blinking = true;
+    requested = false;
     apply();
   };
-  // Mode 12 is cursor blinking. xterm sets its option from it as well, after
-  // these handlers, so ours goes on once this run of the parser is over.
+  // Mode 12 is cursor blinking, and it changes only a cursor a program has
+  // set. "Normal cursor" in the terminfo the host names turns it off, so vim,
+  // tmux and every curses program would otherwise end the pane's own blinking
+  // for the rest of the shell. The host's snapshot holds the same rule. xterm
+  // sets its option from the mode as well, after these handlers, so ours goes
+  // on once this run of the parser is over.
   const onMode = (blinks: boolean) => (params: (number | number[])[]) => {
     if (params.includes(12)) {
-      blinking = blinks;
+      if (requested) blinking = blinks;
       queueMicrotask(apply);
     }
     return false;
@@ -56,6 +63,7 @@ export function followCursor(
         else if (typeof request === "number" && request <= 6) {
           style = SHAPES[Math.floor((request - 1) / 2)];
           blinking = request % 2 === 1;
+          requested = true;
           apply();
         }
         return true;
@@ -63,8 +71,12 @@ export function followCursor(
     ),
     term.parser.registerCsiHandler({ prefix: "?", final: "h" }, onMode(true)),
     term.parser.registerCsiHandler({ prefix: "?", final: "l" }, onMode(false)),
-    // A full reset, which xterm does the rest of.
+    // A full reset and a soft one, which xterm does the rest of.
     term.parser.registerEscHandler({ final: "c" }, () => {
+      reset();
+      return false;
+    }),
+    term.parser.registerCsiHandler({ intermediates: "!", final: "p" }, () => {
       reset();
       return false;
     }),

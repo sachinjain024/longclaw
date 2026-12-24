@@ -567,7 +567,7 @@ const PIXELS = `async (args) => {
 /** `pane` is "" for a terminal alone, "unfocused" for one the keys are not in. */
 async function checkTerminal(theme, appearance, pane) {
   const axis = `${theme}-${appearance}`;
-  const label = (what) => `${axis} ${pane} terminal — ${what}`;
+  const label = (what) => `${axis} ${pane && `${pane} `}terminal — ${what}`;
   const page = await browser.newPage({
     viewport: { width: 900, height: 600 },
     deviceScaleFactor: TERMINAL_SCALE,
@@ -686,7 +686,7 @@ async function checkTerminal(theme, appearance, pane) {
   } finally {
     await page.close();
   }
-  console.log(`${axis}: checked the ${pane} terminal palette`);
+  console.log(`${axis}: checked the ${pane && `${pane} `}terminal palette`);
 }
 
 /* ---------- drive ---------- */

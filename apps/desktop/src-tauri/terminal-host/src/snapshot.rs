@@ -23,12 +23,13 @@ use alacritty_terminal::vte::ansi::{Color, CursorShape, CursorStyle, NamedColor}
 
 use crate::protocol::Size;
 
-/// The cursor a host's model has until a program sets one: a blinking block,
-/// as the pane draws it (LC-309v). A snapshot says "the default" for it rather
-/// than naming it, so the pane keeps its own say over blinking, which Reduce
-/// Motion turns off.
+/// The cursor a host's model has until a program sets one (LC-309v). No
+/// request names a hollow block, so the shape says the cursor is still the
+/// pane's, even after mode 12 has changed its blinking, which every curses
+/// program does as it exits. A snapshot says "the default" for it rather than
+/// naming it, and the pane draws its own.
 pub const DEFAULT_CURSOR: CursorStyle = CursorStyle {
-    shape: CursorShape::Block,
+    shape: CursorShape::HollowBlock,
     blinking: true,
 };
 
@@ -240,7 +241,7 @@ fn write_modes<T: EventListener>(out: &mut String, term: &Term<T>) {
         CursorShape::Underline => 3,
         CursorShape::Beam => 5,
     };
-    let request = if style == DEFAULT_CURSOR {
+    let request = if style.shape == DEFAULT_CURSOR.shape {
         0
     } else {
         shape + u8::from(!style.blinking)
@@ -449,8 +450,16 @@ mod tests {
             String::from_utf8(snapshot(term, 0)).expect("a snapshot is UTF-8")
         };
         assert!(said(&mut term).contains("\x1b[0 q"));
-        // One a program did set is named, and its reset is the default again.
+        // Nor is it a request when a curses program shows its normal cursor.
         let mut parser: Processor = Processor::new();
+        parser.advance(&mut term, b"\x1b[?12;25h\x1b[?12l\x1b[?25h");
+        assert!(said(&mut term).contains("\x1b[0 q"));
+        // One a program did set is named, with its blinking.
+        parser.advance(&mut term, b"\x1b[2 q");
+        assert!(said(&mut term).contains("\x1b[2 q"));
+        parser.advance(&mut term, b"\x1b[5 q\x1b[?12l");
+        assert!(said(&mut term).contains("\x1b[6 q"));
+        // Its reset is the default again.
         parser.advance(&mut term, b"\x1b[6 q");
         assert!(said(&mut term).contains("\x1b[6 q"));
         parser.advance(&mut term, b"\x1b[0 q");

@@ -90,15 +90,20 @@ const view = (
   />
 );
 
+// The view reads its tokens as it mounts, and WebKit can run this module
+// before the stylesheet that holds them is in. The app mounts a terminal long
+// after its own.
+if (document.readyState !== "complete") {
+  await new Promise((loaded) =>
+    window.addEventListener("load", loaded, { once: true }),
+  );
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <div style={{ height: "100vh" }}>
+    <div style={{ display: "flex", height: "100vh" }}>
       {axis.has("unfocused") ? (
-        <div
-          className="terminal-splits"
-          data-split=""
-          style={{ height: "100%" }}
-        >
+        <div className="terminal-splits" data-split="">
           <div className="terminal-cell" style={{ inset: 0 }}>
             {view}
           </div>
