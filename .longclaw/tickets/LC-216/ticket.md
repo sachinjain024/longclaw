@@ -6,7 +6,7 @@ title: Explore daily app opens
 status: in_progress
 priority: urgent
 created_at: 2026-08-11T14:58:17.500Z
-updated_at: 2026-12-24T11:40:24.493Z
+updated_at: 2026-12-24T11:56:26.380Z
 ---
 
 We need to know how many users are using app on weekly/monthly basis.
@@ -17,8 +17,8 @@ Figure out if there’ a way without doing telemetry.
 ## Checklist
 
 - [x] Stats branch + daily job: a scheduled GitHub Action reads every release's asset download counts (latest.json, .app.tar.gz, .dmg) and appends one dated row per release to stats/github.csv on an orphan 'stats' branch (built-in token, no new secret, nothing committed to main) <!-- longclaw:item=ck_a94440ef -->
-- [ ] Private Claude artifact dashboard reading stats/github.csv from GitHub: App opens (daily delta of latest.json checks) and Updates actually taken (daily delta of .app.tar.gz downloads), with release markers <!-- longclaw:item=ck_753b39fa -->
-- [ ] Dashboard controls and look: date-range picker with presets (7d / 30d / 90d / all), per-version breakdown, summary stat tiles; styled with LongClaw's theme tokens so it reads as a LongClaw dashboard <!-- longclaw:item=ck_8ac4fcd1 -->
+- [x] Unlisted longclaw.io/stats dashboard reading stats/github.csv from the stats branch at runtime: App opens (daily delta of latest.json checks) and Updates actually taken (daily delta of .app.tar.gz downloads), with release markers. Out of both navs and the sitemap, noindex, no Umami, not in robots.txt <!-- longclaw:item=ck_753b39fa -->
+- [x] Dashboard controls and look: date-range picker with presets (7d / 30d / 90d / all), per-version breakdown, summary stat tiles; styled with LongClaw's theme tokens so it reads as a LongClaw dashboard <!-- longclaw:item=ck_8ac4fcd1 -->
 ## Activity
 
 <!-- longclaw:event
@@ -137,4 +137,41 @@ actor:
 ### Claude Code commented
 
 Dashboard (private Claude artifact): https://claude.ai/artifact/4TuBbywCXRYqs3kVir7S2o — reads a copy of stats/github.csv attached to the dashboard, since an artifact page cannot fetch from GitHub. The copy has to be re-uploaded to pick up new snapshots; steps 2–3 stay open until that refresh is settled.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f28263df
+kind: update
+occurred_at: 2026-12-24T11:56:26.357Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_753b39fa.text
+    from: "Private Claude artifact dashboard reading stats/github.csv from GitHub: App opens (daily delta of latest.json checks) and Updates actually taken (daily delta of .app.tar.gz downloads), with release markers"
+    to: "Unlisted longclaw.io/stats dashboard reading stats/github.csv from the stats branch at runtime: App opens (daily delta of latest.json checks) and Updates actually taken (daily delta of .app.tar.gz downloads), with release markers. Out of both navs and the sitemap, noindex, no Umami, not in robots.txt"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5ac6d555
+kind: update
+occurred_at: 2026-12-24T11:56:26.380Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_753b39fa.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_8ac4fcd1.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Moved the dashboard to longclaw.io/stats, which reads the stats branch directly; a Claude artifact page cannot fetch from GitHub. The private artifact (https://claude.ai/artifact/4TuBbywCXRYqs3kVir7S2o) is superseded.
 <!-- /longclaw:event -->

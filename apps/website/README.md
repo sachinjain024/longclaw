@@ -116,6 +116,14 @@ strong one. These come from
 excluded from the sitemap, disallowed in `robots.txt`, and carries a `noindex`.
 Linking to it from anywhere is the decision to publish it.
 
+**`/stats` is an unlisted internal dashboard** (LC-216). It is absent from both
+navigations and the sitemap, carries a `noindex`, and loads no Umami, so our
+own visits are not counted. Unlike `/roadmap` it is **not** in `robots.txt`:
+that file is public, and listing the path there would advertise it. Unlisted is
+not private — anyone with the URL can open it, and the CSV it reads
+(`SITE.statsCsv`, the `stats` branch) is public in the repo. It draws everything
+in the browser, so it is as fresh as the last daily snapshot without a rebuild.
+
 ## Agent skills
 
 Four first-party skills in [`.agents/skills/`](../../.agents/skills/) cover the

@@ -51,6 +51,9 @@ export const SITE = {
   license: 'MPL 2.0',
   licenseUrl: 'https://github.com/sachinjain024/longclaw/blob/main/LICENSE',
   contact: 'contact@longclaw.io',
+  /** The daily download-counter snapshots /stats reads at runtime (LC-216),
+      written by .github/workflows/release-stats.yml to the `stats` branch. */
+  statsCsv: 'https://raw.githubusercontent.com/sachinjain024/longclaw/stats/stats/github.csv',
   author: 'Sachin Jain',
   version: '0.4.0',
 } as const;
