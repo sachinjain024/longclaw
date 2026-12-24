@@ -50,7 +50,7 @@ export const SITE = {
   releases: 'https://github.com/sachinjain024/longclaw/releases/tag/v0.4.0',
   license: 'MPL 2.0',
   licenseUrl: 'https://github.com/sachinjain024/longclaw/blob/main/LICENSE',
-  contact: 'sachinjain.hq@gmail.com',
+  contact: 'contact@longclaw.io',
   author: 'Sachin Jain',
   version: '0.4.0',
 } as const;
