@@ -357,3 +357,17 @@ Checked in a real pty: zsh in emacs mode adds a line; macOS bash 3.2 in emacs mo
 
 ⇧Return with ⌘ or ⌃ still sends a plain Return. An input method that is composing keeps the key, and an ended shell restarts only on plain Return. One cost: in vim insert mode ⇧Return used to add a line and now leaves insert mode, as Esc and then Return would. The Kitty protocol would avoid that only for programs that ask for it.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e43bd9b9
+kind: comment
+occurred_at: 2026-12-24T14:34:11.982Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Review of #230: ⇧Return has a second cost beside vim. A program that uses GNU readline with its default keys reads Esc+Return as a switch to vi editing, and stays in it for the session; Homebrew's Python 3.8 does. Nothing is submitted. bash is not affected, and a program built on libedit, such as the system Python, only rings the bell. All of them took a plain Return before. The choice stands, since ⌥Return already sends the same bytes.
+<!-- /longclaw:event -->
