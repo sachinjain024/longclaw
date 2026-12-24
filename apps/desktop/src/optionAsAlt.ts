@@ -79,8 +79,13 @@ export function followOptionKey(target: Window = window): OptionKey {
         : event.code === "AltRight"
           ? "right"
           : undefined;
-    // With both held, WebKit reports letting one go as a second keydown.
-    if (side && !held.delete(side) && event.type === "keydown") held.add(side);
+    // With both held, WebKit reports letting one go as a second keydown. With
+    // one held, a second keydown is a new press whose last release was not seen.
+    if (side) {
+      if (event.type === "keyup" || (held.has(side) && held.size === 2))
+        held.delete(side);
+      else held.add(side);
+    }
     if (!event.altKey) held.clear();
   };
   const onComposition = () => {

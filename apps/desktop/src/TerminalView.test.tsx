@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Where the keys go while a pane waits for its fonts (LC-309v 4), and what
- * Return, ⇧Return (LC-309v 5) and ⌥ (LC-309v 6) send. What xterm draws is `npm run matrix`'s,
- * in a real WebKit; this needs only its textarea.
+ * Return, ⇧Return (LC-309v 5) and ⌥ (LC-309v 6) send. What xterm draws is
+ * `npm run matrix`'s, in a real WebKit; this needs only its textarea.
  */
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

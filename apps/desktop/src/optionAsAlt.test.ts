@@ -129,6 +129,22 @@ it("types characters while both are held, and does not stick after", () => {
   expect(isAlt()).toBe(false);
 });
 
+it("keeps the side when its last release was never seen", () => {
+  rememberOptionAsAlt("left");
+  hold("Left");
+  // Let go where the page could not see it, and pressed again.
+  hold("Left");
+  expect(isAlt()).toBe(true);
+  // The other side still counts, and letting it go is still a release.
+  hold("Right");
+  expect(isAlt()).toBe(false);
+  hold("Right");
+  expect(isAlt()).toBe(true);
+  optionKey("keyup", "Left");
+  hold("Right");
+  expect(isAlt()).toBe(false);
+});
+
 it("forgets the side when the window loses focus, or ⌥ went unseen", () => {
   rememberOptionAsAlt("left");
   hold("Left");

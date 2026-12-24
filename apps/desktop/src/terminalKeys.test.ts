@@ -303,6 +303,21 @@ describe("what ⌥ and a key send as Alt (LC-309v 6)", () => {
   it("sends a control character with ⌃", () => {
     expect(alt("∫", "KeyB", { keyCode: 66, ctrlKey: true })).toBe("\x1b\x02");
     expect(alt("\u00a0", "Space", { ctrlKey: true })).toBe("\x1b\x00");
+    for (const [code, shiftKey, control] of [
+      ["Digit2", true, "\x00"],
+      ["BracketLeft", false, "\x1b"],
+      ["Backslash", false, "\x1c"],
+      ["BracketRight", false, "\x1d"],
+      ["Digit6", true, "\x1e"],
+      ["Minus", true, "\x1f"],
+    ] as const) {
+      expect(alt("Dead", code, { shiftKey, ctrlKey: true }), code).toBe(
+        `\x1b${control}`,
+      );
+    }
+    // These have none, and send what they type.
+    expect(alt("≥", "Period", { ctrlKey: true })).toBe("\x1b.");
+    expect(alt("¡", "Digit1", { ctrlKey: true })).toBe("\x1b1");
   });
 
   it("leaves xterm the keys that type nothing", () => {

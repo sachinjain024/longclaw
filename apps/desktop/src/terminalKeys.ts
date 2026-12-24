@@ -149,8 +149,9 @@ const US_KEYS: Record<string, string> = {
 /**
  * What a key types without ⌥. macOS has already composed the event's own `key`
  * (⌥B is `∫`), so this reads the physical key and ⇧. A letter goes by `keyCode`
- * first, which WebKit takes from the layout, so ⌥ with the key marked B is Alt+B on Dvorak
- * too. A dead key has no letter there and goes by its place on a US layout.
+ * first, which WebKit takes from the layout, so ⌥ with the key marked B is Alt+B
+ * on Dvorak too. A dead key has no letter there and goes by its place on a US
+ * layout.
  */
 function withoutOption(event: KeyPress): string | undefined {
   const { code = "", keyCode = 0, shiftKey } = event;
@@ -167,13 +168,14 @@ function withoutOption(event: KeyPress): string | undefined {
 
 /**
  * What ⌥ and a key send while ⌥ is Alt: Esc, then what the key types without
- * it, or its control character with ⌃. Undefined for a key that types nothing:
- * xterm sends the arrows, Delete and Return with ⌥ itself.
+ * it, or its control character with ⌃ where it has one: a letter, Space and
+ * `@ [ \ ] ^ _`. Undefined for a key that types nothing: xterm sends the
+ * arrows, Delete and Return with ⌥ itself.
  */
 export function altSequence(event: KeyPress): string | undefined {
   const typed = withoutOption(event);
   if (typed === undefined) return undefined;
-  const control = event.ctrlKey && /^[a-z ]$/i.test(typed);
+  const control = event.ctrlKey && /^[@-_a-z ]$/.test(typed);
   return `\x1b${control ? String.fromCharCode(typed.charCodeAt(0) & 0x1f) : typed}`;
 }
 
