@@ -14,12 +14,14 @@ import {
   readAutomaticUpdateCheck,
   readCommandLinePrompted,
   readLastUpdateCheck,
+  readOptionAsAlt,
   readPanelWidth,
   readProjectWorkspaces,
   rememberActiveProject,
   rememberAppearance,
   rememberAutomaticUpdateCheck,
   rememberCommandLinePrompted,
+  rememberOptionAsAlt,
   rememberUpdateCheck,
   rememberPanelWidth,
   rememberProjectWorkspaces,
@@ -521,6 +523,49 @@ describe("the update check, per machine", () => {
     await restoreDevicePreferences();
 
     expect(readAutomaticUpdateCheck()).toBe(false);
+    expect(api.writePreferences).not.toHaveBeenCalled();
+  });
+});
+
+describe("Option as Alt (LC-309v)", () => {
+  it("is Auto until a person chooses, and what they chose after a relaunch", async () => {
+    await restoreDevicePreferences();
+    expect(readOptionAsAlt()).toBe("auto");
+    rememberOptionAsAlt("left");
+    await landed({ projectWorkspaces: {}, terminal: { optionAsAlt: "left" } });
+    await relaunch();
+    expect(readOptionAsAlt()).toBe("left");
+  });
+
+  it("writes nothing for Auto, which is what an absent value means", async () => {
+    await restoreDevicePreferences();
+    rememberOptionAsAlt("auto");
+    expect(api.writePreferences).not.toHaveBeenCalled();
+    rememberOptionAsAlt("on");
+    rememberOptionAsAlt("auto");
+    await landed({ projectWorkspaces: {} });
+  });
+
+  it("falls back to Auto on a value this build does not know", async () => {
+    for (const terminal of [
+      { optionAsAlt: "both" },
+      { optionAsAlt: true },
+      { optionAsAlt: ["on"] },
+      { optionAsAlt: "constructor" },
+      "on",
+      ["on"],
+      null,
+    ]) {
+      disk = { terminal };
+      await relaunch();
+      expect(readOptionAsAlt(), JSON.stringify(terminal)).toBe("auto");
+    }
+  });
+
+  it("is not thrown away by the migration out of webview storage", async () => {
+    disk = { terminal: { optionAsAlt: "off" } };
+    await restoreDevicePreferences();
+    expect(readOptionAsAlt()).toBe("off");
     expect(api.writePreferences).not.toHaveBeenCalled();
   });
 });

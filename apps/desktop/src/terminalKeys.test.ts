@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  altSequence,
   appKeepsTerminalKey,
   fenceTerminalKeys,
   insideTerminal,
@@ -242,6 +243,78 @@ describe("Return and ⇧Return (LC-309v 5)", () => {
     for (const composing of [{ isComposing: true }, { keyCode: 229 }]) {
       expect(isRestartKey(enter(composing))).toBe(false);
       expect(isNewLineKey(enter({ shiftKey: true, ...composing }))).toBe(false);
+    }
+  });
+});
+
+describe("what ⌥ and a key send as Alt (LC-309v 6)", () => {
+  const alt = (name: string, code: string, more: Partial<KeyPress> = {}) =>
+    altSequence(key(name, { altKey: true, code, ...more }));
+
+  it("sends the letter on the key, not the character macOS composed", () => {
+    expect(alt("∫", "KeyB", { keyCode: 66 })).toBe("\x1bb");
+    expect(alt("ƒ", "KeyF", { keyCode: 70 })).toBe("\x1bf");
+    expect(alt("∂", "KeyD", { keyCode: 68 })).toBe("\x1bd");
+    expect(alt("ı", "KeyB", { keyCode: 66, shiftKey: true })).toBe("\x1bB");
+  });
+
+  it("sends a dead key's letter", () => {
+    for (const [letter, name] of [
+      ["e", "Dead"],
+      ["n", "Dead"],
+      ["u", "¨"],
+      ["i", "ˆ"],
+    ]) {
+      const code = `Key${letter.toUpperCase()}`;
+      expect(alt(name, code, { keyCode: 229 })).toBe(`\x1b${letter}`);
+      expect(alt(name, code, { keyCode: 229, shiftKey: true })).toBe(
+        `\x1b${letter.toUpperCase()}`,
+      );
+    }
+    expect(alt("Dead", "Backquote", { keyCode: 229 })).toBe("\x1b`");
+  });
+
+  it("sends digits and punctuation from the key and ⇧", () => {
+    for (const [name, code, plain, shifted] of [
+      ["¡", "Digit1", "1", "!"],
+      ["º", "Digit0", "0", ")"],
+      ["≥", "Period", ".", ">"],
+      ["≤", "Comma", ",", "<"],
+      ["–", "Minus", "-", "_"],
+      ["÷", "Slash", "/", "?"],
+      ["“", "BracketLeft", "[", "{"],
+      ["«", "Backslash", "\\", "|"],
+      ["æ", "Quote", "'", '"'],
+    ]) {
+      expect(alt(name, code)).toBe(`\x1b${plain}`);
+      expect(alt(name, code, { shiftKey: true })).toBe(`\x1b${shifted}`);
+    }
+    expect(alt("\u00a0", "Space", { keyCode: 32 })).toBe("\x1b ");
+    expect(alt("5", "Numpad5", { keyCode: 101 })).toBe("\x1b5");
+  });
+
+  it("takes a letter the layout has moved from the layout", () => {
+    // Dvorak's B is on a US keyboard's N.
+    expect(alt("∫", "KeyN", { keyCode: 66 })).toBe("\x1bb");
+    // German types [ with ⌥5, and WebKit gives it [ 's key code.
+    expect(alt("[", "Digit5", { keyCode: 219 })).toBe("\x1b5");
+  });
+
+  it("sends a control character with ⌃", () => {
+    expect(alt("∫", "KeyB", { keyCode: 66, ctrlKey: true })).toBe("\x1b\x02");
+    expect(alt("\u00a0", "Space", { ctrlKey: true })).toBe("\x1b\x00");
+  });
+
+  it("leaves xterm the keys that type nothing", () => {
+    for (const [name, code] of [
+      ["ArrowLeft", "ArrowLeft"],
+      ["Backspace", "Backspace"],
+      ["Enter", "Enter"],
+      ["Tab", "Tab"],
+      ["F7", "F7"],
+      ["Alt", "AltLeft"],
+    ]) {
+      expect(alt(name, code)).toBeUndefined();
     }
   });
 });

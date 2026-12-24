@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 /**
  * Where the keys go while a pane waits for its fonts (LC-309v 4), and what
- * Return and ⇧Return send (LC-309v 5). What xterm draws is `npm run matrix`'s,
+ * Return, ⇧Return (LC-309v 5) and ⌥ (LC-309v 6) send. What xterm draws is `npm run matrix`'s,
  * in a real WebKit; this needs only its textarea.
  */
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  rememberOptionAsAlt,
+  resetDevicePreferences,
+} from "./devicePreferences";
 import type { TerminalFrame, TerminalSession } from "./terminal";
 import { TerminalView } from "./TerminalView";
 
@@ -58,6 +62,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  resetDevicePreferences();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(document, "fonts");
 });
@@ -110,7 +115,9 @@ async function typing(onRestart?: () => void) {
     />,
   );
   await loadFonts();
-  const textarea = document.querySelector(".xterm-helper-textarea")!;
+  const textarea = document.querySelector<HTMLTextAreaElement>(
+    ".xterm-helper-textarea",
+  )!;
   const press = (init: KeyboardEventInit) => {
     const key = { key: "Enter", keyCode: 13, ...init };
     // A browser sends no keypress after a keydown that was prevented. ⇧Return
@@ -120,7 +127,7 @@ async function typing(onRestart?: () => void) {
     }
     fireEvent.keyUp(textarea, key);
   };
-  return { sent, press, play: (frame: TerminalFrame) => play(frame) };
+  return { sent, press, textarea, play: (frame: TerminalFrame) => play(frame) };
 }
 
 it("sends one sequence for each Return: ⇧ adds a line, plain submits", async () => {
@@ -139,5 +146,90 @@ it("restarts an ended shell on Return and not on ⇧Return", async () => {
   expect(restart).not.toHaveBeenCalled();
   press({});
   expect(restart).toHaveBeenCalledTimes(1);
+  expect(sent).toEqual([]);
+});
+
+// xterm does not think jsdom is a Mac, and sends ⌥B as Alt+B itself. A dead ⌥`
+// it leaves alone, so what is sent for it is the pane's own.
+const deadBackquote = {
+  key: "Dead",
+  code: "Backquote",
+  keyCode: 229,
+  altKey: true,
+};
+
+it("applies the setting at once to a pane already open", async () => {
+  const { sent, textarea } = await typing();
+  expect(fireEvent.keyDown(textarea, deadBackquote)).toBe(true);
+  expect(sent).toEqual([]);
+  rememberOptionAsAlt("on");
+  // Prevented, so WebKit types nothing after it.
+  expect(fireEvent.keyDown(textarea, deadBackquote)).toBe(false);
+  fireEvent.keyUp(textarea, deadBackquote);
+  expect(sent).toEqual(["\x1b`"]);
+  rememberOptionAsAlt("off");
+  expect(fireEvent.keyDown(textarea, deadBackquote)).toBe(true);
+  expect(sent).toEqual(["\x1b`"]);
+});
+
+it("undoes the accent a dead key has begun", async () => {
+  const { sent, textarea } = await typing();
+  rememberOptionAsAlt("on");
+  fireEvent.compositionStart(textarea);
+  textarea.value = "´";
+  const deadE = { key: "Dead", code: "KeyE", keyCode: 229, altKey: true };
+  expect(fireEvent.keyDown(textarea, { ...deadE, isComposing: true })).toBe(
+    false,
+  );
+  expect(textarea.value).toBe("");
+  expect(sent).toEqual(["\x1be"]);
+});
+
+it.each(["on", "off"] as const)(
+  "sends the arrows, Delete and Return with ⌥ as it always has, set %s",
+  async (option) => {
+    const { sent, textarea } = await typing();
+    rememberOptionAsAlt(option);
+    for (const [key, keyCode, shiftKey] of [
+      ["ArrowLeft", 37, false],
+      ["ArrowRight", 39, false],
+      ["Backspace", 8, false],
+      ["Enter", 13, false],
+      ["Enter", 13, true],
+    ] as const) {
+      fireEvent.keyDown(textarea, {
+        key,
+        code: key,
+        keyCode,
+        shiftKey,
+        altKey: true,
+      });
+    }
+    expect(sent).toEqual([
+      "\x1b[1;3D",
+      "\x1b[1;3C",
+      "\x1b\x7f",
+      "\x1b\r",
+      "\x1b\r",
+    ]);
+  },
+);
+
+it("leaves ⌥⌘ and an arrow, and ⌥⌘Q, to the app as Alt too", async () => {
+  const { sent, textarea } = await typing();
+  rememberOptionAsAlt("on");
+  const chord = { altKey: true, metaKey: true };
+  fireEvent.keyDown(textarea, {
+    key: "ArrowLeft",
+    code: "ArrowLeft",
+    keyCode: 37,
+    ...chord,
+  });
+  fireEvent.keyDown(textarea, {
+    key: "œ",
+    code: "KeyQ",
+    keyCode: 81,
+    ...chord,
+  });
   expect(sent).toEqual([]);
 });

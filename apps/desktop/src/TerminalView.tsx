@@ -50,7 +50,9 @@ import {
   type TerminalSession,
 } from "./terminal";
 import { followCursor } from "./terminalCursor";
+import { followOptionKey } from "./optionAsAlt";
 import {
+  altSequence,
   fenceTerminalKeys,
   isFindChord,
   isNewLineKey,
@@ -182,14 +184,13 @@ export function TerminalView(props: {
         minimumContrastRatio: parseFloat(tokens.value("terminal-min-contrast")),
         // Spec § Terminals: 10,000 lines per pane in the app.
         scrollback: 10_000,
-        // ⌥+key types the macOS character. "Option sends Esc+" can come later.
-        macOptionIsMeta: false,
         theme: terminalTheme(tokens.colour),
       });
       const unfollowCursor = followCursor(
         term,
         window.matchMedia("(prefers-reduced-motion: reduce)"),
       );
+      const option = followOptionKey();
       const fitAddon = new FitAddon();
       const searchAddon = new SearchAddon();
       term.loadAddon(fitAddon);
@@ -227,6 +228,21 @@ export function TerminalView(props: {
             // Keeps the line break out of xterm's own textarea.
             event.preventDefault();
             term.input(NEW_LINE);
+          }
+          return false;
+        }
+        const isAlt = option.isAlt(event);
+        // For the keys left to xterm, such as F7.
+        term.options.macOptionIsMeta = isAlt;
+        const alt = isAlt ? altSequence(event) : undefined;
+        if (alt !== undefined) {
+          if (event.type === "keydown") {
+            event.preventDefault();
+            // A dead key such as ⌥E has put its accent in the textarea by now.
+            // Emptying it ends the composition, and WebKit then has macOS
+            // forget the accent, which would join the next letter typed.
+            if (event.isComposing && term.textarea) term.textarea.value = "";
+            term.input(alt);
           }
           return false;
         }
@@ -282,6 +298,7 @@ export function TerminalView(props: {
       return () => {
         resizing.disconnect();
         unfollowCursor();
+        option.dispose();
         detach();
         typed.dispose();
         binary.dispose();

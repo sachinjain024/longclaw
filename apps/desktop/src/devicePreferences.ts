@@ -33,6 +33,7 @@ import { readPreferences, writePreferences } from "./api";
 import { isOrderingMode, type OrderingMode } from "./ordering";
 import { PANEL_WIDTH_DEFAULT, isStoredPanelWidth } from "./panelWidth";
 import { useLongClawStore, type Appearance } from "./state";
+import { isOptionAsAlt, type OptionAsAlt } from "./terminalKeys";
 import {
   forgetWebviewPreferences,
   webviewPreferences,
@@ -150,6 +151,16 @@ type DevicePreferences = {
    * not recognise is refused at restore and dropped from here (`zoom.ts`).
    */
   zoom?: number;
+
+  /**
+   * Settings → Terminal (LC-309v): how every terminal on this Mac behaves.
+   * A default is absent rather than written, as `updates.automatic` is.
+   */
+  terminal?: {
+    /** Whether ⌥ is Alt for the shell. Absent, or not a value this build
+     *  knows, is _Auto_. */
+    optionAsAlt?: Exclude<OptionAsAlt, "auto">;
+  };
 };
 
 /**
@@ -226,6 +237,13 @@ function adopt(stored: unknown): DevicePreferences {
     }
   }
   if (isStoredZoom(value.zoom)) adopted.zoom = value.zoom;
+  const terminal = value.terminal;
+  if (terminal && typeof terminal === "object" && !Array.isArray(terminal)) {
+    const { optionAsAlt } = terminal as Record<string, unknown>;
+    if (isOptionAsAlt(optionAsAlt) && optionAsAlt !== "auto") {
+      adopted.terminal = { optionAsAlt };
+    }
+  }
   const saved = value.projectWorkspaces;
   if (saved && typeof saved === "object" && !Array.isArray(saved)) {
     for (const [projectId, candidate] of Object.entries(
@@ -284,6 +302,7 @@ function isEmpty(preferences: DevicePreferences) {
     preferences.updates === undefined &&
     preferences.stars === undefined &&
     preferences.zoom === undefined &&
+    preferences.terminal === undefined &&
     Object.keys(preferences.projectWorkspaces).length === 0
   );
 }
@@ -301,6 +320,7 @@ function serialized(): Record<string, unknown> {
   if (held.updates) written.updates = held.updates;
   if (held.stars) written.stars = held.stars;
   if (held.zoom !== undefined) written.zoom = held.zoom;
+  if (held.terminal) written.terminal = held.terminal;
   return written;
 }
 
@@ -586,5 +606,22 @@ export function forgetZoom() {
   const next = { ...held };
   delete next.zoom;
   held = next;
+  flush();
+}
+
+/** Whether ⌥ is Alt in a terminal. _Auto_ until a person chooses. */
+export function readOptionAsAlt(): OptionAsAlt {
+  return held.terminal?.optionAsAlt ?? "auto";
+}
+
+export function rememberOptionAsAlt(option: OptionAsAlt) {
+  if (readOptionAsAlt() === option) return;
+  const terminal = { ...held.terminal };
+  if (option === "auto") delete terminal.optionAsAlt;
+  else terminal.optionAsAlt = option;
+  held = {
+    ...held,
+    terminal: Object.keys(terminal).length > 0 ? terminal : undefined,
+  };
   flush();
 }

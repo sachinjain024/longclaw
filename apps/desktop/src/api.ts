@@ -662,6 +662,22 @@ export async function showTerminalLog(): Promise<void> {
   return invoke("terminal_show_log");
 }
 
+/** Whether ⌥ is Alt under the Mac's keyboard layout (`terminal/option_key.rs`). */
+export async function readOptionIsAlt(): Promise<boolean> {
+  return invoke("terminal_option_is_alt");
+}
+
+const OPTION_IS_ALT_EVENT_NAME = "longclaw://option-is-alt";
+
+/** The same answer, when a layout change changes it. */
+export async function listenForOptionIsAlt(
+  handler: (isAlt: boolean) => void,
+): Promise<UnlistenFn> {
+  return listen<boolean>(OPTION_IS_ALT_EVENT_NAME, ({ payload }) =>
+    handler(payload),
+  );
+}
+
 export async function reportVisibleUi(probe: VisibleUiProbe): Promise<void> {
   await invoke("report_visible_ui", { probe });
 }

@@ -2562,6 +2562,17 @@ button:disabled {
   padding: 0 14px;
 }
 
+/* Five labels rather than three (LC-309v): narrower sides, so they fit the pane
+   beside the board at the 980px window, and a second row where they cannot. */
+.option-segment {
+  flex-wrap: wrap;
+}
+
+.option-segment button {
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
 /* The mark never gives. The filter field is the header's flexible control and
    the one that yields; a board glyph squashed to 9px is a different glyph. */
 .view-glyph {

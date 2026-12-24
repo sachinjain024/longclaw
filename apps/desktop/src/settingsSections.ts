@@ -22,6 +22,7 @@ export type SettingsSection =
   | "shortcuts"
   | "commandLine"
   | "updates"
+  | "terminal"
   | "agents"
   | "danger";
 
@@ -69,7 +70,10 @@ export const SETTINGS_SECTIONS: SettingsSectionSpec[] = [
   // file exists to keep single, and a pane the menu does not offer is not a
   // pane with no menu name.
   { id: "updates", navLabel: "Updates", menuLabel: "Updates" },
-  // The third pane about the app rather than this project (LC-291a 6.2):
+  // How a terminal behaves on this Mac (LC-309v), beside the agents that run
+  // in one.
+  { id: "terminal", navLabel: "Terminal", menuLabel: "Terminal" },
+  // The last pane about the app rather than this project (LC-291a 6.2):
   // the agents' hooks, which live in the user's own settings.
   { id: "agents", navLabel: "Agents", menuLabel: "Agents" },
   { id: "danger", navLabel: "Danger zone", menuLabel: "Danger zone" },

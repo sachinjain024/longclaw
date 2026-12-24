@@ -61,6 +61,7 @@ import { ThemePicker, type ThemeOption } from "./ThemePicker";
 import { STATUSES } from "./tickets";
 import { UpdatesSection } from "./UpdatesPane";
 import { AgentsSection } from "./AgentsPane";
+import { TerminalSection } from "./TerminalSettings";
 import { UPDATE_COPY } from "./updates";
 import type {
   CommandLineStatus,
@@ -275,6 +276,7 @@ export function ProjectSettings(props: {
             {props.section === "updates" && (
               <UpdatesSection status={props.update} onStatus={props.onUpdate} />
             )}
+            {props.section === "terminal" && <TerminalSection />}
             {props.section === "agents" && <AgentsSection />}
             {props.section === "danger" && (
               <DangerSection

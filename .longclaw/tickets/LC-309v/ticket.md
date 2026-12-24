@@ -10,7 +10,7 @@ labels:
   - design
 type: bug
 created_at: 2026-12-24T11:48:15.487Z
-updated_at: 2026-12-24T14:16:26.493Z
+updated_at: 2026-12-24T15:04:43.840Z
 ---
 
 A LongClaw terminal is harder to read and type in than it should be with its defaults. Text is 12px at a 1.5 line height, so it is small and rows are far apart; the cursor does not blink; the palette needs a retune; and prompt icons depend on a Nerd Font the font list does not name. Two keys also get in the way of shells and agents: Shift+Enter reaches the program as a plain Return, and ⌥ always types the macOS character, so ⌥B and ⌥F cannot move by word.
@@ -40,7 +40,7 @@ Installing or choosing colour themes is LC-301h.
 - [x] 3 Colours: one dark palette, the same in every theme and appearance, on #282C34 with white text. Text clears 4.5:1 and the ANSI colours 3:1; black and bright black sit under that as declared and are lifted to 3:1 when drawn as text. The matrix checks the drawn colours and the lift <!-- longclaw:item=ck_c3e87508 -->
 - [x] 4 Prompt icons: Powerline and Nerd Font symbols draw in a default install with no font to add. Bundle a symbols-only font as the fallback, check its licence and size, and load it before the pane opens so cells measure right. Check a Powerlevel10k or Starship prompt for missing glyphs, clipping and misaligned cells <!-- longclaw:item=ck_3585f767 -->
 - [x] 5 Shift+Enter: adds a new line in Claude Code, Codex, Gemini CLI and Grok instead of submitting, with no setup by the user. Plain Return still submits, and an ended shell still restarts only on Return. Choose between sending Esc+Return and supporting the Kitty keyboard protocol, and record why; the protocol's state would also have to survive a reattach. Shift+Enter in plain zsh and bash must not print stray characters. Unit tests in terminalKeys <!-- longclaw:item=ck_7487b523 -->
-- [ ] 6 Option as Alt: a setting with Auto, On, Off, Left only and Right only, Auto by default. Auto reads the macOS keyboard layout natively, since WebKit cannot: ⌥ is Alt on a US layout, and types characters on a layout that needs it or one we do not recognise. It follows a layout change, applies to open terminals at once and is kept across restarts. As Alt, ⌥B, ⌥F, ⌥D and ⌥Delete work by word in zsh; ⌥⌘ arrows and ⌥⌘Q stay the app's in every mode. Copy follows the copy guidelines, and the control is reachable by keyboard <!-- longclaw:item=ck_dcb5f946 -->
+- [x] 6 Option as Alt: a setting with Auto, On, Off, Left only and Right only, Auto by default. Auto reads the macOS keyboard layout natively, since WebKit cannot: ⌥ is Alt on a US layout, and types characters on a layout that needs it or one we do not recognise. It follows a layout change, applies to open terminals at once and is kept across restarts. As Alt, ⌥B, ⌥F, ⌥D and ⌥Delete work by word in zsh; ⌥⌘ arrows and ⌥⌘Q stay the app's in every mode. Copy follows the copy guidelines, and the control is reachable by keyboard <!-- longclaw:item=ck_dcb5f946 -->
 - [ ] 7 Font settings: choose the terminal's font family and size, with a reset to the default. A change applies to open terminals at once, refits them without losing the screen, and is kept across restarts. A font that is not installed falls back to the default, and prompt icons still draw with any choice. Settle how size combines with app zoom <!-- longclaw:item=ck_9f03e785 -->
 - [ ] 8 Dropped files and pasted images: dropping files on a pane inserts their full paths, escaped for the shell, without pressing Return, and never navigates the window. ⌘V with an image on the clipboard gets it to the agent, by a temporary file's path or the agent's own paste key; choose one and record why. Dragging tickets and terminals still works, so run probe:drag. WebKit hides a dropped file's path, so this needs native help <!-- longclaw:item=ck_ac769e1e -->
 - [ ] 9 Clipboard access for programs (OSC 52): a program in the terminal, such as vim, tmux or an SSH session, can copy text to the Mac clipboard. Write only: a request to read the clipboard is never answered. Cap the size, and never replay an old copy when a terminal is reattached. Tests cover the read refusal, the cap and the reattach <!-- longclaw:item=ck_293b34a2 -->
@@ -370,4 +370,31 @@ actor:
 ### Claude Code commented
 
 Review of #230: ⇧Return has a second cost beside vim. A program that uses GNU readline with its default keys reads Esc+Return as a switch to vi editing, and stays in it for the session; Homebrew's Python 3.8 does. Nothing is submitted. bash is not affected, and a program built on libedit, such as the system Python, only rings the bell. All of them took a plain Return before. The choice stands, since ⌥Return already sends the same bytes.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_0d7481c8
+kind: update
+occurred_at: 2026-12-24T15:04:43.840Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_dcb5f946.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Built: Settings → Terminal → Option (⌥) as Alt, with Auto, On, Off, Left only and Right only. Kept in the device preferences; an unknown stored value is Auto. It is read at each press, so open terminals follow at once.
+
+Auto: Rust reads the input source with Text Input Sources, in the Carbon framework the window layer already links, and follows macOS's own notification. Alt on com.apple.keylayout.US and .ABC only; characters for any other source, an input method, or a failed read.
+
+Decided:
+- With both ⌥ held, Left only and Right only type characters.
+- As Alt, a letter goes by the layout's own key where WebKit gives it, so ⌥ with the key marked B is Alt+B on Dvorak; dead keys, digits and punctuation go by their place on a US keyboard.
+- An input method's composition is left alone: only a composition the ⌥ press itself began is undone.
+
+A dead key as Alt needed more than preventing the key: macOS kept the accent and joined it to the next letter (⌥E then a sent á). Emptying xterm's textarea ends the composition and clears it.
 <!-- /longclaw:event -->
