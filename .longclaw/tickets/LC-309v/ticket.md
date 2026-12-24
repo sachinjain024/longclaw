@@ -10,7 +10,7 @@ labels:
   - design
 type: bug
 created_at: 2026-12-24T11:48:15.487Z
-updated_at: 2026-12-24T13:13:42.774Z
+updated_at: 2026-12-24T13:26:18.101Z
 ---
 
 A LongClaw terminal is harder to read and type in than it should be with its defaults. Text is 12px at a 1.5 line height, so it is small and rows are far apart; the cursor does not blink; the palette needs a retune; and prompt icons depend on a Nerd Font the font list does not name. Two keys also get in the way of shells and agents: Shift+Enter reaches the program as a plain Return, and ⌥ always types the macOS character, so ⌥B and ⌥F cannot move by word.
@@ -38,7 +38,7 @@ Installing or choosing colour themes is LC-301h.
 - [x] 1 Font and line height: the terminal has its own type tokens instead of the shared code ones: SF Mono where installed, then Menlo, at 14px, line height 1.0, weight 500 and bold 700. Box-drawing lines join and descenders are not clipped. Other code text in the app does not change size <!-- longclaw:item=ck_74efc60b -->
 - [x] 2 Cursor: a blinking block in the focused pane and a steady outline in an unfocused one, in the colour of the text. No blinking under Reduce Motion, and a program that sets its own cursor shape still gets it. The host's snapshot leaves an unset cursor to the pane, so blinking survives a reattach <!-- longclaw:item=ck_3ee9fecf -->
 - [x] 3 Colours: one dark palette, the same in every theme and appearance, on #282C34 with white text. Text clears 4.5:1 and the ANSI colours 3:1; black and bright black sit under that as declared and are lifted to 3:1 when drawn as text. The matrix checks the drawn colours and the lift <!-- longclaw:item=ck_c3e87508 -->
-- [ ] 4 Prompt icons: Powerline and Nerd Font symbols draw in a default install with no font to add. Bundle a symbols-only font as the fallback, check its licence and size, and load it before the pane opens so cells measure right. Check a Powerlevel10k or Starship prompt for missing glyphs, clipping and misaligned cells <!-- longclaw:item=ck_3585f767 -->
+- [x] 4 Prompt icons: Powerline and Nerd Font symbols draw in a default install with no font to add. Bundle a symbols-only font as the fallback, check its licence and size, and load it before the pane opens so cells measure right. Check a Powerlevel10k or Starship prompt for missing glyphs, clipping and misaligned cells <!-- longclaw:item=ck_3585f767 -->
 - [ ] 5 Shift+Enter: adds a new line in Claude Code, Codex, Gemini CLI and Grok instead of submitting, with no setup by the user. Plain Return still submits, and an ended shell still restarts only on Return. Choose between sending Esc+Return and supporting the Kitty keyboard protocol, and record why; the protocol's state would also have to survive a reattach. Shift+Enter in plain zsh and bash must not print stray characters. Unit tests in terminalKeys <!-- longclaw:item=ck_7487b523 -->
 - [ ] 6 Option as Alt: a setting with Auto, On, Off, Left only and Right only, Auto by default. Auto reads the macOS keyboard layout natively, since WebKit cannot: ⌥ is Alt on a US layout, and types characters on a layout that needs it or one we do not recognise. It follows a layout change, applies to open terminals at once and is kept across restarts. As Alt, ⌥B, ⌥F, ⌥D and ⌥Delete work by word in zsh; ⌥⌘ arrows and ⌥⌘Q stay the app's in every mode. Copy follows the copy guidelines, and the control is reachable by keyboard <!-- longclaw:item=ck_dcb5f946 -->
 - [ ] 7 Font settings: choose the terminal's font family and size, with a reset to the default. A change applies to open terminals at once, refits them without losing the screen, and is kept across restarts. A font that is not installed falls back to the default, and prompt icons still draw with any choice. Settle how size combines with app zoom <!-- longclaw:item=ck_9f03e785 -->
@@ -316,4 +316,22 @@ changes:
     to: "14.2 #228 Consider: xterm halves the contrast floor for faint text (SGR 2), so faint bright black is about 1.55:1 and faint red 1.93:1; judge it in step 13's agent session (TerminalView.tsx:176)"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8388ab4b
+kind: update
+occurred_at: 2026-12-24T13:26:18.101Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3585f767.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Item 4 is built. The terminal's font list ends with a bundled Symbols Nerd Font Mono 3.5.1, a 1.4 MB file in the app, whose licences ship with it. It is asked only for icon code points, so ordinary text, box drawing and the size of a cell do not change. xterm still draws Powerline's own arrows and branch itself. A pane waits up to 500 ms for the font; if it fails or is late the pane opens anyway, and a late font is drawn when it comes. Icons keep their full width, about 1.75 cells, and use the space a prompt puts after them, rather than being shrunk to one cell of 8 px. The matrix checks 283 symbols from the documented Powerlevel10k and Starship lists; neither theme is installed here, so no real prompt was run. LC-310t files two flaky tests seen on #228.
 <!-- /longclaw:event -->

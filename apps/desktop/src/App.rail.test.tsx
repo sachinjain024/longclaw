@@ -613,7 +613,7 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
       within(column).getByRole("button", { name: "LC-1 · Keep me" }),
     ).toBeTruthy();
     // The tab it was left on, its pane mounted active, which is what makes
-    // the real pane focus itself on open (`focusOnOpen={active}`); the
+    // the real pane focus itself on open (`active`); the
     // other restored pane is mounted, not active.
     expect(
       (await screen.findByRole("group", { name: "dev server" })).dataset.active,

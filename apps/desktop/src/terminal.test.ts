@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { Terminal } from "@xterm/xterm";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ipcContractJson from "../src-tauri/tests/fixtures/ipc-contract.json";
 import designTokens from "./tokens/design-tokens.json";
 import {
   findClearing,
   framePlayer,
+  FONT_WAIT_MS,
   linkActivator,
+  openWithFonts,
   TERMINAL_COLOURS,
   terminalTheme,
   type FrameTarget,
@@ -276,5 +278,88 @@ describe("what ⌘F's search clears (LC-291a 3.5)", () => {
       clearFind();
       dropMatch();
     }).not.toThrow();
+  });
+});
+
+describe("opening a pane with its fonts (LC-309v 4)", () => {
+  /** A font set whose loads are settled by hand. */
+  function fontSet() {
+    const loads: { text?: string; done(): void; fail(): void }[] = [];
+    return {
+      loads,
+      load: (_font: string, text?: string) =>
+        new Promise<FontFace[]>((resolve, reject) =>
+          loads.push({
+            text,
+            done: () => resolve([]),
+            fail: () => reject(new Error("no font")),
+          }),
+        ),
+    };
+  }
+  const settled = () => vi.advanceTimersByTimeAsync(0);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("opens once the text and the icon faces are in, and draws once", async () => {
+    const fonts = fontSet();
+    const pane = { open: vi.fn(), redraw: vi.fn() };
+    openWithFonts(fonts, "14px mono", pane);
+    // An icon has to be named: a face is loaded only for text in its range.
+    expect(fonts.loads.map((load) => load.text)).toEqual([undefined, "\ue0a0"]);
+
+    fonts.loads[0].done();
+    await settled();
+    expect(pane.open).not.toHaveBeenCalled();
+    fonts.loads[1].done();
+    await settled();
+    expect(pane.open).toHaveBeenCalledOnce();
+
+    await vi.advanceTimersByTimeAsync(FONT_WAIT_MS * 2);
+    expect(pane.open).toHaveBeenCalledOnce();
+    expect(pane.redraw).not.toHaveBeenCalled();
+  });
+
+  it("opens at once when a face fails to load", async () => {
+    const fonts = fontSet();
+    const pane = { open: vi.fn(), redraw: vi.fn() };
+    openWithFonts(fonts, "14px mono", pane);
+    fonts.loads[0].done();
+    fonts.loads[1].fail();
+    await settled();
+    expect(pane.open).toHaveBeenCalledOnce();
+  });
+
+  it("opens without a face that is late, and redraws when it comes", async () => {
+    const fonts = fontSet();
+    const pane = { open: vi.fn(), redraw: vi.fn() };
+    openWithFonts(fonts, "14px mono", pane);
+    fonts.loads[0].done();
+    await vi.advanceTimersByTimeAsync(FONT_WAIT_MS - 1);
+    expect(pane.open).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(pane.open).toHaveBeenCalledOnce();
+    expect(pane.redraw).not.toHaveBeenCalled();
+
+    fonts.loads[1].done();
+    await settled();
+    expect(pane.open).toHaveBeenCalledOnce();
+    expect(pane.redraw).toHaveBeenCalledOnce();
+  });
+
+  it("does nothing once the pane has gone", async () => {
+    const fonts = fontSet();
+    const pane = { open: vi.fn(), redraw: vi.fn() };
+    openWithFonts(fonts, "14px mono", pane)();
+    await vi.advanceTimersByTimeAsync(FONT_WAIT_MS);
+    fonts.loads.forEach((load) => load.done());
+    await settled();
+    expect(pane.open).not.toHaveBeenCalled();
+    expect(pane.redraw).not.toHaveBeenCalled();
   });
 });

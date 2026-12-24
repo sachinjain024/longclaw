@@ -16,7 +16,7 @@
     "display": "\"Familjen Grotesk\", \"Familjen Grotesk Fallback\", -apple-system, \"Segoe UI\", sans-serif",
     "ui": "Geist, \"Geist Fallback\", -apple-system, \"Segoe UI\", system-ui, sans-serif",
     "mono": "\"JetBrains Mono\", ui-monospace, \"SF Mono\", Menlo, monospace",
-    "terminal": "\"SF Mono\", Menlo, Monaco, monospace"
+    "terminal": "\"SF Mono\", Menlo, Monaco, \"Symbols Nerd Font Mono\", monospace"
   },
 
   "type": {

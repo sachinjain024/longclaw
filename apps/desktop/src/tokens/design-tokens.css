@@ -11,7 +11,8 @@
   --lc-font-ui:
     Geist, "Geist Fallback", -apple-system, "Segoe UI", system-ui, sans-serif;
   --lc-font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-  --lc-font-terminal: "SF Mono", Menlo, Monaco, monospace;
+  --lc-font-terminal:
+    "SF Mono", Menlo, Monaco, "Symbols Nerd Font Mono", monospace;
   --lc-type-display-font: var(--lc-font-display);
   --lc-type-display-size: 26px;
   --lc-type-display-weight: 600;

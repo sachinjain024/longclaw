@@ -37,6 +37,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import "./terminalFont.css";
 import { PaneMenu, type PaneActions } from "./PaneMenu";
 import { TerminalFind } from "./TerminalFind";
 import type { Point } from "./popover";
@@ -44,6 +45,7 @@ import {
   findClearing,
   framePlayer,
   linkActivator,
+  openWithFonts,
   terminalTheme,
   type TerminalSession,
 } from "./terminal";
@@ -84,9 +86,9 @@ export function TerminalView(props: {
   label?: string;
   /** Opens a ⌘-clicked link. The allow-list is the opener's. */
   onOpenLink: (uri: string) => void;
-  focusOnOpen?: boolean;
   /**
-   * The open tab. Becoming it focuses the shell. It is not a dependency of
+   * The open tab. Becoming it focuses the shell, at once or, while the pane
+   * is still waiting for its fonts, as it opens. It is not a dependency of
    * the mount: a tab switch must not dispose the terminal, or the scroll
    * the spec keeps would go with it.
    */
@@ -107,8 +109,10 @@ export function TerminalView(props: {
   ref?: Ref<TerminalViewHandle>;
 }) {
   const { session, onOpenLink, ref, active } = props;
-  // Read once: a later change must not re-run the mount and drop the scrollback.
-  const focusOnOpen = useRef(props.focusOnOpen);
+  // Read as the pane opens: a dependency would re-run the mount and drop the
+  // scrollback.
+  const activeNow = useRef(active);
+  activeNow.current = active;
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const search = useRef<SearchAddon | null>(null);
@@ -159,7 +163,6 @@ export function TerminalView(props: {
     const priority = snapshotPriority(element);
     const tokens = tokenReader(element);
     let unmount: (() => void) | undefined;
-    let gone = false;
 
     const mount = () => {
       const term = new Terminal({
@@ -260,7 +263,7 @@ export function TerminalView(props: {
         player.fit();
       };
       fitIfShown();
-      if (focusOnOpen.current) term.focus();
+      if (activeNow.current) term.focus();
 
       const resizing = new ResizeObserver(fitIfShown);
       resizing.observe(element);
@@ -278,17 +281,18 @@ export function TerminalView(props: {
       };
     };
 
-    // xterm measures its cell once, when it opens: opened while the mono face
-    // is still loading, every cell would keep the fallback's width.
+    // xterm measures its cell once and keeps every glyph it has drawn: opened
+    // while a face is still loading, it would keep the fallback's.
     const font = `${tokens.value("type-terminal-size")} ${tokens.value("font-terminal")}`;
-    const open = () => {
-      if (!gone) unmount = mount();
-    };
-    // A face that fails to load leaves the fallback, and the pane opens anyway.
-    void document.fonts.load(font).then(open, open);
+    const cancelOpen = openWithFonts(document.fonts, font, {
+      open: () => {
+        unmount = mount();
+      },
+      redraw: () => terminal.current?.clearTextureAtlas(),
+    });
 
     return () => {
-      gone = true;
+      cancelOpen();
       priority.release?.();
       unmount?.();
       tokens.dispose();
