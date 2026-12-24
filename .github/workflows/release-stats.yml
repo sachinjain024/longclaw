@@ -1,0 +1,79 @@
+name: Release stats
+
+# LC-216: snapshot GitHub's release-asset download counters once a day into
+# stats/github.csv on the orphan `stats` branch. Nothing is committed to main.
+# The counters are cumulative and GitHub keeps no history, so a missed day is
+# not lost: the next snapshot's delta covers both days.
+
+on:
+  schedule:
+    - cron: "15 0 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/scripts/release-stats*.mjs"
+      - ".github/workflows/release-stats.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-stats
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test the snapshot script
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test .github/scripts/release-stats.test.mjs
+
+  snapshot:
+    name: Snapshot download counts
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: main
+          sparse-checkout: .github/scripts
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check out the stats branch, or start it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir stats && cd stats
+          git init -q
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth=1 origin stats; then
+            git checkout -q -b stats FETCH_HEAD
+          else
+            git checkout -q --orphan stats
+          fi
+
+      - name: Record today's counts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node main/.github/scripts/release-stats.mjs stats/stats/github.csv
+
+      - name: Commit and push
+        working-directory: stats
+        run: |
+          git add stats/github.csv
+          if git diff --cached --quiet; then
+            echo "No change."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898283+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "stats: $(date -u +%F)"
+          git push -q origin stats
