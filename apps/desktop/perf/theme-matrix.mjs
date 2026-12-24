@@ -564,6 +564,47 @@ const PIXELS = `async (args) => {
   });
 }`;
 
+/** Two frames: xterm draws on the one after a change. */
+const terminalDrawn = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
+
+/**
+ * Waits for the pane to be fitted and drawn; false if it never is. xterm
+ * reports its new rows some 60 ms before the screen has their height, and a
+ * read in between takes the cells to be shorter than they are. Fitted, the
+ * screen leaves less than one row of its box over. The pane fits only once its
+ * snapshot is parsed, so the card is on it by then too.
+ */
+async function terminalSettled(page) {
+  await page.waitForSelector(".terminal-view[data-renderer] .xterm-screen", {
+    timeout: 5_000,
+  });
+  const fitted = await page
+    .waitForFunction(
+      () => {
+        const view = document.querySelector(".terminal-view");
+        const { height } = view
+          .querySelector(".xterm-screen")
+          .getBoundingClientRect();
+        const over = parseFloat(getComputedStyle(view).height) - height;
+        return over < height / window.__longclawTerminal.size.rows;
+      },
+      undefined,
+      { timeout: 5_000 },
+    )
+    .then(
+      () => true,
+      () => false,
+    );
+  await terminalDrawn(page);
+  return fitted;
+}
+
 /** `pane` is "" for a terminal alone, "unfocused" for one the keys are not in. */
 async function checkTerminal(theme, appearance, pane) {
   const axis = `${theme}-${appearance}`;
@@ -580,7 +621,9 @@ async function checkTerminal(theme, appearance, pane) {
     await page.goto(
       `${preview.origin}/terminal.html?theme=${theme}&appearance=${appearance}&${pane}`,
     );
-    await page.waitForSelector(".terminal-view[data-renderer] .xterm-screen");
+    if (!(await terminalSettled(page))) {
+      failures.push(label("the pane never fitted its box"));
+    }
 
     const layout = await page.evaluate(() => {
       const view = document.querySelector(".terminal-view");
@@ -821,11 +864,7 @@ async function checkTerminalIcons() {
     await page.goto(`${preview.origin}/terminal.html?icons`, {
       waitUntil: "commit",
     });
-    await page.waitForSelector(".terminal-view[data-renderer] .xterm-screen", {
-      timeout: 5_000,
-    });
-    // xterm draws on the frame after the snapshot is parsed.
-    await page.waitForTimeout(300);
+    if (!(await terminalSettled(page))) fail("the pane never fitted its box");
     return { page, requests };
   };
   const isMissing = ({ missing, icons }) =>
@@ -860,7 +899,19 @@ async function checkTerminalIcons() {
   if (!isMissing(await readIcons(late.page, "waiting")))
     fail("the late font was not late");
   await Promise.all(late.requests.map((request) => request.continue()));
-  await late.page.waitForTimeout(500);
+  // A font that never comes is reported below, as missing symbols.
+  await late.page
+    .waitForFunction(
+      () =>
+        [...document.fonts].some(
+          ({ family, status }) =>
+            family.includes("Symbols Nerd Font Mono") && status === "loaded",
+        ),
+      undefined,
+      { timeout: 5_000 },
+    )
+    .catch(() => {});
+  await terminalDrawn(late.page);
   const after = await readIcons(late.page, "late");
   await late.page.close();
   if (after.missing.length > 0)

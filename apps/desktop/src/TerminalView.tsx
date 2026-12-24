@@ -86,9 +86,9 @@ export function TerminalView(props: {
   label?: string;
   /** Opens a ⌘-clicked link. The allow-list is the opener's. */
   onOpenLink: (uri: string) => void;
-  focusOnOpen?: boolean;
   /**
-   * The open tab. Becoming it focuses the shell. It is not a dependency of
+   * The open tab. Becoming it focuses the shell, at once or, while the pane
+   * is still waiting for its fonts, as it opens. It is not a dependency of
    * the mount: a tab switch must not dispose the terminal, or the scroll
    * the spec keeps would go with it.
    */
@@ -109,8 +109,10 @@ export function TerminalView(props: {
   ref?: Ref<TerminalViewHandle>;
 }) {
   const { session, onOpenLink, ref, active } = props;
-  // Read once: a later change must not re-run the mount and drop the scrollback.
-  const focusOnOpen = useRef(props.focusOnOpen);
+  // Read as the pane opens: a dependency would re-run the mount and drop the
+  // scrollback.
+  const activeNow = useRef(active);
+  activeNow.current = active;
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const search = useRef<SearchAddon | null>(null);
@@ -261,7 +263,7 @@ export function TerminalView(props: {
         player.fit();
       };
       fitIfShown();
-      if (focusOnOpen.current) term.focus();
+      if (activeNow.current) term.focus();
 
       const resizing = new ResizeObserver(fitIfShown);
       resizing.observe(element);

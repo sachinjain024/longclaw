@@ -60,7 +60,6 @@ export default function TerminalPane({
       name={name}
       label={label}
       active={active}
-      focusOnOpen={active}
       onClose={onClose && (() => onClose(id))}
       onSplit={onSplit && ((direction) => onSplit(id, direction))}
       onRestart={onRestart && (() => onRestart(id))}
