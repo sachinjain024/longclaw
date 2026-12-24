@@ -633,19 +633,25 @@ async function checkTerminal(theme, appearance, pane) {
           inside.push([left + x, top + y]);
       return inside;
     });
+    // The cell after the prompt on the row under the card. Nothing here has had
+    // focus, so its cursor must be an outline: ink at the edge, none inside.
+    const cursorAt = cell(2, TERMINAL_COLOURS.length);
+    const cursorPoints = [cursorAt];
+    for (let x = -0.5; x <= 0.5; x += 0.05)
+      cursorPoints.push([cursorAt[0] + x * cellWidth, cursorAt[1]]);
     const png = await page.screenshot({
       path: resolve(OUT, `${axis}-terminal${pane && `-${pane}`}.png`),
     });
     const drawn = await page.evaluate(
       `(${PIXELS})(${JSON.stringify({
         png: png.toString("base64"),
-        points: [...points, ...inkPoints.flat()].map(([x, y]) => [
-          x * TERMINAL_SCALE,
-          y * TERMINAL_SCALE,
-        ]),
+        points: [...points, ...cursorPoints, ...inkPoints.flat()].map(
+          ([x, y]) => [x * TERMINAL_SCALE, y * TERMINAL_SCALE],
+        ),
       })})`,
     );
     const inks = drawn.splice(points.length);
+    const [middle, ...across] = inks.splice(0, cursorPoints.length);
 
     const near = (a, b) =>
       a.every((channel, i) => Math.abs(channel - b[i]) <= PIXEL_TOLERANCE);
@@ -654,6 +660,13 @@ async function checkTerminal(theme, appearance, pane) {
       failures.push(
         label(`the pane is ${drawn.at(-1)}, not the background ${background}`),
       );
+    }
+    const cursorInk = hexRgb(TERMINAL_PALETTE.foreground);
+    if (
+      !near(middle, background) ||
+      !across.some((pixel) => near(pixel, cursorInk))
+    ) {
+      failures.push(label("the cursor without focus is not an outline"));
     }
     TERMINAL_COLOURS.forEach((name, row) => {
       const want = hexRgb(TERMINAL_PALETTE.colours[name]);

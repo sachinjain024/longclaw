@@ -284,3 +284,17 @@ actor:
 
 Independent review of #228: a curses program such as vim turned the pane's own blinking off as it exited. Mode 12 now changes only a cursor a program has set, in the pane and in the host's snapshot.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6ca44b42
+kind: comment
+occurred_at: 2026-12-24T13:02:41.156Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Second independent review of #228: a pane that had never had focus, such as the others in a restored split, showed no cursor. It now shows the outline from the start, and the matrix checks it.
+<!-- /longclaw:event -->

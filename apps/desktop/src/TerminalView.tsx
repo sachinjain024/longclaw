@@ -221,6 +221,10 @@ export function TerminalView(props: {
       });
       term.open(element);
       element.dataset.renderer = loadWebgl(term, element) ? "webgl" : "dom";
+      // xterm draws no cursor until a terminal has had focus, so the other
+      // panes of a restored split had none. Leaving the alternate screen, which
+      // a new terminal is not on, changes nothing but that.
+      term.write("\x1b[?1047l");
       terminal.current = term;
       search.current = searchAddon;
 

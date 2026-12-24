@@ -141,8 +141,8 @@ for (const [k, v] of Object.entries(t.z)) {
 
 /* ---------- the terminal palette (LC-291a) ----------
  * One fixed dark theme: the background, the ink, the selection, the contrast
- * floor its text is lifted to (LC-309v) and the sixteen ANSI colours in xterm's order, the same in every theme and
- * appearance, so they are static. */
+ * floor its text is lifted to (LC-309v) and the sixteen ANSI colours in
+ * xterm's order, the same in every theme and appearance, so they are static. */
 for (const k of [
   "background",
   "foreground",
