@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -106,15 +107,34 @@ describe("Settings → Terminal → Font (LC-309v 7)", () => {
     );
     rememberTerminalFont({ family: "Nope" });
     render(<TerminalSection />);
-    await screen.findByText("Nope is not installed. Terminals use Menlo.");
+    const says = (text: string) =>
+      waitFor(() =>
+        expect(
+          screen
+            .getAllByRole("status")
+            .some((status) => status.textContent === text),
+        ).toBe(true),
+      );
+    await says("This font is not installed. Terminals use Menlo.");
     type("Helvetica");
     fireEvent.blur(field());
-    await screen.findByText(
-      "Helvetica is not a monospaced font. Terminals use Menlo.",
-    );
+    await says("This font is not monospaced. Terminals use Menlo.");
     type("Monaco");
     fireEvent.blur(field());
-    expect(screen.queryByText(/Terminals use/)).toBeNull();
+    await says("");
+  });
+
+  it("keeps the saved font from a paste with invisible characters", () => {
+    rememberTerminalFont({ family: "Monaco" });
+    render(<TerminalSection />);
+    type("\u200b");
+    fireEvent.blur(field());
+    expect(field().value).toBe("Monaco");
+    expect(readTerminalFont().family).toBe("Monaco");
+    type("Menlo\u200b");
+    fireEvent.blur(field());
+    expect(field().value).toBe("Menlo");
+    expect(readTerminalFont().family).toBe("Menlo");
   });
 
   it("steps the size a pixel at a time, and stops at 8 and 32", () => {

@@ -11,6 +11,7 @@ import {
   rememberTerminalFont,
 } from "./devicePreferences";
 import {
+  cleanFamily,
   defaultFontName,
   fontProblem,
   loadFamily,
@@ -33,13 +34,14 @@ export const TERMINAL_COPY = {
   /** `settings.terminal.font.does` */
   fontDoes:
     "The name of a monospaced font on this Mac. Leave it empty for the default.",
-  /** `settings.terminal.font.missing` and `.proportional` */
+  /** `settings.terminal.font.missing` and `.proportional`: the field above
+   *  them holds the name. */
   fontProblem: {
-    missing: (name: string, used: string) =>
-      `${name} is not installed. Terminals use ${used}.`,
-    proportional: (name: string, used: string) =>
-      `${name} is not a monospaced font. Terminals use ${used}.`,
-  } satisfies Record<FontProblem, (name: string, used: string) => string>,
+    missing: (used: string) =>
+      `This font is not installed. Terminals use ${used}.`,
+    proportional: (used: string) =>
+      `This font is not monospaced. Terminals use ${used}.`,
+  } satisfies Record<FontProblem, (used: string) => string>,
   /** `settings.terminal.size.label` */
   sizeLabel: "Font size",
   /** `settings.terminal.size.smaller` and `.larger` */
@@ -101,7 +103,15 @@ function FontSettings() {
     setFont(kept);
     setName(kept.family ?? "");
   };
-  const commitName = () => choose({ ...font, family: name.trim() });
+  const commitName = () => {
+    const family = cleanFamily(name);
+    // Only an empty field asks for the default. One of nothing but invisible
+    // characters names no font, so the one before it stays.
+    if (!family && name.trim()) setName(saved);
+    else choose({ ...font, family });
+  };
+  // It is about the saved name, and not one still being typed.
+  const shown = name === saved ? problem : undefined;
   const step = (by: 1 | -1) => {
     const next = size + by;
     if (next < TERMINAL_SIZE_MIN || next > TERMINAL_SIZE_MAX) return;
@@ -138,16 +148,22 @@ function FontSettings() {
             onBlur={commitName}
           />
         </div>
-        <div role="status">
-          {problem && (
-            <p className="settings-note font-problem">
-              {TERMINAL_COPY.fontProblem[problem](saved, used)}
+        {/* One of the notes shows, in room kept for the tallest of them. A
+            press on a control below also commits the name, so a note that
+            moved the control would lose the click. */}
+        <div className="font-notes">
+          <p className="settings-note" id={nameDoesId} data-unseen={!!shown}>
+            {TERMINAL_COPY.fontDoes}
+          </p>
+          {Object.entries(TERMINAL_COPY.fontProblem).map(([id, note]) => (
+            <p className="settings-note" key={id} aria-hidden data-unseen>
+              {note(used)}
             </p>
-          )}
+          ))}
+          <p className="settings-note font-problem" role="status">
+            {shown && TERMINAL_COPY.fontProblem[shown](used)}
+          </p>
         </div>
-        <p className="settings-note" id={nameDoesId}>
-          {TERMINAL_COPY.fontDoes}
-        </p>
       </div>
       <div className="settings-row">
         <span className="settings-label" id={sizeId}>

@@ -2573,9 +2573,21 @@ button:disabled {
   white-space: nowrap;
 }
 
-/* Why the font in the field above is not the one in use (LC-309v). */
+/* The Font field's notes (LC-309v), stacked in one cell: whichever shows, the
+   box is as tall as the tallest, so the controls under it never move. */
+.font-notes {
+  display: grid;
+}
+
+.font-notes > * {
+  grid-area: 1 / 1;
+}
+
+.font-notes > [data-unseen="true"] {
+  visibility: hidden;
+}
+
 .font-problem {
-  margin-top: 8px;
   color: var(--lc-ink-2);
 }
 

@@ -33,6 +33,17 @@ export function isTerminalFamily(value: unknown): value is string {
   );
 }
 
+/**
+ * The family in what was typed or pasted. A name copied from a page can bring
+ * characters nobody sees: a hard space is a space, and the rest are dropped.
+ */
+export function cleanFamily(typed: string): string {
+  return typed
+    .replace(/[\t\r\n\u00a0]+/g, " ")
+    .replace(/\p{C}/gu, "")
+    .trim();
+}
+
 export function isTerminalSize(value: unknown): value is number {
   return (
     Number.isInteger(value) &&

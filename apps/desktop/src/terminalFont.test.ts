@@ -4,6 +4,7 @@
 import { expect, it } from "vitest";
 import designTokens from "./tokens/design-tokens.json";
 import {
+  cleanFamily,
   fontProblem,
   isTerminalFamily,
   isTerminalSize,
@@ -53,6 +54,13 @@ it("takes any name but an empty, padded, long or unprintable one", () => {
     ["Menlo"],
   ])
     expect(isTerminalFamily(name), JSON.stringify(name)).toBe(false);
+});
+
+it("drops the characters nobody sees from a pasted name", () => {
+  expect(cleanFamily("Menlo\u200b")).toBe("Menlo");
+  expect(cleanFamily("\ufeff Fira\u00a0Code\n")).toBe("Fira Code");
+  expect(cleanFamily("源ノ角ゴシック Code")).toBe("源ノ角ゴシック Code");
+  expect(cleanFamily("\u200b")).toBe("");
 });
 
 it("takes whole sizes from 8 to 32", () => {

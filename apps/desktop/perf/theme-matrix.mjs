@@ -1033,6 +1033,77 @@ async function checkTerminalFont() {
   );
 }
 
+/**
+ * Settings → Terminal under a real mouse. A press on a control commits the
+ * name being typed, and a note that then moved the control would lose the
+ * click; jsdom has no layout to see that in. The button is held as a finger
+ * holds it, at the narrowest window and at a wide one.
+ */
+async function checkFontControls(width) {
+  const fail = (what) =>
+    failures.push(`terminal font settings at ${width}px — ${what}`);
+  const page = await browser.newPage({
+    viewport: { width, height: 900 },
+    reducedMotion: "reduce",
+  });
+  await page.goto(`${preview.origin}/?tickets=50`);
+  await page.click(".settings-button");
+  await page.click('.menu-popover .menu-row:has-text("All settings")');
+  await page.click('.settings-nav-row:has-text("Terminal")');
+  const field = page.locator(".settings-section input");
+  const press = async (name) => {
+    const button = page.getByRole("button", { name, exact: true });
+    const { x, y, width, height } = await button.boundingBox();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(90);
+    await page.mouse.up();
+    await page.waitForTimeout(90);
+  };
+  const size = () => page.locator(".size-segment output").textContent();
+  const tops = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(".settings-section button")]
+        .map((button) => button.getBoundingClientRect().top)
+        .join(),
+    );
+
+  const first = await tops();
+  // Each name's note takes the place of a different one.
+  for (const name of [
+    "No Such Font",
+    "Helvetica",
+    "Courier New",
+    "W".repeat(100),
+    "",
+    "Helvetica",
+    "",
+  ]) {
+    await field.fill(name);
+    const before = await size();
+    await press("Larger");
+    if ((await size()) === before)
+      fail(`the click on + that committed "${name}" was lost`);
+    if ((await tops()) !== first) fail(`"${name}" moved the controls`);
+  }
+  await field.fill("No Such Font");
+  await press("Reset font and size");
+  if ((await field.inputValue()) !== "" || (await size()) !== "14 px")
+    fail("the click on the reset that committed a name was lost");
+  await field.fill("No Such Font");
+  await press("On");
+  const on = page.getByRole("button", { name: "On", exact: true });
+  if ((await on.getAttribute("aria-pressed")) !== "true")
+    fail("the click on Option as Alt that committed a name was lost");
+  await page.screenshot({
+    path: resolve(OUT, `terminal-font-settings-${width}.png`),
+  });
+  await page.close();
+  console.log(
+    `terminal: checked its font settings under a mouse at ${width}px`,
+  );
+}
+
 /* ---------- drive ---------- */
 
 const preview = await startPreview();
@@ -1449,6 +1520,7 @@ try {
   }
   await checkTerminalIcons();
   await checkTerminalFont();
+  for (const width of [980, 1_440]) await checkFontControls(width);
   for (const name of TERMINAL_EXEMPT) {
     exempt.push(
       `terminal ${name} — under the floor as declared, checked as lifted text instead (design-tokens.json)`,

@@ -425,3 +425,17 @@ Decided:
 
 macOS keeps its own SF Mono from web views, so on a Mac without it installed the default is Menlo, and the field says so.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a83f0e4c
+kind: comment
+occurred_at: 2026-12-25T03:39:38.950Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Review of #232: a click on −, + or the reset was lost when it also committed the typed font name, because a note then moved the button. The field's notes now take turns in room kept for the tallest, so nothing below them moves, and the matrix presses the controls with a real mouse. The note no longer repeats the name, which the field above it shows. Invisible characters are dropped from a pasted name, and a paste of nothing else leaves the saved font.
+<!-- /longclaw:event -->
