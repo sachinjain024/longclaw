@@ -57,6 +57,8 @@ const SHOWN_BUDGET_MS = 750;
 const ALL_BUDGET_MS = 2_500;
 /** The app's input → paint budget (spike § Performance budgets). */
 const KEY_BUDGET_MS = 50;
+/** The same without the frame that draws it, so it holds at any frame rate. */
+const PARSED_BUDGET_MS = 33;
 /** One 60 Hz frame: a key may not wait longer than that behind another. */
 const WAIT_BUDGET_MS = 16.7;
 const THROUGHPUT_BUDGET_MB_S = 10;
@@ -67,6 +69,10 @@ const WARM_UP = 5;
 const BURST_KEYS = 100;
 /** 100 keys a second, as the host half's burst. */
 const BURST_GAP_MS = 10;
+/** Typed beside output (LC-309v 12): an agent redrawing its screen. */
+const BESIDE_KEYS = 50;
+const BESIDE_BYTES_PER_S = 1_000_000;
+const PASTE_BYTES = 1_000_000;
 const LETTERS = "abcdefgijklnopqrtuvwxyz";
 
 function percentile(samples, fraction) {
@@ -183,6 +189,7 @@ async function keySamples(page, typed) {
   }
   return {
     latency: keys.map((key, index) => key.painted - pressed[index].at),
+    parsed: keys.map((key, index) => key.parsed - pressed[index].at),
     waited: keys.map((key, index) => key.sent - pressed[index].at),
   };
 }
@@ -190,8 +197,56 @@ async function keySamples(page, typed) {
 const reset = (page) =>
   page.evaluate(() => {
     window.__terminalTrace.keys.length = 0;
+    window.__terminalTrace.pastes.length = 0;
     window.__terminalTrace.pressed.length = 0;
   });
+
+const summaries = (run) => ({
+  latency: summary(run.latency),
+  parsed: summary(run.parsed),
+  waited: summary(run.waited),
+});
+const letters = (count, step = 1) =>
+  Array.from(
+    { length: count },
+    (_, index) => LETTERS[(index * step) % LETTERS.length],
+  ).join("");
+
+/** Keys typed 40 ms apart while pane `index` is given steady output. */
+async function typedBeside(page, index) {
+  await page.evaluate(
+    ([pane, rate]) => window.__terminalTrace.steadyOutput(pane, rate),
+    [index, BESIDE_BYTES_PER_S],
+  );
+  await page.waitForTimeout(300);
+  await reset(page);
+  const text = letters(BESIDE_KEYS);
+  await page.keyboard.type(text, { delay: 40 });
+  const samples = await keySamples(page, text);
+  const rate = await page.evaluate(() =>
+    window.__terminalTrace.stopSteadyOutput(),
+  );
+  if (rate < BESIDE_BYTES_PER_S / 2)
+    throw new Error(`the steady output was only ${Math.round(rate)} bytes/s`);
+  return { ...summaries(samples), megabytesPerSecond: round(rate / 1e6) };
+}
+
+/** A key typed right behind a large paste: sent after it, and how soon. */
+async function typedBehindPaste(page) {
+  await reset(page);
+  const at = await page.evaluate(
+    (bytes) => window.__terminalTrace.paste(bytes),
+    PASTE_BYTES,
+  );
+  await page.keyboard.press("z");
+  await keySamples(page, "z");
+  const { pastes, keys } = await page.evaluate(() => window.__terminalTrace);
+  if (pastes.length !== 1 || pastes[0].keysBefore !== 0)
+    throw new Error("the key overtook the paste, or the paste was split");
+  if (pastes[0].bytes < PASTE_BYTES * 0.99)
+    throw new Error(`only ${pastes[0].bytes} bytes of the paste were sent`);
+  return { paste: pastes[0].sent - at, key: keys[0].parsed - at };
+}
 
 async function webviewHalf(report) {
   // Two percentiles, on purpose. The round trip is what makes keys wait on
@@ -237,22 +292,20 @@ async function webviewHalf(report) {
     }
     await page.waitForTimeout(200);
     await reset(page);
-    const isolatedText = Array.from(
-      { length: ISOLATED_KEYS },
-      (_, index) => LETTERS[index % LETTERS.length],
-    ).join("");
+    const isolatedText = letters(ISOLATED_KEYS);
     for (const letter of isolatedText) {
       await page.keyboard.press(letter);
       await page.waitForTimeout(60);
     }
     const isolated = await keySamples(page, isolatedText);
     await reset(page);
-    const burstText = Array.from(
-      { length: BURST_KEYS },
-      (_, index) => LETTERS[(index * 7) % LETTERS.length],
-    ).join("");
+    const burstText = letters(BURST_KEYS, 7);
     await page.keyboard.type(burstText, { delay: BURST_GAP_MS });
     const burst = await keySamples(page, burstText);
+
+    const beside = await typedBeside(page, 0);
+    const other = panes > 1 ? await typedBeside(page, 1) : undefined;
+    const pasted = await typedBehindPaste(page);
 
     const frameBytes = Math.round(
       (report.throughputMB * 1_000_000) / report.throughputFrames,
@@ -272,11 +325,11 @@ async function webviewHalf(report) {
       engine,
       frameBytes,
       reattach,
-      isolated: {
-        latency: summary(isolated.latency),
-        waited: summary(isolated.waited),
-      },
-      burst: { latency: summary(burst.latency), waited: summary(burst.waited) },
+      isolated: summaries(isolated),
+      burst: summaries(burst),
+      beside,
+      other,
+      pasted,
       throughput,
     };
   } finally {
@@ -302,15 +355,20 @@ console.log(
   `reattach: shown pane painted\t1\t${round(view.reattach.shownPainted)}\t-\t-\n` +
     `reattach: all ${view.panes} drawn\t1\t${round(view.reattach.all)}\t-\t-`,
 );
-row("typing: keydown to echo painted, one at a time", view.isolated.latency);
-row("typing: keydown to command sent, one at a time", view.isolated.waited);
-row(
-  `typing: keydown to echo painted, ${1000 / BURST_GAP_MS} keys/s`,
-  view.burst.latency,
-);
-row(
-  `typing: keydown to command sent, ${1000 / BURST_GAP_MS} keys/s`,
-  view.burst.waited,
+const typed = [
+  ["one at a time", view.isolated],
+  [`${1000 / BURST_GAP_MS} keys/s`, view.burst],
+  ["beside 1 MB/s of output", view.beside],
+  ...(view.other ? [["beside 1 MB/s in another pane", view.other]] : []),
+];
+for (const [name, run] of typed) {
+  row(`typing: keydown to echo painted, ${name}`, run.latency);
+  row(`typing: keydown to echo parsed, ${name}`, run.parsed);
+  row(`typing: keydown to command sent, ${name}`, run.waited);
+}
+console.log(
+  `paste of ${PASTE_BYTES / 1e6} MB: sent whole after ${round(view.pasted.paste)} ms, ` +
+    `and the key typed behind it echoed after ${round(view.pasted.key)} ms`,
 );
 console.log(
   `throughput: ${round(view.throughput.megabytes)} MB in ${view.throughput.frames} frames, ` +
@@ -330,12 +388,13 @@ if (view.reattach.shownPainted > SHOWN_BUDGET_MS)
   over.push(`the shown pane painted after ${SHOWN_BUDGET_MS} ms`);
 if (view.reattach.all > ALL_BUDGET_MS)
   over.push(`all ${view.panes} panes drawn after ${ALL_BUDGET_MS} ms`);
-for (const [name, run] of [
-  ["one at a time", view.isolated],
-  ["burst", view.burst],
-]) {
+for (const [name, run] of typed) {
   if (run.latency.p95 > KEY_BUDGET_MS)
     over.push(`keydown to echo p95 over ${KEY_BUDGET_MS} ms, ${name}`);
+  if (run.parsed.p95 > PARSED_BUDGET_MS)
+    over.push(
+      `keydown to echo parsed p95 over ${PARSED_BUDGET_MS} ms, ${name}`,
+    );
   if (run.waited.p95 > WAIT_BUDGET_MS)
     over.push(
       `keys waited over ${WAIT_BUDGET_MS} ms behind each other (p95), ${name}: batch input`,
@@ -356,7 +415,7 @@ if (over.length > 0) {
 } else {
   console.log(
     `within budget: shown pane ≤ ${SHOWN_BUDGET_MS} ms, all panes ≤ ${ALL_BUDGET_MS} ms, ` +
-      `keydown to echo p95 ≤ ${KEY_BUDGET_MS} ms, wait p95 ≤ ${WAIT_BUDGET_MS} ms, ` +
+      `keydown to echo p95 ≤ ${KEY_BUDGET_MS} ms painted and ${PARSED_BUDGET_MS} ms parsed, wait p95 ≤ ${WAIT_BUDGET_MS} ms, ` +
       `throughput ≥ ${THROUGHPUT_BUDGET_MB_S} MB/s`,
   );
 }

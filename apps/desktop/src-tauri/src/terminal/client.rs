@@ -47,6 +47,7 @@ use longclaw_terminal_host::protocol::{
 use serde::Serialize;
 
 use super::file_links::Place;
+use super::join::joined;
 use super::TerminalFrame;
 use crate::core::{AppError, AppResult, ErrorCode};
 
@@ -468,6 +469,8 @@ impl HostClient {
             Ok(None) => {}
         }
         let panes = Arc::clone(&self.panes);
+        // The snapshot has gone: what follows it is joined (LC-309v 12).
+        let mut sink = joined(sink);
         thread::spawn(move || {
             let ended = stream_frames(&mut stream, &mut sink);
             let _ = stream.shutdown(Shutdown::Both);

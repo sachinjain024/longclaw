@@ -14,14 +14,14 @@ use std::sync::Arc;
 
 use longclaw_terminal_host::agent::default_dir;
 use longclaw_terminal_host::protocol::{Size, TerminalId};
-use tauri::ipc::Channel;
+use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::State;
 
 use super::client::{CreatedTerminal, HostClient, NewShell, ResumableTerminal, TerminalSummary};
 use super::hooks::{AgentHookRow, AgentHooks, AgentId};
 use super::launchd::{boot_out_every_job, LaunchdJobs};
+use super::link_to_open;
 use super::store::{TerminalStore, TerminalStoreDocument};
-use super::{link_to_open, TerminalFrame};
 use crate::core::{AppError, AppResult, ErrorCode};
 use crate::run_off_thread;
 
@@ -213,12 +213,21 @@ pub async fn terminal_restart_host(terminals: State<'_, Terminals>) -> AppResult
 #[tauri::command]
 pub async fn terminal_attach(
     id: String,
-    on_frame: Channel<TerminalFrame>,
+    on_frame: Channel<InvokeResponseBody>,
     terminals: State<'_, Terminals>,
 ) -> AppResult<u64> {
     let client = terminals.client()?;
-    run_off_thread(move || client.attach(&id, Box::new(move |frame| on_frame.send(frame).is_ok())))
-        .await
+    run_off_thread(move || {
+        client.attach(
+            &id,
+            Box::new(move |frame| {
+                frame
+                    .into_message()
+                    .is_ok_and(|message| on_frame.send(message).is_ok())
+            }),
+        )
+    })
+    .await
 }
 
 #[tauri::command]

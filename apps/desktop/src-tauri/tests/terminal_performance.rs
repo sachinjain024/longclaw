@@ -2,10 +2,10 @@
 //! § Testing Decisions: "Throughput, and reattaching 20 terminals"). A real
 //! host process, a release build, driven through the app's own `HostClient`,
 //! so every number here ends where the app hands a frame to the pane's Tauri
-//! `Channel`: each frame is serialized as the Channel serializes it. What the
+//! `Channel`: each frame is made the message the Channel carries. What the
 //! webview does with a frame is `perf/terminal-trace.mjs`'s half.
 //!
-//! Three measurements, each against a budget decided for this harness (the
+//! Four measurements, each against a budget decided for this harness (the
 //! spec names the gate and no numbers; `perf/README.md` says where each one
 //! comes from):
 //!
@@ -19,6 +19,10 @@
 //!   `terminalSession.ts` sends them: each waits for the one before it to
 //!   answer. p95 within one 60 Hz frame (16.7 ms) both ways, so the host and
 //!   the client leave the input → paint budget (50 ms p95) to the webview.
+//! - **typing beside output** (LC-309v 12): the same keys 40 ms apart while a
+//!   program writes about 1 MB/s to the same terminal, as an agent redrawing
+//!   its screen does, and while another terminal writes as fast as it can.
+//!   Same budget: joining output must not hold an echo back.
 //! - **throughput**: 400,000 lines (about 27 MB) from the shell to the Channel, at
 //!   10 MB/s or better: a 10 MB build log through in a second.
 //!
@@ -35,6 +39,7 @@ use std::time::{Duration, Instant};
 use longclaw_desktop_lib::terminal::client::{FrameSink, HostClient, Launcher};
 use longclaw_desktop_lib::terminal::TerminalFrame;
 use longclaw_terminal_host::protocol::Size;
+use tauri::ipc::InvokeResponseBody;
 
 const TERMINALS: usize = 20;
 /// A pane in a 1440×900 window, roughly.
@@ -56,6 +61,11 @@ const WAIT: Duration = Duration::from_secs(60);
 const REATTACH_BUDGET_MS: f64 = 750.0;
 const ECHO_BUDGET_MS: f64 = 16.7;
 const THROUGHPUT_BUDGET_MB_S: f64 = 10.0;
+
+/// Between keys typed beside output: 25 a second, a fast typist.
+const BESIDE_GAP: Duration = Duration::from_millis(40);
+/// Output with no letter in it, so a letter is an echo.
+const DIGITS: &str = "0123456789 0123456789 0123456789 0123456789 0123456789 0123456789";
 
 /// Letters a keystroke may be, chosen so nothing else the prompt prints is
 /// one: `sh-3.2$ ` has an `s` and an `h`, and line editing prints none.
@@ -108,13 +118,16 @@ impl Host {
     }
 }
 
-/// A sink that serializes each frame as the pane's Channel would, then hands
+/// A sink that makes each frame the pane's Channel message, then hands
 /// it to the run with the moment it arrived.
 fn channel() -> (FrameSink, Receiver<(Instant, TerminalFrame, usize)>) {
     let (sender, frames) = mpsc::channel();
     let sink: FrameSink = Box::new(move |frame| {
-        let json = serde_json::to_vec(&frame).expect("a frame serializes");
-        sender.send((Instant::now(), frame, json.len())).is_ok()
+        let size = match frame.clone().into_message().expect("a frame serializes") {
+            InvokeResponseBody::Json(json) => json.len(),
+            InvokeResponseBody::Raw(bytes) => bytes.len(),
+        };
+        sender.send((Instant::now(), frame, size)).is_ok()
     });
     (sink, frames)
 }
@@ -234,13 +247,7 @@ fn reattach(host: &Host, ids: &[String]) -> (Vec<f64>, Vec<f64>, usize, Vec<u8>)
 /// key waited for the one before it to answer.
 fn typing(host: &Host) -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
     let app = Arc::new(host.app());
-    let id = app.create(SIZE, None, None, None).expect("a terminal").id;
-    let (sink, frames) = channel();
-    let attachment = app.attach(&id, sink).expect("attached");
-    app.input(&id, b"echo ready-$((1+1))\n").unwrap();
-    until(&frames, "ready-2");
-    thread::sleep(Duration::from_millis(200));
-    while frames.try_recv().is_ok() {}
+    let (id, attachment, frames) = at_a_prompt(&app);
 
     let key = |index: usize| LETTERS[index % LETTERS.len()];
     let kill_line = |app: &HostClient| {
@@ -326,9 +333,8 @@ fn typing(host: &Host) -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
     (command, echo, burst, waited)
 }
 
-/// A burst of output from the shell to the Channel: bytes, frames, seconds.
-fn throughput(host: &Host) -> (usize, usize, f64) {
-    let app = host.app();
+/// A terminal at a bash prompt with nothing more to say, and its frames.
+fn at_a_prompt(app: &HostClient) -> (String, u64, Receiver<(Instant, TerminalFrame, usize)>) {
     let id = app.create(SIZE, None, None, None).expect("a terminal").id;
     let (sink, frames) = channel();
     let attachment = app.attach(&id, sink).expect("attached");
@@ -336,6 +342,60 @@ fn throughput(host: &Host) -> (usize, usize, f64) {
     until(&frames, "ready-2");
     thread::sleep(Duration::from_millis(200));
     while frames.try_recv().is_ok() {}
+    (id, attachment, frames)
+}
+
+/// Keystroke to echo at a prompt while `program` writes: to the same terminal,
+/// or to `another`.
+fn typing_beside(host: &Host, program: &str, another: bool) -> Vec<f64> {
+    let app = host.app();
+    let (id, attachment, frames) = at_a_prompt(&app);
+    // Its frames are read and dropped, as a pane's channel always is.
+    let other = another.then(|| {
+        let (id, attachment, frames) = at_a_prompt(&app);
+        thread::spawn(move || while frames.recv().is_ok() {});
+        (id, attachment)
+    });
+    let writer = other.as_ref().map_or(&id, |(id, _)| id);
+    app.input(writer, format!("{program} &\n").as_bytes())
+        .unwrap();
+    thread::sleep(Duration::from_millis(500));
+    // The command line's own letters.
+    while frames.try_recv().is_ok() {}
+
+    let mut echo = Vec::new();
+    for index in 0..KEYS {
+        if index > 0 && index % KEYS_PER_LINE == 0 {
+            app.input(&id, b"\x15").unwrap();
+            thread::sleep(Duration::from_millis(100));
+        }
+        let letter = LETTERS[index % LETTERS.len()];
+        let sent = Instant::now();
+        app.input(&id, &[letter]).unwrap();
+        loop {
+            match frames.recv_timeout(WAIT).expect("an echo") {
+                (at, TerminalFrame::Output { bytes, .. }, _) if bytes.contains(&letter) => {
+                    echo.push(ms(at.duration_since(sent)));
+                    break;
+                }
+                (_, TerminalFrame::Output { .. }, _) => {}
+                (_, other, _) => panic!("{other:?} beside output"),
+            }
+        }
+        thread::sleep(BESIDE_GAP.saturating_sub(sent.elapsed()));
+    }
+    app.close(writer).expect("the program's terminal closes");
+    if let Some((id, attachment)) = other {
+        app.detach(&id, attachment);
+    }
+    app.detach(&id, attachment);
+    echo
+}
+
+/// A burst of output from the shell to the Channel: bytes, frames, seconds.
+fn throughput(host: &Host) -> (usize, usize, f64) {
+    let app = host.app();
+    let (id, attachment, frames) = at_a_prompt(&app);
 
     let line = format!(
         "awk 'BEGIN{{for(i=1;i<={THROUGHPUT_LINES};i++) printf \"throughput line %07d the quick \
@@ -373,6 +433,11 @@ fn terminal_performance() {
         std::fs::write(path, &snapshot).expect("the snapshot is written");
     }
     let (command, echo, burst, waited) = typing(&host);
+    let steady = format!(
+        "perl -e '$|=1;$b=\"{DIGITS}\\n\"x240;while(1){{syswrite STDOUT,$b;select(undef,undef,undef,0.016)}}'"
+    );
+    let beside = typing_beside(&host, &steady, false);
+    let other = typing_beside(&host, &format!("yes '{DIGITS}'"), true);
     let (bytes, frames, seconds) = throughput(&host);
     let mb_s = round(bytes as f64 / 1_000_000.0 / seconds);
 
@@ -389,13 +454,15 @@ fn terminal_performance() {
         "echo": summary("typing: keystroke to echo, one at a time", &echo),
         "burstEcho": summary("typing: keystroke to echo, 100 keys/s", &burst),
         "burstWait": summary("typing: wait behind the key before, 100 keys/s", &waited),
+        "besideEcho": summary("typing: keystroke to echo, beside 1 MB/s", &beside),
+        "otherEcho": summary("typing: keystroke to echo, another flat out", &other),
         "throughputMB": round(bytes as f64 / 1_000_000.0),
         "throughputFrames": frames,
         "throughputSeconds": round(seconds),
         "throughputMBs": mb_s,
     });
     println!(
-        "throughput: {:.1} MB in {:.2} s, {mb_s} MB/s (each frame serialized for the Channel)",
+        "throughput: {:.1} MB in {:.2} s, {mb_s} MB/s (each frame made the Channel's message)",
         bytes as f64 / 1_000_000.0,
         seconds
     );
@@ -411,7 +478,12 @@ fn terminal_performance() {
             "reattaching {TERMINALS} terminals took over {REATTACH_BUDGET_MS} ms"
         ));
     }
-    for (name, samples) in [("one key at a time", &echo), ("a 100 keys/s burst", &burst)] {
+    for (name, samples) in [
+        ("one key at a time", &echo),
+        ("a 100 keys/s burst", &burst),
+        ("beside steady output", &beside),
+        ("beside another terminal flat out", &other),
+    ] {
         if percentile(samples, 0.95) > ECHO_BUDGET_MS {
             over.push(format!(
                 "keystroke to echo p95 over {ECHO_BUDGET_MS} ms, {name}"
