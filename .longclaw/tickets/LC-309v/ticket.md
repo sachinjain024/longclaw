@@ -767,3 +767,139 @@ actor:
 
 Second review of #238: perf:terminal now takes "painted" after the frame is drawn, as it did before item 12, not as the frame begins. The 50 ms budget is unchanged. Again at 60 Hz on AC power it exits 0, painted and parsed (p95): 7 and 4 ms one at a time, 17 and 1 ms at 100 keys a second, 20 and 8 ms beside 1 MB/s in the same pane, 18 and 2 ms beside 1 MB/s in another. These replace the perf:terminal numbers in the comment above; the real-window numbers there stand.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a93786d9
+kind: comment
+occurred_at: 2026-12-25T15:25:58.496Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Item 13, on main at 03ee177, with items 1 to 12 merged. It stays unchecked: part of the by-hand half needs a person. Nothing here showed a defect in this ticket's work.
+
+**Checks.** M1 Pro, AC power, Low Power Mode off.
+
+- npm run verify: exit 0. 2265 frontend tests in 90 files, 845 Rust tests with the native watcher among them.
+- npm run a11y:audit: exit 0, 22 of 22 rows pass. With --self-test: exit 0, every row went red against its break.
+- npm run probe:terminal: exit 0, 7 of 7, the pinned baseline host included.
+- npm run matrix: exit 0, 8 axes × 12 states and the terminal palette clean.
+- npm run probe:drag: exit 1, 79 of 82. The three are the sidebar cases LC-312m records on main.
+- npm run build:app: exit 0. App and disk image built, signed ad hoc, and the signature verifies. Not notarised: there are no Apple credentials here.
+- npm run perf:terminal: exit 0, every row in budget, load average 5.0 at the start.
+
+perf:terminal, in ms:
+
+| host | p50 | p95 | max |
+| --- | --- | --- | --- |
+| reattach: all 20 snapshots | 34.2 | 74.49 | 74.49 |
+| reattach: each snapshot | 29.37 | 57.21 | 74.49 |
+| input command, sent to answered | 0.06 | 0.13 | 5.38 |
+| echo, one at a time | 0.52 | 3.46 | 17.74 |
+| echo, 100 keys/s | 3.46 | 6.39 | 17.1 |
+| wait behind the key before, 100 keys/s | 0 | 0 | 6.9 |
+| echo, beside 1 MB/s | 1.53 | 6.76 | 14.6 |
+| echo, another terminal flat out | 0.1 | 0.13 | 0.2 |
+
+Throughput 53.21 MB/s (27.6 MB in 0.52 s). Snapshot 783,077 bytes.
+
+| webview | p50 | p95 | max |
+| --- | --- | --- | --- |
+| reattach: each of 20 panes drew | 701 | 1035 | 1069 |
+| one at a time: painted | 6 | 12 | 24 |
+| one at a time: parsed | 2 | 5 | 11 |
+| one at a time: sent | 1 | 3 | 9 |
+| 100 keys/s: painted | 10 | 16 | 18 |
+| 100 keys/s: parsed | 1 | 1 | 2 |
+| 100 keys/s: sent | 0 | 1 | 1 |
+| beside 1 MB/s: painted | 12 | 17 | 20 |
+| beside 1 MB/s: parsed | 1 | 8 | 9 |
+| beside 1 MB/s: sent | 0 | 2 | 5 |
+| 1 MB/s in another pane: painted | 9 | 17 | 19 |
+| 1 MB/s in another pane: parsed | 1 | 3 | 4 |
+| 1 MB/s in another pane: sent | 0 | 1 | 2 |
+
+Shown pane painted in 336 ms, all 20 in 1069 ms. A 1 MB paste is sent in 84 ms, and the key behind it echoes after 85 ms. Throughput 62.85 MB/s (25.01 MB in 0.4 s).
+
+**In a real window.** The bundle itself was not opened. The host's launchd labels and its folder are fixed in the code (agent.rs), so any copy would share the host, and the shells, of a LongClaw already running. A release build of the same code was opened instead, changed only to have its own identifier, home folder, host labels and host folder, and a driver. Keys were sent by script, not from a keyboard, and the window never had focus. Seen in it:
+
+- vim: opens with colours, takes text and writes the file, and is redrawn at each new size.
+- A split with ⌘D: two panes with their own shells, sized right.
+- App zoom, two steps in, two steps out and back to actual size, sent as the View menu sends it: the panes refit (47, 89 and 68 columns), and the text stays sharp.
+- Dark and Light: the app changes and the terminal stays dark.
+- Quit and reopen with vim and a running counter in the split: both processes lived on, the split and both screens came back, and the counter had missed nothing.
+
+**Found.** The app's own fonts, Geist among them, are refused by its content security policy, so the interface is drawn in the system font. It is older than this ticket, and filed as LC-328y. The terminal's icon font is not affected.
+
+**Item 14.2, faint text.** Contrast on the terminal's background, by xterm's own code on the current palette, normal then faint:
+
+| colour | normal | faint |
+| --- | --- | --- |
+| default text | 14.00 | 4.73 |
+| black | 3.39 | 1.29 |
+| red | 3.77 | 1.93 |
+| green | 6.96 | 2.89 |
+| yellow | 8.69 | 3.32 |
+| blue | 5.23 | 2.40 |
+| magenta | 5.23 | 2.40 |
+| cyan | 6.75 | 2.82 |
+| white | 8.30 | 3.24 |
+| bright black | 3.08 | 1.55 |
+| bright red | 3.36 | 1.77 |
+| bright green | 7.74 | 3.07 |
+| bright yellow | 8.32 | 3.23 |
+| bright blue | 5.53 | 2.48 |
+| bright magenta | 5.83 | 2.57 |
+| bright cyan | 6.58 | 2.76 |
+| bright white | 11.64 | 4.10 |
+
+Recommendation: leave it as it is, unless an agent session shows something you need and cannot read. Plain faint text, the common case, clears 4.5:1. Faint grey does not read well, and the contrast floor cannot fix it: xterm lifts the colour first and then draws it at half strength, so a floor of 6 still gives 1.76:1. A fix would be a lighter bright black, which also makes ordinary grey text brighter.
+
+**Still to check by hand**
+
+- An agent session: typing, Shift+Enter, its colours, and whether its faint text is readable (14.2). None was started here.
+- vim, a split, zoom and a restart in the built app itself, with a real keyboard. The restart is ⌘Q and reopen.
+- The cursor's blink and focus with the window in front.
+- Appearance on System, as macOS changes between light and dark.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9003af9c
+kind: comment
+occurred_at: 2026-12-25T15:32:03.889Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Correction to the item 13 comment above, in its part on item 14.2, faint text. Two things there are wrong:
+
+- "The contrast floor cannot fix it … a floor of 6 still gives 1.76:1." It can. xterm holds faint text to half the floor, and a colour that has to be lifted to reach that is drawn at full strength. Only a colour that needs no lift is drawn at half strength (TextureAtlas.ts:317-355 in the WebGL add-on; the DOM renderer does the same).
+- Faint black is 1.50:1 today, not 1.29:1.
+
+The other figures in that table hold. All were read again from pixels, drawn by the installed xterm 6.0.0 and its WebGL add-on in WebKit. These are the colours a higher floor changes, normal / faint; the floor today is 3:
+
+| colour | floor 3 | floor 4.5 | floor 5 | floor 6 |
+| --- | --- | --- | --- | --- |
+| bright black | 3.08 / 1.55 | 5.10 / 1.55 | 5.10 / 3.08 | 6.38 / 3.08 |
+| black | 3.39 / 1.50 | 4.74 / 2.74 | 5.42 / 2.74 | 6.10 / 3.39 |
+| red | 3.77 / 1.93 | 5.02 / 1.93 | 5.02 / 1.93 | 6.25 / 1.93 |
+| bright red | 3.36 / 1.77 | 5.06 / 1.77 | 5.06 / 1.77 | 6.27 / 1.77 |
+
+A floor of 6 also lifts ordinary blue, magenta and their bright forms.
+
+The options for 14.2:
+
+1. **Leave it.** Plain faint text is 4.73:1 and reads well. Faint grey, at 1.55:1, does not.
+2. **Raise the floor to 5.** Faint grey goes to 3.08:1. Ordinary black, red, grey and bright red are drawn lighter too, and so is any colour of a program's own that is under 5:1. Faint red stays at 1.93:1. 4.5 is not enough for faint grey.
+3. **A lighter bright black.** It changes only grey, but helps faint grey less: #999999 gives 4.91 / 2.33, and #A6A6A6 gives 5.75 / 2.55. Ordinary grey text then stands out more, when it is meant to recede.
+
+Recommendation: leave it, unless an agent session shows faint grey you need to read. If it does, raise the floor to 5 rather than change bright black: it does more for faint grey, and the palette stays as chosen. Look at red and at the agent's own muted colours again after it.
+
+14.2 stays unchecked.
+<!-- /longclaw:event -->
