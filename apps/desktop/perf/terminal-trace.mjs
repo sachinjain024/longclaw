@@ -15,9 +15,10 @@
  *     (about 27 MB) of output.
  *  2. **The webview half**, `perf/terminal-trace.tsx` in WebKit: the real
  *     `TerminalView` and `terminalSession` over a stub IPC. Twenty panes draw
- *     the snapshot the host half took; keys typed through the real session
- *     queue come back after the host half's own round trip and echo; and the
- *     shown pane parses output frames of the host half's size.
+ *     the snapshot the host half took. Then, on a page of sixteen, keys typed
+ *     through the real session queue come back after the host half's own round
+ *     trip and echo, and the shown pane parses output frames of the host
+ *     half's size.
  *
  * What neither half holds is the WKWebView IPC hop itself: the app's command
  * transport, shared by every command, which only the built app can time.
@@ -29,6 +30,7 @@
  *   npm run perf:terminal
  *   npm run perf:terminal -- --round-trip=15   # a slow transport, expecting red
  *   npm run perf:terminal -- --panes=1         # the shown pane's snapshot alone
+ *   npm run perf:terminal -- --typing-panes=20 # past WebKit's WebGL limit, expecting red
  */
 
 import { spawnSync } from "node:child_process";
@@ -51,13 +53,23 @@ const EXTRA_ROUND_TRIP_MS = Number(argument("round-trip", "0"));
 /** `--panes=1` draws one snapshot alone: what the shown pane costs by itself. */
 const PANES = argument("panes", undefined);
 
+/**
+ * Panes on the page that is typed on: the most WebKit keeps on WebGL. Past 16
+ * contexts it drops the oldest, and those panes, the shown one first, go to
+ * xterm's DOM renderer, which redraws a hidden pane as it scrolls. That is a
+ * cost of its own (LC-327h), and would hide what these rows are for.
+ */
+const TYPING_PANES = Number(argument("typing-panes", "16"));
+
 /** The warm-start budget: a relaunch gets its shown terminal back in it. */
 const SHOWN_BUDGET_MS = 750;
 /** The large-project load budget: every pane has drawn its snapshot. */
 const ALL_BUDGET_MS = 2_500;
 /** The app's input → paint budget (spike § Performance budgets). */
 const KEY_BUDGET_MS = 50;
-/** One 60 Hz frame: a key may not wait longer than that behind another. */
+/** The same without the frame that draws it, so it holds at any frame rate. */
+const PARSED_BUDGET_MS = 33;
+/** One 60 Hz frame: a key may not be sent later than that. */
 const WAIT_BUDGET_MS = 16.7;
 const THROUGHPUT_BUDGET_MB_S = 10;
 const THROUGHPUT_MB = 25;
@@ -67,6 +79,10 @@ const WARM_UP = 5;
 const BURST_KEYS = 100;
 /** 100 keys a second, as the host half's burst. */
 const BURST_GAP_MS = 10;
+/** Typed beside output (LC-309v 12): an agent redrawing its screen. */
+const BESIDE_KEYS = 50;
+const BESIDE_BYTES_PER_S = 1_000_000;
+const PASTE_BYTES = 1_000_000;
 const LETTERS = "abcdefgijklnopqrtuvwxyz";
 
 function percentile(samples, fraction) {
@@ -183,15 +199,92 @@ async function keySamples(page, typed) {
   }
   return {
     latency: keys.map((key, index) => key.painted - pressed[index].at),
+    parsed: keys.map((key, index) => key.parsed - pressed[index].at),
     waited: keys.map((key, index) => key.sent - pressed[index].at),
+    // How much of that was for the command of the key before it to answer.
+    queued: keys.map((key, index) =>
+      Math.max(0, (keys[index - 1]?.answered ?? 0) - pressed[index].at),
+    ),
   };
 }
 
 const reset = (page) =>
   page.evaluate(() => {
     window.__terminalTrace.keys.length = 0;
+    window.__terminalTrace.pastes.length = 0;
     window.__terminalTrace.pressed.length = 0;
   });
+
+const summaries = (run) => ({
+  latency: summary(run.latency),
+  parsed: summary(run.parsed),
+  waited: summary(run.waited),
+  queued: summary(run.queued),
+});
+const letters = (count, step = 1) =>
+  Array.from(
+    { length: count },
+    (_, index) => LETTERS[(index * step) % LETTERS.length],
+  ).join("");
+
+/** Keys typed 40 ms apart while pane `index` is given steady output. */
+async function typedBeside(page, index) {
+  await page.evaluate(
+    ([pane, rate]) => window.__terminalTrace.steadyOutput(pane, rate),
+    [index, BESIDE_BYTES_PER_S],
+  );
+  await page.waitForTimeout(300);
+  await reset(page);
+  const text = letters(BESIDE_KEYS);
+  await page.keyboard.type(text, { delay: 40 });
+  const samples = await keySamples(page, text);
+  const rate = await page.evaluate(() =>
+    window.__terminalTrace.stopSteadyOutput(),
+  );
+  if (rate < BESIDE_BYTES_PER_S / 2)
+    throw new Error(`the steady output was only ${Math.round(rate)} bytes/s`);
+  return { ...summaries(samples), megabytesPerSecond: round(rate / 1e6) };
+}
+
+/** A key typed right behind a large paste: sent after it, and how soon. */
+async function typedBehindPaste(page) {
+  await reset(page);
+  const at = await page.evaluate(
+    (bytes) => window.__terminalTrace.paste(bytes),
+    PASTE_BYTES,
+  );
+  await page.keyboard.press("z");
+  await keySamples(page, "z");
+  const { pastes, keys } = await page.evaluate(() => window.__terminalTrace);
+  if (pastes.length !== 1 || pastes[0].keysBefore !== 0)
+    throw new Error("the key overtook the paste, or the paste was split");
+  if (pastes[0].bytes < PASTE_BYTES * 0.99)
+    throw new Error(`only ${pastes[0].bytes} bytes of the paste were sent`);
+  return { paste: pastes[0].sent - at, key: keys[0].parsed - at };
+}
+
+/**
+ * What the panes draw with now, as `16 webgl` or `16 webgl, 4 dom`. xterm
+ * waits seconds for a lost context to come back before it says so, so the
+ * context is asked rather than `data-renderer` alone.
+ */
+async function renderers(page) {
+  const all = await page.evaluate(() =>
+    [...document.querySelectorAll(".terminal-view[data-renderer]")].map(
+      (view) =>
+        [...view.querySelectorAll("canvas")].some((canvas) =>
+          canvas.getContext("webgl2")?.isContextLost(),
+        )
+          ? "dom"
+          : view.dataset.renderer,
+    ),
+  );
+  return ["webgl", "dom"]
+    .map((kind) => [all.filter((drawn) => drawn === kind).length, kind])
+    .filter(([count]) => count > 0)
+    .map((pair) => pair.join(" "))
+    .join(", ");
+}
 
 async function webviewHalf(report) {
   // Two percentiles, on purpose. The round trip is what makes keys wait on
@@ -201,33 +294,38 @@ async function webviewHalf(report) {
   const roundTrip = report.inputCommand.p95 + EXTRA_ROUND_TRIP_MS;
   const echo = Math.max(0, report.echo.p50 - report.inputCommand.p50);
   const panes = Number(PANES ?? report.terminals);
+  const typingPanes = PANES ? Math.min(panes, TYPING_PANES) : TYPING_PANES;
   const preview = await startPreview();
   const browser = await webkit.launch();
   try {
-    const page = await browser.newPage({
-      viewport: { width: 1_440, height: 900 },
-    });
-    await page.goto(
-      `${preview.origin}/terminal-trace.html?n=${panes}&cols=${report.cols}` +
-        `&rows=${report.rows}&rt=${roundTrip}&echo=${echo}`,
-    );
-    await page.waitForFunction(
-      (count) =>
-        document.querySelectorAll(".terminal-view[data-renderer]").length ===
+    /** A page of `count` panes, each with the snapshot drawn. */
+    const open = async (count) => {
+      const page = await browser.newPage({
+        viewport: { width: 1_440, height: 900 },
+      });
+      await page.goto(
+        `${preview.origin}/terminal-trace.html?n=${count}&cols=${report.cols}` +
+          `&rows=${report.rows}&rt=${roundTrip}&echo=${echo}`,
+      );
+      await page.waitForFunction(
+        (count) =>
+          document.querySelectorAll(".terminal-view[data-renderer]").length ===
+          count,
         count,
-      panes,
-      { timeout: 30_000 },
-    );
-    const renderer = await page.evaluate(
-      () =>
-        document.querySelector(".terminal-view[data-renderer]").dataset
-          .renderer,
-    );
-    const frameMs = await frameIntervalMs(page);
-    const reattach = await page.evaluate(() =>
-      window.__terminalTrace.reattach(),
-    );
+        { timeout: 30_000 },
+      );
+      const frameMs = await frameIntervalMs(page);
+      const reattach = await page.evaluate(() =>
+        window.__terminalTrace.reattach(),
+      );
+      return { page, frameMs, reattach };
+    };
+    const relaunched = await open(panes);
+    const { reattach } = relaunched;
+    const renderer = await renderers(relaunched.page);
+    await relaunched.page.close();
 
+    const { page, frameMs } = await open(typingPanes);
     // Typing, into the shown pane, through the session's queue.
     await page.click(".terminal-stage:not([hidden]) .xterm");
     await page.waitForTimeout(200);
@@ -237,22 +335,20 @@ async function webviewHalf(report) {
     }
     await page.waitForTimeout(200);
     await reset(page);
-    const isolatedText = Array.from(
-      { length: ISOLATED_KEYS },
-      (_, index) => LETTERS[index % LETTERS.length],
-    ).join("");
+    const isolatedText = letters(ISOLATED_KEYS);
     for (const letter of isolatedText) {
       await page.keyboard.press(letter);
       await page.waitForTimeout(60);
     }
     const isolated = await keySamples(page, isolatedText);
     await reset(page);
-    const burstText = Array.from(
-      { length: BURST_KEYS },
-      (_, index) => LETTERS[(index * 7) % LETTERS.length],
-    ).join("");
+    const burstText = letters(BURST_KEYS, 7);
     await page.keyboard.type(burstText, { delay: BURST_GAP_MS });
     const burst = await keySamples(page, burstText);
+
+    const beside = await typedBeside(page, 0);
+    const other = typingPanes > 1 ? await typedBeside(page, 1) : undefined;
+    const pasted = await typedBehindPaste(page);
 
     const frameBytes = Math.round(
       (report.throughputMB * 1_000_000) / report.throughputFrames,
@@ -262,21 +358,24 @@ async function webviewHalf(report) {
         window.__terminalTrace.throughput(megabytes, bytes),
       [THROUGHPUT_MB, frameBytes],
     );
+    const typingRenderer = await renderers(page);
     const engine = await page.evaluate(() => navigator.userAgent);
     return {
       panes,
       roundTrip,
       echo,
       renderer,
+      typingPanes,
+      typingRenderer,
       frameMs,
       engine,
       frameBytes,
       reattach,
-      isolated: {
-        latency: summary(isolated.latency),
-        waited: summary(isolated.waited),
-      },
-      burst: { latency: summary(burst.latency), waited: summary(burst.waited) },
+      isolated: summaries(isolated),
+      burst: summaries(burst),
+      beside,
+      other,
+      pasted,
       throughput,
     };
   } finally {
@@ -290,7 +389,7 @@ const view = await webviewHalf(host.report);
 const each = summary(view.reattach.each);
 
 console.log(
-  `\nPERF-TERMINAL-UI renderer=${view.renderer} frame_ms=${view.frameMs} ` +
+  `\nPERF-TERMINAL-UI reattach_panes="${view.renderer}" typing_panes="${view.typingRenderer}" frame_ms=${view.frameMs} ` +
     `round_trip_ms=${round(view.roundTrip)} echo_ms=${round(view.echo)} frame_bytes=${view.frameBytes}`,
 );
 console.log(`engine=${view.engine}\n`);
@@ -302,15 +401,20 @@ console.log(
   `reattach: shown pane painted\t1\t${round(view.reattach.shownPainted)}\t-\t-\n` +
     `reattach: all ${view.panes} drawn\t1\t${round(view.reattach.all)}\t-\t-`,
 );
-row("typing: keydown to echo painted, one at a time", view.isolated.latency);
-row("typing: keydown to command sent, one at a time", view.isolated.waited);
-row(
-  `typing: keydown to echo painted, ${1000 / BURST_GAP_MS} keys/s`,
-  view.burst.latency,
-);
-row(
-  `typing: keydown to command sent, ${1000 / BURST_GAP_MS} keys/s`,
-  view.burst.waited,
+const typed = [
+  ["one at a time", view.isolated],
+  [`${1000 / BURST_GAP_MS} keys/s`, view.burst],
+  ["beside 1 MB/s of output", view.beside],
+  ...(view.other ? [["beside 1 MB/s in another pane", view.other]] : []),
+];
+for (const [name, run] of typed) {
+  row(`typing: keydown to echo painted, ${name}`, run.latency);
+  row(`typing: keydown to echo parsed, ${name}`, run.parsed);
+  row(`typing: keydown to command sent, ${name}`, run.waited);
+}
+console.log(
+  `paste of ${PASTE_BYTES / 1e6} MB: sent whole after ${round(view.pasted.paste)} ms, ` +
+    `and the key typed behind it echoed after ${round(view.pasted.key)} ms`,
 );
 console.log(
   `throughput: ${round(view.throughput.megabytes)} MB in ${view.throughput.frames} frames, ` +
@@ -330,17 +434,25 @@ if (view.reattach.shownPainted > SHOWN_BUDGET_MS)
   over.push(`the shown pane painted after ${SHOWN_BUDGET_MS} ms`);
 if (view.reattach.all > ALL_BUDGET_MS)
   over.push(`all ${view.panes} panes drawn after ${ALL_BUDGET_MS} ms`);
-for (const [name, run] of [
-  ["one at a time", view.isolated],
-  ["burst", view.burst],
-]) {
+for (const [name, run] of typed) {
   if (run.latency.p95 > KEY_BUDGET_MS)
     over.push(`keydown to echo p95 over ${KEY_BUDGET_MS} ms, ${name}`);
+  if (run.parsed.p95 > PARSED_BUDGET_MS)
+    over.push(
+      `keydown to echo parsed p95 over ${PARSED_BUDGET_MS} ms, ${name}`,
+    );
   if (run.waited.p95 > WAIT_BUDGET_MS)
     over.push(
-      `keys waited over ${WAIT_BUDGET_MS} ms behind each other (p95), ${name}: batch input`,
+      `keys sent over ${WAIT_BUDGET_MS} ms after they were pressed (p95), ${name}: ` +
+        (run.queued.p95 > WAIT_BUDGET_MS
+          ? "they wait for each other's commands, so batch input"
+          : "the page was busy, and batching input would not help"),
     );
 }
+if (view.typingRenderer.includes("dom"))
+  over.push(
+    `the page typed on lost WebGL panes (${view.typingRenderer}), so its rows measure the DOM renderer`,
+  );
 if (view.throughput.perSecond < THROUGHPUT_BUDGET_MB_S)
   over.push(`webview throughput under ${THROUGHPUT_BUDGET_MB_S} MB/s`);
 if (Math.abs(view.frameMs - 16.7) > 2) {
@@ -356,7 +468,7 @@ if (over.length > 0) {
 } else {
   console.log(
     `within budget: shown pane ≤ ${SHOWN_BUDGET_MS} ms, all panes ≤ ${ALL_BUDGET_MS} ms, ` +
-      `keydown to echo p95 ≤ ${KEY_BUDGET_MS} ms, wait p95 ≤ ${WAIT_BUDGET_MS} ms, ` +
+      `keydown to echo p95 ≤ ${KEY_BUDGET_MS} ms painted and ${PARSED_BUDGET_MS} ms parsed, wait p95 ≤ ${WAIT_BUDGET_MS} ms, ` +
       `throughput ≥ ${THROUGHPUT_BUDGET_MB_S} MB/s`,
   );
 }

@@ -6,8 +6,8 @@
 //! launchd jobs and an update's handover between them (`launchd.rs`, 7.1),
 //! whether ⌥ is Alt under the keyboard layout in force (`option_key.rs`),
 //! dropped files and pasted images (`files.rs`), what a program copies
-//! (`clipboard.rs`), file paths ⌘-clicked in a pane (`file_links.rs`), and the
-//! rule a link must pass to be opened. The webview never opens a socket (spec §
+//! (`clipboard.rs`), file paths ⌘-clicked in a pane (`file_links.rs`), a pane's
+//! output joined on its way to the webview (`join.rs`), and the rule a link must pass to be opened. The webview never opens a socket (spec §
 //! Modules, the host client).
 
 pub mod client;
@@ -16,6 +16,7 @@ pub mod commands;
 pub mod file_links;
 pub mod files;
 pub mod hooks;
+mod join;
 mod json;
 pub mod launchd;
 #[cfg(target_os = "macos")]
@@ -24,6 +25,7 @@ pub mod option_key;
 pub mod store;
 
 use serde::Serialize;
+use tauri::ipc::InvokeResponseBody;
 
 use crate::core::{AppError, AppResult, ErrorCode};
 
@@ -68,6 +70,25 @@ pub enum TerminalFrame {
     /// one. The last frame. Which it was is for a list to say: the pane asks
     /// whether the host still holds the terminal before saying it stopped.
     Lost,
+}
+
+impl TerminalFrame {
+    /// The frame as the pane's Channel carries it. Output goes as bytes: `at`
+    /// in eight, little-endian, then the shell's own (LC-309v 12). As a JSON
+    /// array of numbers it took about four times the room, and the webview as
+    /// long to read as to draw. Every other frame is JSON. The webview's half
+    /// is `frameFrom` in `terminal.ts`.
+    pub fn into_message(self) -> serde_json::Result<InvokeResponseBody> {
+        match self {
+            TerminalFrame::Output { bytes, at } => {
+                let mut message = Vec::with_capacity(8 + bytes.len());
+                message.extend_from_slice(&at.to_le_bytes());
+                message.extend_from_slice(&bytes);
+                Ok(InvokeResponseBody::Raw(message))
+            }
+            other => serde_json::to_string(&other).map(InvokeResponseBody::Json),
+        }
+    }
 }
 
 /// The longest link a pane hands over: past any real address, short of a
@@ -281,6 +302,35 @@ mod json_contract_tests {
                 bytes: vec![b'o', b'k', 0xC3],
                 at: 1_798_156_800_000,
             },
+        );
+    }
+
+    #[test]
+    fn json_contract_terminal_output_message() {
+        use tauri::ipc::InvokeResponseBody;
+
+        let fixture: Value =
+            serde_json::from_str(include_str!("../tests/fixtures/ipc-contract.json"))
+                .expect("IPC contract fixture must be valid JSON");
+        let output = TerminalFrame::Output {
+            bytes: vec![b'o', b'k', 0xC3],
+            at: 1_798_156_800_000,
+        };
+        let InvokeResponseBody::Raw(message) = output.into_message().unwrap() else {
+            panic!("output did not go as bytes");
+        };
+        assert_eq!(
+            serde_json::to_value(message).unwrap(),
+            fixture["terminalOutputMessage"],
+            "output's bytes on the Channel changed"
+        );
+        let InvokeResponseBody::Json(cleared) = TerminalFrame::Cleared.into_message().unwrap()
+        else {
+            panic!("a frame other than output did not go as JSON");
+        };
+        assert_eq!(
+            serde_json::from_str::<Value>(&cleared).unwrap(),
+            expected("cleared")
         );
     }
 

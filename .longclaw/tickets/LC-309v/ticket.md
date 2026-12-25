@@ -10,7 +10,7 @@ labels:
   - design
 type: bug
 created_at: 2026-12-24T11:48:15.487Z
-updated_at: 2026-12-25T10:20:33.427Z
+updated_at: 2026-12-25T12:18:35.554Z
 ---
 
 A LongClaw terminal is harder to read and type in than it should be with its defaults. Text is 12px at a 1.5 line height, so it is small and rows are far apart; the cursor does not blink; the palette needs a retune; and prompt icons depend on a Nerd Font the font list does not name. Two keys also get in the way of shells and agents: Shift+Enter reaches the program as a plain Return, and ⌥ always types the macOS character, so ⌥B and ⌥F cannot move by word.
@@ -46,11 +46,12 @@ Installing or choosing colour themes is LC-301h.
 - [x] 9 Clipboard access for programs (OSC 52): a program in the terminal, such as vim, tmux or an SSH session, can copy text to the Mac clipboard. Write only: a request to read the clipboard is never answered. Cap the size, and never replay an old copy when a terminal is reattached. Tests cover the read refusal, the cap and the reattach <!-- longclaw:item=ck_293b34a2 -->
 - [x] 10 Line-editing keys: ⌘← and ⌘→ go to the start and end of the line, and ⌘Delete deletes back to the start, in zsh, bash and the agents' prompts. Record what each key does today first. The app's own chords do not change; add the keys to the keyboard map and the unit tests <!-- longclaw:item=ck_9a3e46b1 -->
 - [x] 11 Clickable file paths: ⌘-click on a path such as src/App.tsx:42 or an absolute path opens the file, at its line where the editor allows. Relative paths resolve from the shell's current folder, and only a file that exists becomes a link. Clicking never runs a file: open it in an editor or reveal it in Finder. Decide how the editor is chosen <!-- longclaw:item=ck_86b184f1 -->
-- [ ] 12 Typing speed: measure key-to-screen delay before changing anything, idle and under heavy output, with perf:terminal extended if it does not cover it. Keys are sent one at a time, each waiting for the last, and output crosses to the window as arrays of numbers. Batch input or send raw bytes only if the numbers call for it, keep the order of input, and quote before and after <!-- longclaw:item=ck_005e8b0a -->
+- [x] 12 Typing speed: measure key-to-screen delay before changing anything, idle and under heavy output, with perf:terminal extended if it does not cover it. Keys are sent one at a time, each waiting for the last, and output crosses to the window as arrays of numbers. Batch input or send raw bytes only if the numbers call for it, keep the order of input, and quote before and after <!-- longclaw:item=ck_005e8b0a -->
 - [ ] 13 Verify together: npm run verify, matrix, a11y:audit, probe:terminal and perf:terminal, with the numbers quoted. By hand in a built app: an agent session, vim, a split, a restart with terminals open, both appearances and app zoom <!-- longclaw:item=ck_1785aaf7 -->
 - [ ] 14.1 #228 Optional: the ESC[?1047l write is redundant in the app, since the host's snapshot already starts with ESC[?1049l; give the matrix's test card that prologue and drop the write, or correct its comment (TerminalView.tsx:224) <!-- longclaw:item=ck_a69229bd -->
 - [ ] 14.2 #228 Consider: xterm halves the contrast floor for faint text (SGR 2), so faint bright black is about 1.55:1 and faint red 1.93:1; judge it in step 13's agent session (TerminalView.tsx:176) <!-- longclaw:item=ck_45a25a57 -->
 - [ ] 14.3 #235 Optional: one more TicketPanel test reads the checklist order before the second read is drawn, "drops a second press made while the first write is still out"; wait for the order instead (TicketPanel.test.tsx:711) <!-- longclaw:item=ck_bbeb6686 -->
+- [ ] 14.4 #237 Optional: a file link still drops out beside a spinner whose text looks like a path, such as (1.2s) or [3/40], and a ⌘-click then does nothing; keep answers per path, not per set of paths on the row (terminalPaths.ts:329 and :308) <!-- longclaw:item=ck_197006ad -->
 
 ## Activity
 
@@ -671,4 +672,98 @@ Review of #237, first round:
 - Windsurf is no longer in the editor list. It is now Devin Desktop, and its own pages do not say how a link opens a file at a line. The list is VS Code, Cursor, Zed and VSCodium.
 
 LC-324k and LC-325q were filed: a watcher test that failed once in CI, and OSC 8 links ignoring ⌘.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a9e8cb47
+kind: update
+occurred_at: 2026-12-25T12:18:23.002Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_197006ad.added
+    to: "14.4 #237 Optional: a file link still drops out beside a spinner whose text looks like a path, such as (1.2s) or [3/40], and a ⌘-click then does nothing; keep answers per path, not per set of paths on the row (terminalPaths.ts:329 and :308)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2885e82d
+kind: update
+occurred_at: 2026-12-25T12:18:35.554Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_005e8b0a.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Item 12 is built. Input is not batched; output is joined and sent as raw bytes.
+
+Measured first in a throwaway Tauri window with the real pane, session, IPC and host, on an M1 Pro in Low Power Mode, which draws at 30 Hz. What would call for a change was set before: keys waiting over 16.7 ms behind each other (p95), output under 10 MB/s to the screen, or a key over 33 ms to where xterm has parsed its echo.
+
+- Input stays as it is. Idle, on key repeat, at 100 keys a second and beside 1 MB/s of output, a key waits 1 ms at most (p95) behind the last, and its echo is parsed within 9 ms (p95). The drawn frame adds up to 33 ms at 30 Hz. A 1 MB paste reaches the shell in about 120 ms.
+- Output did need it. 30 MB took 5.5 s to draw (5.5 MB/s), because it crossed as about 48,000 messages. Output within 4 ms of the last message is now sent with it, as bytes: 2.1 s (14 MB/s), about 200 messages. The first output after a rest, such as an echoed key, still goes at once.
+- Raw bytes alone changed nothing, and joined arrays of numbers held keys up for a second, so it takes both.
+- An echo in a pane that is also printing can wait up to 4 ms more: 6 to 8 ms parsed (p95), from 3 to 4.
+
+Also fixed, because faster output would have reached it sooner: xterm drops output once it is 50 MB behind, and the error stopped the pane for good. After 4 seconds of `yes` the pane never drew again. The pane now holds the rest and gives it as xterm catches up.
+
+Not fixed: a key typed in a pane that is flooded still shows about 1.3 s late, and the pane draws on after ⌃C. That needs the host to slow the program down, filed as LC-326n.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4e5c7d6d
+kind: comment
+occurred_at: 2026-12-25T13:06:17.320Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Review of #238. The numbers in the item 12 comment were taken at 30 Hz, in Low Power Mode, and have not been taken again at 60 Hz. At 60 Hz the reviewer ran perf:terminal on the first version and it failed one new row, typing beside output in another pane. The keys were not queueing: the page had 20 panes, WebKit keeps 16 on WebGL, and a pane that lost its own redraws every row as it scrolls. The cost was there before item 12 and is filed as LC-327h. The harness now types on 16 panes, fails if one of them lost WebGL, and says whether late keys queued or the page was busy. A run at 60 Hz with that change is still to do.
+
+Two more fixes: output is drawn when Tauri falls back to sending it as an array of numbers, and a pane that lets go drops the output it held.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_56a1fa78
+kind: comment
+occurred_at: 2026-12-25T14:33:26.320Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Item 12 at 60 Hz, on AC power with Low Power Mode off, on an M1 Pro. These replace the 30 Hz numbers in the two comments above.
+
+perf:terminal exits 0. Key to echo, painted and parsed (p95): 7 and 4 ms one at a time, 16 and 1 ms at 100 keys a second, 21 and 7 ms beside 1 MB/s in the same pane, 17 and 2 ms beside 1 MB/s in another. Keys are sent within 3 ms. Two earlier runs failed and were discarded: the Mac slept inside one, and had woken moments before the other, with a load average over 100 by its end.
+
+In the real window, before and after interleaved: 30 MB is drawn in 1.2 s, from 3.8 to 4.1 s (24 MB/s, from under 8). A key waits 1 ms at most behind the last (p95), before and after. An echo in a pane that is also printing is parsed within 6 to 7 ms (p95), from 3 to 4. A key typed in a flooded pane shows after 0.6 s, from 0.7 to 0.9 s, still over the 100 ms aimed for: LC-326n.
+
+The decisions stand: at 60 Hz too, the old output was under the 10 MB/s that called for a change, and input was not.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_680b7054
+kind: comment
+occurred_at: 2026-12-25T14:49:25.491Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Second review of #238: perf:terminal now takes "painted" after the frame is drawn, as it did before item 12, not as the frame begins. The 50 ms budget is unchanged. Again at 60 Hz on AC power it exits 0, painted and parsed (p95): 7 and 4 ms one at a time, 17 and 1 ms at 100 keys a second, 20 and 8 ms beside 1 MB/s in the same pane, 18 and 2 ms beside 1 MB/s in another. These replace the perf:terminal numbers in the comment above; the real-window numbers there stand.
 <!-- /longclaw:event -->

@@ -23,7 +23,11 @@
 
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { normalizeError } from "./errors";
-import type { TerminalFrame, TerminalSession } from "./terminal";
+import {
+  frameFrom,
+  type TerminalFrame,
+  type TerminalSession,
+} from "./terminal";
 import type { AppError } from "./types";
 
 /** What a session runs over: Tauri's commands and channels, or a test's. */
@@ -36,8 +40,8 @@ export interface TerminalIpc {
 const tauriIpc: TerminalIpc = {
   invoke: (command, args) => invoke(command, args),
   channel(onFrame) {
-    const channel = new Channel<TerminalFrame>();
-    channel.onmessage = onFrame;
+    const channel = new Channel<ArrayBuffer | number[] | TerminalFrame>();
+    channel.onmessage = (message) => onFrame(frameFrom(message));
     return channel;
   },
 };

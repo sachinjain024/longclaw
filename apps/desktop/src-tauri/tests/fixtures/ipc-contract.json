@@ -464,6 +464,7 @@
       "recoverable": false
     }
   },
+  "terminalOutputMessage": [0, 80, 127, 170, 162, 1, 0, 0, 111, 107, 195],
   "terminalFrames": {
     "snapshot": {
       "event": "snapshot",

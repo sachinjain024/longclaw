@@ -378,6 +378,7 @@ export function TerminalView(props: {
         option.dispose();
         paths.dispose();
         detach();
+        player.stop();
         typed.dispose();
         binary.dispose();
         resized.dispose();

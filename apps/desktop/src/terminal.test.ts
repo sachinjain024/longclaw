@@ -5,10 +5,12 @@ import ipcContractJson from "../src-tauri/tests/fixtures/ipc-contract.json";
 import designTokens from "./tokens/design-tokens.json";
 import {
   findClearing,
+  frameFrom,
   framePlayer,
   FONT_WAIT_MS,
   linkActivator,
   openWithFonts,
+  PARSING_LIMIT,
   TERMINAL_COLOURS,
   terminalTheme,
   type FrameTarget,
@@ -124,6 +126,52 @@ describe("a pane's output frames (LC-291a)", () => {
     expect(framePlayer(target, () => {}).play(frames.output)).toBe("open");
     expect(calls).toEqual(["write"]);
     expect(written).toEqual([[111, 107, 195]]);
+  });
+
+  it("reads output's bytes off the channel, and any other frame as it is", () => {
+    const { terminalOutputMessage } = ipcContractJson;
+    const { buffer } = Uint8Array.from(terminalOutputMessage);
+    const frame = frameFrom(buffer);
+    if (frame.event !== "output" || frames.output.event !== "output")
+      throw new Error("not output");
+    expect([...frame.data.bytes]).toEqual(frames.output.data.bytes);
+    expect(frame.data.at).toBe(frames.output.data.at);
+    expect(frameFrom(frames.cleared)).toBe(frames.cleared);
+    // Tauri's postMessage fallback answers bytes as an array of numbers.
+    expect(frameFrom(terminalOutputMessage)).toEqual(frame);
+  });
+
+  it("says so when a frame is none it knows, and goes on", () => {
+    const { target, written } = recorder();
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    const player = framePlayer(target, () => {});
+    const unknown = { event: "resized" } as unknown as TerminalFrame;
+    expect(player.play(unknown)).toBe("open");
+    expect(said).toHaveBeenCalledOnce();
+    player.play(frames.output);
+    expect(written).toHaveLength(1);
+    said.mockRestore();
+  });
+
+  it("holds output xterm is too far behind for, and gives it in order", () => {
+    const { target, calls, written, draw } = recorder();
+    const player = framePlayer(target, () => {});
+    const at = Date.now();
+    const play = (bytes: Uint8Array) =>
+      player.play({ event: "output", data: { bytes, at } });
+    play(new Uint8Array(PARSING_LIMIT));
+    play(Uint8Array.of(1));
+    play(Uint8Array.of(2));
+    player.play(frames.cleared);
+    play(Uint8Array.of(3));
+    expect(written).toHaveLength(1);
+    draw();
+    expect(written.slice(1)).toEqual([[1], [2], [], [3]]);
+    expect(calls).not.toContain("clear");
+    expect(player.live()).toBe(true);
+    draw();
+    expect(calls.at(-1)).toBe("clear");
+    expect(player.live()).toBe(false);
   });
 
   it("clears only once the output before it is drawn (LC-291a 3.3)", () => {

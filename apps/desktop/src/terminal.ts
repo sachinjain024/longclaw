@@ -9,7 +9,7 @@
 import type { ITheme } from "@xterm/xterm";
 
 /**
- * One frame of a pane's output `Channel`, as `terminal.rs` serializes it: a
+ * One frame of a pane's output `Channel`, as `frameFrom` reads it: a
  * `snapshot` first, then `output`, then `exit` last. The bytes are raw
  * terminal output; a frame may end inside a UTF-8 character. `lost` ends the
  * stream instead of `exit` when the host went first (LC-291a 4.2): it crashed
@@ -21,11 +21,30 @@ export type TerminalFrame =
       data: { cols: number; rows: number; bytes: number[] };
     }
   /** `at` is when the app had it from the host, in milliseconds since 1970. */
-  | { event: "output"; data: { bytes: number[]; at: number } }
+  | { event: "output"; data: { bytes: Uint8Array | number[]; at: number } }
   /** _Clear Terminal_ ran in the host (LC-291a 3.3). */
   | { event: "cleared" }
   | { event: "exit"; data: { code: number | null; signal: number | null } }
   | { event: "lost" };
+
+/**
+ * A `Channel` message as a frame, `into_message` in `terminal.rs` read back
+ * (LC-309v 12). Output comes as bytes: `at` in eight, little-endian, then the
+ * shell's own. Every other frame comes as itself, in JSON.
+ *
+ * Once an `ipc:` fetch has failed, Tauri sends everything by `postMessage`
+ * until the page reloads, and the same bytes then come as an array of numbers.
+ */
+export function frameFrom(
+  message: ArrayBuffer | number[] | TerminalFrame,
+): TerminalFrame {
+  const raw = Array.isArray(message)
+    ? Uint8Array.from(message).buffer
+    : message;
+  if (!(raw instanceof ArrayBuffer)) return raw;
+  const at = Number(new DataView(raw).getBigUint64(0, true));
+  return { event: "output", data: { bytes: new Uint8Array(raw, 8), at } };
+}
 
 /** A size in cells, the host's own `Size`. */
 export interface TerminalSize {
@@ -74,6 +93,12 @@ export interface FramePlayer {
    * sequence that acts outside the pane (LC-309v 9).
    */
   live(): boolean;
+  /**
+   * The pane has let go: drops what xterm has not been given. xterm parses
+   * what it has even once disposed, and each write it finishes would bring it
+   * more. A pane that attaches again starts from the host's snapshot.
+   */
+  stop(): void;
 }
 
 /**
@@ -82,6 +107,14 @@ export interface FramePlayer {
  * replace whatever has been copied since.
  */
 export const LIVE_MS = 5_000;
+
+/**
+ * How much xterm is given before it has parsed what it has. It drops output
+ * once it is 50 MB behind, which a build log can reach in seconds, and the
+ * throw that says so stops the pane's `Channel` for good. The rest is held
+ * here and given as it catches up (LC-309v 12).
+ */
+export const PARSING_LIMIT = 4_000_000;
 
 /**
  * The player for one pane. `fit` sizes xterm to its box, which tells the host.
@@ -103,18 +136,27 @@ export function framePlayer(
   // When each write xterm has yet to finish came: the first is the one it is
   // parsing. A snapshot's is no time at all.
   const times: number[] = [];
-  const write = (bytes: number[], at: number, drawn?: () => void) => {
-    times.push(at);
-    try {
-      target.write(Uint8Array.from(bytes), () => {
+  // Bytes xterm has yet to parse, and the writes waiting for it to.
+  let parsing = 0;
+  const held: (() => void)[] = [];
+  const write = (
+    bytes: Uint8Array | number[],
+    at: number,
+    drawn?: () => void,
+  ) => {
+    const give = () => {
+      times.push(at);
+      parsing += bytes.length;
+      const data = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+      target.write(data, () => {
         times.shift();
+        parsing -= bytes.length;
         drawn?.();
+        while (held.length > 0 && parsing < PARSING_LIMIT) held.shift()!();
       });
-    } catch (error) {
-      // Too far behind: xterm dropped it.
-      times.pop();
-      throw error;
-    }
+    };
+    if (held.length > 0 || parsing >= PARSING_LIMIT) held.push(give);
+    else give();
   };
   return {
     play(frame) {
@@ -140,17 +182,25 @@ export function framePlayer(
           // this frame is drawn. It goes through no parser, so a sequence a
           // read cut in half is finished by the next output as if nothing came
           // between — which is what the host's model does too.
-          target.write(new Uint8Array(0), () => target.clear());
+          write([], -Infinity, () => target.clear());
           return "open";
         case "exit":
           return "exited";
         case "lost":
           return "lost";
+        default:
+          // Not one this build knows. A throw would stop the channel.
+          console.error(
+            "a terminal frame was not drawn",
+            frame satisfies never,
+          );
+          return "open";
       }
     },
     fit() {
       if (drawing === 0) fit();
     },
+    stop: () => void held.splice(0),
     live: () => times.length > 0 && Date.now() - times[0] < LIVE_MS,
   };
 }

@@ -242,8 +242,8 @@ screen-match row alone must go red.
 gate, plus the typing latency of a pane whose session sends input one command
 at a time (PR #125). It runs in two halves. The host half,
 `src-tauri/tests/terminal_performance.rs`, drives a release host process
-through the app's own `HostClient` and serializes every frame as the pane's
-Channel does: 20 terminals filled past the 10,000-line scrollback are left by
+through the app's own `HostClient` and makes every frame the message the pane's
+Channel carries: 20 terminals filled past the 10,000-line scrollback are left by
 one client and attached at once by the next to measure host capacity; keys are typed at a bash prompt one at a time and in a 100 keys/s
 burst sent one command at a time; and 400,000 lines of output (about 27 MB)
 are timed to the Channel. The webview half, `terminal-trace.tsx`, mounts 20 real
@@ -255,8 +255,19 @@ drawn without instrumenting the product. The stub answers each attach
 independently and fails the run if a hidden pane attaches before the shown
 pane answers that query. Keys are typed with real key events
 through the session's queue, the stub answering after the host half's own
-input round trip and echoing after its echo, and output frames of the host
+input round trip and echoing after its echo, and output messages of the host
 half's average size are timed through the shown pane.
+
+Both halves also type beside output (LC-309v 12): the host half while a program
+writes about 1 MB/s to the same terminal and while another terminal writes as
+fast as it can, the webview half with 1 MB/s going to the shown pane and to
+another, and one key behind a 1 MB paste, which must be sent after it. The
+webview half types on a page of 16 panes, not 20: WebKit keeps 16 WebGL
+contexts and drops the oldest, and a pane that lost its own redraws every row
+as it scrolls, even hidden, which holds the whole page up (LC-327h). The run fails if a
+pane on that page lost WebGL, and `--typing-panes=20` shows it. An echo is timed to
+where xterm has parsed it as well as to the frame that draws it, because the
+first does not depend on the frame rate.
 
 The spec names this gate and no numbers, so its budgets were decided with it,
 each from an existing one:
@@ -269,15 +280,21 @@ each from an existing one:
 | Webview: the shown pane painted       | ≤ 750 ms      | the warm-start budget                            |
 | Webview: all 20 panes drawn           | ≤ 2,500 ms    | the large-project load budget                    |
 | Webview: keydown → echo painted       | ≤ 50 ms p95   | the input → paint budget                         |
-| Webview: keydown → its command sent   | ≤ 16.7 ms p95 | one frame; over it, batch input                  |
+| Webview: keydown → echo parsed        | ≤ 33 ms p95   | the same, less one 60 Hz frame                   |
+| Webview: keydown → its command sent   | ≤ 16.7 ms p95 | one frame; the run says if keys queue            |
 
 The host half also reports how long a burst key waited behind the one before
 it, and holds it to no budget: the queue that makes keys wait is the
 webview's (`terminalSession.ts`), so the batch-input decision is the last row
 above, the one measured where the queue lives.
 
-The one hop neither half holds is the WKWebView IPC transport, which only the
-built app can time. `--round-trip=<ms>` adds a figure for it to the stub's
+The one hop neither half holds is the WKWebView IPC transport, which only a
+real Tauri window can time. One was built for LC-309v 12 and thrown away: on an
+M1 Pro at 60 Hz, a key took 1 to 3 ms (p95 up to 6) to reach its command, and
+its echo under 1 ms to come back. Output sent as it came, as arrays of numbers,
+took about 4 s to draw 30 MB, 3 s of it crossing in about 48,000 messages;
+joined and sent as bytes (`join.rs`), 1.2 s. In Low Power Mode raw bytes alone
+changed nothing, and joined arrays held keys up for a second. `--round-trip=<ms>` adds a figure for it to the stub's
 round trip; keys queue behind each other only once a round trip outlasts the
 gap between them, and `--round-trip=15` is the run going red to show the wait
 row can. `--panes=1` draws the shown pane's snapshot alone. Like `perf:board`,

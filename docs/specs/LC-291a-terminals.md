@@ -963,7 +963,8 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
   and input; the `TerminalStore`; and the hook installer's state.
 - **A per-pane `Channel`** carries the output stream: a snapshot frame, then data
   frames, then an exit frame. The global project-event topic is never used for
-  output.
+  output. Data frames cross as raw bytes, joined for up to 4 ms when they come
+  close together, and the others as JSON (LC-309v 12).
 - **Errors** cross as the closed tagged shape (ADR 0010).
 
 ## Testing Decisions
