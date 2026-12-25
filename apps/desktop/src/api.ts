@@ -678,6 +678,15 @@ export async function readPastedFiles(): Promise<string | null> {
   return invoke("terminal_pasted_files");
 }
 
+/**
+ * Puts text a program in a terminal copied on the clipboard
+ * (`terminalClipboard.ts`). `navigator.clipboard` writes only during a click
+ * or a key press, and a program's copy comes with neither.
+ */
+export async function copyFromTerminal(text: string): Promise<void> {
+  return invoke("terminal_copy", { text });
+}
+
 /** Whether ⌥ is Alt under the Mac's keyboard layout (`terminal/option_key.rs`). */
 export async function readOptionIsAlt(): Promise<boolean> {
   return invoke("terminal_option_is_alt");

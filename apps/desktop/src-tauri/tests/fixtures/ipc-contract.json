@@ -476,7 +476,8 @@
     "output": {
       "event": "output",
       "data": {
-        "bytes": [111, 107, 195]
+        "bytes": [111, 107, 195],
+        "at": 1798156800000
       }
     },
     "cleared": {

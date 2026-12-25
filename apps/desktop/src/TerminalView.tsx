@@ -63,6 +63,7 @@ import {
   TERMINAL_VIEW_CLASS,
   xtermSkipsKey,
 } from "./terminalKeys";
+import { copyFromProgram } from "./terminalClipboard";
 import { pasteFiles, takeFiles, type FilePane } from "./terminalFiles";
 import type { SplitDirection } from "./terminalLayout";
 
@@ -299,6 +300,15 @@ export function TerminalView(props: {
       // Every fit goes through the player, which holds it while a snapshot
       // is drawing at the host's size and fits once it is drawn.
       const player = framePlayer(term, () => fitAddon.fit(), priority.drawn);
+      // A program copying text (LC-309v 9). The host's model ignores these, so
+      // this is the one place that acts on them. Only a pane its window is
+      // showing copies, not one in another tab. The window may be covered or
+      // minimised: a copy followed at once by ⌘Tab must still land.
+      term.parser.registerOscHandler(52, (data) => {
+        if (player.live() && !element.closest("[hidden]"))
+          copyFromProgram(data);
+        return true;
+      });
       const detach = session.attach((frame) => {
         const played = player.play(frame);
         if (played !== "open") priority.release?.();

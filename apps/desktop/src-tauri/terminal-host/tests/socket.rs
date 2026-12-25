@@ -718,6 +718,56 @@ fn assert_cursor_report(client: &mut Client, id: &TerminalId) {
     );
 }
 
+/// A read of the clipboard (OSC 52) is answered by nobody, a copy is no
+/// client's but those attached as it came, and neither upsets what follows:
+/// the cursor query after them is the only one answered (LC-309v 9).
+#[test]
+fn a_clipboard_read_is_never_answered() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    client.type_line(
+        &id,
+        "stty -echo -icanon min 1; \
+         printf '\\033]52;c;ZWFybGllcg==\\007\\033]52;c;?\\007\\033]52;;?\\033\\\\\\033[6n'; \
+         IFS= read -r -d R reply; stty sane; \
+         echo \"answered:$(printf %s \"$reply\" | od -An -c | tr -d ' \\n'):$((40+2))\"",
+    );
+    thread::sleep(Duration::from_millis(1500));
+    let (_, screen) = client.attach(&id);
+    let seen = if screen.contains(":42") {
+        screen
+    } else {
+        client.output_until(":42")
+    };
+    let answer = seen.split("answered:").last().unwrap_or_default();
+    assert!(answer.starts_with("033["), "{answer:?}");
+    assert!(!answer.contains(']'), "{answer:?}");
+}
+
+/// A snapshot carries no copy made before it (LC-309v 9), not even one hidden
+/// in the title: there, C1 controls would end the title and start a sequence
+/// of its own.
+#[test]
+fn a_reattach_replays_no_copy() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    client.attach(&id);
+    client.type_line(
+        &id,
+        "printf '\\033]%s;c;ZWFybGllcg==\\007\\033]2;name\\302\\234\\302\\235%s;c;ZWFybGllcg==\\007' 52 52; \
+         echo copied-$((40+2))",
+    );
+    let live = client.output_until("copied-42");
+    assert!(live.contains("\x1b]52;c;ZWFybGllcg==\x07"), "{live:?}");
+    let (_, screen) = host.client().attach(&id);
+    assert!(screen.contains("copied-42"), "{screen:?}");
+    assert!(screen.contains("\x1b]2;name"), "{screen:?}");
+    assert!(!screen.contains("\x1b]52"), "{screen:?}");
+    assert!(!screen.contains(['\u{9c}', '\u{9d}']), "{screen:?}");
+}
+
 #[test]
 fn a_refused_request_says_why_by_code_and_the_connection_lives() {
     let host = Host::start();

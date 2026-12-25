@@ -36,7 +36,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use longclaw_terminal_host::claim::{probe, HostState, SOCKET};
 use longclaw_terminal_host::hello::{say_hello, HostHello, HANDOFF_SINCE};
@@ -799,6 +799,7 @@ fn stream_frames(stream: &mut UnixStream, sink: &mut FrameSink) -> StreamEnd {
         let frame = match frame.decode::<Message>() {
             Ok(Message::Output { .. }) => TerminalFrame::Output {
                 bytes: frame.payload,
+                at: now(),
             },
             Ok(Message::Cleared { .. }) => TerminalFrame::Cleared,
             Ok(Message::Exit { code, signal, .. }) => {
@@ -816,6 +817,13 @@ fn stream_frames(stream: &mut UnixStream, sink: &mut FrameSink) -> StreamEnd {
         }
     }
     StreamEnd::Closed
+}
+
+/// Milliseconds since 1970, as JavaScript's `Date.now()` counts them.
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as u64)
 }
 
 fn answers_within(dir: &Path, patience: Duration) -> bool {
@@ -1015,7 +1023,7 @@ mod tests {
         while !seen.contains(text) {
             let left = WAIT.saturating_sub(started.elapsed());
             match frames.recv_timeout(left) {
-                Ok(TerminalFrame::Output { bytes }) => {
+                Ok(TerminalFrame::Output { bytes, .. }) => {
                     seen.push_str(&String::from_utf8_lossy(&bytes))
                 }
                 Ok(other) => panic!("{other:?} before {text:?}; saw {seen:?}"),

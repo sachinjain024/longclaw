@@ -79,7 +79,10 @@ const session: TerminalSession = {
   input(data) {
     const text = decoder.decode(data);
     harness.inputs.push(text);
-    listener?.({ event: "output", data: { bytes: bytes(text) } });
+    listener?.({
+      event: "output",
+      data: { bytes: bytes(text), at: Date.now() },
+    });
   },
   resize(size) {
     harness.size = size;

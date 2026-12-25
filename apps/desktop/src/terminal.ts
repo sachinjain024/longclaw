@@ -20,7 +20,8 @@ export type TerminalFrame =
       event: "snapshot";
       data: { cols: number; rows: number; bytes: number[] };
     }
-  | { event: "output"; data: { bytes: number[] } }
+  /** `at` is when the app had it from the host, in milliseconds since 1970. */
+  | { event: "output"; data: { bytes: number[]; at: number } }
   /** _Clear Terminal_ ran in the host (LC-291a 3.3). */
   | { event: "cleared" }
   | { event: "exit"; data: { code: number | null; signal: number | null } }
@@ -67,7 +68,20 @@ export interface FramePlayer {
   play(frame: TerminalFrame): "open" | "exited" | "lost";
   /** Fits the pane to its box, unless a snapshot is still being drawn. */
   fit(): void;
+  /**
+   * Whether the bytes xterm is parsing now have just come from the shell: not
+   * a snapshot's, which repeats the past, nor output that has waited. For a
+   * sequence that acts outside the pane (LC-309v 9).
+   */
+  live(): boolean;
 }
+
+/**
+ * How old output may be and still copy. WebKit stops a window nobody can see,
+ * and its output is drawn when the window is next shown: a copy in it would
+ * replace whatever has been copied since.
+ */
+export const LIVE_MS = 5_000;
 
 /**
  * The player for one pane. `fit` sizes xterm to its box, which tells the host.
@@ -86,6 +100,22 @@ export function framePlayer(
   snapshotDrawn?: () => void,
 ): FramePlayer {
   let drawing = 0;
+  // When each write xterm has yet to finish came: the first is the one it is
+  // parsing. A snapshot's is no time at all.
+  const times: number[] = [];
+  const write = (bytes: number[], at: number, drawn?: () => void) => {
+    times.push(at);
+    try {
+      target.write(Uint8Array.from(bytes), () => {
+        times.shift();
+        drawn?.();
+      });
+    } catch (error) {
+      // Too far behind: xterm dropped it.
+      times.pop();
+      throw error;
+    }
+  };
   return {
     play(frame) {
       switch (frame.event) {
@@ -93,7 +123,7 @@ export function framePlayer(
           drawing += 1;
           target.reset();
           target.resize(frame.data.cols, frame.data.rows);
-          target.write(Uint8Array.from(frame.data.bytes), () => {
+          write(frame.data.bytes, -Infinity, () => {
             drawing -= 1;
             if (drawing === 0) {
               fit();
@@ -102,7 +132,7 @@ export function framePlayer(
           });
           return "open";
         case "output":
-          target.write(Uint8Array.from(frame.data.bytes));
+          write(frame.data.bytes, frame.data.at);
           return "open";
         case "cleared":
           // xterm's `clear` acts on the buffer at once, and its writes are
@@ -121,6 +151,7 @@ export function framePlayer(
     fit() {
       if (drawing === 0) fit();
     },
+    live: () => times.length > 0 && Date.now() - times[0] < LIVE_MS,
   };
 }
 

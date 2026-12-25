@@ -126,7 +126,7 @@ fn until(frames: &Receiver<(Instant, TerminalFrame, usize)>, text: &str) -> Inst
     loop {
         let left = WAIT.saturating_sub(started.elapsed());
         match frames.recv_timeout(left) {
-            Ok((at, TerminalFrame::Output { bytes }, _)) => {
+            Ok((at, TerminalFrame::Output { bytes, .. }, _)) => {
                 tail.push_str(&String::from_utf8_lossy(&bytes));
                 if tail.contains(text) {
                     return at;
@@ -261,7 +261,7 @@ fn typing(host: &Host) -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
         command.push(ms(sent.elapsed()));
         loop {
             match frames.recv_timeout(WAIT).expect("an echo") {
-                (at, TerminalFrame::Output { bytes }, _) if bytes.contains(&letter) => {
+                (at, TerminalFrame::Output { bytes, .. }, _) if bytes.contains(&letter) => {
                     echo.push(ms(at.duration_since(sent)));
                     break;
                 }
@@ -279,7 +279,7 @@ fn typing(host: &Host) -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
         let mut seen = Vec::new();
         while seen.len() < KEYS {
             match frames.recv_timeout(WAIT).expect("the burst's echoes") {
-                (at, TerminalFrame::Output { bytes }, _) => seen.extend(
+                (at, TerminalFrame::Output { bytes, .. }, _) => seen.extend(
                     bytes
                         .iter()
                         .filter(|b| LETTERS.contains(b))
@@ -346,7 +346,7 @@ fn throughput(host: &Host) -> (usize, usize, f64) {
     let (mut bytes, mut count, mut tail) = (0, 0, String::new());
     let finished = loop {
         match frames.recv_timeout(WAIT).expect("output") {
-            (at, TerminalFrame::Output { bytes: chunk }, _) => {
+            (at, TerminalFrame::Output { bytes: chunk, .. }, _) => {
                 bytes += chunk.len();
                 count += 1;
                 tail.push_str(&String::from_utf8_lossy(&chunk));
