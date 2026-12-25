@@ -1185,6 +1185,14 @@ pub fn run() {
             // Whether ⌥ is Alt in a terminal under this keyboard layout
             // (LC-309v), and again whenever the layout changes.
             terminal::option_key::follow(app.handle());
+            // Files dropped on a pane, and images pasted into one (LC-309v).
+            let images = Arc::new(terminal::files::PastedImages::new(
+                &app.path().app_cache_dir()?,
+            ));
+            app.manage(images.clone());
+            std::thread::spawn(move || images.sweep_now());
+            let dropped = Arc::new(terminal::files::DroppedFiles::default());
+            app.manage(dropped.clone());
             // Tauri installs its default menu on macOS on its own; this is that
             // menu with the zoom items added to View (LC-258c).
             #[cfg(target_os = "macos")]
@@ -1197,6 +1205,17 @@ pub fn run() {
             // `main` is `create: false`: built last, once everything its
             // webview calls is managed, at the frame it was left at (LC-279b).
             window_launch::build_main(app, &app_data_dir)?;
+            #[cfg(target_os = "macos")]
+            for window in app.webview_windows().into_values() {
+                let dropped = dropped.clone();
+                // SAFETY: `inner` is the window's `WKWebView`, and Tauri runs
+                // this on the main thread.
+                let _ = window.with_webview(move |webview| unsafe {
+                    platform::pasteboard::follow_drops(webview.inner(), move |paths| {
+                        dropped.hold(paths);
+                    });
+                });
+            }
             Ok(())
         })
         // Where the window is, written as it moves (LC-279b, D5).
@@ -1267,6 +1286,8 @@ pub fn run() {
             terminal::commands::agent_hooks_read,
             terminal::commands::agent_hooks_set,
             terminal::option_key::terminal_option_is_alt,
+            terminal::files::terminal_dropped_files,
+            terminal::files::terminal_pasted_files,
             report_visible_ui,
             read_preferences,
             write_preferences,

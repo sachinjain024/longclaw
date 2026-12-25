@@ -86,9 +86,9 @@ dispatch2 = "0.3"
 # bytes it displaced. See `core::storage::atomic_replace`.
 block2 = "0.6"
 libc = "0.2"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["NSWorkspace", "block2"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSBitmapImageRep", "NSDragging", "NSGraphics", "NSImageRep", "NSPasteboard", "NSPasteboardItem", "NSWorkspace", "block2"] }
 objc2 = { version = "0.6", default-features = false }
-objc2-foundation = { version = "0.3", default-features = false, features = ["NSDistributedNotificationCenter", "NSNotification", "NSOperation", "NSString", "NSURL", "block2"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSEnumerator", "NSGeometry", "NSNotification", "NSOperation", "NSString", "NSURL", "block2"] }
 # The bundle replacement (LC-267r, ADR 0018): the release archive's two
 # formats and the one administrator prompt. All three are what
 # `tauri-plugin-updater` already compiles in, declared at its own features so

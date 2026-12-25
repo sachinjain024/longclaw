@@ -1,7 +1,47 @@
 pub mod command_line;
 
+use std::path::PathBuf;
+
+/// The most files one drop or paste may name.
+pub const MAX_PATHS: usize = 100;
+/// The largest image taken off the clipboard: an uncompressed 5K screenshot
+/// is about 60 MB.
+pub const MAX_IMAGE_SOURCE_BYTES: usize = 200_000_000;
+
+/// The clipboard, as a paste that carries no text sees it (LC-309v 8).
+#[derive(Debug, PartialEq)]
+pub enum Clipboard {
+    /// Copied files, by path, one past [`MAX_PATHS`] at most.
+    Files(Vec<PathBuf>),
+    Image(ClipboardImage),
+    /// An image past [`MAX_IMAGE_SOURCE_BYTES`].
+    TooLarge,
+    /// Text, or nothing a pane can use.
+    Nothing,
+}
+
+/// An image's bytes as they were on the clipboard.
+#[derive(Debug, PartialEq)]
+pub struct ClipboardImage(pub Vec<u8>);
+
 #[cfg(target_os = "macos")]
 pub mod macos;
+#[cfg(target_os = "macos")]
+pub mod pasteboard;
+
+/// v0 ships macOS only: elsewhere a pane is told nothing.
+#[cfg(not(target_os = "macos"))]
+pub mod pasteboard {
+    use super::{Clipboard, ClipboardImage};
+
+    pub fn read_clipboard() -> Clipboard {
+        Clipboard::Nothing
+    }
+
+    pub fn png(_image: ClipboardImage) -> Option<Vec<u8>> {
+        None
+    }
+}
 
 #[cfg(not(target_os = "macos"))]
 pub mod macos {

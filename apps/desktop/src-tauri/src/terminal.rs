@@ -4,12 +4,14 @@
 //! Terminals (`menu.rs`), the per-machine layout the app reopens with
 //! (`store.rs`), the agents' hooks (`hooks.rs`, 6.2), the host's launchd jobs
 //! and an update's handover between them (`launchd.rs`, 7.1), whether ⌥ is Alt
-//! under the keyboard layout in force (`option_key.rs`), and the rule a link
+//! under the keyboard layout in force (`option_key.rs`), dropped files and
+//! pasted images (`files.rs`), and the rule a link
 //! must pass to be opened. The webview
 //! never opens a socket (spec § Modules, the host client).
 
 pub mod client;
 pub mod commands;
+pub mod files;
 pub mod hooks;
 mod json;
 pub mod launchd;

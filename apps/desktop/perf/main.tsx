@@ -7,6 +7,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "../src/App";
+import { guardDrops } from "../src/dropGuard";
 import { restoreDevicePreferences } from "../src/devicePreferences";
 import { bridge } from "./bridge";
 import "../src/styles.css";
@@ -17,6 +18,7 @@ window.__longclawPerf = bridge;
 // the app does rather than what the harness does: a first render that skipped
 // it would be one this app never performs.
 await restoreDevicePreferences();
+guardDrops();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -11,6 +11,8 @@ export interface PaneActions {
   selection: () => string;
   /** Types the text into the shell as a paste (bracketed where asked). */
   paste: (text: string) => void;
+  /** _Paste_ with no text on the clipboard: copied files, or an image. */
+  pasteFiles: () => void;
   selectAll: () => void;
   clear: () => void;
   /** _Close Pane_: ⌘W's close, asking first when anything runs (3.6). */
@@ -85,6 +87,7 @@ export function paneMenuItems(actions: PaneActions): MenuItem[] {
         navigator.clipboard.readText().then(
           (text) => {
             if (text) actions.paste(text);
+            else actions.pasteFiles();
           },
           () => raise({ message: "Could not paste", tone: "danger" }),
         );

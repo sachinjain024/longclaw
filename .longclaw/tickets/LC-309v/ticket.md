@@ -10,7 +10,7 @@ labels:
   - design
 type: bug
 created_at: 2026-12-24T11:48:15.487Z
-updated_at: 2026-12-25T03:18:06.019Z
+updated_at: 2026-12-25T04:35:53.442Z
 ---
 
 A LongClaw terminal is harder to read and type in than it should be with its defaults. Text is 12px at a 1.5 line height, so it is small and rows are far apart; the cursor does not blink; the palette needs a retune; and prompt icons depend on a Nerd Font the font list does not name. Two keys also get in the way of shells and agents: Shift+Enter reaches the program as a plain Return, and ⌥ always types the macOS character, so ⌥B and ⌥F cannot move by word.
@@ -42,7 +42,7 @@ Installing or choosing colour themes is LC-301h.
 - [x] 5 Shift+Enter: adds a new line in Claude Code, Codex, Gemini CLI and Grok instead of submitting, with no setup by the user. Plain Return still submits, and an ended shell still restarts only on Return. Choose between sending Esc+Return and supporting the Kitty keyboard protocol, and record why; the protocol's state would also have to survive a reattach. Shift+Enter in plain zsh and bash must not print stray characters. Unit tests in terminalKeys <!-- longclaw:item=ck_7487b523 -->
 - [x] 6 Option as Alt: a setting with Auto, On, Off, Left only and Right only, Auto by default. Auto reads the macOS keyboard layout natively, since WebKit cannot: ⌥ is Alt on a US layout, and types characters on a layout that needs it or one we do not recognise. It follows a layout change, applies to open terminals at once and is kept across restarts. As Alt, ⌥B, ⌥F, ⌥D and ⌥Delete work by word in zsh; ⌥⌘ arrows and ⌥⌘Q stay the app's in every mode. Copy follows the copy guidelines, and the control is reachable by keyboard <!-- longclaw:item=ck_dcb5f946 -->
 - [x] 7 Font settings: choose the terminal's font family and size, with a reset to the default. A change applies to open terminals at once, refits them without losing the screen, and is kept across restarts. A font that is not installed falls back to the default, and prompt icons still draw with any choice. Settle how size combines with app zoom <!-- longclaw:item=ck_9f03e785 -->
-- [ ] 8 Dropped files and pasted images: dropping files on a pane inserts their full paths, escaped for the shell, without pressing Return, and never navigates the window. ⌘V with an image on the clipboard gets it to the agent, by a temporary file's path or the agent's own paste key; choose one and record why. Dragging tickets and terminals still works, so run probe:drag. WebKit hides a dropped file's path, so this needs native help <!-- longclaw:item=ck_ac769e1e -->
+- [x] 8 Dropped files and pasted images: dropping files on a pane inserts their full paths, escaped for the shell, without pressing Return, and never navigates the window. ⌘V with an image on the clipboard gets it to the agent, by a temporary file's path or the agent's own paste key; choose one and record why. Dragging tickets and terminals still works, so run probe:drag. WebKit hides a dropped file's path, so this needs native help <!-- longclaw:item=ck_ac769e1e -->
 - [ ] 9 Clipboard access for programs (OSC 52): a program in the terminal, such as vim, tmux or an SSH session, can copy text to the Mac clipboard. Write only: a request to read the clipboard is never answered. Cap the size, and never replay an old copy when a terminal is reattached. Tests cover the read refusal, the cap and the reattach <!-- longclaw:item=ck_293b34a2 -->
 - [ ] 10 Line-editing keys: ⌘← and ⌘→ go to the start and end of the line, and ⌘Delete deletes back to the start, in zsh, bash and the agents' prompts. Record what each key does today first. The app's own chords do not change; add the keys to the keyboard map and the unit tests <!-- longclaw:item=ck_9a3e46b1 -->
 - [ ] 11 Clickable file paths: ⌘-click on a path such as src/App.tsx:42 or an absolute path opens the file, at its line where the editor allows. Relative paths resolve from the shell's current folder, and only a file that exists becomes a link. Clicking never runs a file: open it in an editor or reveal it in Finder. Decide how the editor is chosen <!-- longclaw:item=ck_86b184f1 -->
@@ -452,4 +452,34 @@ actor:
 ### Claude Code commented
 
 Second review of #232: the size control's + was cut off in a window under about 890 px. The control keeps its width and the reset moves to a second line, and the matrix now checks every control in the pane is whole at 760, 980 and 1440 px. The Font field is described to a screen reader by the note that shows.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e97f36a0
+kind: update
+occurred_at: 2026-12-25T04:35:53.442Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_ac769e1e.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Built: files dropped on a pane, and an image pasted into one, arrive as paths at the cursor, escaped for the shell, with a space after each and never Return.
+
+Decided:
+- A drop's paths are noted in Rust as macOS hands the drop to the webview, and given once, for that drop, when a pane asks. `dragDropEnabled` stays off, since on it takes the board's drags. The drag pasteboard is not read on request: between drops it holds whatever was last dragged anywhere on the Mac.
+- ⌘V gives an image as the path of a file, not by pressing the agent's own ⌃V. A path works in every agent and in a plain shell, where ⌃V means something else, and needs no guess about what is in front.
+- The file is a PNG in the user's cache folder, `pasted-images`, readable by them alone. It is kept for a week, so a resumed session can still read it, or less if the images come to 1 GB together.
+- Text wins: a clipboard with any text pastes as before. Files copied in Finder, which pasted nothing, now paste their paths.
+- Names are escaped with backslashes, which the agents' prompts undo too. A name with a control character is written `$'…'` with that character spelled out, so no newline is ever sent. Checked in a real zsh and bash on a PTY.
+- A drop takes up to 100 files, and an image up to 50 MB.
+
+A file dropped on the board or the sidebar used to replace the app with that file. Drops of files and links that nothing takes are now refused across the window.
+
+LC-311d files a fault found during step 7: Settings is wider than its window at 200% zoom.
 <!-- /longclaw:event -->
