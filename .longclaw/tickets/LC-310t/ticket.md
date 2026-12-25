@@ -45,3 +45,23 @@ actor:
 -->
 ### Claude Code created this ticket
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_da71b52d
+kind: comment
+occurred_at: 2026-12-25T09:13:04.786Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Failure 2 is found and fixed in #235, where it failed CI again. Failure 1 is not touched, so this stays open for it.
+
+Cause: the test read focus too early; the panel is not at fault. The raw file view focuses its button in an effect. When the file arrives, React draws the view in one task and runs its effects in the same one only if less than 5 ms has gone. On a slow machine they wait for the next task, and findByRole can return in between, while focus is still on the page body. The effect always follows.
+
+Reproduced every time, without CPU load, by making React's scheduler use up each slice and start the next one 25 ms late. The CI failure came back word for word, and so did two others of the same shape in that file: "gives Retry parse the focus the view opens with" and "holds Tab inside the dialog, file content included".
+
+Fix: the three tests wait for the button to have focus. Under the same forced timing the 21 raw file view tests pass, three runs of three. With the focus call taken out of the view, the same three fail.
+<!-- /longclaw:event -->

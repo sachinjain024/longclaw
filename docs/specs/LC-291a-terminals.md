@@ -816,6 +816,19 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
     the device preferences and applies to open terminals at once.
   - ⇧Return sends Esc+Return, so it adds a line in an agent's prompt instead of
     submitting (LC-309v). An ended shell restarts only on plain Return.
+  - ⌘← and ⌘→ go to the start and end of the line, and ⌘Delete deletes back to its
+    start (LC-309v). They send ⌃A, ⌃E and ⌃U. A program that draws the whole
+    screen gets Home and End for the arrows, since ⌃A changes a number in vim and
+    can be tmux's prefix; so does one that asked for application cursor keys, in
+    that form. ⌘ alone: ⇧⌘← and ⇧⌘→ send nothing.
+    - zsh's ⌃U deletes the whole line, wherever the cursor is; ⌃Y brings it back.
+      In its vi mode it deletes back to where inserting began.
+    - A shell in vi mode without application cursor keys has no key for the line's
+      start that also works in the others: ⌃A and ⌃E type themselves there.
+      A zsh in vi mode that asks for them but binds no Home there gets a new line
+      and an `H`.
+    - ⌃U means something else in some full-screen programs: nano pastes the last
+      cut text, and vim's normal mode and less scroll up half a page.
   - _Close Window_ loses ⌘W and gets no shortcut. The menu item and the red
     traffic-light button stay, and both quit the app.
 - **The terminal row's menu** opens on right-click, ⇧F10 or the context-menu key:

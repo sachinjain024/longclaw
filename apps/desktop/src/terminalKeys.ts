@@ -80,15 +80,21 @@ export function xtermSkipsKey(event: KeyPress): boolean {
 }
 
 /**
+ * Whether a press is an input method's: it is composing, or, as WebKit marks by
+ * key code 229, this press has just ended the composition.
+ */
+function isComposition(event: KeyPress): boolean {
+  return event.isComposing === true || event.keyCode === 229;
+}
+
+/**
  * A Return the shell or the app may act on. While an input method is composing
- * it commits the candidate instead; WebKit marks that press by key code 229
- * once the composition has ended.
+ * it commits the candidate instead.
  */
 function isReturn(event: KeyPress): boolean {
   return (
     event.key === "Enter" &&
-    !event.isComposing &&
-    event.keyCode !== 229 &&
+    !isComposition(event) &&
     !event.metaKey &&
     !event.ctrlKey &&
     !event.altKey
@@ -113,6 +119,52 @@ export function isNewLineKey(event: KeyPress): boolean {
  * protocol's own `CSI 13;2u` prints `3;2u` in a shell that did not ask for it.
  */
 export const NEW_LINE = "\x1b\r";
+
+/** What the program in a pane has asked of the terminal. */
+export interface PaneModes {
+  /** It draws the whole screen: the alternate buffer. */
+  fullScreen: boolean;
+  /** It asked for the application's cursor keys (DECCKM). */
+  applicationCursorKeys: boolean;
+}
+
+/**
+ * What ⌘←, ⌘→ and ⌘Delete send (LC-309v 10): to the start of the line, to its
+ * end, and delete back to its start. ⌘ alone; undefined for any other key.
+ *
+ * At a prompt the arrows are ⌃A and ⌃E, which zsh, bash and the agents take
+ * with their default keys. Home does worse in zsh: `Esc [ H` does nothing, and
+ * `Esc O H`, which macOS's `/etc/zshrc` binds, opens a new line and types an `H`
+ * once a `~/.zshrc` has run `bindkey -v`. A program that draws the whole screen
+ * gets Home and End instead, since ⌃A there adds one to a number in vim, and is
+ * some people's tmux prefix. So does one that asked for the application's cursor
+ * keys, in the form it asked for.
+ *
+ * ⌘Delete is ⌃U everywhere. zsh's own ⌃U deletes the whole line, not back to
+ * the start, and a full-screen program may use ⌃U for something else: nano
+ * pastes. No other sequence is right in zsh, in vi editing and in the agents.
+ */
+export function lineEditSequence(
+  event: KeyPress,
+  modes: PaneModes,
+): string | undefined {
+  if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+    return undefined;
+  if (isComposition(event)) return undefined;
+  const { fullScreen, applicationCursorKeys } = modes;
+  const named = fullScreen || applicationCursorKeys;
+  const lead = applicationCursorKeys ? "\x1bO" : "\x1b[";
+  switch (event.key) {
+    case "ArrowLeft":
+      return named ? `${lead}H` : "\x01";
+    case "ArrowRight":
+      return named ? `${lead}F` : "\x05";
+    case "Backspace":
+      return "\x15";
+    default:
+      return undefined;
+  }
+}
 
 /** Settings → Terminal → _Option as Alt_: which ⌥ is Alt for the shell. */
 export type OptionAsAlt = "auto" | "on" | "off" | "left" | "right";

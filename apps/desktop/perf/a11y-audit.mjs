@@ -2841,6 +2841,41 @@ async function auditTerminalKeys(browser) {
       SHELL_KEYS,
     );
 
+    // The line-editing keys, at a prompt and in the modes a program sets.
+    const lineKeys = async (modes) => {
+      await page.evaluate((text) => {
+        const channel = Object.values(window.terminalChannels ?? {})[0];
+        channel?.onmessage({
+          event: "output",
+          data: {
+            bytes: Array.from(text, (c) => c.charCodeAt(0)),
+            at: Date.now(),
+          },
+        });
+      }, modes);
+      await settle(page);
+      const before = (await sent()).length;
+      for (const name of ["ArrowLeft", "ArrowRight", "Backspace"])
+        await page.keyboard.press(`Meta+${name}`);
+      await page.keyboard.press("Shift+Meta+ArrowLeft");
+      await page.keyboard.press("Alt+Meta+ArrowLeft");
+      await settle(page);
+      return (await sent()).slice(before).join(" ");
+    };
+    const atPrompt = await lineKeys("");
+    const fullScreen = await lineKeys("\x1b[?1049h");
+    const application = await lineKeys("\x1b[?1h");
+    await lineKeys("\x1b[?1l\x1b[?1049l");
+    check(
+      "⌘←, ⌘→ and ⌘Delete each send once: ⌃A, ⌃E and ⌃U, or Home and End as a program asked; ⇧⌘← and ⌥⌘← send nothing",
+      atPrompt === "1 5 21" &&
+        fullScreen === "27,91,72 27,91,70 21" &&
+        application === "27,79,72 27,79,70 21" &&
+        (await inShell()),
+      `prompt=${atPrompt} full=${fullScreen} application=${application} focus=${where(await focused(page))}`,
+      SHELL_KEYS,
+    );
+
     await page.keyboard.press("Meta+,");
     await settle(page);
     check(
@@ -2883,6 +2918,26 @@ async function auditTerminalKeys(browser) {
       "it finds what the scrollback holds and says when it does not",
       found === "" && missing === "No matches",
       `ready=${JSON.stringify(found)} readyxyz=${JSON.stringify(missing)}`,
+      SHELL_KEYS,
+    );
+    // In the field the same keys edit its text, and the shell has none.
+    const beforeField = (await sent()).length;
+    const inField = [];
+    for (const name of ["ArrowLeft", "ArrowRight", "Backspace"]) {
+      await page.keyboard.press(`Meta+${name}`);
+      inField.push(
+        await page.evaluate(() => {
+          const { value, selectionStart } = document.activeElement;
+          return `${value}@${selectionStart}`;
+        }),
+      );
+    }
+    await settle(page);
+    const leaked = (await sent()).slice(beforeField);
+    check(
+      "⌘←, ⌘→ and ⌘Delete in the search field edit it, and never reach the shell",
+      leaked.length === 0 && inField.join(" ") === "readyxyz@0 readyxyz@8 @0",
+      `sent=${JSON.stringify(leaked)} field=${JSON.stringify(inField)}`,
       SHELL_KEYS,
     );
     // From a button rather than the field: the bar's Esc is the bar's
@@ -3302,6 +3357,18 @@ async function auditEndedShell(browser) {
     );
 
     const stillInShell = await inShell();
+    const typed = () => page.evaluate(() => window.terminalInput?.length ?? 0);
+    const before = await typed();
+    for (const name of ["ArrowLeft", "ArrowRight", "Backspace"])
+      await page.keyboard.press(`Meta+${name}`);
+    await settle(page);
+    const after = await typed();
+    check(
+      "an ended pane sends nothing for ⌘←, ⌘→ and ⌘Delete",
+      stillInShell && after === before,
+      `sent=${after - before}`,
+      ENDED_SHELL,
+    );
     await page.keyboard.press("Enter");
     const restarted = await waitFor(
       () =>

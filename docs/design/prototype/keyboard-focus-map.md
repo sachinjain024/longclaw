@@ -326,7 +326,7 @@ This section is appended so that no cited line above it moves.
   ⌘C / ⌘V / ⌘A, ⌘+ / ⌘− / ⌘0, ⌥⌘ + arrows, ⌘F (scrollback search) and ⌘L.
   Every ⌃+letter goes to the shell, so the Ctrl-as-⌘ rule is off there. `Esc`
   goes to the shell and never closes or clears app UI. ⌥+key is Alt+key or types a character, as Settings → Terminal says; Auto goes by the keyboard layout, and is
-  Alt on U.S. and ABC (LC-309v). ⇧Return sends Esc+Return: a new line in an agent's prompt (LC-309v). ⌘V with no text to paste types the path of the clipboard's image or of copied files, and never Return (LC-309v).
+  Alt on U.S. and ABC (LC-309v). ⇧Return sends Esc+Return: a new line in an agent's prompt (LC-309v). ⌘← and ⌘→ go to the start and end of the line: ⌃A and ⌃E, or Home and End to a program that draws the whole screen or asked for application cursor keys. ⌘Delete sends ⌃U, which deletes back to the start; zsh's deletes the whole line (LC-309v). With ⇧ they are not line keys, and in the search field they edit its text. ⌘V with no text to paste types the path of the clipboard's image or of copied files, and never Return (LC-309v).
 - **⌘F in a pane** opens the scrollback search over the pane's top right, its
   field focused; ⌘F again selects the query. Typing finds as it goes, `Return`
   and `⇧Return` step to the next and previous match, and its buttons are Tab
