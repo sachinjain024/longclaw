@@ -155,11 +155,10 @@ pub fn open_web_url(url: &str) -> bool {
 /// The code editors that open a file at a line from an address of one shape,
 /// `{scheme}://file{path}:{line}:{column}`, by bundle id: the order they are
 /// chosen in (LC-309v 11).
-const EDITORS: [(&str, &str); 5] = [
+const EDITORS: [(&str, &str); 4] = [
     ("com.microsoft.VSCode", "vscode"),
     ("com.todesktop.230313mzl4w4u92", "cursor"),
     ("dev.zed.Zed", "zed"),
-    ("com.exafunction.windsurf", "windsurf"),
     ("com.vscodium", "vscodium"),
 ];
 

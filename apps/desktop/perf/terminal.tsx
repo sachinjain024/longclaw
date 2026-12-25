@@ -51,6 +51,14 @@ const harness = {
   links: [] as string[],
   /** What was ⌘-clicked as a file; only `src/App.tsx` is one (LC-309v 11). */
   opened: [] as string[],
+  /** Looks up the files; the matrix puts one that is slow, or never ends, here. */
+  find: async (paths: string[]) => paths.map((path) => path === "src/App.tsx"),
+  /** Output from the shell. */
+  write: (text: string) =>
+    listener?.({
+      event: "output",
+      data: { bytes: bytes(text), at: Date.now() },
+    }),
   icons: ICON_CELLS,
 };
 declare global {
@@ -110,7 +118,7 @@ const view = (
     name="Terminal 1"
     onOpenLink={(uri) => harness.links.push(uri)}
     fileLinks={{
-      find: async (paths) => paths.map((path) => path === "src/App.tsx"),
+      find: (paths) => harness.find(paths),
       open: (path, position) =>
         harness.opened.push(`${path}:${position?.line}`),
     }}

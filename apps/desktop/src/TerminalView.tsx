@@ -235,10 +235,16 @@ export function TerminalView(props: {
       term.loadAddon(
         new WebLinksAddon(linkActivator((uri) => openLink.current(uri))),
       );
-      const paths = filePathLinks(() => term.buffer.active, {
-        find: async (paths) => fileLinks.current?.find(paths) ?? [],
-        open: (path, position) => fileLinks.current?.open(path, position),
-      });
+      const paths = filePathLinks(
+        {
+          buffer: () => term.buffer.active,
+          redraw: () => term.refresh(0, term.rows - 1),
+        },
+        {
+          find: async (paths) => fileLinks.current?.find(paths) ?? [],
+          open: (path, position) => fileLinks.current?.open(path, position),
+        },
+      );
       term.registerLinkProvider(paths);
       // Whether the stream is over: Return then restarts the shell (3.8).
       let ended = false;

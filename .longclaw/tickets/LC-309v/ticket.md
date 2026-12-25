@@ -651,3 +651,24 @@ changes:
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2d255855
+kind: comment
+occurred_at: 2026-12-25T10:49:44.680Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Review of #237, first round:
+- A path never holds up a web link beside it: text not looked up yet gets a link that shows and does nothing, and the pane is drawn again when the disk has answered. This also gives a link to a pointer that stopped before the answer came.
+- A link opens only what its row says when it is clicked.
+- Whether a step would leave this Mac is told by the folder a volume is mounted in and that folder's own list of names, not by comparing spellings, since macOS takes ſhare for share and straße for strasse.
+- A lookup is given one second, one at a time.
+- Windsurf is no longer in the editor list. It is now Devin Desktop, and its own pages do not say how a link opens a file at a line. The list is VS Code, Cursor, Zed and VSCodium.
+
+LC-324k and LC-325q were filed: a watcher test that failed once in CI, and OSC 8 links ignoring ⌘.
+<!-- /longclaw:event -->

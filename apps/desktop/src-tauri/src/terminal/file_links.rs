@@ -9,14 +9,23 @@
 //!   anything an editor would take as more than a file, is shown in Finder.
 //! - **Hovering reaches no other machine.** A path is walked one step at a
 //!   time, links included, and given up before the first step onto a volume
-//!   that is not on this Mac.
+//!   that is not on this Mac. Where such a volume is mounted is told by the
+//!   folder it is in, not by how a path spells it, and any doubt about its
+//!   name there is "not a file".
+//! - **A disk that hangs holds up one lookup**, not the pane or the app.
 //! - **The page learns yes or no**, never the path, its kind or why not. It
 //!   needs a terminal the host holds, and a page with one can already type
 //!   `ls` into it, so this tells it nothing new.
 
+use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
 
+use parking_lot::Mutex;
 use serde::Deserialize;
 use tauri::State;
 
@@ -32,6 +41,9 @@ const MAX_PATH_BYTES: usize = 1024;
 
 /// Links followed in one path before it is taken for a loop, as the kernel.
 const MAX_LINKS: usize = 32;
+
+/// How long a lookup may take. A disk that answers does so in microseconds.
+const PATIENCE: Duration = Duration::from_secs(1);
 
 /// Programs whose output names files on another machine, or in a container.
 const ELSEWHERE: &[&str] = &[
@@ -89,9 +101,16 @@ pub async fn terminal_find_files(
 ) -> AppResult<Vec<bool>> {
     let client = terminals.client()?;
     run_off_thread(move || {
-        let place = client.place(&id)?;
-        let away = macos::volumes_elsewhere();
-        Ok(found(&paths, place.as_ref(), away.as_deref()))
+        let missing = vec![false; paths.len()];
+        let Some(place) = client.place(&id)?.filter(|_| paths.len() <= MAX_PATHS) else {
+            return Ok(missing);
+        };
+        Ok(in_time(move || {
+            let away = away(macos::volumes_elsewhere()?);
+            let found = |path: &String| find(path, &place, &away).is_some();
+            Some(paths.iter().map(found).collect())
+        })
+        .unwrap_or(missing))
     })
     .await
 }
@@ -107,11 +126,8 @@ pub async fn terminal_open_file(
 ) -> AppResult<()> {
     let client = terminals.client()?;
     run_off_thread(move || {
-        let place = client.place(&id)?;
-        let away = macos::volumes_elsewhere();
-        let found = place
-            .zip(away)
-            .and_then(|(place, away)| find(&path, &place, &away))
+        let place = client.place(&id)?.ok_or_else(gone)?;
+        let found = in_time(move || find(&path, &place, &away(macos::volumes_elsewhere()?)))
             .ok_or_else(gone)?;
         let editor = editable(&found).and_then(macos::editor_for);
         let (Found::File(at) | Found::Folder(at)) = &found;
@@ -135,19 +151,53 @@ fn gone() -> AppError {
     )
 }
 
-/// `away` is the volumes a path may not reach, or `None` when macOS would not
-/// say, and then nothing is found.
-fn found(paths: &[String], place: Option<&Place>, away: Option<&[PathBuf]>) -> Vec<bool> {
-    let looking = place.zip(away).filter(|_| paths.len() <= MAX_PATHS);
-    paths
+/// Runs `look` for no longer than [`PATIENCE`]. One runs at a time, so a disk
+/// that never answers takes one thread, and what is asked after it is "no".
+fn in_time<T: Send + 'static>(look: impl FnOnce() -> Option<T> + Send + 'static) -> Option<T> {
+    static LOOKING: Mutex<()> = Mutex::new(());
+    let (answer, answered) = mpsc::channel();
+    thread::spawn(move || {
+        let Some(_one) = LOOKING.try_lock_for(PATIENCE) else {
+            return;
+        };
+        let _ = answer.send(look());
+    });
+    answered.recv_timeout(PATIENCE).ok().flatten()
+}
+
+/// Where a volume elsewhere is mounted: the folder it is in, as the file
+/// system knows it, and its name there.
+struct Away {
+    folder: (u64, u64),
+    name: OsString,
+}
+
+/// `volumes` by the folders they are in. One mounted inside another is left
+/// out: it cannot be reached but through that one, nor asked about.
+fn away(volumes: Vec<PathBuf>) -> Vec<Away> {
+    volumes
         .iter()
-        .map(|path| looking.is_some_and(|(place, away)| find(path, place, away).is_some()))
+        .filter(|volume| {
+            !volumes
+                .iter()
+                .any(|other| other != *volume && volume.starts_with(other))
+        })
+        .filter_map(|volume| {
+            Some(Away {
+                folder: identity(&fs::symlink_metadata(volume.parent()?).ok()?),
+                name: volume.file_name()?.to_owned(),
+            })
+        })
         .collect()
+}
+
+fn identity(metadata: &fs::Metadata) -> (u64, u64) {
+    (metadata.dev(), metadata.ino())
 }
 
 /// The file or folder `text` names in `place`. A FIFO, a socket or a device is
 /// neither: an editor could wait on one for ever.
-fn find(text: &str, place: &Place, away: &[PathBuf]) -> Option<Found> {
+fn find(text: &str, place: &Place, away: &[Away]) -> Option<Found> {
     if place.is_elsewhere()
         || text.is_empty()
         || text.len() > MAX_PATH_BYTES
@@ -160,38 +210,43 @@ fn find(text: &str, place: &Place, away: &[PathBuf]) -> Option<Found> {
         None if text.starts_with('/') => text.into(),
         None => place.folder.as_ref()?.join(text),
     };
-    let away: Vec<_> = away.iter().map(|volume| steps(volume)).collect();
-    walk(&path, &away)
+    walk(&path, away)
 }
 
 /// Follows `path` from the root, one step at a time, so that no step is taken
 /// on a volume in `away`, nor inside a cloud folder not downloaded yet.
-fn walk(path: &Path, away: &[Vec<String>]) -> Option<Found> {
+fn walk(path: &Path, away: &[Away]) -> Option<Found> {
     let mut at = PathBuf::from("/");
+    let mut here = fs::symlink_metadata(&at).ok()?;
     let mut left = path.to_path_buf();
     let mut links = 0;
-    // Whether `at` is a folder that can be looked in. A step after a file is
-    // no path, though macOS has some that name part of one.
-    let mut open = path.is_absolute();
-    let mut folder = true;
     loop {
         let mut rest = left.components();
-        let step = match rest.next() {
-            None if folder => return Some(Found::Folder(at)),
-            None => return Some(Found::File(at)),
-            Some(step) => step,
+        let Some(step) = rest.next() else {
+            return Some(if here.is_dir() {
+                Found::Folder(at)
+            } else {
+                Found::File(at)
+            });
         };
+        // A step after a file is no path, though macOS has some that name part
+        // of one.
+        let open = here.is_dir() && !macos::is_not_downloaded(&here);
         match step {
-            Component::RootDir => (at, open, folder) = ("/".into(), true, true),
+            Component::RootDir => {
+                at = "/".into();
+                here = fs::symlink_metadata(&at).ok()?;
+            }
             _ if !open => return None,
             Component::ParentDir => {
                 at.pop();
+                here = fs::symlink_metadata(&at).ok()?;
             }
             Component::Normal(name) => {
-                let next = at.join(name);
-                if is_away(&next, away) {
+                if may_leave(&at, &here, name, away) {
                     return None;
                 }
+                let next = at.join(name);
                 let metadata = fs::symlink_metadata(&next).ok()?;
                 if metadata.is_symlink() {
                     links += 1;
@@ -201,12 +256,11 @@ fn walk(path: &Path, away: &[Vec<String>]) -> Option<Found> {
                     left = fs::read_link(&next).ok()?.join(rest.as_path());
                     continue;
                 }
-                folder = metadata.is_dir();
-                if !folder && !metadata.is_file() {
+                if !metadata.is_dir() && !metadata.is_file() {
                     return None;
                 }
-                open = folder && !macos::is_not_downloaded(&metadata);
                 at = next;
+                here = metadata;
             }
             Component::CurDir | Component::Prefix(_) => {}
         }
@@ -214,40 +268,36 @@ fn walk(path: &Path, away: &[Vec<String>]) -> Option<Found> {
     }
 }
 
-/// Whether `path` is on one of the volumes in `away`, or spelled with one of
-/// the names at the root, such as `/.vol`, that reach any file by another way.
-fn is_away(path: &Path, away: &[Vec<String>]) -> bool {
-    let path = steps(path);
-    path.first().is_some_and(|first| first.starts_with('.'))
-        || away.iter().any(|volume| {
-            !volume.is_empty()
-                && volume.len() <= path.len()
-                && volume.iter().zip(&path).all(|(a, b)| same_name(a, b))
+/// Whether `name` in the folder `at` could be one of the volumes in `away`, or
+/// one of the names at the root, such as `/.vol`, that reach any file by
+/// another way.
+///
+/// macOS takes many spellings for one name (`ſhare` is `share`, `straße` is
+/// `strasse`), and to look a name up is to reach the volume. The folder's own
+/// list says how each name is really spelled, and reading it reaches nothing.
+fn may_leave(at: &Path, here: &fs::Metadata, name: &OsStr, away: &[Away]) -> bool {
+    if at == Path::new("/") && name.as_encoded_bytes().starts_with(b".") {
+        return true;
+    }
+    away.iter()
+        .filter(|volume| volume.folder == identity(here))
+        .any(|volume| {
+            if name.is_ascii() && volume.name.is_ascii() {
+                return name.eq_ignore_ascii_case(&volume.name);
+            }
+            name == volume.name || !lists(at, &[name, &volume.name])
         })
 }
 
-/// A path's names as macOS compares them: without case, and without the
-/// prefix the data volume's folders also have.
-fn steps(path: &Path) -> Vec<String> {
-    let names: Vec<String> = path
-        .components()
-        .filter(|step| matches!(step, Component::Normal(_)))
-        .map(|step| step.as_os_str().to_string_lossy().to_lowercase())
-        .collect();
-    match names.as_slice() {
-        [system, volumes, data, rest @ ..]
-            if system == "system" && volumes == "volumes" && data == "data" =>
-        {
-            rest.to_vec()
-        }
-        _ => names,
-    }
-}
-
-/// An accent can be spelled in more than one way, so two names that both have
-/// letters past ASCII count as the same: the answer is then "not a link".
-fn same_name(a: &str, b: &str) -> bool {
-    a == b || !(a.is_ascii() || b.is_ascii())
+/// Whether every one of `names` is in the folder `at`, spelled exactly so.
+fn lists(at: &Path, names: &[&OsStr]) -> bool {
+    let Ok(entries) = fs::read_dir(at) else {
+        return false;
+    };
+    let listed: Vec<OsString> = entries.flatten().map(|entry| entry.file_name()).collect();
+    names
+        .iter()
+        .all(|name| listed.iter().any(|entry| entry == name))
 }
 
 /// The file an editor may be given. A folder is not one: opening it could run
@@ -280,8 +330,9 @@ fn position_url(scheme: &str, file: &Path, position: Position) -> Option<String>
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::os::unix::fs::symlink;
+
+    use super::*;
 
     /// A folder with a few files in it, by its own path with no links.
     fn project() -> (tempfile::TempDir, PathBuf) {
@@ -387,61 +438,101 @@ mod tests {
         assert_eq!(find("/dev/null", &at(&root), &[]), None);
     }
 
-    /// The volume here is an ordinary folder, so a path into it would be found
-    /// if anything looked.
+    /// The volumes here are ordinary folders, so a path into one would be
+    /// found if anything looked.
     #[test]
     fn no_step_is_taken_on_a_volume_elsewhere() {
         let (_temp, root) = project();
-        fs::create_dir(root.join("Share")).unwrap();
-        fs::write(root.join("Share/a.ts"), "x").unwrap();
+        for share in ["Share", "strasse", "Größe", "caf\u{e9}", "日本", "src/in"] {
+            fs::create_dir(root.join(share)).unwrap();
+            fs::write(root.join(share).join("a.ts"), "x").unwrap();
+        }
         symlink("Share/a.ts", root.join("link")).unwrap();
         symlink(root.join("Share"), root.join("folder-link")).unwrap();
-        let away = [root.join("Share")];
-        let find = |text: &str, away: &[PathBuf]| find(text, &at(&root), away);
+        symlink("\u{17f}hare", root.join("folded-link")).unwrap();
+        let at = at(&root);
+        let mounted = |names: &[&str]| away(names.iter().map(|name| root.join(name)).collect());
+        let volumes = mounted(&["Share", "strasse", "Größe", "caf\u{e9}", "src/in"]);
         for text in [
             "Share",
             "Share/a.ts",
             "SHARE/a.ts",
             "src/../share/a.ts",
+            "\u{17f}hare/a.ts",
+            "stra\u{df}e/a.ts",
+            "STRA\u{1e9e}E/a.ts",
+            "\u{17f}tra\u{17f}\u{17f}e/a.ts",
+            "Größe/a.ts",
+            "GRÖSSE/a.ts",
+            "gro\u{308}\u{df}e/a.ts",
+            "caf\u{e9}/a.ts",
+            "cafe\u{301}/a.ts",
+            "CAFE\u{301}/a.ts",
+            "\u{17f}rc/in/a.ts",
+            "SRC/IN/a.ts",
             "link",
             "folder-link/a.ts",
+            "folded-link/a.ts",
         ] {
-            assert_eq!(find(text, &away), None, "{text}");
+            assert_eq!(find(text, &at, &volumes), None, "{text}");
+            // Not because there is nothing there: macOS takes the spelling.
+            assert!(find(text, &at, &[]).is_some(), "{text} is not a file");
         }
-        assert!(find("Share/a.ts", &[]).is_some());
-        assert!(find("src/App.tsx", &away).is_some());
-        assert_eq!(super::find("a.ts", &at(&away[0]), &away), None);
-
-        let data = Path::new("/System/Volumes/Data").join(away[0].strip_prefix("/").unwrap());
-        assert_eq!(find("Share/a.ts", &[data]), None);
+        // Beside them, a name spelled as it is on disk is still a file.
+        for text in ["src/App.tsx", "日本/a.ts", "src/a folder/é.ts"] {
+            assert!(find(text, &at, &volumes).is_some(), "{text}");
+        }
+        // The terminal's own folder can be on one.
+        let inside = super::tests::at(&root.join("Share"));
+        assert_eq!(find("a.ts", &inside, &volumes), None);
+        // The kernel can name the same folder through the data volume.
+        let data = Path::new("/System/Volumes/Data").join(root.strip_prefix("/").unwrap());
+        assert_eq!(
+            find("Share/a.ts", &at, &away(vec![data.join("Share")])),
+            None
+        );
+        let spelled = Path::new("/\u{17f}ystem/Volume\u{17f}/Data")
+            .join(root.strip_prefix("/").unwrap())
+            .join("Share/a.ts");
+        assert_eq!(find(spelled.to_str().unwrap(), &at, &volumes), None);
+        assert!(find(spelled.to_str().unwrap(), &at, &[]).is_some());
     }
 
     #[test]
-    fn names_that_reach_any_file_another_way_are_refused() {
-        for path in [
-            "/.vol/1/2",
-            "/.nofollow/net/x",
-            "/.file/id=1.2",
-            "/.RESOLVE/1/x",
-        ] {
-            assert!(is_away(Path::new(path), &[]), "{path}");
-        }
-        assert!(!is_away(Path::new("/Users/me/.zshrc"), &[]));
-        let cafe = [steps(Path::new("/Volumes/caf\u{e9}"))];
-        assert!(is_away(Path::new("/Volumes/cafe\u{301}/x"), &cafe));
-        assert!(!is_away(Path::new("/Volumes/cafe/x"), &cafe));
-    }
-
-    #[test]
-    fn the_page_is_told_yes_or_no_for_a_bounded_number() {
+    fn a_volume_inside_another_is_not_asked_about() {
         let (_temp, root) = project();
-        let place = at(&root);
-        let paths = ["src/App.tsx".to_owned(), "gone.ts".to_owned()];
-        assert_eq!(found(&paths, Some(&place), Some(&[])), [true, false]);
-        assert_eq!(found(&paths, None, Some(&[])), [false, false]);
-        assert_eq!(found(&paths, Some(&place), None), [false, false]);
-        let many = vec!["src/App.tsx".to_owned(); MAX_PATHS + 1];
-        assert!(!found(&many, Some(&place), Some(&[])).contains(&true));
+        let volumes = away(vec![root.join("src"), root.join("src/a folder")]);
+        assert_eq!(volumes.len(), 1);
+        assert_eq!(volumes[0].name, "src");
+    }
+
+    #[test]
+    fn this_macs_own_devices_and_the_names_that_reach_any_file_are_refused() {
+        let volumes = away(macos::volumes_elsewhere().unwrap());
+        for text in [
+            "/dev",
+            "/DEV/fd",
+            "/.vol/1/2",
+            "/.nofollow/etc/hosts",
+            "/.file/id=1.2",
+            "/.RESOLVE/1/etc",
+        ] {
+            assert_eq!(find(text, &Place::default(), &volumes), None, "{text}");
+        }
+        assert!(find("/etc/hosts", &Place::default(), &volumes).is_some());
+    }
+
+    #[test]
+    fn a_lookup_that_never_ends_holds_nothing_else_up() {
+        assert_eq!(in_time(|| Some(1)), Some(1));
+        let (release, held) = mpsc::channel::<()>();
+        let started = std::time::Instant::now();
+        assert_eq!(in_time(move || held.recv().ok()), None);
+        // One at a time: the next gives up too, rather than joining it.
+        assert_eq!(in_time(|| Some(2)), None);
+        assert!(started.elapsed() < PATIENCE * 4);
+        release.send(()).unwrap();
+        assert_eq!(in_time(|| Some(3)), Some(3));
     }
 
     #[test]

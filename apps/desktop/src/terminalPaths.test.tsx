@@ -144,17 +144,37 @@ describe("a pane's file links", () => {
       paths.map((path) => files.includes(path)),
     );
     const open = vi.fn<PaneFiles["open"]>();
-    const links = filePathLinks(() => term.buffer.active, { find, open });
-    const answers: (ILink[] | undefined)[] = [];
-    /** What the pointer finds on row `y`, from 1. */
-    const hover = async (y = 1) => {
-      const given = answers.length;
-      links.provideLinks(y, (found) => answers.push(found));
-      await vi.waitFor(() => expect(answers.length).toBeGreaterThan(given));
-      return answers.at(-1);
+    const redraw = vi.fn();
+    const links = filePathLinks(
+      { buffer: () => term.buffer.active, redraw },
+      { find, open },
+    );
+    /** What xterm is given for row `y`, from 1: at once, whatever it is. */
+    const ask = (y = 1) => {
+      const answer = vi.fn<(found: ILink[] | undefined) => void>();
+      links.provideLinks(y, answer);
+      expect(answer).toHaveBeenCalledTimes(1);
+      return answer.mock.calls[0][0];
     };
-    return { find, open, links, answers, hover };
+    const write = (text: string) =>
+      new Promise<void>((drawn) => term.write(text, drawn));
+    /** What the pointer finds on row `y` once the disk has answered. */
+    const hover = async (y = 1) => {
+      const drawn = redraw.mock.calls.length;
+      const [standIn] = ask(y)!;
+      enter(standIn);
+      await vi.waitFor(() =>
+        expect(redraw.mock.calls.length).toBeGreaterThan(drawn),
+      );
+      return ask(y);
+    };
+    return { find, open, links, ask, hover, redraw, write };
   }
+  const enter = (link: ILink) =>
+    link.hover?.(new MouseEvent("mousemove"), link.text);
+  const click = (link: ILink, init: MouseEventInit = { metaKey: true }) =>
+    link.activate(new MouseEvent("mouseup", init), link.text);
+  const settled = () => new Promise((done) => setTimeout(done, SETTLE_MS * 2));
   const where = (links: ILink[] | undefined) =>
     links?.map(({ text, range: { start, end } }) => [
       text,
@@ -183,18 +203,18 @@ describe("a pane's file links", () => {
   it("opens on ⌘-click, at the line, and on no other click", async () => {
     const { hover, open } = await pane("src/a.ts:42:7", ["src/a.ts"]);
     const [link] = (await hover())!;
-    link.activate(new MouseEvent("mouseup"), link.text);
-    link.activate(new MouseEvent("mouseup", { ctrlKey: true }), link.text);
+    click(link, {});
+    click(link, { ctrlKey: true });
     expect(open).not.toHaveBeenCalled();
-    link.activate(new MouseEvent("mouseup", { metaKey: true }), link.text);
+    click(link);
     expect(open.mock.calls).toEqual([["src/a.ts", { line: 42, column: 7 }]]);
   });
 
   it("follows a line over the rows it wraps on, from any of them", async () => {
     const text = `x ${"deep/".repeat(5)}a.ts:42 y`;
-    const { hover } = await pane(text, [`${"deep/".repeat(5)}a.ts`], 12);
+    const { hover, ask } = await pane(text, [`${"deep/".repeat(5)}a.ts`], 12);
     for (const row of [1, 2, 3])
-      expect(where(await hover(row)), `row ${row}`).toEqual([
+      expect(where(row === 1 ? await hover(row) : ask(row))).toEqual([
         [`${"deep/".repeat(5)}a.ts:42`, 3, 1, 10, 3],
       ]);
   });
@@ -218,15 +238,36 @@ describe("a pane's file links", () => {
     expect(find.mock.calls[0][0]).not.toContain("d/299");
   });
 
-  it("asks once for a line redrawn under the pointer, until it is stale", async () => {
-    const { hover, find, links } = await pane("src/a.ts", ["src/a.ts"]);
-    await hover();
-    // At once: a wait would take the underline off at every redraw.
-    const again = vi.fn();
-    links.provideLinks(1, again);
-    expect(again).toHaveBeenCalledWith([
-      expect.objectContaining({ text: "src/a.ts" }),
+  it("gives a stand-in that shows and does nothing until the disk answers", async () => {
+    const { ask, find, open, redraw } = await pane(
+      "x src/a.ts:42 'b c.ts'",
+      [],
+    );
+    const standIns = ask()!;
+    expect(where(standIns)).toEqual([
+      ["src/a.ts:42", 3, 1, 13, 1],
+      ["b c.ts", 16, 1, 21, 1],
     ]);
+    for (const standIn of standIns) {
+      expect(standIn.decorations).toEqual({
+        underline: false,
+        pointerCursor: false,
+      });
+      click(standIn);
+    }
+    enter(standIns[0]);
+    await settled();
+    // Nothing is there, so there is nothing to draw, or to stand in for.
+    expect(find).toHaveBeenCalledTimes(1);
+    expect(redraw).not.toHaveBeenCalled();
+    expect(ask()).toBeUndefined();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("asks once for a line redrawn under the pointer, until it is stale", async () => {
+    const { hover, find, ask } = await pane("src/a.ts", ["src/a.ts"]);
+    await hover();
+    expect(where(ask())).toEqual([["src/a.ts", 1, 1, 8, 1]]);
     expect(find).toHaveBeenCalledTimes(1);
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + FRESH_MS + 1);
     await hover();
@@ -234,26 +275,89 @@ describe("a pane's file links", () => {
     vi.restoreAllMocks();
   });
 
-  it("asks for the line the pointer stops on, not for those it crosses", async () => {
-    const { links, find, answers, hover } = await pane("d/1\r\nd/2\r\nd/3", [
-      "d/3",
-    ]);
-    links.provideLinks(1, (found) => answers.push(found));
-    links.provideLinks(2, (found) => answers.push(found));
-    expect(where(await hover(3))).toEqual([["d/3", 1, 3, 3, 3]]);
-    expect(find.mock.calls).toEqual([[["d/3"]]]);
-    expect(answers.length).toBe(1);
-
-    links.provideLinks(1, (found) => answers.push(found));
-    links.dispose();
-    await new Promise((done) => setTimeout(done, SETTLE_MS * 2));
+  it("asks about a line that is redrawn faster than it settles", async () => {
+    const { ask, find } = await pane("src/a.ts", ["src/a.ts"]);
+    for (let i = 0; i < 12; i += 1) {
+      ask();
+      await new Promise((done) => setTimeout(done, SETTLE_MS / 5));
+    }
     expect(find).toHaveBeenCalledTimes(1);
   });
 
+  it("asks for the line the pointer stops on, not for those it crosses", async () => {
+    const { links, find, ask, hover } = await pane("d/1\r\nd/2\r\nd/3", [
+      "d/3",
+    ]);
+    ask(1);
+    ask(2);
+    expect(where(await hover(3))).toEqual([["d/3", 1, 3, 3, 3]]);
+    expect(find.mock.calls).toEqual([[["d/3"]]]);
+
+    ask(1);
+    links.dispose();
+    await settled();
+    expect(find).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws again only for the pointer that is waiting", async () => {
+    const { ask, redraw } = await pane("src/a.ts", ["src/a.ts"]);
+    const [standIn] = ask()!;
+    enter(standIn);
+    standIn.leave?.(new MouseEvent("mousemove"), standIn.text);
+    await settled();
+    expect(redraw).not.toHaveBeenCalled();
+    // Back on it, with the answer in; and later, when that is stale.
+    enter(standIn);
+    expect(redraw).toHaveBeenCalledTimes(1);
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + FRESH_MS + 1);
+    enter(standIn);
+    expect(redraw).toHaveBeenCalledTimes(1);
+    await settled();
+    expect(redraw).toHaveBeenCalledTimes(2);
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ["other text", "$ harmless text"],
+    ["another line of the file", "src/a.ts:43"],
+    ["a longer name", "src/a.ts:42x/b.ts"],
+    ["the same, further on", "  src/a.ts:42"],
+  ])("does not open what the row no longer says: %s", async (_, now) => {
+    const { ask, hover, open, redraw, write } = await pane("src/a.ts:42", [
+      "src/a.ts",
+    ]);
+    const [link] = (await hover())!;
+    await write(`\r\x1b[2K${now}`);
+    // xterm kept the link, and the pointer comes back to it.
+    redraw.mockClear();
+    enter(link);
+    expect(redraw).toHaveBeenCalledTimes(1);
+    click(link);
+    expect(open).not.toHaveBeenCalled();
+
+    await write("\r\x1b[2Ksrc/a.ts:42");
+    click(ask()![0]);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers for what the row says once the disk has answered", async () => {
+    const { ask, find, write } = await pane("src/a.ts", ["src/a.ts"]);
+    let answer: (found: boolean[]) => void = () => {};
+    find.mockReturnValueOnce(new Promise((done) => (answer = done)));
+    enter(ask()![0]);
+    await vi.waitFor(() => expect(find).toHaveBeenCalled());
+    await write("\r\x1b[2Kharmless text");
+    answer([true]);
+    await settled();
+    expect(ask()).toBeUndefined();
+  });
+
   it("leaves text as text when the host does not answer", async () => {
-    const { hover, find } = await pane("src/a.ts", ["src/a.ts"]);
+    const { ask, find } = await pane("src/a.ts", ["src/a.ts"]);
     find.mockRejectedValueOnce(new Error("gone"));
-    expect(await hover()).toBeUndefined();
+    enter(ask()![0]);
+    await settled();
+    expect(ask()).toBeUndefined();
   });
 });
 
@@ -304,17 +408,19 @@ describe("a terminal's pane", () => {
     const term = register.mock.contexts.at(-1) as Terminal;
     const provider = register.mock.calls.at(-1)![0];
     await new Promise<void>((drawn) => term.write("src/a.ts:42", drawn));
-    const links = await new Promise<ILink[] | undefined>((answer) =>
-      provider.provideLinks(1, answer),
-    );
+    const ask = () => {
+      let links: ILink[] | undefined;
+      provider.provideLinks(1, (found) => (links = found));
+      return links![0];
+    };
+    const redraw = vi.spyOn(term, "refresh");
+    ask().hover!(new MouseEvent("mousemove"), "src/a.ts:42");
+    await vi.waitFor(() => expect(redraw).toHaveBeenCalled());
     expect(invoke).toHaveBeenCalledWith("terminal_find_files", {
       id: "t7",
       paths: ["src/a.ts"],
     });
-    links![0].activate(
-      new MouseEvent("mouseup", { metaKey: true }),
-      "src/a.ts:42",
-    );
+    ask().activate(new MouseEvent("mouseup", { metaKey: true }), "src/a.ts:42");
     expect(invoke).toHaveBeenCalledWith("terminal_open_file", {
       id: "t7",
       path: "src/a.ts",

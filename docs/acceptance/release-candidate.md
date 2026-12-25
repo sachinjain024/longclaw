@@ -210,7 +210,7 @@ which is why the pinned set is unchanged.
 Two more do name a path: **`terminal_find_files`** and **`terminal_open_file`**,
 behind ⌘-click on a file path in a terminal (LC-309v). The first answers only
 whether each path is on this Mac, for a terminal the host holds; a page with one
-can already type into its shell. The second hands a file to one of five code
+can already type into its shell. The second hands a file to one of four code
 editors by bundle id, through `NSWorkspace`, or shows it in Finder. It never
 uses the app macOS would open the file with, so a script is text and not run.
 

@@ -4,10 +4,16 @@
  * This finds the text that could be a path and where it is on screen. Rust
  * says which of them are files, and opens them (`terminal/file_links.rs`).
  *
- * xterm asks for a line's links as the pointer comes to it, never as a line is
- * drawn, but it does ask again when the line under the pointer is redrawn. So
- * one look at the disk runs at a time, 50 ms apart at least, and what was
- * found is kept for two seconds.
+ * xterm asks every kind of link about a line as the pointer comes to it, and
+ * shows none of them until all have answered, so this one answers at once.
+ * Text that has yet to be looked up is given as a **stand-in**: a link that
+ * shows nothing and does nothing, but that xterm asks about again when its row
+ * is drawn. When the disk has answered, the pane is drawn again, and xterm asks
+ * from where the pointer is and what the row says by then.
+ *
+ * xterm also asks again when the line under the pointer is redrawn. So one look
+ * at the disk is asked for at a time, once the line has been the same for
+ * 50 ms, and what was found is kept for two seconds.
  */
 
 import type { IBuffer, IBufferRange, ILinkProvider } from "@xterm/xterm";
@@ -123,7 +129,8 @@ export function pathsIn(text: string): PathReading[] {
 
   for (const match of text.matchAll(QUOTED)) {
     const path = match[2];
-    if (!/\s/.test(path) || path !== path.trim()) continue;
+    if (!/\s/.test(path) || path !== path.trim() || path.includes("://"))
+      continue;
     const start = match.index + 1;
     const end = start + path.length;
     const after = AFTER_QUOTE.exec(text.slice(end, end + 20));
@@ -207,81 +214,170 @@ export function lineAt(buffer: IBuffer, y: number): WrittenLine {
   return line;
 }
 
-/** xterm's range for a reading: from 1, with its last cell in it. */
-function rangeOf({ cells }: WrittenLine, reading: PathReading): IBufferRange {
-  const [first, last] = [cells[reading.start], cells[reading.end - 1]];
+/** xterm's range for part of a line: from 1, with its last cell in it. */
+function rangeOf(
+  { cells }: WrittenLine,
+  from: number,
+  to: number,
+): IBufferRange {
+  const [first, last] = [cells[from], cells[to - 1]];
   return {
     start: { x: first.x + 1, y: first.y + 1 },
     end: { x: last.x + last.width, y: last.y + 1 },
   };
 }
 
-/** How long the pointer is on a line before the disk is asked. */
+/** The runs of cells that some reading covers, each once. */
+function spans(readings: PathReading[]): { start: number; end: number }[] {
+  const merged: { start: number; end: number }[] = [];
+  for (const { start, end } of [...readings].sort(
+    (a, b) => a.start - b.start,
+  )) {
+    const last = merged.at(-1);
+    if (last && start < last.end) last.end = Math.max(last.end, end);
+    else merged.push({ start, end });
+  }
+  return merged;
+}
+
+/** How long a line stays the same before the disk is asked. */
 export const SETTLE_MS = 50;
 /** How long an answer is used again, for a line redrawn under the pointer. */
 export const FRESH_MS = 2_000;
 
+/** The part of xterm this reads and has drawn again. */
+export interface PathScreen {
+  buffer(): IBuffer;
+  /** Draws every row again, after which xterm asks for links again. */
+  redraw(): void;
+}
+
 /** The pane's file links. `dispose` drops a question still out. */
 export function filePathLinks(
-  buffer: () => IBuffer,
+  screen: PathScreen,
   files: PaneFiles,
 ): ILinkProvider & { dispose(): void } {
-  let latest = 0;
+  let asking: string | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running: Promise<void> = Promise.resolve();
   let known: { key: string; at: number; found: Set<string> } | undefined;
+  /** What the stand-in under the pointer waits for. */
+  let waiting: string | undefined;
+
+  const isKnown = (key: string) =>
+    known?.key === key && Date.now() - known.at < FRESH_MS;
+
+  /** What row `y` says now, and the question it comes to. */
+  const read = (y: number) => {
+    const line = lineAt(screen.buffer(), y - 1);
+    const onRow = ({ start, end }: { start: number; end: number }) => {
+      const range = rangeOf(line, start, end);
+      return range.start.y <= y && range.end.y >= y;
+    };
+    const readings = pathsIn(line.text).filter(onRow);
+    const paths = [...new Set(readings.map(({ path }) => path))].slice(
+      0,
+      MAX_PATHS,
+    );
+    return { line, readings, paths, key: paths.join("\0") };
+  };
+
+  const ask = (key: string, paths: string[]) => {
+    // A line drawn many times a second is still asked about.
+    if (asking === key) return;
+    asking = key;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      running = running.then(async () => {
+        // The pointer, or the line, has moved on.
+        if (asking !== key) return;
+        // A host that will not answer leaves the text as text.
+        const exists = await files.find(paths).catch(() => []);
+        if (asking !== key) return;
+        asking = undefined;
+        const found = new Set(paths.filter((_, index) => exists[index]));
+        known = { key, at: Date.now(), found };
+        if (found.size > 0 && waiting === key) screen.redraw();
+      });
+    }, SETTLE_MS);
+  };
 
   return {
     provideLinks(y, callback) {
-      const request = ++latest;
-      clearTimeout(timer);
-      const line = lineAt(buffer(), y - 1);
-      const readings = pathsIn(line.text)
-        .map((reading) => ({ ...reading, range: rangeOf(line, reading) }))
-        .filter(({ range }) => range.start.y <= y && range.end.y >= y);
-      const paths = [...new Set(readings.map(({ path }) => path))].slice(
-        0,
-        MAX_PATHS,
-      );
-      if (paths.length === 0) return callback(undefined);
+      const { line, readings, paths, key } = read(y);
+      waiting = undefined;
+      if (paths.length === 0) {
+        asking = undefined;
+        return callback(undefined);
+      }
 
-      const answer = (found: Set<string>) => {
-        const links: typeof readings = [];
-        for (const reading of readings) {
-          if (
-            found.has(reading.path) &&
-            links.every((l) => reading.end <= l.start || reading.start >= l.end)
-          )
-            links.push(reading);
-        }
-        callback(
-          links.length === 0
-            ? undefined
-            : links.map(({ start, end, range, path, position }) => ({
-                range,
-                text: line.text.slice(start, end),
-                activate: linkActivator(() => files.open(path, position)),
-              })),
+      if (!known || !isKnown(key)) {
+        ask(key, paths);
+        return callback(
+          spans(readings).map(({ start, end }) => ({
+            range: rangeOf(line, start, end),
+            text: line.text.slice(start, end),
+            decorations: { underline: false, pointerCursor: false },
+            activate: () => {},
+            hover: () => {
+              waiting = key;
+              // xterm keeps a line's links while the pointer is on its row, so
+              // the row may be written over by now, or the answer in.
+              if (read(y).line.text !== line.text) screen.redraw();
+              else if (!isKnown(key)) ask(key, paths);
+              else if (known?.found.size) screen.redraw();
+            },
+            leave: () => {
+              waiting = undefined;
+            },
+          })),
         );
-      };
-      const key = paths.join("\0");
-      if (known?.key === key && Date.now() - known.at < FRESH_MS)
-        return answer(known.found);
+      }
 
-      timer = setTimeout(() => {
-        running = running.then(async () => {
-          // The pointer has moved on: xterm no longer waits for this one.
-          if (request !== latest) return;
-          // A host that will not answer leaves the text as text.
-          const exists = await files.find(paths).catch(() => []);
-          const found = new Set(paths.filter((_, index) => exists[index]));
-          known = { key, at: Date.now(), found };
-          if (request === latest) answer(found);
-        });
-      }, SETTLE_MS);
+      const { found } = known;
+      const links: PathReading[] = [];
+      for (const reading of readings) {
+        if (
+          found.has(reading.path) &&
+          links.every((l) => reading.end <= l.start || reading.start >= l.end)
+        )
+          links.push(reading);
+      }
+      if (links.length === 0) return callback(undefined);
+      callback(
+        links.map((link) => {
+          const { start, end, path, position } = link;
+          const text = line.text.slice(start, end);
+          // Kept by xterm in the same way, and what it opens has to be what
+          // the row says when it is clicked.
+          const isThere = () => {
+            const now = read(y);
+            return (
+              now.line.text.slice(start, end) === text &&
+              now.readings.some(
+                (reading) =>
+                  reading.start === start &&
+                  reading.end === end &&
+                  reading.path === path,
+              )
+            );
+          };
+          return {
+            range: rangeOf(line, start, end),
+            text,
+            activate: linkActivator(() => {
+              if (isThere()) files.open(path, position);
+            }),
+            hover: () => {
+              if (!isThere()) screen.redraw();
+            },
+          };
+        }),
+      );
     },
     dispose() {
-      latest += 1;
+      asking = undefined;
+      waiting = undefined;
       clearTimeout(timer);
     },
   };
