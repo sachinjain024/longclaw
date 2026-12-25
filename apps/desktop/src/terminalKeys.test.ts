@@ -11,6 +11,7 @@ import {
   isNewLineKey,
   isQuitAndStopChord,
   isRestartKey,
+  lineEditSequence,
   NEW_LINE,
   paneChord,
   splitChord,
@@ -243,6 +244,54 @@ describe("Return and ⇧Return (LC-309v 5)", () => {
     for (const composing of [{ isComposing: true }, { keyCode: 229 }]) {
       expect(isRestartKey(enter(composing))).toBe(false);
       expect(isNewLineKey(enter({ shiftKey: true, ...composing }))).toBe(false);
+    }
+  });
+});
+
+describe("⌘←, ⌘→ and ⌘Delete (LC-309v 10)", () => {
+  const prompt = { fullScreen: false, applicationCursorKeys: false };
+
+  it("moves and deletes at a prompt with the control characters", () => {
+    expect(lineEditSequence(cmd("ArrowLeft"), prompt)).toBe("\x01");
+    expect(lineEditSequence(cmd("ArrowRight"), prompt)).toBe("\x05");
+    expect(lineEditSequence(cmd("Backspace"), prompt)).toBe("\x15");
+  });
+
+  it("sends Home and End to a full-screen program: ⌃A edits a file in vim", () => {
+    const vim = { fullScreen: true, applicationCursorKeys: false };
+    expect(lineEditSequence(cmd("ArrowLeft"), vim)).toBe("\x1b[H");
+    expect(lineEditSequence(cmd("ArrowRight"), vim)).toBe("\x1b[F");
+    expect(lineEditSequence(cmd("Backspace"), vim)).toBe("\x15");
+  });
+
+  it("sends the application Home and End to a program that asked for them", () => {
+    for (const fullScreen of [true, false]) {
+      const asked = { fullScreen, applicationCursorKeys: true };
+      expect(lineEditSequence(cmd("ArrowLeft"), asked)).toBe("\x1bOH");
+      expect(lineEditSequence(cmd("ArrowRight"), asked)).toBe("\x1bOF");
+      expect(lineEditSequence(cmd("Backspace"), asked)).toBe("\x15");
+    }
+  });
+
+  it("is ⌘ alone, so ⌥⌘ and an arrow stays the app's", () => {
+    for (const name of ["ArrowLeft", "ArrowRight", "Backspace"]) {
+      expect(lineEditSequence(key(name), prompt)).toBeUndefined();
+      for (const held of ["altKey", "ctrlKey", "shiftKey"] as const) {
+        const press = cmd(name, { [held]: true });
+        expect(lineEditSequence(press, prompt), held).toBeUndefined();
+      }
+      // Neither is an app chord, so nothing above the pane hears it.
+      expect(appKeepsTerminalKey(cmd(name))).toBe(false);
+    }
+    for (const name of ["ArrowUp", "ArrowDown", "Delete", "a"]) {
+      expect(lineEditSequence(cmd(name), prompt)).toBeUndefined();
+    }
+  });
+
+  it("leaves the key to an input method that is composing", () => {
+    for (const composing of [{ isComposing: true }, { keyCode: 229 }]) {
+      const press = cmd("ArrowLeft", composing);
+      expect(lineEditSequence(press, prompt)).toBeUndefined();
     }
   });
 });

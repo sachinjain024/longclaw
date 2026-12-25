@@ -59,6 +59,7 @@ import {
   isFindChord,
   isNewLineKey,
   isRestartKey,
+  lineEditSequence,
   NEW_LINE,
   TERMINAL_VIEW_CLASS,
   xtermSkipsKey,
@@ -257,6 +258,18 @@ export function TerminalView(props: {
             // Keeps the line break out of xterm's own textarea.
             event.preventDefault();
             term.input(NEW_LINE);
+          }
+          return false;
+        }
+        const edit = lineEditSequence(event, {
+          fullScreen: term.buffer.active.type === "alternate",
+          applicationCursorKeys: term.modes.applicationCursorKeysMode,
+        });
+        if (edit !== undefined) {
+          if (event.type === "keydown") {
+            // Keeps WebKit from moving or deleting in xterm's own textarea.
+            event.preventDefault();
+            term.input(edit);
           }
           return false;
         }

@@ -5,9 +5,11 @@ key: LC-314w
 title: An OSC sequence that never ends grows the terminal host's memory without limit
 status: todo
 priority: none
+labels:
+  - platform
 type: bug
 created_at: 2026-12-25T06:07:16.016Z
-updated_at: 2026-12-25T06:07:16.016Z
+updated_at: 2026-12-25T08:38:08.925Z
 ---
 
 The terminal host keeps the whole of an OSC sequence that never ends. Its parser, `vte` 0.15 with the `std` feature, adds every byte to a buffer with no limit until the sequence is closed. A program that starts one and goes on writing makes the host's memory grow for as long as it writes. Any OSC number does it.
@@ -40,4 +42,20 @@ actor:
   name: Claude Code
 -->
 ### Claude Code created this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_baf94f0c
+kind: update
+occurred_at: 2026-12-25T08:38:08.925Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: labels
+    from: ""
+    to: platform
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->

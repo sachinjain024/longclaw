@@ -10,7 +10,7 @@ labels:
   - design
 type: bug
 created_at: 2026-12-24T11:48:15.487Z
-updated_at: 2026-12-25T05:55:21.169Z
+updated_at: 2026-12-25T08:38:08.977Z
 ---
 
 A LongClaw terminal is harder to read and type in than it should be with its defaults. Text is 12px at a 1.5 line height, so it is small and rows are far apart; the cursor does not blink; the palette needs a retune; and prompt icons depend on a Nerd Font the font list does not name. Two keys also get in the way of shells and agents: Shift+Enter reaches the program as a plain Return, and ⌥ always types the macOS character, so ⌥B and ⌥F cannot move by word.
@@ -44,7 +44,7 @@ Installing or choosing colour themes is LC-301h.
 - [x] 7 Font settings: choose the terminal's font family and size, with a reset to the default. A change applies to open terminals at once, refits them without losing the screen, and is kept across restarts. A font that is not installed falls back to the default, and prompt icons still draw with any choice. Settle how size combines with app zoom <!-- longclaw:item=ck_9f03e785 -->
 - [x] 8 Dropped files and pasted images: dropping files on a pane inserts their full paths, escaped for the shell, without pressing Return, and never navigates the window. ⌘V with an image on the clipboard gets it to the agent, by a temporary file's path or the agent's own paste key; choose one and record why. Dragging tickets and terminals still works, so run probe:drag. WebKit hides a dropped file's path, so this needs native help <!-- longclaw:item=ck_ac769e1e -->
 - [x] 9 Clipboard access for programs (OSC 52): a program in the terminal, such as vim, tmux or an SSH session, can copy text to the Mac clipboard. Write only: a request to read the clipboard is never answered. Cap the size, and never replay an old copy when a terminal is reattached. Tests cover the read refusal, the cap and the reattach <!-- longclaw:item=ck_293b34a2 -->
-- [ ] 10 Line-editing keys: ⌘← and ⌘→ go to the start and end of the line, and ⌘Delete deletes back to the start, in zsh, bash and the agents' prompts. Record what each key does today first. The app's own chords do not change; add the keys to the keyboard map and the unit tests <!-- longclaw:item=ck_9a3e46b1 -->
+- [x] 10 Line-editing keys: ⌘← and ⌘→ go to the start and end of the line, and ⌘Delete deletes back to the start, in zsh, bash and the agents' prompts. Record what each key does today first. The app's own chords do not change; add the keys to the keyboard map and the unit tests <!-- longclaw:item=ck_9a3e46b1 -->
 - [ ] 11 Clickable file paths: ⌘-click on a path such as src/App.tsx:42 or an absolute path opens the file, at its line where the editor allows. Relative paths resolve from the shell's current folder, and only a file that exists becomes a link. Clicking never runs a file: open it in an editor or reveal it in Finder. Decide how the editor is chosen <!-- longclaw:item=ck_86b184f1 -->
 - [ ] 12 Typing speed: measure key-to-screen delay before changing anything, idle and under heavy output, with perf:terminal extended if it does not cover it. Keys are sent one at a time, each waiting for the last, and output crosses to the window as arrays of numbers. Batch input or send raw bytes only if the numbers call for it, keep the order of input, and quote before and after <!-- longclaw:item=ck_005e8b0a -->
 - [ ] 13 Verify together: npm run verify, matrix, a11y:audit, probe:terminal and perf:terminal, with the numbers quoted. By hand in a built app: an agent session, vim, a split, a restart with terminals open, both appearances and app zoom <!-- longclaw:item=ck_1785aaf7 -->
@@ -541,4 +541,52 @@ actor:
 ### Claude Code commented
 
 Review of #234: "on screen" in item 9 means the pane is one its window is showing, in the open tab. The window itself is not checked, so a minimised or covered window, or one on another Space, can copy while WebKit keeps running the page. That is kept on purpose: a copy followed at once by ⌘Tab must still land. The spec now says so. LC-313c was reproduced in zsh on a pty. A new ticket files a fault already on main: the host keeps the whole of an OSC sequence that never ends.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f2839767
+kind: comment
+occurred_at: 2026-12-25T08:38:08.953Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+The new ticket that the review of #234 speaks of, for an OSC sequence that never ends, is LC-314w.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2d322008
+kind: update
+occurred_at: 2026-12-25T08:38:08.977Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_9a3e46b1.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Built: ⌘← and ⌘→ go to the start and end of the line, and ⌘Delete deletes back to its start. ⌘ alone, one sequence for each press.
+
+Before: ⌘←, ⌘→ and both with ⇧ sent nothing. ⌘Delete, with or without ⇧, deleted one character, as Delete does. None of them is an app chord inside a pane. In the search field they edit its text, and still do.
+
+Decided:
+- At a prompt they send ⌃A, ⌃E and ⌃U. A plain zsh does not know Home and End, so those did nothing there, and in its vi mode they left insert mode.
+- A program that draws the whole screen gets Home and End for the arrows: in vim ⌃A adds one to a number in the file, and a tmux whose prefix is ⌃A swallows the next key. A program that asked for application cursor keys gets them too, in that form. Oh My Zsh asks for them.
+- ⌘Delete is ⌃U everywhere.
+- With ⇧ they do what they did before, since a shell has no selection to extend. An input method that is composing keeps the key, and an ended pane sends nothing.
+
+Limits:
+- zsh in its default emacs mode deletes the whole line on ⌘Delete, wherever the cursor is; ⌃Y brings it back. Esc, -, ⌃K does delete back to the start in zsh and bash, but in vi mode it leaves insert mode and walks the history, and an agent would delete to the end instead.
+- zsh and bash in vi mode, where nothing asked for application cursor keys, type a visible ^A or ^E on ⌘← and ⌘→. bash knows Home and End there, but zsh does not, and the pane cannot tell which mode a shell is in. ⌘Delete works, in zsh back to where inserting began.
+- In tmux, a zsh started with no key bindings for Home types a ~ for ⌘← and ⌘→. macOS has them in /etc/zshrc.
+- In less, ⌘← and ⌘→ go to the top and the bottom.
+
+Tried on a pty: zsh and bash 3.2, in emacs and vi mode, with the cursor mid-line and on the second line of a command; Oh My Zsh in both modes; vim, less, tmux 3.7b, and the prompt of Codex 0.180.0, where all three are right. Claude Code and Grok document ⌃A, ⌃E and ⌃U, and Gemini CLI has them in its source; none of the three was run.
 <!-- /longclaw:event -->
