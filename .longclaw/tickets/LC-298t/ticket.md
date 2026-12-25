@@ -3,14 +3,14 @@ format: longclaw.ticket/v1
 id: 911a4404-ac94-4043-b8e3-7c37f2fffad7
 key: LC-298t
 title: perf:startup gets no startup rows, and the app panics at launch for want of a rustls crypto provider
-status: in_progress
+status: todo
 priority: urgent
 labels:
   - platform
   - ready-for-agent
 type: bug
 created_at: 2026-12-18T14:20:11.104Z
-updated_at: 2026-12-19T02:01:24.725Z
+updated_at: 2026-12-23T10:11:18.881Z
 ---
 
 On a freshly packaged macOS build, `npm run perf:startup` times out after 60 seconds without a visible UI probe reporting ticket rows, leaving maintainers unable to check startup budgets. The app also logs a reqwest 0.13 worker panic, “No rustls crypto provider is configured”. Both symptoms were reported on main at `37c40d5` and during LC-279b step 1.2. Their relationship is unconfirmed. Restore measurements and panic-free launch without expanding network traffic.
@@ -235,4 +235,19 @@ actor:
 **What this means for 2.1.**
 - **First launch:** the first launch after a fresh build has measured 1716, 2040 and 2085 ms, so it won't pass. That's WebKit loading from disk, not our binary (see the earlier comment). Whether to hold this sample to the 1,500 ms cold budget is still an open decision. The harness itself prints that it is "NOT a cold-boot number".
 - **Warm p95:** it passes only on a genuinely idle machine. A fair reading needs browsers and other apps closed and Spotlight finished, ideally right after a restart. Until then, 2.1 stays unchecked.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8de1de74
+kind: update
+occurred_at: 2026-12-23T10:11:18.881Z
+actor:
+  type: human
+  id: local
+changes:
+  - field: status
+    from: in_progress
+    to: todo
+-->
+### You updated this ticket
 <!-- /longclaw:event -->
