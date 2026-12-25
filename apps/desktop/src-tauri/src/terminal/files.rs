@@ -99,7 +99,7 @@ fn readable(paths: FilePaths) -> AppResult<Vec<PathBuf>> {
     paths.map_err(|_| {
         AppError::new(
             ErrorCode::Io,
-            "The name of one of those files could not be read, so nothing was added. Rename the file, then try again.",
+            "A file could not be found, or its name could not be read, so nothing was added.",
             true,
         )
     })

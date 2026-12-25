@@ -837,7 +837,7 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
     copied in Finder paste as their paths, and an image as the path of a PNG
     saved in the user's cache folder (`pasted-images`, readable by them alone).
     An image is kept for a week, or less if they come to 1 GB together.
-  - A drop or copy with a file whose name cannot be read adds none of its files,
+  - A drop or copy with a file that is gone, or whose name cannot be read, adds none of its files,
     and says so.
   - A file or link dropped where nothing takes one is refused, so it never
     replaces the app.

@@ -8,7 +8,8 @@ pub const MAX_PATHS: usize = 100;
 /// is about 60 MB.
 pub const MAX_IMAGE_SOURCE_BYTES: usize = 200_000_000;
 
-/// A file whose path macOS would not give, such as a name that is not UTF-8.
+/// A file whose path macOS would not give: its name is not UTF-8, or it was
+/// deleted since it was copied.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct UnreadablePath;
 
