@@ -99,3 +99,17 @@ changes:
 
 Decided: go with the recommendation, markers 1, 2, 3 and 5 plus the separate dev identifier (6). Marked ready-for-agent.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1c2ba944
+kind: comment
+occurred_at: 2026-12-25T09:23:45.639Z
+actor:
+  type: agent
+  id: antigravity
+  name: Antigravity
+-->
+### Antigravity commented
+
+Requested again: add a clear developer build indicator such as changing the background colour of the app icon for dev builds.
+<!-- /longclaw:event -->
