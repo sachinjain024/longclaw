@@ -33,6 +33,12 @@ import { readPreferences, writePreferences } from "./api";
 import { isOrderingMode, type OrderingMode } from "./ordering";
 import { PANEL_WIDTH_DEFAULT, isStoredPanelWidth } from "./panelWidth";
 import { useLongClawStore, type Appearance } from "./state";
+import {
+  isTerminalFamily,
+  isTerminalSize,
+  TERMINAL_SIZE_DEFAULT,
+  type TerminalFont,
+} from "./terminalFont";
 import { isOptionAsAlt, type OptionAsAlt } from "./terminalKeys";
 import {
   forgetWebviewPreferences,
@@ -160,6 +166,10 @@ type DevicePreferences = {
     /** Whether ⌥ is Alt for the shell. Absent, or not a value this build
      *  knows, is _Auto_. */
     optionAsAlt?: Exclude<OptionAsAlt, "auto">;
+    /** The font's name, as typed. It may not be installed. */
+    fontFamily?: string;
+    /** Whole pixels, before app zoom. */
+    fontSize?: number;
   };
 };
 
@@ -239,10 +249,20 @@ function adopt(stored: unknown): DevicePreferences {
   if (isStoredZoom(value.zoom)) adopted.zoom = value.zoom;
   const terminal = value.terminal;
   if (terminal && typeof terminal === "object" && !Array.isArray(terminal)) {
-    const { optionAsAlt } = terminal as Record<string, unknown>;
-    if (isOptionAsAlt(optionAsAlt) && optionAsAlt !== "auto") {
-      adopted.terminal = { optionAsAlt };
+    const fields = terminal as Record<string, unknown>;
+    const kept: NonNullable<DevicePreferences["terminal"]> = {};
+    if (isOptionAsAlt(fields.optionAsAlt) && fields.optionAsAlt !== "auto") {
+      kept.optionAsAlt = fields.optionAsAlt;
     }
+    if (isTerminalFamily(fields.fontFamily))
+      kept.fontFamily = fields.fontFamily;
+    if (
+      isTerminalSize(fields.fontSize) &&
+      fields.fontSize !== TERMINAL_SIZE_DEFAULT
+    ) {
+      kept.fontSize = fields.fontSize;
+    }
+    if (Object.keys(kept).length > 0) adopted.terminal = kept;
   }
   const saved = value.projectWorkspaces;
   if (saved && typeof saved === "object" && !Array.isArray(saved)) {
@@ -616,9 +636,44 @@ export function readOptionAsAlt(): OptionAsAlt {
 
 export function rememberOptionAsAlt(option: OptionAsAlt) {
   if (readOptionAsAlt() === option) return;
-  const terminal = { ...held.terminal };
-  if (option === "auto") delete terminal.optionAsAlt;
-  else terminal.optionAsAlt = option;
+  rememberTerminal({ optionAsAlt: option === "auto" ? undefined : option });
+}
+
+/** What a terminal is drawn with. Absent is the default. */
+export function readTerminalFont(): TerminalFont {
+  return {
+    family: held.terminal?.fontFamily,
+    size: held.terminal?.fontSize,
+  };
+}
+
+const fontFollowers = new Set<() => void>();
+
+/** Runs `changed` whenever the terminal's font or size is chosen. */
+export function followTerminalFont(changed: () => void): () => void {
+  fontFollowers.add(changed);
+  return () => fontFollowers.delete(changed);
+}
+
+export function rememberTerminalFont({ family, size }: TerminalFont) {
+  const chosen = {
+    fontFamily: isTerminalFamily(family) ? family : undefined,
+    fontSize:
+      isTerminalSize(size) && size !== TERMINAL_SIZE_DEFAULT ? size : undefined,
+  };
+  const now = readTerminalFont();
+  if (now.family === chosen.fontFamily && now.size === chosen.fontSize) return;
+  rememberTerminal(chosen);
+  fontFollowers.forEach((changed) => changed());
+}
+
+/** Changes some of `terminal`. An undefined field is taken out of the file. */
+function rememberTerminal(change: DevicePreferences["terminal"]) {
+  const terminal = Object.fromEntries(
+    Object.entries({ ...held.terminal, ...change }).filter(
+      ([, value]) => value !== undefined,
+    ),
+  );
   held = {
     ...held,
     terminal: Object.keys(terminal).length > 0 ? terminal : undefined,

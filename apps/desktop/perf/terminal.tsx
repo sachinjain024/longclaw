@@ -10,11 +10,13 @@
  * `?theme=&appearance=` stamp an axis on `<html>` before the view mounts, so
  * the matrix can mount it under every theme and appearance. `&unfocused` puts
  * the view in a split whose keys go to another pane (LC-309v). `&icons` draws
- * the prompt icons (`promptIcons.ts`) in place of the colours.
+ * the prompt icons (`promptIcons.ts`) in place of the colours. `&family=` and
+ * `&size=` choose the font before it mounts, as a restart does.
  */
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { rememberTerminalFont } from "../src/devicePreferences";
 import { TerminalView } from "../src/TerminalView";
 import {
   TERMINAL_COLOURS,
@@ -40,6 +42,10 @@ const card = axis.has("icons") ? ICON_CARD : `${colours}\r\n$ `;
 const harness = {
   /** The pane's size, as the view last reported it or the snapshot set it. */
   size: { cols: 80, rows: 24 } as TerminalSize,
+  /** Every size the view has told the host. */
+  resizes: [] as TerminalSize[],
+  /** Settings → Terminal's font and size (LC-309v 7). */
+  setFont: rememberTerminalFont,
   inputs: [] as string[],
   block: BLOCK,
   links: [] as string[],
@@ -77,6 +83,7 @@ const session: TerminalSession = {
   },
   resize(size) {
     harness.size = size;
+    harness.resizes.push(size);
   },
   clear() {
     listener?.({ event: "cleared" });
@@ -86,6 +93,11 @@ const session: TerminalSession = {
 const root = document.documentElement;
 root.dataset.lcTheme = axis.get("theme") ?? root.dataset.lcTheme;
 root.dataset.theme = axis.get("appearance") ?? root.dataset.theme;
+
+rememberTerminalFont({
+  family: axis.get("family") ?? undefined,
+  size: Number(axis.get("size")) || undefined,
+});
 
 const view = (
   <TerminalView

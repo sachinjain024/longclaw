@@ -455,6 +455,15 @@ checklist as a small pie.
   heights are removed from the tokens. Prompt icons come from a bundled
   symbols-only font, last in the terminal's font list, so they draw with no
   font to install.
+- **The terminal's font settings** (LC-309v). Settings → Terminal → _Font_ takes
+  the name of one installed font, and _Font size_ a whole number from 8 to 32 px;
+  _Reset font and size_ goes back to the tokens. Both are kept in the device
+  preferences. The chosen font goes before the default list, so prompt icons
+  still draw, and one that is missing or not monospaced leaves the default in
+  use, which the pane says. Open terminals take a change 150 ms after the last
+  one, so a program is resized once. A hidden one is resized as it is shown.
+  App zoom multiplies the size: 14 px at 150% draws as 21, zoom never changes
+  the setting, and ⌘0 goes back to the size as set.
 
 ### The host
 
@@ -920,7 +929,8 @@ library, and it is checked in a real WebKit by the gates below.
   keyboard-only.
 - **`probe:header`.** The terminal header stays one row at every window width.
 - **`npm run matrix`.** The terminal palette, unchanged across theme × appearance,
-  and the prompt icons, with their font loaded, blocked and late (LC-309v).
+  the prompt icons, with their font loaded, blocked and late, and the font
+  settings on an open, a hidden and a restarted pane (LC-309v).
 - **`audit:network`.** The host adds no peer.
 
   As built in 7.2: no release has shipped a terminal host, so `probe:terminal`

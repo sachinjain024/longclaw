@@ -57,7 +57,7 @@ const TICKETS = Number(argument("tickets", "600"));
  */
 const ONLY = argument(
   "only",
-  "A1,A3,A4,A5,A6,A7,A9,A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21,A22,A23",
+  "A1,A3,A4,A5,A6,A7,A9,A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21,A22,A23,A24",
 ).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
 /** 1440×900 is the matrix's window; halving the CSS viewport is A5's 200%. */
@@ -4362,15 +4362,8 @@ async function auditOptionAsAlt(browser) {
   };
   /** From the shell to Settings → Terminal, a choice, and back. */
   const choose = async (label) => {
-    const { all } = await openAllSettings(page);
-    await tabTo(page, (at) => at.role === "tab", 12, "Shift+Tab");
-    const nav = await tabTo(
-      page,
-      (at) => at.role === "tab" && at.text === "Terminal",
-      14,
-      "ArrowDown",
-    );
-    const button = await tabTo(page, (at) => at.text === label, 8);
+    const { all, nav } = await openTerminalSettings(page);
+    const button = await tabTo(page, (at) => at.text === label, 12);
     await page.keyboard.press(" ");
     await settle(page);
     const pressed = await page.evaluate(
@@ -4412,6 +4405,113 @@ async function auditOptionAsAlt(browser) {
       again && left === "27,98" && right === "",
       `shell=${again} left=${JSON.stringify(left)} right=${JSON.stringify(right)}`,
       OPTION_AS_ALT,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
+/** Settings → Terminal, with focus on its row in the nav. */
+async function openTerminalSettings(page) {
+  const { all } = await openAllSettings(page);
+  await tabTo(page, (at) => at.role === "tab", 12, "Shift+Tab");
+  const nav = await tabTo(
+    page,
+    (at) => at.role === "tab" && at.text === "Terminal",
+    14,
+    "ArrowDown",
+  );
+  return { all, nav };
+}
+
+/* ---------- A24: the terminal's font and size (LC-309v 7) ---------- */
+
+const TERMINAL_FONT =
+  "LC-309v 7 — Settings → Terminal's font, size and reset are reached by keyboard, and an open terminal takes them";
+
+/**
+ * Every control is used from the keyboard with a terminal open behind the
+ * panel, and the size of the grid it tells the host is the evidence: Courier
+ * New at a larger size leaves fewer columns, and the reset brings back what
+ * there were.
+ */
+async function auditTerminalFont(browser) {
+  row("A24", "The terminal's font, size and reset work by keyboard alone");
+  const { context, page } = await board(browser, {
+    query: { projects: "3" },
+    // Neither a press nor a commit reaches the settings.
+    selfTest: (target) =>
+      target.evaluate(() => {
+        for (const type of ["click", "keydown", "focusout"])
+          window.addEventListener(
+            type,
+            (event) => {
+              if (type === "keydown" && event.key !== "Enter") return;
+              if (event.target?.closest?.(".settings-section"))
+                event.stopImmediatePropagation();
+            },
+            true,
+          );
+      }),
+  });
+  const columns = async () => {
+    // Past the wait for the last of several steps, and the fit after it.
+    await page.waitForTimeout(400);
+    await settle(page);
+    return page.evaluate(() => (window.terminalSizes ?? []).at(-1)?.[0]);
+  };
+  const reach = (label) =>
+    tabTo(page, (at) => at.text === label || at.label === label, 8);
+  try {
+    if (!(await drawsTheRail(page))) return;
+    await page.keyboard.press("Meta+t");
+    await page.waitForFunction(
+      () => !!document.activeElement?.closest(".terminal-view"),
+    );
+    const first = await columns();
+    const { all, nav } = await openTerminalSettings(page);
+    const field = await tabTo(page, (at) => at.tag === "input", 8);
+    const reached = await page.evaluate(
+      () => document.activeElement?.labels?.[0]?.textContent,
+    );
+    await page.keyboard.type("Courier New");
+    await page.keyboard.press("Enter");
+    const larger = await reach("Larger");
+    for (let step = 0; step < 6; step += 1) await page.keyboard.press(" ");
+    // Back in the terminal: beside Settings its tab is hidden, and fits as it
+    // is shown.
+    const back = async () => {
+      await page.keyboard.press("Escape");
+      await settle(page);
+      await page.keyboard.press("Control+Tab");
+      return columns();
+    };
+    const chosen = await back();
+    check(
+      "the font and size are chosen by keyboard, and the open terminal has fewer columns",
+      all.found &&
+        nav.found &&
+        field.found &&
+        reached === "Font" &&
+        larger.found &&
+        chosen < first,
+      `field=${reached} larger=${larger.found} columns ${first} → ${chosen}`,
+      TERMINAL_FONT,
+    );
+    await openTerminalSettings(page);
+    const reset = await reach("Reset font and size");
+    await page.keyboard.press(" ");
+    await settle(page);
+    const kept = where(await focused(page));
+    const restored = await back();
+    check(
+      "the reset is reached by keyboard, keeps focus and gives the columns back",
+      reset.found &&
+        kept.includes("Reset") &&
+        restored === first &&
+        chosen < first,
+      `reset=${reset.found} focus=${kept} columns ${chosen} → ${restored}`,
+      TERMINAL_FONT,
     );
   } finally {
     await context.close();
@@ -4469,7 +4569,7 @@ const obscured = (page, scope) =>
 
 /**
  * The gear's menu, then its _All settings…_, from wherever focus is: the path
- * A19, A22 and A23 open Settings by. ⌃Tab first, so the main area is on Board
+ * A19, A22, A23 and A24 open Settings by. ⌃Tab first, so the main area is on Board
  * and the gear is in the header.
  */
 async function openAllSettings(page) {
@@ -4598,6 +4698,7 @@ const AUDITS = [
   ["A21", auditFailedHandover],
   ["A22", auditSettingsBeside],
   ["A23", auditOptionAsAlt],
+  ["A24", auditTerminalFont],
 ];
 
 async function main() {

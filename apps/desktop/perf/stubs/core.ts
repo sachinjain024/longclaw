@@ -600,11 +600,12 @@ export async function invoke<T>(
       (sent.terminalInput ??= []).push(args?.bytes as number[]);
       return undefined as T;
     }
-    if (
-      command === "terminal_resize" ||
-      command === "terminal_detach" ||
-      command === "terminal_clear"
-    )
+    if (command === "terminal_resize") {
+      const told = window as unknown as { terminalSizes?: unknown[] };
+      (told.terminalSizes ??= []).push([args?.cols, args?.rows]);
+      return undefined as T;
+    }
+    if (command === "terminal_detach" || command === "terminal_clear")
       return undefined as T;
     // ⌘W and ⌥⌘Q (3.6): what was closed, and whether the app asked to quit,
     // for `a11y:audit` to read; `terminalRunning` is the ids it set running.

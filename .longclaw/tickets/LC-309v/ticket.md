@@ -10,7 +10,7 @@ labels:
   - design
 type: bug
 created_at: 2026-12-24T11:48:15.487Z
-updated_at: 2026-12-24T15:04:43.840Z
+updated_at: 2026-12-25T03:18:06.019Z
 ---
 
 A LongClaw terminal is harder to read and type in than it should be with its defaults. Text is 12px at a 1.5 line height, so it is small and rows are far apart; the cursor does not blink; the palette needs a retune; and prompt icons depend on a Nerd Font the font list does not name. Two keys also get in the way of shells and agents: Shift+Enter reaches the program as a plain Return, and ⌥ always types the macOS character, so ⌥B and ⌥F cannot move by word.
@@ -41,7 +41,7 @@ Installing or choosing colour themes is LC-301h.
 - [x] 4 Prompt icons: Powerline and Nerd Font symbols draw in a default install with no font to add. Bundle a symbols-only font as the fallback, check its licence and size, and load it before the pane opens so cells measure right. Check a Powerlevel10k or Starship prompt for missing glyphs, clipping and misaligned cells <!-- longclaw:item=ck_3585f767 -->
 - [x] 5 Shift+Enter: adds a new line in Claude Code, Codex, Gemini CLI and Grok instead of submitting, with no setup by the user. Plain Return still submits, and an ended shell still restarts only on Return. Choose between sending Esc+Return and supporting the Kitty keyboard protocol, and record why; the protocol's state would also have to survive a reattach. Shift+Enter in plain zsh and bash must not print stray characters. Unit tests in terminalKeys <!-- longclaw:item=ck_7487b523 -->
 - [x] 6 Option as Alt: a setting with Auto, On, Off, Left only and Right only, Auto by default. Auto reads the macOS keyboard layout natively, since WebKit cannot: ⌥ is Alt on a US layout, and types characters on a layout that needs it or one we do not recognise. It follows a layout change, applies to open terminals at once and is kept across restarts. As Alt, ⌥B, ⌥F, ⌥D and ⌥Delete work by word in zsh; ⌥⌘ arrows and ⌥⌘Q stay the app's in every mode. Copy follows the copy guidelines, and the control is reachable by keyboard <!-- longclaw:item=ck_dcb5f946 -->
-- [ ] 7 Font settings: choose the terminal's font family and size, with a reset to the default. A change applies to open terminals at once, refits them without losing the screen, and is kept across restarts. A font that is not installed falls back to the default, and prompt icons still draw with any choice. Settle how size combines with app zoom <!-- longclaw:item=ck_9f03e785 -->
+- [x] 7 Font settings: choose the terminal's font family and size, with a reset to the default. A change applies to open terminals at once, refits them without losing the screen, and is kept across restarts. A font that is not installed falls back to the default, and prompt icons still draw with any choice. Settle how size combines with app zoom <!-- longclaw:item=ck_9f03e785 -->
 - [ ] 8 Dropped files and pasted images: dropping files on a pane inserts their full paths, escaped for the shell, without pressing Return, and never navigates the window. ⌘V with an image on the clipboard gets it to the agent, by a temporary file's path or the agent's own paste key; choose one and record why. Dragging tickets and terminals still works, so run probe:drag. WebKit hides a dropped file's path, so this needs native help <!-- longclaw:item=ck_ac769e1e -->
 - [ ] 9 Clipboard access for programs (OSC 52): a program in the terminal, such as vim, tmux or an SSH session, can copy text to the Mac clipboard. Write only: a request to read the clipboard is never answered. Cap the size, and never replay an old copy when a terminal is reattached. Tests cover the read refusal, the cap and the reattach <!-- longclaw:item=ck_293b34a2 -->
 - [ ] 10 Line-editing keys: ⌘← and ⌘→ go to the start and end of the line, and ⌘Delete deletes back to the start, in zsh, bash and the agents' prompts. Record what each key does today first. The app's own chords do not change; add the keys to the keyboard map and the unit tests <!-- longclaw:item=ck_9a3e46b1 -->
@@ -397,4 +397,59 @@ Decided:
 - An input method's composition is left alone: only a composition the ⌥ press itself began is undone.
 
 A dead key as Alt needed more than preventing the key: macOS kept the accent and joined it to the next letter (⌥E then a sent á). Emptying xterm's textarea ends the composition and clears it.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_bc3549db
+kind: update
+occurred_at: 2026-12-25T03:18:06.019Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_9f03e785.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Built: Settings → Terminal → Font and Font size, with Reset font and size. Kept in the device preferences; a bad stored value is the default.
+
+Decided:
+- The font is a name typed into a field, not a list. WebKit cannot list installed fonts, so a list would need native code or would leave out most fonts. The name is quoted and escaped, and goes before the default list, so prompt icons still draw.
+- A font that is not installed, or not monospaced, leaves the default in use, and the pane says so by name. WebKit cannot be asked whether a font exists, so its text is measured over two different fallbacks.
+- Size is a whole number from 8 to 32 px, in steps of one.
+- App zoom multiplies the size and never changes the setting: 14 px at 150% draws as 21, and ⌘0 goes back to the size as set. In a real WKWebView, each zoom step up, down and back refitted the pane once, at 20 px and at the default.
+- Open terminals take a change 150 ms after the last one, so stepping through sizes resizes a program once, and a change taken back does not resize it. A hidden terminal is resized as it is shown.
+
+macOS keeps its own SF Mono from web views, so on a Mac without it installed the default is Menlo, and the field says so.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a83f0e4c
+kind: comment
+occurred_at: 2026-12-25T03:39:38.950Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Review of #232: a click on −, + or the reset was lost when it also committed the typed font name, because a note then moved the button. The field's notes now take turns in room kept for the tallest, so nothing below them moves, and the matrix presses the controls with a real mouse. The note no longer repeats the name, which the field above it shows. Invisible characters are dropped from a pasted name, and a paste of nothing else leaves the saved font.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3af1ac55
+kind: comment
+occurred_at: 2026-12-25T03:59:46.830Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Second review of #232: the size control's + was cut off in a window under about 890 px. The control keeps its width and the reset moves to a second line, and the matrix now checks every control in the pane is whole at 760, 980 and 1440 px. The Font field is described to a screen reader by the note that shows.
 <!-- /longclaw:event -->
