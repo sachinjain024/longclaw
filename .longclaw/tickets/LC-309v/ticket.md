@@ -733,3 +733,23 @@ Review of #238. The numbers in the item 12 comment were taken at 30 Hz, in Low P
 
 Two more fixes: output is drawn when Tauri falls back to sending it as an array of numbers, and a pane that lets go drops the output it held.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_56a1fa78
+kind: comment
+occurred_at: 2026-12-25T14:33:26.320Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Item 12 at 60 Hz, on AC power with Low Power Mode off, on an M1 Pro. These replace the 30 Hz numbers in the two comments above.
+
+perf:terminal exits 0. Key to echo, painted and parsed (p95): 7 and 4 ms one at a time, 16 and 1 ms at 100 keys a second, 21 and 7 ms beside 1 MB/s in the same pane, 17 and 2 ms beside 1 MB/s in another. Keys are sent within 3 ms. Two earlier runs failed and were discarded: the Mac slept inside one, and had woken moments before the other, with a load average over 100 by its end.
+
+In the real window, before and after interleaved: 30 MB is drawn in 1.2 s, from 3.8 to 4.1 s (24 MB/s, from under 8). A key waits 1 ms at most behind the last (p95), before and after. An echo in a pane that is also printing is parsed within 6 to 7 ms (p95), from 3 to 4. A key typed in a flooded pane shows after 0.6 s, from 0.7 to 0.9 s, still over the 100 ms aimed for: LC-326n.
+
+The decisions stand: at 60 Hz too, the old output was under the 10 MB/s that called for a change, and input was not.
+<!-- /longclaw:event -->

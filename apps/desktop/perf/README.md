@@ -290,11 +290,11 @@ above, the one measured where the queue lives.
 
 The one hop neither half holds is the WKWebView IPC transport, which only a
 real Tauri window can time. One was built for LC-309v 12 and thrown away: on an
-M1 Pro in Low Power Mode, a key took 1 to 3 ms (p95 up to 5) to reach its
-command, and its echo under 1 ms to come back. Output sent as it came, as arrays
-of numbers, took 5.5 s to draw 30 MB, 3.6 s of it crossing in 48,000 messages;
-joined and sent as bytes (`join.rs`), 2.1 s. Raw bytes alone changed nothing, and joined
-arrays held keys up for a second. `--round-trip=<ms>` adds a figure for it to the stub's
+M1 Pro at 60 Hz, a key took 1 to 3 ms (p95 up to 6) to reach its command, and
+its echo under 1 ms to come back. Output sent as it came, as arrays of numbers,
+took about 4 s to draw 30 MB, 3 s of it crossing in about 48,000 messages;
+joined and sent as bytes (`join.rs`), 1.2 s. In Low Power Mode raw bytes alone
+changed nothing, and joined arrays held keys up for a second. `--round-trip=<ms>` adds a figure for it to the stub's
 round trip; keys queue behind each other only once a round trip outlasts the
 gap between them, and `--round-trip=15` is the run going red to show the wait
 row can. `--panes=1` draws the shown pane's snapshot alone. Like `perf:board`,
