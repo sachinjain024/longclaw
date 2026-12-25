@@ -439,3 +439,17 @@ actor:
 
 Review of #232: a click on −, + or the reset was lost when it also committed the typed font name, because a note then moved the button. The field's notes now take turns in room kept for the tallest, so nothing below them moves, and the matrix presses the controls with a real mouse. The note no longer repeats the name, which the field above it shows. Invisible characters are dropped from a pasted name, and a paste of nothing else leaves the saved font.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3af1ac55
+kind: comment
+occurred_at: 2026-12-25T03:59:46.830Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Second review of #232: the size control's + was cut off in a window under about 890 px. The control keeps its width and the reset moves to a second line, and the matrix now checks every control in the pane is whole at 760, 980 and 1440 px. The Font field is described to a screen reader by the note that shows.
+<!-- /longclaw:event -->

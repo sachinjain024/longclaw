@@ -2591,8 +2591,22 @@ button:disabled {
   color: var(--lc-ink-2);
 }
 
-/* The terminal's size (LC-309v): the number stands between its two steps and
-   does not move them as it goes from one digit to two. */
+/* The terminal's size (LC-309v). The segment hides what overflows it, so it
+   never shrinks: the + would go first. The reset takes a second line instead,
+   and in a pane narrower than the segment, under high zoom, so do its parts. */
+.size-row {
+  flex-wrap: wrap;
+}
+
+.size-segment {
+  min-width: min-content;
+  max-width: 100%;
+  flex: none;
+  flex-wrap: wrap;
+}
+
+/* The number stands between its two steps and does not move them as it goes
+   from one digit to two. */
 .size-segment output {
   min-width: 52px;
   align-self: center;

@@ -80,6 +80,7 @@ function FontSettings() {
   const [used] = useState(() => defaultFontName());
   const nameId = useId();
   const nameDoesId = useId();
+  const problemId = useId();
   const sizeId = useId();
   const sizeDoesId = useId();
   const saved = font.family ?? "";
@@ -132,7 +133,7 @@ function FontSettings() {
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
-            aria-describedby={nameDoesId}
+            aria-describedby={shown ? problemId : nameDoesId}
             onChange={(event) => setName(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.nativeEvent.isComposing) {
@@ -160,7 +161,11 @@ function FontSettings() {
               {note(used)}
             </p>
           ))}
-          <p className="settings-note font-problem" role="status">
+          <p
+            className="settings-note font-problem"
+            id={problemId}
+            role="status"
+          >
             {shown && TERMINAL_COPY.fontProblem[shown](used)}
           </p>
         </div>
@@ -169,7 +174,7 @@ function FontSettings() {
         <span className="settings-label" id={sizeId}>
           {TERMINAL_COPY.sizeLabel}
         </span>
-        <div className="field-row">
+        <div className="field-row size-row">
           <div
             className="appearance-segment size-segment"
             role="group"

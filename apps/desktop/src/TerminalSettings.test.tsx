@@ -115,8 +115,15 @@ describe("Settings → Terminal → Font (LC-309v 7)", () => {
             .some((status) => status.textContent === text),
         ).toBe(true),
       );
+    const described = () =>
+      document.getElementById(field().getAttribute("aria-describedby")!)
+        ?.textContent;
     await says("This font is not installed. Terminals use Menlo.");
+    expect(described()).toBe(
+      "This font is not installed. Terminals use Menlo.",
+    );
     type("Helvetica");
+    expect(described()).toMatch(/^The name of a monospaced font/);
     fireEvent.blur(field());
     await says("This font is not monospaced. Terminals use Menlo.");
     type("Monaco");

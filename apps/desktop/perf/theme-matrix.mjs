@@ -1037,7 +1037,8 @@ async function checkTerminalFont() {
  * Settings → Terminal under a real mouse. A press on a control commits the
  * name being typed, and a note that then moved the control would lose the
  * click; jsdom has no layout to see that in. The button is held as a finger
- * holds it, at the narrowest window and at a wide one.
+ * holds it, from the narrowest window the app allows to a wide one, where every
+ * control has to be whole: both its ends show and take the press.
  */
 async function checkFontControls(width) {
   const fail = (what) =>
@@ -1068,6 +1069,18 @@ async function checkFontControls(width) {
         .join(),
     );
 
+  const cut = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(".settings-section :is(button, input)")]
+        .filter((control) => {
+          const { left, right, top, height } = control.getBoundingClientRect();
+          return ![left + 2, right - 2].every((x) =>
+            control.contains(document.elementFromPoint(x, top + height / 2)),
+          );
+        })
+        .map((control) => control.ariaLabel || control.textContent || "Font"),
+    );
+
   const first = await tops();
   // Each name's note takes the place of a different one.
   for (const name of [
@@ -1085,6 +1098,8 @@ async function checkFontControls(width) {
     if ((await size()) === before)
       fail(`the click on + that committed "${name}" was lost`);
     if ((await tops()) !== first) fail(`"${name}" moved the controls`);
+    const hidden = await cut();
+    if (hidden.length > 0) fail(`cut off with "${name}": ${hidden.join(", ")}`);
   }
   await field.fill("No Such Font");
   await press("Reset font and size");
@@ -1520,7 +1535,7 @@ try {
   }
   await checkTerminalIcons();
   await checkTerminalFont();
-  for (const width of [980, 1_440]) await checkFontControls(width);
+  for (const width of [760, 980, 1_440]) await checkFontControls(width);
   for (const name of TERMINAL_EXEMPT) {
     exempt.push(
       `terminal ${name} — under the floor as declared, checked as lifted text instead (design-tokens.json)`,
