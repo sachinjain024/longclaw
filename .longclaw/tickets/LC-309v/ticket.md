@@ -590,3 +590,21 @@ Limits:
 
 Tried on a pty: zsh and bash 3.2, in emacs and vi mode, with the cursor mid-line and on the second line of a command; Oh My Zsh in both modes; vim, less, tmux 3.7b, and the prompt of Codex 0.180.0, where all three are right. Claude Code and Grok document ⌃A, ⌃E and ⌃U, and Gemini CLI has them in its source; none of the three was run.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3ee67895
+kind: comment
+occurred_at: 2026-12-25T08:59:07.607Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Review of #235, on the words of item 10; no key changes what it sends.
+
+- One more limit: ⌘Delete sends ⌃U, which means something else in some full-screen programs. nano pastes the last cut text, and vim in normal mode and less scroll up half a page. It deleted one character in all of them before.
+- A correction: a plain zsh on macOS does know Home in its application form, Esc O H, which /etc/zshrc binds. It is Esc [ H that does nothing there. ⌃A is still the choice, because in vi mode Esc O H opens a new line and types an H.
+- So a zsh in vi mode that asks for application cursor keys but binds no Home gets that new line and H from ⌘←. The Home key does the same.
+<!-- /longclaw:event -->
