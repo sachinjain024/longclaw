@@ -825,7 +825,8 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
       In its vi mode it deletes back to where inserting began.
     - A shell in vi mode without application cursor keys has no key for the line's
       start that also works in the others: ⌃A and ⌃E type themselves there.
-      A zsh there that asks for those keys but binds no Home gets a new line and an `H`.
+      A zsh in vi mode that asks for them but binds no Home there gets a new line
+      and an `H`.
     - ⌃U means something else in some full-screen programs: nano pastes the last
       cut text, and vim's normal mode and less scroll up half a page.
   - _Close Window_ loses ⌘W and gets no shortcut. The menu item and the red

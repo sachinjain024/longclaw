@@ -135,10 +135,10 @@ export interface PaneModes {
  * At a prompt the arrows are ⌃A and ⌃E, which zsh, bash and the agents take
  * with their default keys. Home does worse in zsh: `Esc [ H` does nothing, and
  * `Esc O H`, which macOS's `/etc/zshrc` binds, opens a new line and types an `H`
- * in vi mode. A program that draws the whole screen gets Home and End instead,
- * since ⌃A there adds one to a number in vim, and is some people's tmux prefix.
- * So does one that asked for the application's cursor keys, in the form it asked
- * for.
+ * once a `~/.zshrc` has run `bindkey -v`. A program that draws the whole screen
+ * gets Home and End instead, since ⌃A there adds one to a number in vim, and is
+ * some people's tmux prefix. So does one that asked for the application's cursor
+ * keys, in the form it asked for.
  *
  * ⌘Delete is ⌃U everywhere. zsh's own ⌃U deletes the whole line, not back to
  * the start, and a full-screen program may use ⌃U for something else: nano

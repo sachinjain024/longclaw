@@ -2574,6 +2574,16 @@ describe("the raw file view (LC-135 → LC-138)", () => {
     return screen.findByRole("heading", { name: /ticket\.md$/ });
   }
 
+  /**
+   * The button the view opens on, once it has focus. The view focuses it in an
+   * effect, which on a slow machine runs after the heading is found (LC-310t).
+   */
+  function opensOn(name: string) {
+    return waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name })),
+    );
+  }
+
   function rawLines(): HTMLElement[] {
     return [...document.querySelectorAll<HTMLElement>(".raw-line")];
   }
@@ -2596,9 +2606,7 @@ describe("the raw file view (LC-135 → LC-138)", () => {
     render(panel());
     await shown();
 
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Retry parse" }),
-    );
+    await opensOn("Retry parse");
   });
 
   it("D-52: reads the parse error as file:line, not as bare prose", async () => {
@@ -2838,9 +2846,7 @@ describe("the raw file view (LC-135 → LC-138)", () => {
         screen.getByLabelText("File content"),
         screen.getByRole("button", { name: "Open in editor" }),
       ];
-      expect(document.activeElement).toBe(
-        screen.getByRole("button", { name: "Retry parse" }),
-      );
+      await opensOn("Retry parse");
       // Round the ring from the last stop and back to it: nothing behind the
       // scrim is reachable by Tab (`keyboard-focus-map.md:16-23`).
       for (const stop of stops) {
@@ -2897,9 +2903,7 @@ describe("the raw file view (LC-135 → LC-138)", () => {
       render(panel());
       await shown();
 
-      expect(document.activeElement).toBe(
-        screen.getByRole("button", { name: "Close raw file" }),
-      );
+      await opensOn("Close raw file");
     });
   });
 });
