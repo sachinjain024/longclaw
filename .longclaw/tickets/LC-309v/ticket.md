@@ -717,3 +717,19 @@ Also fixed, because faster output would have reached it sooner: xterm drops outp
 
 Not fixed: a key typed in a pane that is flooded still shows about 1.3 s late, and the pane draws on after ⌃C. That needs the host to slow the program down, filed as LC-326n.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4e5c7d6d
+kind: comment
+occurred_at: 2026-12-25T13:06:17.320Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Review of #238. The numbers in the item 12 comment were taken at 30 Hz, in Low Power Mode, and have not been taken again at 60 Hz. At 60 Hz the reviewer ran perf:terminal on the first version and it failed one new row, typing beside output in another pane. The keys were not queueing: the page had 20 panes, WebKit keeps 16 on WebGL, and a pane that lost its own redraws every row as it scrolls. The cost was there before item 12 and is filed as LC-327h. The harness now types on 16 panes, fails if one of them lost WebGL, and says whether late keys queued or the page was busy. A run at 60 Hz with that change is still to do.
+
+Two more fixes: output is drawn when Tauri falls back to sending it as an array of numbers, and a pane that lets go drops the output it held.
+<!-- /longclaw:event -->
