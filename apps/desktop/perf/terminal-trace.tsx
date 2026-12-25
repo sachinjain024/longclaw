@@ -97,7 +97,10 @@ Terminal.prototype.write = function (data, done) {
       data.length === 1 && keys.find(({ parsed }) => parsed === undefined);
     if (!key) return;
     key.parsed = performance.now();
-    requestAnimationFrame(() => (key.painted = performance.now()));
+    // The callback runs before the frame is drawn, the timer just after it.
+    requestAnimationFrame(() =>
+      setTimeout(() => (key.painted = performance.now()), 0),
+    );
   });
 };
 

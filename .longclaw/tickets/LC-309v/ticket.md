@@ -753,3 +753,17 @@ In the real window, before and after interleaved: 30 MB is drawn in 1.2 s, from 
 
 The decisions stand: at 60 Hz too, the old output was under the 10 MB/s that called for a change, and input was not.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_680b7054
+kind: comment
+occurred_at: 2026-12-25T14:49:25.491Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Second review of #238: perf:terminal now takes "painted" after the frame is drawn, as it did before item 12, not as the frame begins. The 50 ms budget is unchanged. Again at 60 Hz on AC power it exits 0, painted and parsed (p95): 7 and 4 ms one at a time, 17 and 1 ms at 100 keys a second, 20 and 8 ms beside 1 MB/s in the same pane, 18 and 2 ms beside 1 MB/s in another. These replace the perf:terminal numbers in the comment above; the real-window numbers there stand.
+<!-- /longclaw:event -->
