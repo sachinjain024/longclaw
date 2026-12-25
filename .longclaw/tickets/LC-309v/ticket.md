@@ -3,14 +3,14 @@ format: longclaw.ticket/v1
 id: b0f2cab6-63f4-43d7-b442-7463ccb349a9
 key: LC-309v
 title: "Terminals: fix the default font, colours, cursor and keys"
-status: in_progress
+status: done
 priority: none
 labels:
   - frontend
   - design
 type: bug
 created_at: 2026-12-24T11:48:15.487Z
-updated_at: 2026-12-25T12:18:35.554Z
+updated_at: 2026-12-25T18:13:47.262Z
 ---
 
 A LongClaw terminal is harder to read and type in than it should be with its defaults. Text is 12px at a 1.5 line height, so it is small and rows are far apart; the cursor does not blink; the palette needs a retune; and prompt icons depend on a Nerd Font the font list does not name. Two keys also get in the way of shells and agents: Shift+Enter reaches the program as a plain Return, and ⌥ always types the macOS character, so ⌥B and ⌥F cannot move by word.
@@ -47,9 +47,9 @@ Installing or choosing colour themes is LC-301h.
 - [x] 10 Line-editing keys: ⌘← and ⌘→ go to the start and end of the line, and ⌘Delete deletes back to the start, in zsh, bash and the agents' prompts. Record what each key does today first. The app's own chords do not change; add the keys to the keyboard map and the unit tests <!-- longclaw:item=ck_9a3e46b1 -->
 - [x] 11 Clickable file paths: ⌘-click on a path such as src/App.tsx:42 or an absolute path opens the file, at its line where the editor allows. Relative paths resolve from the shell's current folder, and only a file that exists becomes a link. Clicking never runs a file: open it in an editor or reveal it in Finder. Decide how the editor is chosen <!-- longclaw:item=ck_86b184f1 -->
 - [x] 12 Typing speed: measure key-to-screen delay before changing anything, idle and under heavy output, with perf:terminal extended if it does not cover it. Keys are sent one at a time, each waiting for the last, and output crosses to the window as arrays of numbers. Batch input or send raw bytes only if the numbers call for it, keep the order of input, and quote before and after <!-- longclaw:item=ck_005e8b0a -->
-- [ ] 13 Verify together: npm run verify, matrix, a11y:audit, probe:terminal and perf:terminal, with the numbers quoted. By hand in a built app: an agent session, vim, a split, a restart with terminals open, both appearances and app zoom <!-- longclaw:item=ck_1785aaf7 -->
+- [x] 13 Verify together: npm run verify, matrix, a11y:audit, probe:terminal and perf:terminal, with the numbers quoted. By hand in a built app: an agent session, vim, a split, a restart with terminals open, both appearances and app zoom <!-- longclaw:item=ck_1785aaf7 -->
 - [ ] 14.1 #228 Optional: the ESC[?1047l write is redundant in the app, since the host's snapshot already starts with ESC[?1049l; give the matrix's test card that prologue and drop the write, or correct its comment (TerminalView.tsx:224) <!-- longclaw:item=ck_a69229bd -->
-- [ ] 14.2 #228 Consider: xterm halves the contrast floor for faint text (SGR 2), so faint bright black is about 1.55:1 and faint red 1.93:1; judge it in step 13's agent session (TerminalView.tsx:176) <!-- longclaw:item=ck_45a25a57 -->
+- [x] 14.2 #228 Consider: xterm halves the contrast floor for faint text (SGR 2), so faint bright black is about 1.55:1 and faint red 1.93:1; judge it in step 13's agent session (TerminalView.tsx:176) <!-- longclaw:item=ck_45a25a57 -->
 - [ ] 14.3 #235 Optional: one more TicketPanel test reads the checklist order before the second read is drawn, "drops a second press made while the first write is still out"; wait for the order instead (TicketPanel.test.tsx:711) <!-- longclaw:item=ck_bbeb6686 -->
 - [ ] 14.4 #237 Optional: a file link still drops out beside a spinner whose text looks like a path, such as (1.2s) or [3/40], and a ⌘-click then does nothing; keep answers per path, not per set of paths on the row (terminalPaths.ts:329 and :308) <!-- longclaw:item=ck_197006ad -->
 
@@ -902,4 +902,58 @@ The options for 14.2:
 Recommendation: leave it, unless an agent session shows faint grey you need to read. If it does, raise the floor to 5 rather than change bright black: it does more for faint grey, and the palette stays as chosen. Look at red and at the agent's own muted colours again after it.
 
 14.2 stays unchecked.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4c2f1bb6
+kind: update
+occurred_at: 2026-12-25T18:13:47.210Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1785aaf7.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Step 13's by-hand half is done: the owner tried the built app and reported that all six groups look good (agent session, keys, settings, links and copying, windows, appearance). The automated half is in the comment of #239.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3e8c98d0
+kind: update
+occurred_at: 2026-12-25T18:13:47.234Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_45a25a57.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+14.2: left as it is. The owner's by-hand check covered faint text in an agent session and found nothing wrong, so the contrast floor and the palette do not change.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c07b1b8b
+kind: update
+occurred_at: 2026-12-25T18:13:47.262Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: in_progress
+    to: done
+-->
+### Claude Code updated this ticket
+
+Closed at the owner's request. 14.1, 14.3 and 14.4 are optional review follow-ups and stay unticked: they were not done.
 <!-- /longclaw:event -->
