@@ -914,8 +914,9 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
     Where a volume is mounted is told by the folder it is in, not by spelling:
     beside a network volume, a name with letters past ASCII is a link only when
     it is spelled as it is on disk.
-  - A lookup is given one second, and one runs at a time. A disk that hangs costs
-    the pane its file links and nothing else: web links never wait for it.
+  - A lookup is given one second, and one runs at a time in the whole app. While
+    a disk hangs, no pane finds file links, and a click on one already shown says
+    the file could not be found. Web links and the rest of the app carry on.
   - A click opens the file only if the row still says the same.
   - The page learns only whether each path is there, and needs an open terminal to
     ask. A page with a terminal could type `ls` into it, so this adds nothing.

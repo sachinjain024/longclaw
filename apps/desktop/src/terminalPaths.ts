@@ -13,10 +13,11 @@
  *
  * xterm also asks again when the line under the pointer is redrawn. So one look
  * at the disk is asked for at a time, once the line has been the same for
- * 50 ms, and what was found is kept for two seconds.
+ * 50 ms. What was found is good for two seconds. After that it still shows
+ * while the disk is asked again, so a link does not come and go.
  */
 
-import type { IBuffer, IBufferRange, ILinkProvider } from "@xterm/xterm";
+import type { IBuffer, IBufferRange, ILink, ILinkProvider } from "@xterm/xterm";
 import { linkActivator } from "./terminal";
 
 /** A place in a file, from 1. */
@@ -227,6 +228,14 @@ function rangeOf(
   };
 }
 
+/** The part of a range on row `y`. */
+function onlyRow(range: IBufferRange, y: number, width: number): IBufferRange {
+  return {
+    start: range.start.y < y ? { x: 1, y } : range.start,
+    end: range.end.y > y ? { x: width, y } : range.end,
+  };
+}
+
 /** The runs of cells that some reading covers, each once. */
 function spans(readings: PathReading[]): { start: number; end: number }[] {
   const merged: { start: number; end: number }[] = [];
@@ -242,7 +251,7 @@ function spans(readings: PathReading[]): { start: number; end: number }[] {
 
 /** How long a line stays the same before the disk is asked. */
 export const SETTLE_MS = 50;
-/** How long an answer is used again, for a line redrawn under the pointer. */
+/** How long an answer is used before the disk is asked again. */
 export const FRESH_MS = 2_000;
 
 /** The part of xterm this reads and has drawn again. */
@@ -261,8 +270,8 @@ export function filePathLinks(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running: Promise<void> = Promise.resolve();
   let known: { key: string; at: number; found: Set<string> } | undefined;
-  /** What the stand-in under the pointer waits for. */
-  let waiting: string | undefined;
+  /** The question that the link or stand-in under the pointer came from. */
+  let hovered: string | undefined;
 
   const isKnown = (key: string) =>
     known?.key === key && Date.now() - known.at < FRESH_MS;
@@ -296,8 +305,11 @@ export function filePathLinks(
         if (asking !== key) return;
         asking = undefined;
         const found = new Set(paths.filter((_, index) => exists[index]));
+        const before = known?.key === key ? known.found : new Set<string>();
         known = { key, at: Date.now(), found };
-        if (found.size > 0 && waiting === key) screen.redraw();
+        const changed =
+          found.size !== before.size || [...found].some((p) => !before.has(p));
+        if (changed && hovered === key) screen.redraw();
       });
     }, SETTLE_MS);
   };
@@ -305,79 +317,84 @@ export function filePathLinks(
   return {
     provideLinks(y, callback) {
       const { line, readings, paths, key } = read(y);
-      waiting = undefined;
+      hovered = undefined;
       if (paths.length === 0) {
         asking = undefined;
         return callback(undefined);
       }
+      const leave = () => {
+        hovered = undefined;
+      };
 
-      if (!known || !isKnown(key)) {
+      const found = known?.key === key ? known.found : new Set<string>();
+      const chosen: PathReading[] = [];
+      const isFree = ({ start, end }: PathReading) =>
+        chosen.every((l) => end <= l.start || start >= l.end);
+      for (const reading of readings) {
+        if (found.has(reading.path) && isFree(reading)) chosen.push(reading);
+      }
+      const links: ILink[] = chosen.map(({ start, end, path, position }) => {
+        const text = line.text.slice(start, end);
+        // xterm keeps a line's links while the pointer is on its row, so the
+        // row may be written over by now, and what a link opens has to be what
+        // the row says when it is clicked.
+        const isThere = () => {
+          const now = read(y);
+          return (
+            now.line.text.slice(start, end) === text &&
+            now.readings.some(
+              (reading) =>
+                reading.start === start &&
+                reading.end === end &&
+                reading.path === path,
+            )
+          );
+        };
+        return {
+          range: rangeOf(line, start, end),
+          text,
+          activate: linkActivator(() => {
+            if (isThere()) files.open(path, position);
+          }),
+          hover: () => {
+            hovered = key;
+            if (!isThere()) screen.redraw();
+          },
+          leave,
+        };
+      });
+
+      if (!isKnown(key)) {
         ask(key, paths);
-        return callback(
-          spans(readings).map(({ start, end }) => ({
-            range: rangeOf(line, start, end),
+        const width = screen.buffer().getLine(y - 1)?.length ?? 1;
+        for (const { start, end } of spans(readings.filter(isFree))) {
+          links.push({
+            // One row of it: xterm asks again only about a link that is
+            // wholly in view.
+            range: onlyRow(rangeOf(line, start, end), y, width),
             text: line.text.slice(start, end),
             decorations: { underline: false, pointerCursor: false },
             activate: () => {},
             hover: () => {
-              waiting = key;
-              // xterm keeps a line's links while the pointer is on its row, so
-              // the row may be written over by now, or the answer in.
-              if (read(y).line.text !== line.text) screen.redraw();
-              else if (!isKnown(key)) ask(key, paths);
-              else if (known?.found.size) screen.redraw();
-            },
-            leave: () => {
-              waiting = undefined;
-            },
-          })),
-        );
-      }
-
-      const { found } = known;
-      const links: PathReading[] = [];
-      for (const reading of readings) {
-        if (
-          found.has(reading.path) &&
-          links.every((l) => reading.end <= l.start || reading.start >= l.end)
-        )
-          links.push(reading);
-      }
-      if (links.length === 0) return callback(undefined);
-      callback(
-        links.map((link) => {
-          const { start, end, path, position } = link;
-          const text = line.text.slice(start, end);
-          // Kept by xterm in the same way, and what it opens has to be what
-          // the row says when it is clicked.
-          const isThere = () => {
-            const now = read(y);
-            return (
-              now.line.text.slice(start, end) === text &&
-              now.readings.some(
-                (reading) =>
-                  reading.start === start &&
-                  reading.end === end &&
-                  reading.path === path,
+              hovered = key;
+              // Kept in the same way, and an answer may be in by now.
+              const answered = known?.key === key && known.found !== found;
+              if (
+                read(y).line.text !== line.text ||
+                (answered && known?.found.size)
               )
-            );
-          };
-          return {
-            range: rangeOf(line, start, end),
-            text,
-            activate: linkActivator(() => {
-              if (isThere()) files.open(path, position);
-            }),
-            hover: () => {
-              if (!isThere()) screen.redraw();
+                screen.redraw();
+              else if (!isKnown(key)) ask(key, paths);
             },
-          };
-        }),
-      );
+            leave,
+          });
+        }
+      }
+      callback(links.length > 0 ? links : undefined);
     },
     dispose() {
       asking = undefined;
-      waiting = undefined;
+      hovered = undefined;
       clearTimeout(timer);
     },
   };

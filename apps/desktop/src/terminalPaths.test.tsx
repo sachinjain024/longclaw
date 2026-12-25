@@ -270,9 +270,57 @@ describe("a pane's file links", () => {
     expect(where(ask())).toEqual([["src/a.ts", 1, 1, 8, 1]]);
     expect(find).toHaveBeenCalledTimes(1);
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + FRESH_MS + 1);
-    await hover();
+    ask();
+    await settled();
     expect(find).toHaveBeenCalledTimes(2);
     vi.restoreAllMocks();
+  });
+
+  it("keeps a link while the disk is asked again, and drops it if it went", async () => {
+    const { hover, find, ask, open, redraw } = await pane("src/a.ts src/b.ts", [
+      "src/a.ts",
+    ]);
+    await hover();
+    redraw.mockClear();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + FRESH_MS + 1);
+    const [link, standIn] = ask()!;
+    expect([link.text, standIn.text]).toEqual(["src/a.ts", "src/b.ts"]);
+    expect(standIn.decorations?.underline).toBe(false);
+    enter(link);
+    click(link);
+    expect(open).toHaveBeenCalledTimes(1);
+    await settled();
+    // The same answer changes nothing on screen.
+    expect(redraw).not.toHaveBeenCalled();
+
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + FRESH_MS + 1);
+    find.mockResolvedValue([false, false]);
+    enter(ask()![0]);
+    await settled();
+    expect(redraw).toHaveBeenCalledTimes(1);
+    expect(ask()).toBeUndefined();
+    vi.restoreAllMocks();
+  });
+
+  it("does not draw again and again for text that is not a file", async () => {
+    const { ask, hover, redraw } = await pane("src/a.ts src/b.ts", [
+      "src/a.ts",
+    ]);
+    await hover();
+    redraw.mockClear();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + FRESH_MS + 1);
+    enter(ask()![1]);
+    await settled();
+    expect(redraw).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
+  it("stands in for the row the pointer is on alone", async () => {
+    const { ask } = await pane("xxx src/a.ts:42 y", [], 8);
+    expect([1, 2].map((row) => where(ask(row)))).toEqual([
+      [["src/a.ts:42", 5, 1, 8, 1]],
+      [["src/a.ts:42", 1, 2, 7, 2]],
+    ]);
   });
 
   it("asks about a line that is redrawn faster than it settles", async () => {
@@ -311,9 +359,8 @@ describe("a pane's file links", () => {
     expect(redraw).toHaveBeenCalledTimes(1);
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + FRESH_MS + 1);
     enter(standIn);
-    expect(redraw).toHaveBeenCalledTimes(1);
-    await settled();
     expect(redraw).toHaveBeenCalledTimes(2);
+    expect(where(ask())).toEqual([["src/a.ts", 1, 1, 8, 1]]);
     vi.restoreAllMocks();
   });
 

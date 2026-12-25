@@ -6,8 +6,9 @@
 //! launchd jobs and an update's handover between them (`launchd.rs`, 7.1),
 //! whether ⌥ is Alt under the keyboard layout in force (`option_key.rs`),
 //! dropped files and pasted images (`files.rs`), what a program copies
-//! (`clipboard.rs`), file paths ⌘-clicked in a pane (`file_links.rs`), and the rule a link must pass to be opened. The webview
-//! never opens a socket (spec § Modules, the host client).
+//! (`clipboard.rs`), file paths ⌘-clicked in a pane (`file_links.rs`), and the
+//! rule a link must pass to be opened. The webview never opens a socket (spec §
+//! Modules, the host client).
 
 pub mod client;
 pub mod clipboard;

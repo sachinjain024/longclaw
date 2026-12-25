@@ -1168,6 +1168,32 @@ async function checkFileLinks() {
     if (!(await isLink())) missed += 1;
   }
   if (missed) fail(`a web link was gone in ${missed} of 40 redraws`);
+
+  // A link beside a spinner stays while its answer, good for 2 s, is renewed.
+  await lookUp(200);
+  await move(5, 2);
+  await say(`$ ${PATH} 0`);
+  await move(8);
+  await page.waitForTimeout(500);
+  let gone = 0;
+  const until = Date.now() + 2_800;
+  for (let i = 0; Date.now() < until; i += 1) {
+    await say(`$ ${PATH} ${i}`);
+    if (!(await isLink())) gone += 1;
+  }
+  if (gone) fail(`a link beside a spinner was gone in ${gone} redraws`);
+
+  // A path that goes on past the bottom of the view, on its first row.
+  await move(5, 2);
+  await say(
+    `${"\r\n".repeat(size.rows)}${"x".repeat(size.cols - 6)} src/App.tsx`,
+  );
+  await page.mouse.wheel(0, -screen.height / size.rows);
+  await page.waitForTimeout(300);
+  await lookUp(100);
+  await move(size.cols - 3, size.rows - 1);
+  await page.waitForTimeout(500);
+  if (!(await isLink())) fail("a path cut off by the view is not a link");
   await page.close();
   console.log("terminal: checked file paths under a real mouse");
 }
