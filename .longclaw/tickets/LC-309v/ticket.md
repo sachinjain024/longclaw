@@ -483,3 +483,17 @@ A file dropped on the board or the sidebar used to replace the app with that fil
 
 LC-311d files a fault found during step 7: Settings is wider than its window at 200% zoom.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_87d5bc1d
+kind: comment
+occurred_at: 2026-12-25T05:05:30.258Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Review of #233: an image copied with its own web address now pastes as an image. The address gives way only when it matches the clipboard's URL, or the lone image in its HTML; any other text still wins. A drop or copy with a file whose name cannot be read adds none of them and says so, rather than leaving one out. If the webview's drops cannot be followed, that is logged and the message says to copy the file in Finder and paste it.
+<!-- /longclaw:event -->

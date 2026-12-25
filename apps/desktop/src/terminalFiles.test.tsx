@@ -190,6 +190,29 @@ it("pastes an image as its file's path, and text as text", async () => {
   expect(sent.slice(1)).toEqual(["a\tb", "ls\r"]);
 });
 
+it("asks which it is when an image came with an address, and pastes the address if it is text", async () => {
+  const address = "https://example.com/a.png";
+  const { sent, textarea } = await openPane();
+  const both = { clipboardData: carrying([...FILES, "text/plain"], address) };
+  invoke.mockResolvedValueOnce("/cache/pasted-1.png ");
+  fireEvent.paste(textarea, both);
+  await settle();
+  expect(sent).toEqual(["/cache/pasted-1.png "]);
+  invoke.mockResolvedValueOnce(null);
+  fireEvent.paste(textarea, both);
+  await settle();
+  expect(sent.slice(1)).toEqual([address]);
+  // A link alone, and text with a link in it, are xterm's.
+  for (const [types, text] of [
+    [["text/plain"], address],
+    [[...FILES, "text/plain"], `see ${address}`],
+  ] as [string[], string][]) {
+    fireEvent.paste(textarea, { clipboardData: carrying(types, text) });
+  }
+  expect(sent.slice(2)).toEqual([address, `see ${address}`]);
+  expect(invoke).toHaveBeenCalledTimes(2);
+});
+
 it("pastes the same from the menu as ⌘V does", async () => {
   const actions = { paste: vi.fn(), pasteFiles: vi.fn() };
   const paste = paneMenuItems(actions as unknown as PaneActions).find(
@@ -208,7 +231,13 @@ it("pastes the same from the menu as ⌘V does", async () => {
   // WebKit reads "" for an image, and for files copied in Finder.
   await press("");
   expect(actions.paste).toHaveBeenCalledTimes(1);
-  expect(actions.pasteFiles).toHaveBeenCalledTimes(1);
+  // Its text may be a copied image's address, which only Rust can tell.
+  await press("https://example.com/a.png");
+  expect(actions.paste).toHaveBeenCalledTimes(1);
+  expect(actions.pasteFiles.mock.calls).toEqual([
+    [""],
+    ["https://example.com/a.png"],
+  ]);
 });
 
 it("refuses files and links dropped where nothing takes them", () => {

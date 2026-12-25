@@ -6,15 +6,15 @@
  * keeps what WebKit does there, which is to put the text in it.
  */
 
-/** Whether a drag is of files from outside the app. */
-export function carriesFiles(event: DragEvent): boolean {
-  return event.dataTransfer?.types.includes("Files") ?? false;
+/** Whether a drag or a clipboard holds files. */
+export function carriesFiles(data: DataTransfer | null): boolean {
+  return Array.from(data?.types ?? []).includes("Files");
 }
 
 function refuse(event: DragEvent) {
   if (event.defaultPrevented) return;
   const link = event.dataTransfer?.types.includes("text/uri-list");
-  if (!carriesFiles(event) && !link) return;
+  if (!carriesFiles(event.dataTransfer) && !link) return;
   if (event.target instanceof Element && event.target.matches(":read-write")) {
     return;
   }

@@ -3,6 +3,7 @@ import { copyToClipboard } from "./clipboard";
 import { MenuList, type MenuItem } from "./MenuList";
 import { useMutationStore } from "./mutations";
 import { usePointPlacement, type Point } from "./popover";
+import { mayBeImage } from "./terminalFiles";
 import type { SplitDirection } from "./terminalLayout";
 
 /** What a pane's menu does, given the pane's own terminal. */
@@ -11,8 +12,11 @@ export interface PaneActions {
   selection: () => string;
   /** Types the text into the shell as a paste (bracketed where asked). */
   paste: (text: string) => void;
-  /** _Paste_ with no text on the clipboard: copied files, or an image. */
-  pasteFiles: () => void;
+  /**
+   * _Paste_ when the clipboard's text `mayBeImage`: copied files, an image,
+   * or else the text.
+   */
+  pasteFiles: (text: string) => void;
   selectAll: () => void;
   clear: () => void;
   /** _Close Pane_: ⌘W's close, asking first when anything runs (3.6). */
@@ -86,8 +90,8 @@ export function paneMenuItems(actions: PaneActions): MenuItem[] {
       run: () => {
         navigator.clipboard.readText().then(
           (text) => {
-            if (text) actions.paste(text);
-            else actions.pasteFiles();
+            if (mayBeImage(text)) actions.pasteFiles(text);
+            else actions.paste(text);
           },
           () => raise({ message: "Could not paste", tone: "danger" }),
         );

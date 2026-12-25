@@ -174,7 +174,7 @@ export function TerminalView(props: {
   const paneActions: PaneActions = {
     selection: () => terminal.current?.getSelection() ?? "",
     paste: (text) => terminal.current?.paste(text),
-    pasteFiles: () => void pasteFiles(files),
+    pasteFiles: (text) => void pasteFiles(files, text),
     selectAll: () => terminal.current?.selectAll(),
     clear: () => session.clear(),
     close: props.onClose,

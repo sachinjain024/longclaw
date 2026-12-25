@@ -1207,14 +1207,19 @@ pub fn run() {
             window_launch::build_main(app, &app_data_dir)?;
             #[cfg(target_os = "macos")]
             for window in app.webview_windows().into_values() {
-                let dropped = dropped.clone();
-                // SAFETY: `inner` is the window's `WKWebView`, and Tauri runs
-                // this on the main thread.
-                let _ = window.with_webview(move |webview| unsafe {
-                    platform::pasteboard::follow_drops(webview.inner(), move |paths| {
-                        dropped.hold(paths);
+                let (noted, heard) = (dropped.clone(), dropped.clone());
+                let asked = window.with_webview(move |webview| {
+                    // SAFETY: `inner` is the window's `WKWebView`, and Tauri
+                    // runs this on the main thread.
+                    heard.follow(unsafe {
+                        platform::pasteboard::follow_drops(webview.inner(), move |paths| {
+                            noted.hold(paths);
+                        })
                     });
                 });
+                if asked.is_err() {
+                    dropped.follow(false);
+                }
             }
             Ok(())
         })

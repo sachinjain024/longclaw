@@ -8,11 +8,17 @@ pub const MAX_PATHS: usize = 100;
 /// is about 60 MB.
 pub const MAX_IMAGE_SOURCE_BYTES: usize = 200_000_000;
 
-/// The clipboard, as a paste that carries no text sees it (LC-309v 8).
+/// A file whose path macOS would not give, such as a name that is not UTF-8.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UnreadablePath;
+
+/// The files of a drop or a copy, one past [`MAX_PATHS`] at most.
+pub type FilePaths = Result<Vec<PathBuf>, UnreadablePath>;
+
+/// The clipboard, as a paste that carries no text of its own sees it (LC-309v 8).
 #[derive(Debug, PartialEq)]
 pub enum Clipboard {
-    /// Copied files, by path, one past [`MAX_PATHS`] at most.
-    Files(Vec<PathBuf>),
+    Files(FilePaths),
     Image(ClipboardImage),
     /// An image past [`MAX_IMAGE_SOURCE_BYTES`].
     TooLarge,

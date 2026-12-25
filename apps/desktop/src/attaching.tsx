@@ -24,6 +24,7 @@ import {
   type RefObject,
 } from "react";
 import { describeSize } from "./AttachmentView";
+import { carriesFiles } from "./dropGuard";
 import { normalizeError } from "./errors";
 import { attachmentKind } from "./markdown";
 import type { AppError, Attachment, ChosenFile } from "./types";
@@ -346,13 +347,9 @@ export function useAttaching(
     attachFiles(files.map(fromFile));
   }
 
-  function carriesFiles(event: DragEvent) {
-    return Array.from(event.dataTransfer?.types ?? []).includes("Files");
-  }
-
   const dropHandlers = {
     onDragOver(event: DragEvent) {
-      if (!carriesFiles(event)) return;
+      if (!carriesFiles(event.dataTransfer)) return;
       // Accepting the drag is what makes the drop arrive; the copy effect is
       // what it does — the file stays where it came from.
       event.preventDefault();
@@ -365,7 +362,7 @@ export function useAttaching(
       setDropActive(false);
     },
     onDrop(event: DragEvent) {
-      if (!carriesFiles(event)) return;
+      if (!carriesFiles(event.dataTransfer)) return;
       event.preventDefault();
       setDropActive(false);
       attachFiles(Array.from(event.dataTransfer.files).map(fromFile));

@@ -18,6 +18,7 @@ use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -26,7 +27,7 @@ use tauri::{AppHandle, State};
 use uuid::Uuid;
 
 use crate::core::{AppError, AppResult, ErrorCode};
-use crate::platform::{pasteboard, Clipboard, MAX_PATHS};
+use crate::platform::{pasteboard, Clipboard, FilePaths, MAX_PATHS};
 use crate::run_off_thread;
 
 /// How long a drop waits for its pane. The page asks as it hears of the drop.
@@ -42,17 +43,47 @@ const IMAGE_PREFIX: &str = "pasted-";
 
 /// The files of the last drop on the window, until a pane takes them.
 #[derive(Default)]
-pub struct DroppedFiles(Mutex<Option<(Instant, Vec<PathBuf>)>>);
+pub struct DroppedFiles {
+    last: Mutex<Option<(Instant, FilePaths)>>,
+    /// Whether the window's drops are heard of at all.
+    followed: AtomicBool,
+}
 
 impl DroppedFiles {
     /// Every drop replaces the last, so one that is not of files clears it.
-    pub fn hold(&self, paths: Vec<PathBuf>) {
-        *self.0.lock() = (!paths.is_empty()).then(|| (Instant::now(), paths));
+    pub fn hold(&self, paths: FilePaths) {
+        *self.last.lock() = (paths != Ok(Vec::new())).then(|| (Instant::now(), paths));
     }
 
-    fn take(&self, now: Instant) -> Option<Vec<PathBuf>> {
-        let (dropped, paths) = self.0.lock().take()?;
-        (now.saturating_duration_since(dropped) < DROP_LIFE).then_some(paths)
+    /// Whether the window's drops could be followed. If not, a pane says what
+    /// to do instead, and the log says why.
+    pub fn follow(&self, followed: bool) {
+        self.followed.store(followed, Ordering::Relaxed);
+        if !followed {
+            eprintln!("longclaw: the webview's file drops could not be followed");
+        }
+    }
+
+    fn take(&self, now: Instant) -> AppResult<Vec<PathBuf>> {
+        if !self.followed.load(Ordering::Relaxed) {
+            return Err(AppError::new(
+                ErrorCode::Internal,
+                "LongClaw could not tell where that file is. Copy it in Finder, then paste it here.",
+                true,
+            ));
+        }
+        let last = self.last.lock().take();
+        match last {
+            Some((dropped, paths)) if now.saturating_duration_since(dropped) < DROP_LIFE => {
+                readable(paths)
+            }
+            // A picture dragged out of Photos or a web page, say.
+            _ => Err(AppError::new(
+                ErrorCode::NotFound,
+                "What you dropped is not a file on this Mac yet. Save it, then drop the file.",
+                true,
+            )),
+        }
     }
 }
 
@@ -60,18 +91,21 @@ impl DroppedFiles {
 /// shell. Once per drop.
 #[tauri::command]
 pub fn terminal_dropped_files(dropped: State<'_, Arc<DroppedFiles>>) -> AppResult<String> {
-    let paths = dropped.take(Instant::now()).ok_or_else(|| {
-        // A picture dragged out of Photos or a web page, say.
-        AppError::new(
-            ErrorCode::NotFound,
-            "What you dropped is not a file on this Mac yet. Save it, then drop the file.",
-            true,
-        )
-    })?;
-    shell_words(&paths)
+    shell_words(&dropped.take(Instant::now())?)
 }
 
-/// What a paste without text puts in a shell: the paths of copied files, or
+/// All the files or none, so that nobody has to notice one is missing.
+fn readable(paths: FilePaths) -> AppResult<Vec<PathBuf>> {
+    paths.map_err(|_| {
+        AppError::new(
+            ErrorCode::Io,
+            "The name of one of those files could not be read, so nothing was added. Rename the file, then try again.",
+            true,
+        )
+    })
+}
+
+/// What a paste without text of its own puts in a shell: the paths of copied files, or
 /// the path of the clipboard's image, saved as a file. `None` when there is
 /// neither.
 #[tauri::command]
@@ -94,7 +128,7 @@ pub async fn terminal_pasted_files(
 fn pasted(clipboard: Clipboard, images: &PastedImages) -> AppResult<Option<String>> {
     match clipboard {
         Clipboard::Nothing => Ok(None),
-        Clipboard::Files(paths) => shell_words(&paths).map(Some),
+        Clipboard::Files(paths) => shell_words(&readable(paths)?).map(Some),
         Clipboard::TooLarge => Err(too_large()),
         Clipboard::Image(image) => {
             let png = pasteboard::png(image).ok_or_else(unread)?;
@@ -228,7 +262,7 @@ impl PastedImages {
                 Some((metadata.modified().ok()?, metadata.len(), entry.path()))
             })
             .collect();
-        images.sort_by(|a, b| b.0.cmp(&a.0));
+        images.sort_by_key(|image| std::cmp::Reverse(image.0));
         let mut kept = 0;
         for (saved, bytes, path) in images {
             kept += bytes;
@@ -248,7 +282,7 @@ mod tests {
     use longclaw_terminal_host::protocol::Size;
     use longclaw_terminal_host::pty::{spawn, Spawn};
 
-    use crate::platform::ClipboardImage;
+    use crate::platform::{ClipboardImage, UnreadablePath};
 
     /// Names that would do something, or be read as something else, if a
     /// shell took them as they are.
@@ -418,16 +452,22 @@ mod tests {
     fn a_drop_is_taken_once_and_only_while_it_is_fresh() {
         let dropped = DroppedFiles::default();
         let paths = vec![PathBuf::from("/a")];
-        assert_eq!(dropped.take(Instant::now()), None);
-        dropped.hold(paths.clone());
-        assert_eq!(dropped.take(Instant::now()), Some(paths.clone()));
-        assert_eq!(dropped.take(Instant::now()), None);
-        dropped.hold(paths.clone());
-        assert_eq!(dropped.take(Instant::now() + DROP_LIFE), None);
+        let refused = |now| dropped.take(now).unwrap_err().code;
+        // Not followed is not the same as not a file.
+        assert_eq!(refused(Instant::now()), ErrorCode::Internal);
+        dropped.follow(true);
+        assert_eq!(refused(Instant::now()), ErrorCode::NotFound);
+        dropped.hold(Ok(paths.clone()));
+        assert_eq!(dropped.take(Instant::now()).unwrap(), paths);
+        assert_eq!(refused(Instant::now()), ErrorCode::NotFound);
+        dropped.hold(Ok(paths.clone()));
+        assert_eq!(refused(Instant::now() + DROP_LIFE), ErrorCode::NotFound);
+        dropped.hold(Err(UnreadablePath));
+        assert_eq!(refused(Instant::now()), ErrorCode::Io);
         // A ticket's drop after a file's leaves nothing to take.
-        dropped.hold(paths);
-        dropped.hold(Vec::new());
-        assert_eq!(dropped.take(Instant::now()), None);
+        dropped.hold(Ok(paths));
+        dropped.hold(Ok(Vec::new()));
+        assert_eq!(refused(Instant::now()), ErrorCode::NotFound);
     }
 
     #[test]
@@ -448,7 +488,7 @@ mod tests {
 
         assert_eq!(pasted(Clipboard::Nothing, &images).unwrap(), None);
         assert_eq!(
-            pasted(Clipboard::Files(vec!["/a b".into()]), &images).unwrap(),
+            pasted(Clipboard::Files(Ok(vec!["/a b".into()])), &images).unwrap(),
             Some("/a\\ b ".into())
         );
         assert_eq!(

@@ -6,9 +6,10 @@
  * the shell (`terminal/files.rs`). They go in as a paste: at the cursor, and
  * without Return.
  *
- * A paste that carries any text is xterm's, as it always was. A spreadsheet
+ * A paste with text of its own is xterm's, as it always was. A spreadsheet
  * copies its cells as text and as a picture of them, and the text is what a
- * terminal is for.
+ * terminal is for. The one text that gives way is an image's own web address,
+ * which some apps copy with it. Rust says whether that is what it is.
  */
 
 import { readDroppedFiles, readPastedFiles } from "./api";
@@ -25,13 +26,20 @@ export interface FilePane {
   focus(): void;
 }
 
+/** Whether text on the clipboard may be no more than an image's address. */
+export function mayBeImage(text: string): boolean {
+  return text === "" || /^https?:\/\/\S+$/i.test(text.trim());
+}
+
+/** `otherwise` goes in when there is nothing to read. */
 async function insert(
   read: () => Promise<string | null>,
   pane: FilePane,
+  otherwise = "",
 ): Promise<void> {
   if (!pane.takes()) return;
   try {
-    const text = await read();
+    const text = (await read()) || otherwise;
     if (text && pane.takes()) pane.insert(text);
   } catch (error) {
     useMutationStore
@@ -40,9 +48,12 @@ async function insert(
   }
 }
 
-/** The menu's _Paste_ and ⌘V, once the clipboard is known to hold no text. */
-export function pasteFiles(pane: FilePane): Promise<void> {
-  return insert(readPastedFiles, pane);
+/**
+ * The menu's _Paste_ and ⌘V, for a clipboard whose `text` `mayBeImage`. The
+ * text goes in after all when the clipboard holds no image of that address.
+ */
+export function pasteFiles(pane: FilePane, text: string): Promise<void> {
+  return insert(readPastedFiles, pane, text);
 }
 
 /**
@@ -53,14 +64,14 @@ export function takeFiles(area: HTMLElement, pane: FilePane): () => void {
   // ⌘F's field floats over the pane, and is a field like any other.
   const inField = (event: Event) => event.target instanceof HTMLInputElement;
   const over = (event: DragEvent) => {
-    if (!carriesFiles(event) || inField(event)) return;
+    if (!carriesFiles(event.dataTransfer) || inField(event)) return;
     event.preventDefault();
     if (event.dataTransfer) {
       event.dataTransfer.dropEffect = pane.takes() ? "copy" : "none";
     }
   };
   const drop = (event: DragEvent) => {
-    if (!carriesFiles(event) || inField(event)) return;
+    if (!carriesFiles(event.dataTransfer) || inField(event)) return;
     event.preventDefault();
     if (!pane.takes()) return;
     pane.focus();
@@ -68,15 +79,12 @@ export function takeFiles(area: HTMLElement, pane: FilePane): () => void {
   };
   const paste = (event: ClipboardEvent) => {
     const data = event.clipboardData;
-    if (
-      inField(event) ||
-      !data?.types.includes("Files") ||
-      data.getData("text/plain")
-    )
-      return;
+    if (!data || !carriesFiles(data) || inField(event)) return;
+    const text = data.getData("text/plain");
+    if (!mayBeImage(text)) return;
     event.preventDefault();
     event.stopPropagation();
-    void pasteFiles(pane);
+    void pasteFiles(pane, text);
   };
   area.addEventListener("dragover", over);
   area.addEventListener("drop", drop);
