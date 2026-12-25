@@ -95,7 +95,7 @@ const ipcFor = (pane: Pane): TerminalIpc => ({
         setTimeout(() => {
           pane.onFrame?.(
             JSON.parse(
-              json({ event: "output", data: { bytes } }),
+              json({ event: "output", data: { bytes, at: Date.now() } }),
             ) as TerminalFrame,
           );
           void afterPaint().then((at) => (key.painted = at));
@@ -166,7 +166,10 @@ async function throughput(megabytes: number, frameBytes: number) {
   const chunk = encoder.encode(
     line.repeat(Math.max(1, Math.round(frameBytes / line.length))),
   );
-  const text = json({ event: "output", data: { bytes: [...chunk] } });
+  const text = json({
+    event: "output",
+    data: { bytes: [...chunk], at: Date.now() },
+  });
   const frames = Math.ceil((megabytes * 1_000_000) / chunk.length);
   const pane = panes[0];
   const done = new Promise<number>((resolve) => {
@@ -174,7 +177,10 @@ async function throughput(megabytes: number, frameBytes: number) {
   });
   const started = performance.now();
   for (let index = 0; index < frames; index += 1) deliver(pane.onFrame!, text);
-  deliver(pane.onFrame!, json({ event: "output", data: { bytes: QUERY } }));
+  deliver(
+    pane.onFrame!,
+    json({ event: "output", data: { bytes: QUERY, at: Date.now() } }),
+  );
   const finished = await done;
   pane.answered = undefined;
   const seconds = (finished - started) / 1000;

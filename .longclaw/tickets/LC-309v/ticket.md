@@ -10,7 +10,7 @@ labels:
   - design
 type: bug
 created_at: 2026-12-24T11:48:15.487Z
-updated_at: 2026-12-25T04:35:53.442Z
+updated_at: 2026-12-25T05:55:21.169Z
 ---
 
 A LongClaw terminal is harder to read and type in than it should be with its defaults. Text is 12px at a 1.5 line height, so it is small and rows are far apart; the cursor does not blink; the palette needs a retune; and prompt icons depend on a Nerd Font the font list does not name. Two keys also get in the way of shells and agents: Shift+Enter reaches the program as a plain Return, and ⌥ always types the macOS character, so ⌥B and ⌥F cannot move by word.
@@ -43,7 +43,7 @@ Installing or choosing colour themes is LC-301h.
 - [x] 6 Option as Alt: a setting with Auto, On, Off, Left only and Right only, Auto by default. Auto reads the macOS keyboard layout natively, since WebKit cannot: ⌥ is Alt on a US layout, and types characters on a layout that needs it or one we do not recognise. It follows a layout change, applies to open terminals at once and is kept across restarts. As Alt, ⌥B, ⌥F, ⌥D and ⌥Delete work by word in zsh; ⌥⌘ arrows and ⌥⌘Q stay the app's in every mode. Copy follows the copy guidelines, and the control is reachable by keyboard <!-- longclaw:item=ck_dcb5f946 -->
 - [x] 7 Font settings: choose the terminal's font family and size, with a reset to the default. A change applies to open terminals at once, refits them without losing the screen, and is kept across restarts. A font that is not installed falls back to the default, and prompt icons still draw with any choice. Settle how size combines with app zoom <!-- longclaw:item=ck_9f03e785 -->
 - [x] 8 Dropped files and pasted images: dropping files on a pane inserts their full paths, escaped for the shell, without pressing Return, and never navigates the window. ⌘V with an image on the clipboard gets it to the agent, by a temporary file's path or the agent's own paste key; choose one and record why. Dragging tickets and terminals still works, so run probe:drag. WebKit hides a dropped file's path, so this needs native help <!-- longclaw:item=ck_ac769e1e -->
-- [ ] 9 Clipboard access for programs (OSC 52): a program in the terminal, such as vim, tmux or an SSH session, can copy text to the Mac clipboard. Write only: a request to read the clipboard is never answered. Cap the size, and never replay an old copy when a terminal is reattached. Tests cover the read refusal, the cap and the reattach <!-- longclaw:item=ck_293b34a2 -->
+- [x] 9 Clipboard access for programs (OSC 52): a program in the terminal, such as vim, tmux or an SSH session, can copy text to the Mac clipboard. Write only: a request to read the clipboard is never answered. Cap the size, and never replay an old copy when a terminal is reattached. Tests cover the read refusal, the cap and the reattach <!-- longclaw:item=ck_293b34a2 -->
 - [ ] 10 Line-editing keys: ⌘← and ⌘→ go to the start and end of the line, and ⌘Delete deletes back to the start, in zsh, bash and the agents' prompts. Record what each key does today first. The app's own chords do not change; add the keys to the keyboard map and the unit tests <!-- longclaw:item=ck_9a3e46b1 -->
 - [ ] 11 Clickable file paths: ⌘-click on a path such as src/App.tsx:42 or an absolute path opens the file, at its line where the editor allows. Relative paths resolve from the shell's current folder, and only a file that exists becomes a link. Clicking never runs a file: open it in an editor or reveal it in Finder. Decide how the editor is chosen <!-- longclaw:item=ck_86b184f1 -->
 - [ ] 12 Typing speed: measure key-to-screen delay before changing anything, idle and under heavy output, with perf:terminal extended if it does not cover it. Keys are sent one at a time, each waiting for the last, and output crosses to the window as arrays of numbers. Batch input or send raw bytes only if the numbers call for it, keep the order of input, and quote before and after <!-- longclaw:item=ck_005e8b0a -->
@@ -496,4 +496,35 @@ actor:
 ### Claude Code commented
 
 Review of #233: an image copied with its own web address now pastes as an image. The address gives way only when it matches the clipboard's URL, or the lone image in its HTML; any other text still wins. A drop or copy with a file whose name cannot be read adds none of them and says so, rather than leaving one out. If the webview's drops cannot be followed, that is logged and the message says to copy the file in Finder and paste it.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3e4104fe
+kind: update
+occurred_at: 2026-12-25T05:55:21.169Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_293b34a2.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Built: a program in a terminal copies text to the Mac clipboard with OSC 52, over SSH too. Nothing answers a read, and nothing tells a program it could.
+
+Decided:
+- The pane acts on a copy and nothing else does. The host's model now ignores the sequence, so an app update works with an older host and the reverse.
+- Only a pane on screen copies, whether or not the app is in front, so yanking in vim and pressing ⌘Tab works. A program in a hidden tab, or in a terminal no pane shows, copies nothing: nobody is looking at it.
+- An old copy is never made again. None is taken from a snapshot, nor from output more than 5 seconds old: WebKit pauses a window that is out of sight and draws its output when it is next shown. A program's title could also carry a hidden copy into a snapshot, so the host leaves control characters out of it.
+- Up to 1.4 million base64 characters, about 1 MB of text, in strict base64 and UTF-8. Text with the end-of-paste marker is refused, since pasting it back would run what follows.
+- Selections c, s and none named count, which is what vim and tmux send. p and the rest are not the clipboard. An empty copy, which clears it elsewhere, does nothing.
+- The clipboard is written at most four times a second, always ending with the latest copy.
+- Rust writes it, since WebKit lets the page do so only during a click or a key press. Nothing is said on screen.
+
+Setup, tried here on a private socket and config: tmux 3.7b copies with its defaults; a program inside tmux also needs `set -g set-clipboard on`. The Mac's own vim 9.1 already uses the clipboard on this Mac; over SSH it needs a TextYankPost autocmd that sends OSC 52, or the osc52 package of a newer vim. Neovim 0.10 and later has `vim.g.clipboard = "osc52"`, not run here; its paste side gets no answer.
+
+LC-313c files a fault found on the way: any pasted text with the end-of-paste marker breaks out of a paste.
 <!-- /longclaw:event -->

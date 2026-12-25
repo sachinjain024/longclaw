@@ -841,6 +841,23 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
     and says so.
   - A file or link dropped where nothing takes one is refused, so it never
     replaces the app.
+- **A program copying text** (OSC 52, LC-309v): vim, tmux or a program over SSH
+  can put text on the Mac clipboard, and none can read it.
+  - The pane acts on it, and nothing else does: the host's model ignores the
+    sequence, copy or read. A read gets no answer, and no reply or environment
+    says there is one to be had.
+  - Only a pane on screen copies, whether or not the app is in front. A program
+    in a hidden tab, or one no app is attached to, copies nothing.
+  - An old copy is never made again: none is taken from a snapshot, nor from
+    output more than 5 seconds old, which a window that was out of sight draws
+    when it is next shown. The host also leaves control characters out of the
+    title it puts in a snapshot, since they could spell one.
+  - What counts is UTF-8 text in strict base64, up to 1.4 million characters of
+    it, for the selections `c`, `s` or none named. `p` and the rest are not the
+    clipboard. An empty copy clears nothing, and text holding the end-of-paste
+    marker is refused.
+  - The clipboard is written at most four times a second, with the latest copy.
+  - Nothing is said on screen, for a copy or a refusal.
 - **Scrollback.** 10,000 lines per pane in the app.
 - **The card.** The properties row is removed, along with its height tokens.
   Under the title:

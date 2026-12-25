@@ -1293,6 +1293,7 @@ pub fn run() {
             terminal::option_key::terminal_option_is_alt,
             terminal::files::terminal_dropped_files,
             terminal::files::terminal_pasted_files,
+            terminal::clipboard::terminal_copy,
             report_visible_ui,
             read_preferences,
             write_preferences,

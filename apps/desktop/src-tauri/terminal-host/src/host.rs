@@ -50,7 +50,7 @@ use std::thread;
 use std::time::Duration;
 
 use alacritty_terminal::event::{Event, EventListener};
-use alacritty_terminal::term::{Config, Term};
+use alacritty_terminal::term::{Config, Osc52, Term};
 use alacritty_terminal::vte::ansi::Processor;
 
 use crate::claim::peer_allowed;
@@ -956,6 +956,9 @@ impl Terminal {
             Config {
                 scrolling_history: SCROLLBACK,
                 default_cursor_style: snapshot::DEFAULT_CURSOR,
+                // A program's copy is the pane's to make, on the screen the
+                // person is looking at, and nobody answers a read (LC-309v 9).
+                osc52: Osc52::Disabled,
                 ..Config::default()
             },
             &size,
@@ -1102,7 +1105,13 @@ impl Terminal {
         };
         let mut repaint = snapshot_within(&mut state.term, scrollback, limit);
         if let Some(title) = self.title.lock().unwrap().as_deref() {
-            let title: String = title.chars().take(TITLE_CHARS).collect();
+            // A title may hold C1 controls, which would end it here and start a
+            // sequence of its own: a copy, made again at each reattach.
+            let title: String = title
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(TITLE_CHARS)
+                .collect();
             repaint.extend_from_slice(format!("\x1b]2;{title}\x07").as_bytes());
         }
         let snapshot = Message::Snapshot {

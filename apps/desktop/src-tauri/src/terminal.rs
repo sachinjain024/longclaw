@@ -5,11 +5,11 @@
 //! (`store.rs`), the agents' hooks (`hooks.rs`, 6.2), the host's launchd jobs
 //! and an update's handover between them (`launchd.rs`, 7.1), whether ⌥ is Alt
 //! under the keyboard layout in force (`option_key.rs`), dropped files and
-//! pasted images (`files.rs`), and the rule a link
-//! must pass to be opened. The webview
-//! never opens a socket (spec § Modules, the host client).
+//! pasted images (`files.rs`), what a program copies (`clipboard.rs`), and the
+//! rule a link must pass to be opened. The webview never opens a socket (spec § Modules, the host client).
 
 pub mod client;
+pub mod clipboard;
 pub mod commands;
 pub mod files;
 pub mod hooks;
@@ -47,8 +47,10 @@ pub enum TerminalFrame {
         rows: u16,
         bytes: Vec<u8>,
     },
-    /// What the shell wrote since.
-    Output { bytes: Vec<u8> },
+    /// What the shell wrote since. `at` is when it came from the host, in
+    /// milliseconds since 1970: a window nobody can see draws its output long
+    /// after, and a copy in it must not be made then (LC-309v 9).
+    Output { bytes: Vec<u8>, at: u64 },
     /// _Clear Terminal_ ran: clear the pane as xterm's `clear` does, once the
     /// frames before this one are drawn (LC-291a 3.3).
     Cleared,
@@ -274,6 +276,7 @@ mod json_contract_tests {
             "output",
             TerminalFrame::Output {
                 bytes: vec![b'o', b'k', 0xC3],
+                at: 1_798_156_800_000,
             },
         );
     }

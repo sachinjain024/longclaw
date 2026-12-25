@@ -1,4 +1,5 @@
-//! What a pane may learn of a drop or the clipboard, from AppKit (LC-309v 8).
+//! What a pane may learn of a drop or the clipboard, from AppKit (LC-309v 8),
+//! and the text a program in one may put there (LC-309v 9).
 //!
 //! WebKit shows a page a dropped file's name and bytes, never its path. The
 //! window's own file-drop handler would answer with paths, but it takes every
@@ -19,7 +20,7 @@ use objc2_app_kit::{
     NSPasteboardTypeFileURL, NSPasteboardTypeHTML, NSPasteboardTypePNG, NSPasteboardTypeString,
     NSPasteboardTypeTIFF, NSPasteboardTypeURL,
 };
-use objc2_foundation::{NSData, NSDictionary, NSURL};
+use objc2_foundation::{NSData, NSDictionary, NSString, NSURL};
 use tauri::Url;
 
 use super::{
@@ -204,6 +205,21 @@ fn read(pasteboard: &NSPasteboard) -> Clipboard {
     })
 }
 
+/// Puts text on the clipboard, in place of all it held. On the main thread, as
+/// a read is. False when macOS did not take it.
+pub fn write_text(text: &str) -> bool {
+    write(&NSPasteboard::generalPasteboard(), text)
+}
+
+fn write(pasteboard: &NSPasteboard, text: &str) -> bool {
+    autoreleasepool(|_| {
+        pasteboard.clearContents();
+        // SAFETY: an AppKit constant.
+        let kind = unsafe { NSPasteboardTypeString };
+        pasteboard.setString_forType(&NSString::from_str(text), kind)
+    })
+}
+
 /// The image as a PNG, which every agent reads. Off the main thread: a
 /// screenshot can take a moment to encode. `None` for bytes that are not an
 /// image, or one of too many pixels.
@@ -237,7 +253,7 @@ mod tests {
     use objc2::runtime::NSObject;
     use objc2::{define_class, msg_send, DefinedClass};
     use objc2_app_kit::{NSDeviceRGBColorSpace, NSPasteboardItem, NSPasteboardWriting};
-    use objc2_foundation::{NSArray, NSString};
+    use objc2_foundation::NSArray;
 
     /// The app reads pasteboards on the main thread alone, and read from
     /// several at once they answer for each other.
@@ -349,6 +365,17 @@ mod tests {
         };
         assert!(png(image).unwrap().starts_with(PNG_SIGNATURE));
         assert_eq!(png(ClipboardImage(b"not an image".to_vec())), None);
+    }
+
+    #[test]
+    fn a_programs_copy_replaces_all_the_clipboard_held() {
+        let [_, text, png_kind, _] = kinds();
+        let board = Private::new();
+        board.hold(&[&[(text, &data("before")), (png_kind, &data("picture"))]]);
+        let copied = "two\nlines, 日本 🐾\0end";
+        assert!(write(&board.0, copied));
+        assert_eq!(board.0.stringForType(text).unwrap().to_string(), copied);
+        assert!(board.0.dataForType(png_kind).is_none());
     }
 
     #[test]

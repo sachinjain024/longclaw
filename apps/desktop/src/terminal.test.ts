@@ -151,7 +151,7 @@ describe("a pane's output frames (LC-291a)", () => {
     const output = (text: string) =>
       player.play({
         event: "output",
-        data: { bytes: [...new TextEncoder().encode(text)] },
+        data: { bytes: [...new TextEncoder().encode(text)], at: Date.now() },
       });
     const drawn = () => new Promise<void>((done) => term.write("", done));
     const row = (y: number) =>

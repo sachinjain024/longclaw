@@ -45,6 +45,10 @@ pub mod pasteboard {
         Clipboard::Nothing
     }
 
+    pub fn write_text(_text: &str) -> bool {
+        false
+    }
+
     pub fn png(_image: ClipboardImage) -> Option<Vec<u8>> {
         None
     }

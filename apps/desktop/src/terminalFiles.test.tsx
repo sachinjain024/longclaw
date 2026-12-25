@@ -112,7 +112,10 @@ it("brackets the paths for a program that asked for that", async () => {
   const { sent, pane, play } = await openPane();
   play({
     event: "output",
-    data: { bytes: Array.from(new TextEncoder().encode("\x1b[?2004h")) },
+    data: {
+      bytes: Array.from(new TextEncoder().encode("\x1b[?2004h")),
+      at: Date.now(),
+    },
   });
   await vi.waitFor(async () => {
     sent.length = 0;
