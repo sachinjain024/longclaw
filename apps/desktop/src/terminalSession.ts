@@ -40,7 +40,7 @@ export interface TerminalIpc {
 const tauriIpc: TerminalIpc = {
   invoke: (command, args) => invoke(command, args),
   channel(onFrame) {
-    const channel = new Channel<ArrayBuffer | TerminalFrame>();
+    const channel = new Channel<ArrayBuffer | number[] | TerminalFrame>();
     channel.onmessage = (message) => onFrame(frameFrom(message));
     return channel;
   },

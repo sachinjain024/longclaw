@@ -19,6 +19,9 @@
  * - **Throughput.** Output messages of the host half's size, as bytes, until a
  *   query at the end is answered.
  *
+ * The page is opened twice: with every pane of a relaunch, and with the few
+ * that WebKit keeps on WebGL, to type on.
+ *
  * `?n=&cols=&rows=&rt=&echo=` set the run; the harness passes them.
  */
 
@@ -70,6 +73,8 @@ const panes: Pane[] = Array.from({ length: PANES }, () => ({}));
 const keys: {
   key: string;
   sent: number;
+  /** When its command answered, which is when the next may be sent. */
+  answered?: number;
   parsed?: number;
   painted?: number;
 }[] = [];
@@ -129,7 +134,12 @@ const ipcFor = (pane: Pane): TerminalIpc => ({
           keysBefore: keys.length,
         });
       } else {
-        keys.push({ key: text, sent: performance.now() });
+        const key: (typeof keys)[number] = {
+          key: text,
+          sent: performance.now(),
+        };
+        keys.push(key);
+        setTimeout(() => (key.answered = performance.now()), ROUND_TRIP_MS);
         setTimeout(
           () => pane.onFrame?.(frameFrom(outputMessage(bytes))),
           ECHO_MS,

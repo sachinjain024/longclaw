@@ -137,6 +137,20 @@ describe("a pane's output frames (LC-291a)", () => {
     expect([...frame.data.bytes]).toEqual(frames.output.data.bytes);
     expect(frame.data.at).toBe(frames.output.data.at);
     expect(frameFrom(frames.cleared)).toBe(frames.cleared);
+    // Tauri's postMessage fallback answers bytes as an array of numbers.
+    expect(frameFrom(terminalOutputMessage)).toEqual(frame);
+  });
+
+  it("says so when a frame is none it knows, and goes on", () => {
+    const { target, written } = recorder();
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    const player = framePlayer(target, () => {});
+    const unknown = { event: "resized" } as unknown as TerminalFrame;
+    expect(player.play(unknown)).toBe("open");
+    expect(said).toHaveBeenCalledOnce();
+    player.play(frames.output);
+    expect(written).toHaveLength(1);
+    said.mockRestore();
   });
 
   it("holds output xterm is too far behind for, and gives it in order", () => {

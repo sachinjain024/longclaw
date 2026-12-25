@@ -10,7 +10,12 @@ import {
   rememberOptionAsAlt,
   resetDevicePreferences,
 } from "./devicePreferences";
-import type { TerminalFrame, TerminalSession } from "./terminal";
+import {
+  PARSING_LIMIT,
+  type TerminalFrame,
+  type TerminalSession,
+} from "./terminal";
+import { Terminal } from "@xterm/xterm";
 import { TerminalView } from "./TerminalView";
 
 vi.mock("@xterm/addon-webgl", () => ({
@@ -92,6 +97,48 @@ it("leaves focus alone when it stopped being the active pane while waiting", asy
   await loadFonts();
   expect(document.querySelector(".xterm-helper-textarea")).not.toBeNull();
   expect(shellHasFocus()).toBe(false);
+});
+
+it("gives a pane that let go nothing it held, and one that attaches again a whole snapshot (LC-309v 12)", async () => {
+  const writes: { bytes: number; drawn: () => void }[] = [];
+  const write = vi
+    .spyOn(Terminal.prototype, "write")
+    .mockImplementation((data, drawn) => {
+      if (typeof data !== "string")
+        writes.push({ bytes: data.length, drawn: drawn ?? (() => {}) });
+    });
+  let play: (frame: TerminalFrame) => void = () => {};
+  const held: TerminalSession = {
+    ...session,
+    attach: (onFrame) => {
+      play = onFrame;
+      return () => {};
+    },
+  };
+  const pane = (
+    <TerminalView session={held} name="T" active onOpenLink={() => {}} />
+  );
+  const output = (length: number) =>
+    play({
+      event: "output",
+      data: { bytes: new Uint8Array(length), at: Date.now() },
+    });
+  const first = render(pane);
+  await loadFonts();
+  output(PARSING_LIMIT);
+  output(1);
+  first.unmount();
+  writes[0].drawn();
+  expect(writes.map(({ bytes }) => bytes)).toEqual([PARSING_LIMIT]);
+
+  render(pane);
+  await loadFonts();
+  const bytes = Array.from({ length: PARSING_LIMIT + 1 }, () => 32);
+  play({ event: "snapshot", data: { cols: 80, rows: 24, bytes } });
+  output(2);
+  writes[1].drawn();
+  expect(writes.slice(1).map(({ bytes }) => bytes)).toEqual([bytes.length, 2]);
+  write.mockRestore();
 });
 
 /** Opens a pane whose input is recorded; `press` is one whole key press. */

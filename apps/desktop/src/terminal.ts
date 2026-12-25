@@ -31,11 +31,19 @@ export type TerminalFrame =
  * A `Channel` message as a frame, `into_message` in `terminal.rs` read back
  * (LC-309v 12). Output comes as bytes: `at` in eight, little-endian, then the
  * shell's own. Every other frame comes as itself, in JSON.
+ *
+ * Once an `ipc:` fetch has failed, Tauri sends everything by `postMessage`
+ * until the page reloads, and the same bytes then come as an array of numbers.
  */
-export function frameFrom(message: ArrayBuffer | TerminalFrame): TerminalFrame {
-  if (!(message instanceof ArrayBuffer)) return message;
-  const at = Number(new DataView(message).getBigUint64(0, true));
-  return { event: "output", data: { bytes: new Uint8Array(message, 8), at } };
+export function frameFrom(
+  message: ArrayBuffer | number[] | TerminalFrame,
+): TerminalFrame {
+  const raw = Array.isArray(message)
+    ? Uint8Array.from(message).buffer
+    : message;
+  if (!(raw instanceof ArrayBuffer)) return raw;
+  const at = Number(new DataView(raw).getBigUint64(0, true));
+  return { event: "output", data: { bytes: new Uint8Array(raw, 8), at } };
 }
 
 /** A size in cells, the host's own `Size`. */
@@ -85,6 +93,12 @@ export interface FramePlayer {
    * sequence that acts outside the pane (LC-309v 9).
    */
   live(): boolean;
+  /**
+   * The pane has let go: drops what xterm has not been given. xterm parses
+   * what it has even once disposed, and each write it finishes would bring it
+   * more. A pane that attaches again starts from the host's snapshot.
+   */
+  stop(): void;
 }
 
 /**
@@ -174,11 +188,19 @@ export function framePlayer(
           return "exited";
         case "lost":
           return "lost";
+        default:
+          // Not one this build knows. A throw would stop the channel.
+          console.error(
+            "a terminal frame was not drawn",
+            frame satisfies never,
+          );
+          return "open";
       }
     },
     fit() {
       if (drawing === 0) fit();
     },
+    stop: () => void held.splice(0),
     live: () => times.length > 0 && Date.now() - times[0] < LIVE_MS,
   };
 }

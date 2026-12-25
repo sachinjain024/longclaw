@@ -261,7 +261,11 @@ half's average size are timed through the shown pane.
 Both halves also type beside output (LC-309v 12): the host half while a program
 writes about 1 MB/s to the same terminal and while another terminal writes as
 fast as it can, the webview half with 1 MB/s going to the shown pane and to
-another, and one key behind a 1 MB paste, which must be sent after it. An echo is timed to
+another, and one key behind a 1 MB paste, which must be sent after it. The
+webview half types on a page of 16 panes, not 20: WebKit keeps 16 WebGL
+contexts and drops the oldest, and a pane that lost its own redraws every row
+as it scrolls, even hidden, which holds the whole page up (LC-327h). The run fails if a
+pane on that page lost WebGL, and `--typing-panes=20` shows it. An echo is timed to
 where xterm has parsed it as well as to the frame that draws it, because the
 first does not depend on the frame rate.
 
@@ -277,7 +281,7 @@ each from an existing one:
 | Webview: all 20 panes drawn           | ≤ 2,500 ms    | the large-project load budget                    |
 | Webview: keydown → echo painted       | ≤ 50 ms p95   | the input → paint budget                         |
 | Webview: keydown → echo parsed        | ≤ 33 ms p95   | the same, less one 60 Hz frame                   |
-| Webview: keydown → its command sent   | ≤ 16.7 ms p95 | one frame; over it, batch input                  |
+| Webview: keydown → its command sent   | ≤ 16.7 ms p95 | one frame; the run says if keys queue            |
 
 The host half also reports how long a burst key waited behind the one before
 it, and holds it to no budget: the queue that makes keys wait is the

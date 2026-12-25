@@ -15,9 +15,10 @@
  *     (about 27 MB) of output.
  *  2. **The webview half**, `perf/terminal-trace.tsx` in WebKit: the real
  *     `TerminalView` and `terminalSession` over a stub IPC. Twenty panes draw
- *     the snapshot the host half took; keys typed through the real session
- *     queue come back after the host half's own round trip and echo; and the
- *     shown pane parses output frames of the host half's size.
+ *     the snapshot the host half took. Then, on a page of sixteen, keys typed
+ *     through the real session queue come back after the host half's own round
+ *     trip and echo, and the shown pane parses output frames of the host
+ *     half's size.
  *
  * What neither half holds is the WKWebView IPC hop itself: the app's command
  * transport, shared by every command, which only the built app can time.
@@ -29,6 +30,7 @@
  *   npm run perf:terminal
  *   npm run perf:terminal -- --round-trip=15   # a slow transport, expecting red
  *   npm run perf:terminal -- --panes=1         # the shown pane's snapshot alone
+ *   npm run perf:terminal -- --typing-panes=20 # past WebKit's WebGL limit, expecting red
  */
 
 import { spawnSync } from "node:child_process";
@@ -51,6 +53,14 @@ const EXTRA_ROUND_TRIP_MS = Number(argument("round-trip", "0"));
 /** `--panes=1` draws one snapshot alone: what the shown pane costs by itself. */
 const PANES = argument("panes", undefined);
 
+/**
+ * Panes on the page that is typed on: the most WebKit keeps on WebGL. Past 16
+ * contexts it drops the oldest, and those panes, the shown one first, go to
+ * xterm's DOM renderer, which redraws a hidden pane as it scrolls. That is a
+ * cost of its own (LC-327h), and would hide what these rows are for.
+ */
+const TYPING_PANES = Number(argument("typing-panes", "16"));
+
 /** The warm-start budget: a relaunch gets its shown terminal back in it. */
 const SHOWN_BUDGET_MS = 750;
 /** The large-project load budget: every pane has drawn its snapshot. */
@@ -59,7 +69,7 @@ const ALL_BUDGET_MS = 2_500;
 const KEY_BUDGET_MS = 50;
 /** The same without the frame that draws it, so it holds at any frame rate. */
 const PARSED_BUDGET_MS = 33;
-/** One 60 Hz frame: a key may not wait longer than that behind another. */
+/** One 60 Hz frame: a key may not be sent later than that. */
 const WAIT_BUDGET_MS = 16.7;
 const THROUGHPUT_BUDGET_MB_S = 10;
 const THROUGHPUT_MB = 25;
@@ -191,6 +201,10 @@ async function keySamples(page, typed) {
     latency: keys.map((key, index) => key.painted - pressed[index].at),
     parsed: keys.map((key, index) => key.parsed - pressed[index].at),
     waited: keys.map((key, index) => key.sent - pressed[index].at),
+    // How much of that was for the command of the key before it to answer.
+    queued: keys.map((key, index) =>
+      Math.max(0, (keys[index - 1]?.answered ?? 0) - pressed[index].at),
+    ),
   };
 }
 
@@ -205,6 +219,7 @@ const summaries = (run) => ({
   latency: summary(run.latency),
   parsed: summary(run.parsed),
   waited: summary(run.waited),
+  queued: summary(run.queued),
 });
 const letters = (count, step = 1) =>
   Array.from(
@@ -248,6 +263,29 @@ async function typedBehindPaste(page) {
   return { paste: pastes[0].sent - at, key: keys[0].parsed - at };
 }
 
+/**
+ * What the panes draw with now, as `16 webgl` or `16 webgl, 4 dom`. xterm
+ * waits seconds for a lost context to come back before it says so, so the
+ * context is asked rather than `data-renderer` alone.
+ */
+async function renderers(page) {
+  const all = await page.evaluate(() =>
+    [...document.querySelectorAll(".terminal-view[data-renderer]")].map(
+      (view) =>
+        [...view.querySelectorAll("canvas")].some((canvas) =>
+          canvas.getContext("webgl2")?.isContextLost(),
+        )
+          ? "dom"
+          : view.dataset.renderer,
+    ),
+  );
+  return ["webgl", "dom"]
+    .map((kind) => [all.filter((drawn) => drawn === kind).length, kind])
+    .filter(([count]) => count > 0)
+    .map((pair) => pair.join(" "))
+    .join(", ");
+}
+
 async function webviewHalf(report) {
   // Two percentiles, on purpose. The round trip is what makes keys wait on
   // each other, so the stub takes the host's p95, the pessimistic side of the
@@ -256,33 +294,38 @@ async function webviewHalf(report) {
   const roundTrip = report.inputCommand.p95 + EXTRA_ROUND_TRIP_MS;
   const echo = Math.max(0, report.echo.p50 - report.inputCommand.p50);
   const panes = Number(PANES ?? report.terminals);
+  const typingPanes = PANES ? Math.min(panes, TYPING_PANES) : TYPING_PANES;
   const preview = await startPreview();
   const browser = await webkit.launch();
   try {
-    const page = await browser.newPage({
-      viewport: { width: 1_440, height: 900 },
-    });
-    await page.goto(
-      `${preview.origin}/terminal-trace.html?n=${panes}&cols=${report.cols}` +
-        `&rows=${report.rows}&rt=${roundTrip}&echo=${echo}`,
-    );
-    await page.waitForFunction(
-      (count) =>
-        document.querySelectorAll(".terminal-view[data-renderer]").length ===
+    /** A page of `count` panes, each with the snapshot drawn. */
+    const open = async (count) => {
+      const page = await browser.newPage({
+        viewport: { width: 1_440, height: 900 },
+      });
+      await page.goto(
+        `${preview.origin}/terminal-trace.html?n=${count}&cols=${report.cols}` +
+          `&rows=${report.rows}&rt=${roundTrip}&echo=${echo}`,
+      );
+      await page.waitForFunction(
+        (count) =>
+          document.querySelectorAll(".terminal-view[data-renderer]").length ===
+          count,
         count,
-      panes,
-      { timeout: 30_000 },
-    );
-    const renderer = await page.evaluate(
-      () =>
-        document.querySelector(".terminal-view[data-renderer]").dataset
-          .renderer,
-    );
-    const frameMs = await frameIntervalMs(page);
-    const reattach = await page.evaluate(() =>
-      window.__terminalTrace.reattach(),
-    );
+        { timeout: 30_000 },
+      );
+      const frameMs = await frameIntervalMs(page);
+      const reattach = await page.evaluate(() =>
+        window.__terminalTrace.reattach(),
+      );
+      return { page, frameMs, reattach };
+    };
+    const relaunched = await open(panes);
+    const { reattach } = relaunched;
+    const renderer = await renderers(relaunched.page);
+    await relaunched.page.close();
 
+    const { page, frameMs } = await open(typingPanes);
     // Typing, into the shown pane, through the session's queue.
     await page.click(".terminal-stage:not([hidden]) .xterm");
     await page.waitForTimeout(200);
@@ -304,7 +347,7 @@ async function webviewHalf(report) {
     const burst = await keySamples(page, burstText);
 
     const beside = await typedBeside(page, 0);
-    const other = panes > 1 ? await typedBeside(page, 1) : undefined;
+    const other = typingPanes > 1 ? await typedBeside(page, 1) : undefined;
     const pasted = await typedBehindPaste(page);
 
     const frameBytes = Math.round(
@@ -315,12 +358,15 @@ async function webviewHalf(report) {
         window.__terminalTrace.throughput(megabytes, bytes),
       [THROUGHPUT_MB, frameBytes],
     );
+    const typingRenderer = await renderers(page);
     const engine = await page.evaluate(() => navigator.userAgent);
     return {
       panes,
       roundTrip,
       echo,
       renderer,
+      typingPanes,
+      typingRenderer,
       frameMs,
       engine,
       frameBytes,
@@ -343,7 +389,7 @@ const view = await webviewHalf(host.report);
 const each = summary(view.reattach.each);
 
 console.log(
-  `\nPERF-TERMINAL-UI renderer=${view.renderer} frame_ms=${view.frameMs} ` +
+  `\nPERF-TERMINAL-UI reattach_panes="${view.renderer}" typing_panes="${view.typingRenderer}" frame_ms=${view.frameMs} ` +
     `round_trip_ms=${round(view.roundTrip)} echo_ms=${round(view.echo)} frame_bytes=${view.frameBytes}`,
 );
 console.log(`engine=${view.engine}\n`);
@@ -397,9 +443,16 @@ for (const [name, run] of typed) {
     );
   if (run.waited.p95 > WAIT_BUDGET_MS)
     over.push(
-      `keys waited over ${WAIT_BUDGET_MS} ms behind each other (p95), ${name}: batch input`,
+      `keys sent over ${WAIT_BUDGET_MS} ms after they were pressed (p95), ${name}: ` +
+        (run.queued.p95 > WAIT_BUDGET_MS
+          ? "they wait for each other's commands, so batch input"
+          : "the page was busy, and batching input would not help"),
     );
 }
+if (view.typingRenderer.includes("dom"))
+  over.push(
+    `the page typed on lost WebGL panes (${view.typingRenderer}), so its rows measure the DOM renderer`,
+  );
 if (view.throughput.perSecond < THROUGHPUT_BUDGET_MB_S)
   over.push(`webview throughput under ${THROUGHPUT_BUDGET_MB_S} MB/s`);
 if (Math.abs(view.frameMs - 16.7) > 2) {
