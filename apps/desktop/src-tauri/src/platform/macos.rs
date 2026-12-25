@@ -1,18 +1,25 @@
+use std::ffi::{CStr, OsStr};
 use std::fs;
+use std::mem;
+use std::os::macos::fs::MetadataExt;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
-use std::ptr::NonNull;
-use std::sync::Arc;
+use std::ptr::{self, NonNull};
+use std::sync::{mpsc, Arc};
+use std::time::Duration;
 
 use crate::privileged::{shell_quote, Privileged, PromptError, Script, LINK_OCCUPIED};
 
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
-use objc2_app_kit::{NSWorkspace, NSWorkspaceDidWakeNotification};
+use objc2_app_kit::{
+    NSRunningApplication, NSWorkspace, NSWorkspaceDidWakeNotification, NSWorkspaceOpenConfiguration,
+};
 use objc2_foundation::{
-    MainThreadMarker, NSDistributedNotificationCenter, NSNotification, NSNotificationCenter,
-    NSObjectProtocol, NSOperationQueue, NSString, NSURL,
+    MainThreadMarker, NSArray, NSDistributedNotificationCenter, NSError, NSNotification,
+    NSNotificationCenter, NSObjectProtocol, NSOperationQueue, NSString, NSURL,
 };
 use uuid::Uuid;
 
@@ -142,6 +149,149 @@ pub fn open_web_url(url: &str) -> bool {
     match NSURL::URLWithString(&NSString::from_str(url)) {
         Some(url) => NSWorkspace::sharedWorkspace().openURL(&url),
         None => false,
+    }
+}
+
+/// The code editors that open a file at a line from an address of one shape,
+/// `{scheme}://file{path}:{line}:{column}`, by bundle id: the order they are
+/// chosen in (LC-309v 11).
+const EDITORS: [(&str, &str); 4] = [
+    ("com.microsoft.VSCode", "vscode"),
+    ("com.todesktop.230313mzl4w4u92", "cursor"),
+    ("dev.zed.Zed", "zed"),
+    ("com.vscodium", "vscodium"),
+];
+
+/// An installed editor, from [`EDITORS`].
+#[derive(Debug, PartialEq)]
+pub struct Editor<App = Retained<NSURL>> {
+    pub scheme: &'static str,
+    app: App,
+}
+
+/// The editor `file` opens in: the one macOS opens it with, if that is one of
+/// [`EDITORS`], and otherwise the first of them installed. `None` without one.
+pub fn editor_for(file: &Path) -> Option<Editor> {
+    let workspace = NSWorkspace::sharedWorkspace();
+    let file = NSURL::fileURLWithPath(&NSString::from_str(file.to_str()?));
+    choose_editor(
+        |bundle| workspace.URLForApplicationWithBundleIdentifier(&NSString::from_str(bundle)),
+        workspace.URLForApplicationToOpenURL(&file).as_ref(),
+    )
+}
+
+fn choose_editor<App: PartialEq>(
+    installed: impl Fn(&str) -> Option<App>,
+    usual: Option<&App>,
+) -> Option<Editor<App>> {
+    let mut editors: Vec<_> = EDITORS
+        .iter()
+        .filter_map(|&(bundle, scheme)| installed(bundle).map(|app| Editor { scheme, app }))
+        .collect();
+    let chosen = editors
+        .iter()
+        .position(|editor| Some(&editor.app) == usual)
+        .unwrap_or(0);
+    (!editors.is_empty()).then(|| editors.swap_remove(chosen))
+}
+
+/// How long an editor may take to start before it is taken to have done so.
+const EDITOR_WAIT: Duration = Duration::from_secs(10);
+
+/// Hands `editor` one file, or `url`, its own address for a place in it.
+/// Always to that app by name, so neither can reach another. Whether macOS
+/// could open the editor; off the main thread, since it waits to hear.
+pub fn open_in_editor(editor: &Editor, file: &Path, url: Option<&str>) -> bool {
+    let document = match url {
+        Some(url) => NSURL::URLWithString(&NSString::from_str(url)),
+        None => file
+            .to_str()
+            .map(|file| NSURL::fileURLWithPath(&NSString::from_str(file))),
+    };
+    let Some(document) = document else {
+        return false;
+    };
+    let (answer, answered) = mpsc::channel();
+    let done = RcBlock::new(
+        move |_app: *mut NSRunningApplication, error: *mut NSError| {
+            let _ = answer.send(error.is_null());
+        },
+    );
+    NSWorkspace::sharedWorkspace().openURLs_withApplicationAtURL_configuration_completionHandler(
+        &NSArray::from_retained_slice(&[document]),
+        &editor.app,
+        &NSWorkspaceOpenConfiguration::configuration(),
+        Some(&done),
+    );
+    answered.recv_timeout(EDITOR_WAIT).unwrap_or(true)
+}
+
+/// The volumes that are not on this Mac's own disks: a server's, one that
+/// mounts as it is reached for, and `/dev`. From the kernel's own table, which
+/// asks nothing of the volumes. `None` when it cannot be read.
+pub fn volumes_elsewhere() -> Option<Vec<PathBuf>> {
+    // SAFETY: a null buffer asks for the count only.
+    let count = unsafe { libc::getfsstat(ptr::null_mut(), 0, libc::MNT_NOWAIT) };
+    // Room for a volume mounted since.
+    let mut table: Vec<libc::statfs> = Vec::with_capacity(usize::try_from(count).ok()? + 8);
+    let bytes = table.capacity() * mem::size_of::<libc::statfs>();
+    // SAFETY: the buffer has room for `bytes`, and the kernel fills whole
+    // entries and answers how many.
+    unsafe {
+        let filled = libc::getfsstat(
+            table.as_mut_ptr(),
+            i32::try_from(bytes).ok()?,
+            libc::MNT_NOWAIT,
+        );
+        table.set_len(usize::try_from(filled).ok()?);
+    }
+    // SAFETY: the kernel ends both names with a NUL.
+    let text = |name: &[libc::c_char]| unsafe { CStr::from_ptr(name.as_ptr()) }.to_bytes();
+    Some(
+        table
+            .iter()
+            .filter(|volume| {
+                volume.f_flags & libc::MNT_LOCAL as u32 == 0
+                    || text(&volume.f_fstypename) == b"devfs"
+            })
+            .map(|volume| OsStr::from_bytes(text(&volume.f_mntonname)).into())
+            .collect(),
+    )
+}
+
+/// Whether a cloud folder's contents are still with its provider: looking
+/// inside one fetches them.
+pub fn is_not_downloaded(metadata: &fs::Metadata) -> bool {
+    /// `SF_DATALESS`, in `sys/stat.h`.
+    const DATALESS: u32 = 0x4000_0000;
+    metadata.st_flags() & DATALESS != 0
+}
+
+#[cfg(test)]
+mod editor_tests {
+    use super::{choose_editor, volumes_elsewhere, Path};
+
+    #[test]
+    fn the_editor_is_the_macs_own_choice_or_the_first_installed() {
+        let scheme = |installed: &[&str], usual: Option<&str>| {
+            choose_editor(
+                |bundle| installed.contains(&bundle).then(|| bundle.to_owned()),
+                usual.map(str::to_owned).as_ref(),
+            )
+            .map(|editor| editor.scheme)
+        };
+        let both = ["dev.zed.Zed", "com.microsoft.VSCode"];
+        assert_eq!(scheme(&[], Some("com.apple.TextEdit")), None);
+        assert_eq!(scheme(&both, None), Some("vscode"));
+        assert_eq!(scheme(&both, Some("com.apple.TextEdit")), Some("vscode"));
+        assert_eq!(scheme(&both, Some("dev.zed.Zed")), Some("zed"));
+    }
+
+    #[test]
+    fn the_startup_disk_is_this_macs_and_dev_is_not() {
+        let away = volumes_elsewhere().unwrap();
+        assert!(!away.iter().any(|volume| volume == Path::new("/")));
+        assert!(away.iter().any(|volume| volume == Path::new("/dev")));
     }
 }
 

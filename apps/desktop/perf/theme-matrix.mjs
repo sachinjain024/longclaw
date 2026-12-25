@@ -1034,6 +1034,171 @@ async function checkTerminalFont() {
 }
 
 /**
+ * File paths under a real mouse (LC-309v 11). The one that exists is a link
+ * over its own cells, and ⌘-click alone opens it, at its line. xterm decides
+ * when to ask for links and which to keep, so what it does with a slow answer,
+ * and with a row written over, shows only here.
+ */
+async function checkFileLinks() {
+  const fail = (what) => failures.push(`terminal file links — ${what}`);
+  const page = await browser.newPage({
+    viewport: { width: 900, height: 600 },
+    reducedMotion: "reduce",
+  });
+  await page.goto(`${preview.origin}/terminal.html`);
+  await terminalSettled(page);
+  const screen = await page.locator(".xterm-screen").boundingBox();
+  const size = await page.evaluate(() => window.__longclawTerminal.size);
+  // The prompt's row, under the sixteen colours.
+  const move = (column, row = 16) =>
+    page.mouse.move(
+      screen.x + (screen.width / size.cols) * (column + 0.5),
+      screen.y + (screen.height / size.rows) * (row + 0.5),
+    );
+  const isLink = () =>
+    page.evaluate(
+      () => document.querySelector(".xterm-cursor-pointer") !== null,
+    );
+  const click = async (key) => {
+    if (key) await page.keyboard.down(key);
+    await page.mouse.down();
+    await page.mouse.up();
+    if (key) await page.keyboard.up(key);
+  };
+  /** What has been opened since the last time this was asked. */
+  const opened = () =>
+    page.evaluate(() => {
+      const { opened, links } = window.__longclawTerminal;
+      return [...opened.splice(0), ...links.splice(0)].join();
+    });
+  const say = async (text) => {
+    await page.evaluate(
+      (text) => window.__longclawTerminal.write(`\r\x1b[2K${text}`),
+      text,
+    );
+    await terminalDrawn(page);
+  };
+  const lookUp = (how) =>
+    page.evaluate((how) => {
+      window.__longclawTerminal.find = (paths) =>
+        new Promise((done) => {
+          if (how !== "never")
+            setTimeout(
+              () => done(paths.map((path) => path === "src/App.tsx")),
+              how,
+            );
+        });
+    }, how);
+  const PATH = "src/App.tsx:42";
+  const SLOW = 300;
+
+  await say(`$ ${PATH} src/gone.ts:1`);
+  for (const [column, link] of [
+    [1, false],
+    [2, true],
+    [15, true],
+    [16, false],
+    [20, false],
+  ]) {
+    await move(column);
+    await page.waitForTimeout(200);
+    if ((await isLink()) !== link)
+      fail(`cell ${column} is ${link ? "not " : ""}a link`);
+  }
+  await move(5);
+  await click();
+  if (await opened()) fail("a plain click opened it");
+  await click("Meta");
+  const got = await opened();
+  if (got !== PATH) fail(`⌘-click opened "${got}"`);
+
+  // The pointer reaches the row, moves on along it and stops, all before the
+  // answer: the link is where it stopped.
+  await move(5, 2);
+  await lookUp(SLOW);
+  await say(`$ ${PATH} # moved`);
+  await move(30);
+  await move(8);
+  await page.waitForTimeout(SLOW + 200);
+  if (!(await isLink())) fail("no link under a pointer that had stopped");
+
+  // The row is written over while the disk is asked.
+  await move(5, 2);
+  // The second path makes it a new question: the last answer is still fresh.
+  await say(`$ ${PATH} src/over.ts`);
+  await move(8);
+  await page.waitForTimeout(150);
+  await say("$ harmless text here");
+  await page.waitForTimeout(SLOW + 200);
+  if (await isLink()) fail("text written over a path is a link");
+  await click("Meta");
+  if (await opened()) fail("text written over a path opened it");
+
+  // It is written over while the pointer is beside the path, on its row.
+  for (const now of ["$ harmless text here", "$ src/App.tsx:43"]) {
+    await move(5, 2);
+    await lookUp(0);
+    await say(`$ ${PATH} # ${now.length}`);
+    await move(8);
+    await page.waitForTimeout(200);
+    if (!(await isLink())) fail("no link to leave");
+    await move(40);
+    await say(now);
+    await move(8);
+    // The press itself, with no time for xterm to ask again.
+    await click("Meta");
+    const stale = await opened();
+    if (stale && stale !== now.slice(2))
+      fail(`"${now}" opened ${stale}, which it no longer says`);
+  }
+
+  // A web address on the same line answers for itself, whatever the disk does.
+  const web = "https://a.io/b";
+  await lookUp("never");
+  await move(5, 2);
+  await say(`$ ${web} src/gone.ts`);
+  await move(8);
+  if (!(await isLink())) fail("a web link waits for the disk");
+  await click("Meta");
+  const address = await opened();
+  if (address !== web) fail(`⌘-click on a web link opened "${address}"`);
+  let missed = 0;
+  for (let i = 0; i < 40; i += 1) {
+    await say(`$ ${web} src/gone.ts ${i}`);
+    if (!(await isLink())) missed += 1;
+  }
+  if (missed) fail(`a web link was gone in ${missed} of 40 redraws`);
+
+  // A link beside a spinner stays while its answer, good for 2 s, is renewed.
+  await lookUp(200);
+  await move(5, 2);
+  await say(`$ ${PATH} 0`);
+  await move(8);
+  await page.waitForTimeout(500);
+  let gone = 0;
+  const until = Date.now() + 2_800;
+  for (let i = 0; Date.now() < until; i += 1) {
+    await say(`$ ${PATH} ${i}`);
+    if (!(await isLink())) gone += 1;
+  }
+  if (gone) fail(`a link beside a spinner was gone in ${gone} redraws`);
+
+  // A path that goes on past the bottom of the view, on its first row.
+  await move(5, 2);
+  await say(
+    `${"\r\n".repeat(size.rows)}${"x".repeat(size.cols - 6)} src/App.tsx`,
+  );
+  await page.mouse.wheel(0, -screen.height / size.rows);
+  await page.waitForTimeout(300);
+  await lookUp(100);
+  await move(size.cols - 3, size.rows - 1);
+  await page.waitForTimeout(500);
+  if (!(await isLink())) fail("a path cut off by the view is not a link");
+  await page.close();
+  console.log("terminal: checked file paths under a real mouse");
+}
+
+/**
  * Settings → Terminal under a real mouse. A press on a control commits the
  * name being typed, and a note that then moved the control would lose the
  * click; jsdom has no layout to see that in. The button is held as a finger
@@ -1535,6 +1700,7 @@ try {
   }
   await checkTerminalIcons();
   await checkTerminalFont();
+  await checkFileLinks();
   for (const width of [760, 980, 1_440]) await checkFontControls(width);
   for (const name of TERMINAL_EXEMPT) {
     exempt.push(

@@ -1,5 +1,5 @@
 import { useMemo, useRef, type Ref } from "react";
-import { openTerminalLink } from "./api";
+import { findTerminalFiles, openTerminalFile, openTerminalLink } from "./api";
 import { normalizeError } from "./errors";
 import { terminalSession } from "./terminalSession";
 import { TerminalView, type TerminalViewHandle } from "./TerminalView";
@@ -69,6 +69,13 @@ export default function TerminalPane({
           onError(normalizeError(error)),
         )
       }
+      fileLinks={{
+        find: (paths) => findTerminalFiles(id, paths),
+        open: (path, position) =>
+          void openTerminalFile(id, path, position).catch((error) =>
+            onError(normalizeError(error)),
+          ),
+      }}
     />
   );
 }

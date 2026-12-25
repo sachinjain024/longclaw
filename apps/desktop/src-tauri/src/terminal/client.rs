@@ -46,6 +46,7 @@ use longclaw_terminal_host::protocol::{
 };
 use serde::Serialize;
 
+use super::file_links::Place;
 use super::TerminalFrame;
 use crate::core::{AppError, AppResult, ErrorCode};
 
@@ -325,6 +326,23 @@ impl HostClient {
                 }),
             })
             .collect())
+    }
+
+    /// Where terminal `id`'s output comes from, for the file paths in it
+    /// (LC-309v 11). `None` when no host holds it, and none is started: this
+    /// is asked as the pointer moves.
+    pub fn place(&self, id: &str) -> AppResult<Option<Place>> {
+        if probe(&self.dir) != HostState::Alive {
+            return Ok(None);
+        }
+        let (terminals, _) = self.terminals()?;
+        Ok(terminals
+            .into_iter()
+            .find(|info| info.id.0 == id)
+            .map(|info| Place {
+                folder: info.cwd,
+                command: info.command,
+            }))
     }
 
     /// The terminals the host no longer holds whose agent it could resume
@@ -1238,6 +1256,11 @@ mod tests {
             thread::sleep(Duration::from_millis(20));
         };
         assert!(!summary.exited);
+        // The same, for the file paths in it (LC-309v 11).
+        let place = client.place(&terminal.id).unwrap().unwrap();
+        assert_eq!(place.command, summary.command);
+        assert_eq!(place.folder, summary.cwd.clone().map(PathBuf::from));
+        assert!(client.place("t0").unwrap().is_none());
         assert_eq!(
             summary
                 .cwd
@@ -1316,6 +1339,8 @@ mod tests {
             0,
             "no host is started only to be stopped"
         );
+        assert!(client.place("t1").unwrap().is_none());
+        assert_eq!(launches.load(Ordering::SeqCst), 0, "nor to find a path");
         client.create(SIZE, None, None, None).unwrap();
         client.create(SIZE, None, None, None).unwrap();
         client.stop_all().unwrap();

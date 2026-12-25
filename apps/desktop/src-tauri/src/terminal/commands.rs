@@ -40,7 +40,7 @@ impl Terminals {
         )
     }
 
-    fn client(&self) -> AppResult<Arc<HostClient>> {
+    pub(super) fn client(&self) -> AppResult<Arc<HostClient>> {
         self.0.clone().ok_or_else(|| {
             AppError::new(
                 ErrorCode::Io,

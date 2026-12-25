@@ -88,6 +88,26 @@ pub mod macos {
         false
     }
 
+    pub struct Editor {
+        pub scheme: &'static str,
+    }
+
+    pub fn editor_for(_file: &Path) -> Option<Editor> {
+        None
+    }
+
+    pub fn open_in_editor(_editor: &Editor, _file: &Path, _url: Option<&str>) -> bool {
+        false
+    }
+
+    pub fn volumes_elsewhere() -> Option<Vec<std::path::PathBuf>> {
+        None
+    }
+
+    pub fn is_not_downloaded(_metadata: &std::fs::Metadata) -> bool {
+        false
+    }
+
     /// Off macOS there is no bundle this build knows how to replace, so the
     /// update path reports itself unavailable rather than claiming one.
     pub fn running_from_bundle() -> bool {
