@@ -662,6 +662,22 @@ export async function showTerminalLog(): Promise<void> {
   return invoke("terminal_show_log");
 }
 
+/**
+ * The files just dropped on the window, as shell words to paste. Rust noted
+ * their paths as the drop came in, and answers once per drop.
+ */
+export async function readDroppedFiles(): Promise<string> {
+  return invoke("terminal_dropped_files");
+}
+
+/**
+ * The clipboard's copied files or image, as shell words to paste: an image is
+ * saved as a file first. `null` when it holds neither.
+ */
+export async function readPastedFiles(): Promise<string | null> {
+  return invoke("terminal_pasted_files");
+}
+
 /** Whether ⌥ is Alt under the Mac's keyboard layout (`terminal/option_key.rs`). */
 export async function readOptionIsAlt(): Promise<boolean> {
   return invoke("terminal_option_is_alt");

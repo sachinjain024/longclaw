@@ -825,6 +825,22 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
   pane).
 - **The pane's menu:** _Copy_, _Paste_, _Select All_, _Clear terminal_, a
   separator, then _Split Vertically_, _Split Horizontally_ and _Close Pane_ (⌘W).
+- **Files dropped on a pane, and pasted images** (LC-309v), arrive as paths:
+  absolute, escaped so that nothing in a name can run or press Return, each with
+  a space after it, and never with Return.
+  - WebKit gives the page no path, so Rust notes a drop's paths as macOS hands
+    the drop to the webview, and answers once, for that drop, when a pane asks.
+    The window's `dragDropEnabled` stays off: on, it takes the board's drags.
+  - ⌘V and _Paste_ paste text whenever the clipboard has any of its own. An
+    image's web address, copied with it, is not: it is text that matches the
+    clipboard's URL, or the lone `<img>` in its HTML. Otherwise files
+    copied in Finder paste as their paths, and an image as the path of a PNG
+    saved in the user's cache folder (`pasted-images`, readable by them alone).
+    An image is kept for a week, or less if they come to 1 GB together.
+  - A drop or copy with a file that is gone, or whose name cannot be read, adds none of its files,
+    and says so.
+  - A file or link dropped where nothing takes one is refused, so it never
+    replaces the app.
 - **Scrollback.** 10,000 lines per pane in the app.
 - **The card.** The properties row is removed, along with its height tokens.
   Under the title:

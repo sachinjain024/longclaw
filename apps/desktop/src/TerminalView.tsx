@@ -63,6 +63,7 @@ import {
   TERMINAL_VIEW_CLASS,
   xtermSkipsKey,
 } from "./terminalKeys";
+import { pasteFiles, takeFiles, type FilePane } from "./terminalFiles";
 import type { SplitDirection } from "./terminalLayout";
 
 /**
@@ -128,6 +129,7 @@ export function TerminalView(props: {
   // scrollback.
   const activeNow = useRef(active);
   activeNow.current = active;
+  const pane = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const search = useRef<SearchAddon | null>(null);
@@ -163,9 +165,16 @@ export function TerminalView(props: {
   const [finding, setFinding] = useState(false);
   // ⌘F again, with the bar already open, goes back to its field.
   const findField = useRef<HTMLInputElement>(null);
+  const files: FilePane = {
+    // xterm types nothing for an ended shell, or one whose host went.
+    takes: () => terminal.current?.options.disableStdin === false,
+    insert: (text) => terminal.current?.paste(text),
+    focus: () => terminal.current?.focus(),
+  };
   const paneActions: PaneActions = {
     selection: () => terminal.current?.getSelection() ?? "",
     paste: (text) => terminal.current?.paste(text),
+    pasteFiles: (text) => void pasteFiles(files, text),
     selectAll: () => terminal.current?.selectAll(),
     clear: () => session.clear(),
     close: props.onClose,
@@ -382,6 +391,12 @@ export function TerminalView(props: {
     return fenceTerminalKeys(element);
   }, []);
 
+  useEffect(() => {
+    const element = pane.current;
+    if (!element) return;
+    return takeFiles(element, files);
+  }, []);
+
   const closeFind = () => {
     clearFind();
     setFinding(false);
@@ -392,6 +407,7 @@ export function TerminalView(props: {
     <>
       <div
         className="terminal-pane"
+        ref={pane}
         role="group"
         aria-label={props.label ?? props.name}
         onKeyDown={(event) => {
