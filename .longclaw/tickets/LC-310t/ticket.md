@@ -65,3 +65,17 @@ Reproduced every time, without CPU load, by making React's scheduler use up each
 
 Fix: the three tests wait for the button to have focus. Under the same forced timing the 21 raw file view tests pass, three runs of three. With the focus call taken out of the view, the same three fail.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4485ca1f
+kind: comment
+occurred_at: 2026-12-25T10:20:33.452Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+A third test with the same shape, found in the review of #235: `apps/desktop/src/TicketPanel.test.tsx`, "drops a second press made while the first write is still out", reads the checklist order before the second read is drawn (TicketPanel.test.tsx:711). LC-309v lists it as item 14.3.
+<!-- /longclaw:event -->

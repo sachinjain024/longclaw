@@ -1294,6 +1294,8 @@ pub fn run() {
             terminal::files::terminal_dropped_files,
             terminal::files::terminal_pasted_files,
             terminal::clipboard::terminal_copy,
+            terminal::file_links::terminal_find_files,
+            terminal::file_links::terminal_open_file,
             report_visible_ui,
             read_preferences,
             write_preferences,

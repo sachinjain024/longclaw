@@ -65,6 +65,7 @@ import {
   xtermSkipsKey,
 } from "./terminalKeys";
 import { copyFromProgram } from "./terminalClipboard";
+import { filePathLinks, type PaneFiles } from "./terminalPaths";
 import { pasteFiles, takeFiles, type FilePane } from "./terminalFiles";
 import type { SplitDirection } from "./terminalLayout";
 
@@ -104,6 +105,8 @@ export function TerminalView(props: {
   label?: string;
   /** Opens a ⌘-clicked link. The allow-list is the opener's. */
   onOpenLink: (uri: string) => void;
+  /** The file paths in it, and what ⌘-click does with one (LC-309v 11). */
+  fileLinks?: PaneFiles;
   /**
    * The open tab. Becoming it focuses the shell, at once or, while the pane
    * is still waiting for its fonts, as it opens. It is not a dependency of
@@ -127,6 +130,8 @@ export function TerminalView(props: {
   ref?: Ref<TerminalViewHandle>;
 }) {
   const { session, onOpenLink, ref, active } = props;
+  const fileLinks = useRef(props.fileLinks);
+  fileLinks.current = props.fileLinks;
   // Read as the pane opens: a dependency would re-run the mount and drop the
   // scrollback.
   const activeNow = useRef(active);
@@ -230,6 +235,11 @@ export function TerminalView(props: {
       term.loadAddon(
         new WebLinksAddon(linkActivator((uri) => openLink.current(uri))),
       );
+      const paths = filePathLinks(() => term.buffer.active, {
+        find: async (paths) => fileLinks.current?.find(paths) ?? [],
+        open: (path, position) => fileLinks.current?.open(path, position),
+      });
+      term.registerLinkProvider(paths);
       // Whether the stream is over: Return then restarts the shell (3.8).
       let ended = false;
       // Whether the host went first (4.2): the pane is a screen, Tab leaves
@@ -360,6 +370,7 @@ export function TerminalView(props: {
         resizing.disconnect();
         unfollowCursor();
         option.dispose();
+        paths.dispose();
         detach();
         typed.dispose();
         binary.dispose();

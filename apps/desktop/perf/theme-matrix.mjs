@@ -1034,6 +1034,59 @@ async function checkTerminalFont() {
 }
 
 /**
+ * A file path under a real mouse (LC-309v 11): the one that exists is a link
+ * over its own cells, and ⌘-click alone opens it, at its line.
+ */
+async function checkFileLink() {
+  const fail = (what) => failures.push(`terminal file link — ${what}`);
+  const page = await browser.newPage({
+    viewport: { width: 900, height: 600 },
+    reducedMotion: "reduce",
+  });
+  await page.goto(`${preview.origin}/terminal.html`);
+  await terminalSettled(page);
+  await page.click(".xterm-screen");
+  await page.keyboard.type("src/App.tsx:42 src/gone.ts:1");
+  await terminalDrawn(page);
+  const screen = await page.locator(".xterm-screen").boundingBox();
+  const size = await page.evaluate(() => window.__longclawTerminal.size);
+  // The prompt is `$ ` on the row under the sixteen colours.
+  const cell = async (column) => {
+    await page.mouse.move(
+      screen.x + (screen.width / size.cols) * (column + 0.5),
+      screen.y + (screen.height / size.rows) * 16.5,
+    );
+    await page.waitForTimeout(200);
+    return page.evaluate(
+      () => document.querySelector(".xterm-cursor-pointer") !== null,
+    );
+  };
+  for (const [column, link] of [
+    [1, false],
+    [2, true],
+    [15, true],
+    [16, false],
+    [20, false],
+  ]) {
+    if ((await cell(column)) !== link)
+      fail(`cell ${column} is ${link ? "not " : ""}a link`);
+  }
+  const opened = () => page.evaluate(() => window.__longclawTerminal.opened);
+  await cell(5);
+  await page.mouse.down();
+  await page.mouse.up();
+  if ((await opened()).length) fail("a plain click opened it");
+  await page.keyboard.down("Meta");
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.keyboard.up("Meta");
+  const got = (await opened()).join();
+  if (got !== "src/App.tsx:42") fail(`⌘-click opened "${got}"`);
+  await page.close();
+  console.log("terminal: checked a file path under a real mouse");
+}
+
+/**
  * Settings → Terminal under a real mouse. A press on a control commits the
  * name being typed, and a note that then moved the control would lose the
  * click; jsdom has no layout to see that in. The button is held as a finger
@@ -1535,6 +1588,7 @@ try {
   }
   await checkTerminalIcons();
   await checkTerminalFont();
+  await checkFileLink();
   for (const width of [760, 980, 1_440]) await checkFontControls(width);
   for (const name of TERMINAL_EXEMPT) {
     exempt.push(

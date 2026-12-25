@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { AttachSource } from "./attaching";
+import type { FilePosition } from "./terminalPaths";
 import type { TerminalStoreDocument } from "./terminalStore";
 import type {
   AttachedFile,
@@ -652,6 +653,30 @@ export async function listenForQuitAndStop(
  */
 export async function openTerminalLink(url: string): Promise<void> {
   return invoke("terminal_open_link", { url });
+}
+
+/**
+ * Which of these paths, as terminal `id` shows them, are files or folders on
+ * this Mac (`terminal/file_links.rs`). Rust reads them from the folder the
+ * terminal is in.
+ */
+export async function findTerminalFiles(
+  id: string,
+  paths: string[],
+): Promise<boolean[]> {
+  return invoke("terminal_find_files", { id, paths });
+}
+
+/**
+ * Opens one of them in an installed code editor, at `position` if it has one,
+ * or shows it in Finder. Never runs it.
+ */
+export async function openTerminalFile(
+  id: string,
+  path: string,
+  position?: FilePosition,
+): Promise<void> {
+  return invoke("terminal_open_file", { id, path, position });
 }
 
 /**

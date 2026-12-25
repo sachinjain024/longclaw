@@ -200,7 +200,8 @@ checklist as a small pie.
 45. As a developer, I want _Clear terminal_ in the palette and the pane menu (⌘K
     stays the palette), so that clearing does not steal the palette's key.
 46. As a developer, I want ⌘-click on a link to open it through the same
-    allow-list as attachments, so that a stray click never opens something.
+    allow-list as attachments, and on a file path to open it in my editor, so
+    that a stray click never opens something and no click ever runs a file.
 47. As a developer, I want ⌘F to search the scrollback, so that I can find earlier
     output.
 
@@ -874,6 +875,38 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
     marker is refused.
   - The clipboard is written at most four times a second, with the latest copy.
   - Nothing is said on screen, for a copy or a refusal.
+- **File paths** (LC-309v): ⌘-click on a path such as `src/App.tsx:42` opens the
+  file in a code editor, at its line, or shows it in Finder. It never runs one.
+  - **What is a link:** text that names a file or folder on this Mac, checked as
+    the pointer rests on its line. A path is full, from `~/`, or from the folder
+    of the program in front (the shell's, at a prompt) as it is now, not as it
+    was when the text was printed. `:42`, `:42:7`, `:42-50`, `(42)` and `(42,7)`
+    are positions. git's `a/` and `b/` are tried with and without. A name with
+    spaces needs quotes or backslashes. A path is followed over rows the
+    terminal wrapped, not over line breaks a program put in. A word alone, such
+    as `src`, is not asked about; up to 64 paths on a line are.
+  - **Which editor:** the app macOS opens that file with, if it is VS Code,
+    Cursor, Zed, Windsurf or VSCodium, and otherwise the first of those, in that
+    order, that is installed. With none, Finder. There is no setting.
+  - **What goes to Finder anyway:** a folder, an app and a `.code-workspace`
+    file, since an editor could run what a folder holds. A script or a program
+    opens in the editor as text. The editor is started by its bundle id, never
+    by the file's own type, and no shell is involved.
+  - The line travels in the editor's own address, such as `vscode://file/…:42:1`.
+    VS Code and its relatives ask before they open one, until told not to. A path
+    with a `:` in it opens without its line, since they would misread it.
+  - **On another machine:** while `ssh`, `mosh`, `docker` and the like are in
+    front there are no file links, since the paths are not this Mac's. After they
+    end, a path left on screen is a link if this Mac has the same one. Inside
+    `tmux`, a relative path is read from where `tmux` was started.
+  - **Hovering contacts nobody:** a path that reaches a network or automounted
+    volume, even through a link, is not a link, and neither is one inside a cloud
+    folder that is not downloaded. So a project on a network volume has no file
+    links. A pipe, a socket or a device is not one either.
+  - The page learns only whether each path is there, and needs an open terminal to
+    ask. A page with a terminal could type `ls` into it, so this adds nothing.
+  - A `file://` hyperlink (OSC 8) is not a link: it can point somewhere its text
+    does not say. If its text is a path, that is a link by the rules above.
 - **Scrollback.** 10,000 lines per pane in the app.
 - **The card.** The properties row is removed, along with its height tokens.
   Under the title:

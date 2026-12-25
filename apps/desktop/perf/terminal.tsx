@@ -49,6 +49,8 @@ const harness = {
   inputs: [] as string[],
   block: BLOCK,
   links: [] as string[],
+  /** What was ⌘-clicked as a file; only `src/App.tsx` is one (LC-309v 11). */
+  opened: [] as string[],
   icons: ICON_CELLS,
 };
 declare global {
@@ -107,6 +109,11 @@ const view = (
     session={session}
     name="Terminal 1"
     onOpenLink={(uri) => harness.links.push(uri)}
+    fileLinks={{
+      find: async (paths) => paths.map((path) => path === "src/App.tsx"),
+      open: (path, position) =>
+        harness.opened.push(`${path}:${position?.line}`),
+    }}
   />
 );
 

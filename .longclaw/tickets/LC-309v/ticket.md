@@ -10,7 +10,7 @@ labels:
   - design
 type: bug
 created_at: 2026-12-24T11:48:15.487Z
-updated_at: 2026-12-25T08:38:08.977Z
+updated_at: 2026-12-25T10:20:33.427Z
 ---
 
 A LongClaw terminal is harder to read and type in than it should be with its defaults. Text is 12px at a 1.5 line height, so it is small and rows are far apart; the cursor does not blink; the palette needs a retune; and prompt icons depend on a Nerd Font the font list does not name. Two keys also get in the way of shells and agents: Shift+Enter reaches the program as a plain Return, and ⌥ always types the macOS character, so ⌥B and ⌥F cannot move by word.
@@ -45,11 +45,12 @@ Installing or choosing colour themes is LC-301h.
 - [x] 8 Dropped files and pasted images: dropping files on a pane inserts their full paths, escaped for the shell, without pressing Return, and never navigates the window. ⌘V with an image on the clipboard gets it to the agent, by a temporary file's path or the agent's own paste key; choose one and record why. Dragging tickets and terminals still works, so run probe:drag. WebKit hides a dropped file's path, so this needs native help <!-- longclaw:item=ck_ac769e1e -->
 - [x] 9 Clipboard access for programs (OSC 52): a program in the terminal, such as vim, tmux or an SSH session, can copy text to the Mac clipboard. Write only: a request to read the clipboard is never answered. Cap the size, and never replay an old copy when a terminal is reattached. Tests cover the read refusal, the cap and the reattach <!-- longclaw:item=ck_293b34a2 -->
 - [x] 10 Line-editing keys: ⌘← and ⌘→ go to the start and end of the line, and ⌘Delete deletes back to the start, in zsh, bash and the agents' prompts. Record what each key does today first. The app's own chords do not change; add the keys to the keyboard map and the unit tests <!-- longclaw:item=ck_9a3e46b1 -->
-- [ ] 11 Clickable file paths: ⌘-click on a path such as src/App.tsx:42 or an absolute path opens the file, at its line where the editor allows. Relative paths resolve from the shell's current folder, and only a file that exists becomes a link. Clicking never runs a file: open it in an editor or reveal it in Finder. Decide how the editor is chosen <!-- longclaw:item=ck_86b184f1 -->
+- [x] 11 Clickable file paths: ⌘-click on a path such as src/App.tsx:42 or an absolute path opens the file, at its line where the editor allows. Relative paths resolve from the shell's current folder, and only a file that exists becomes a link. Clicking never runs a file: open it in an editor or reveal it in Finder. Decide how the editor is chosen <!-- longclaw:item=ck_86b184f1 -->
 - [ ] 12 Typing speed: measure key-to-screen delay before changing anything, idle and under heavy output, with perf:terminal extended if it does not cover it. Keys are sent one at a time, each waiting for the last, and output crosses to the window as arrays of numbers. Batch input or send raw bytes only if the numbers call for it, keep the order of input, and quote before and after <!-- longclaw:item=ck_005e8b0a -->
 - [ ] 13 Verify together: npm run verify, matrix, a11y:audit, probe:terminal and perf:terminal, with the numbers quoted. By hand in a built app: an agent session, vim, a split, a restart with terminals open, both appearances and app zoom <!-- longclaw:item=ck_1785aaf7 -->
 - [ ] 14.1 #228 Optional: the ESC[?1047l write is redundant in the app, since the host's snapshot already starts with ESC[?1049l; give the matrix's test card that prologue and drop the write, or correct its comment (TerminalView.tsx:224) <!-- longclaw:item=ck_a69229bd -->
 - [ ] 14.2 #228 Consider: xterm halves the contrast floor for faint text (SGR 2), so faint bright black is about 1.55:1 and faint red 1.93:1; judge it in step 13's agent session (TerminalView.tsx:176) <!-- longclaw:item=ck_45a25a57 -->
+- [ ] 14.3 #235 Optional: one more TicketPanel test reads the checklist order before the second read is drawn, "drops a second press made while the first write is still out"; wait for the order instead (TicketPanel.test.tsx:711) <!-- longclaw:item=ck_bbeb6686 -->
 
 ## Activity
 
@@ -607,4 +608,46 @@ Review of #235, on the words of item 10; no key changes what it sends.
 - One more limit: ⌘Delete sends ⌃U, which means something else in some full-screen programs. nano pastes the last cut text, and vim in normal mode and less scroll up half a page. It deleted one character in all of them before.
 - A correction: a plain zsh on macOS does know Home in its application form, Esc O H, which /etc/zshrc binds. It is Esc [ H that does nothing there. ⌃A is still the choice, because in vi mode Esc O H opens a new line and types an H.
 - So a zsh in vi mode that asks for application cursor keys but binds no Home gets that new line and H from ⌘←. The Home key does the same.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ed1b5667
+kind: update
+occurred_at: 2026-12-25T10:20:33.403Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_86b184f1.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Item 11 is built. ⌘-click on a path in a pane opens the file in a code editor, at its line, or shows it in Finder. The pane finds text that could be a path as the pointer rests on its line; Rust says which are there, and opens them.
+
+Decided:
+- The editor is the app macOS opens that file with, if it is VS Code, Cursor, Zed, Windsurf or VSCodium, and otherwise the first of those installed, in that order. So with several installed, Finder's Get Info chooses, and there is no setting. Sublime Text is left out: it has no address for a line.
+- A folder, an app or a .code-workspace file goes to Finder, since an editor could run what a folder holds. A script opens as text. The editor is started by bundle id, and no shell is involved.
+- The line travels in the editor's own address, strictly encoded. VS Code and Cursor ask before opening one, until told not to. A path with a colon in it opens without its line.
+- Hovering reaches no server: a path is followed one step at a time and given up before a network or automounted volume, or a cloud folder not downloaded. So a project on a network volume has no file links.
+- Relative paths are read from the folder of the program in front, as the host already reports it; its protocol is unchanged. While ssh, mosh, docker and the like are in front there are no file links.
+- A file:// hyperlink (OSC 8) stays plain text; if its text is a path, that is a link by the same rules.
+- The page learns only whether a path is there, and needs an open terminal to ask.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_905941a4
+kind: update
+occurred_at: 2026-12-25T10:20:33.427Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_bbeb6686.added
+    to: "14.3 #235 Optional: one more TicketPanel test reads the checklist order before the second read is drawn, \"drops a second press made while the first write is still out\"; wait for the order instead (TicketPanel.test.tsx:711)"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
