@@ -301,8 +301,9 @@ export function TerminalView(props: {
       // is drawing at the host's size and fits once it is drawn.
       const player = framePlayer(term, () => fitAddon.fit(), priority.drawn);
       // A program copying text (LC-309v 9). The host's model ignores these, so
-      // this is the one place that acts on them. Only a pane on screen copies:
-      // a program nobody is looking at does not change the clipboard.
+      // this is the one place that acts on them. Only a pane its window is
+      // showing copies, not one in another tab. The window may be covered or
+      // minimised: a copy followed at once by ⌘Tab must still land.
       term.parser.registerOscHandler(52, (data) => {
         if (player.live() && !element.closest("[hidden]"))
           copyFromProgram(data);

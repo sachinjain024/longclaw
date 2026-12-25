@@ -528,3 +528,17 @@ Setup, tried here on a private socket and config: tmux 3.7b copies with its defa
 
 LC-313c files a fault found on the way: any pasted text with the end-of-paste marker breaks out of a paste.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c696b650
+kind: comment
+occurred_at: 2026-12-25T06:07:16.060Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Review of #234: "on screen" in item 9 means the pane is one its window is showing, in the open tab. The window itself is not checked, so a minimised or covered window, or one on another Space, can copy while WebKit keeps running the page. That is kept on purpose: a copy followed at once by ⌘Tab must still land. The spec now says so. LC-313c was reproduced in zsh on a pty. A new ticket files a fault already on main: the host keeps the whole of an OSC sequence that never ends.
+<!-- /longclaw:event -->

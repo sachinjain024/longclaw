@@ -1,12 +1,13 @@
-//! The app's side of a terminal (LC-291a, checklist 3.1): the frame a pane's output reaches the webview in, the
-//! host client that fills it (`client.rs`), the commands over both
-//! (`commands.rs`), the native menu's Close Window and Quit and Stop All
-//! Terminals (`menu.rs`), the per-machine layout the app reopens with
-//! (`store.rs`), the agents' hooks (`hooks.rs`, 6.2), the host's launchd jobs
-//! and an update's handover between them (`launchd.rs`, 7.1), whether ⌥ is Alt
-//! under the keyboard layout in force (`option_key.rs`), dropped files and
-//! pasted images (`files.rs`), what a program copies (`clipboard.rs`), and the
-//! rule a link must pass to be opened. The webview never opens a socket (spec § Modules, the host client).
+//! The app's side of a terminal (LC-291a, checklist 3.1): the frame a pane's
+//! output reaches the webview in, the host client that fills it (`client.rs`),
+//! the commands over both (`commands.rs`), the native menu's Close Window and
+//! Quit and Stop All Terminals (`menu.rs`), the per-machine layout the app
+//! reopens with (`store.rs`), the agents' hooks (`hooks.rs`, 6.2), the host's
+//! launchd jobs and an update's handover between them (`launchd.rs`, 7.1),
+//! whether ⌥ is Alt under the keyboard layout in force (`option_key.rs`),
+//! dropped files and pasted images (`files.rs`), what a program copies
+//! (`clipboard.rs`), and the rule a link must pass to be opened. The webview
+//! never opens a socket (spec § Modules, the host client).
 
 pub mod client;
 pub mod clipboard;

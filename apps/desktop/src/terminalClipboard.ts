@@ -11,8 +11,8 @@
  *   else is ignored, and the output after it is drawn as usual.
  * - The clipboard is written at most every `GAP_MS`, with the latest copy.
  *
- * Which output may copy at all is the pane's to say: `TerminalView` for a pane
- * on screen, and `framePlayer` for output that is not old.
+ * Which output may copy at all is the pane's to say: `TerminalView` for the
+ * panes its window is showing, and `framePlayer` for output that is not old.
  */
 
 import { copyFromTerminal } from "./api";

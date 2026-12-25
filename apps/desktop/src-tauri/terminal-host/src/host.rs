@@ -956,8 +956,8 @@ impl Terminal {
             Config {
                 scrolling_history: SCROLLBACK,
                 default_cursor_style: snapshot::DEFAULT_CURSOR,
-                // A program's copy is the pane's to make, on the screen the
-                // person is looking at, and nobody answers a read (LC-309v 9).
+                // A program's copy is the pane's to make, while its window
+                // is showing it, and nobody answers a read (LC-309v 9).
                 osc52: Osc52::Disabled,
                 ..Config::default()
             },

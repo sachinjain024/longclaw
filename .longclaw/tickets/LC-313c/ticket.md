@@ -9,7 +9,7 @@ labels:
   - frontend
 type: bug
 created_at: 2026-12-25T05:55:04.579Z
-updated_at: 2026-12-25T05:55:04.579Z
+updated_at: 2026-12-25T06:07:16.039Z
 ---
 
 Text on the clipboard that holds the end-of-paste marker, `ESC [201~`, breaks out of a paste in a terminal. xterm.js wraps a paste in `ESC [200~` and `ESC [201~` for a program that asked for bracketed paste, and does not remove either from the text (`bracketTextForPaste`). A shell reads what follows the marker as typed, so a newline in it runs the line at once.
@@ -28,7 +28,7 @@ The text waits at the prompt until Return is pressed.
 
 ## Actual
 
-By reading the code, the line runs as it is pasted. Not yet tried in a built app.
+The line runs as it is pasted, with no Return. Reproduced by sending zsh the bytes such a paste sends, on a pty. Not yet tried in the app.
 
 ## Where it lives
 
@@ -46,4 +46,20 @@ actor:
   name: Claude Code
 -->
 ### Claude Code created this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ffd10657
+kind: update
+occurred_at: 2026-12-25T06:07:16.039Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+
+Reproduced in the review of #234: zsh on a pty, sent the bytes these steps describe, ran the second command with no Return pressed. It was not pasted in the app.
 <!-- /longclaw:event -->

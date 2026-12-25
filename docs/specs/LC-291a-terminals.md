@@ -846,8 +846,11 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
   - The pane acts on it, and nothing else does: the host's model ignores the
     sequence, copy or read. A read gets no answer, and no reply or environment
     says there is one to be had.
-  - Only a pane on screen copies, whether or not the app is in front. A program
-    in a hidden tab, or one no app is attached to, copies nothing.
+  - Only a pane its window is showing copies: one in the open tab, any pane of a
+    split. A program in another tab, or in a terminal no pane is attached to,
+    copies nothing. The window itself is not checked, so that a copy followed at
+    once by ⌘Tab still lands: a minimised or covered window, or one on another
+    Space, can copy for as long as WebKit keeps running the page.
   - An old copy is never made again: none is taken from a snapshot, nor from
     output more than 5 seconds old, which a window that was out of sight draws
     when it is next shown. The host also leaves control characters out of the

@@ -264,7 +264,7 @@ describe("a pane", () => {
     expect(copied()).toEqual(["recent"]);
   });
 
-  it("copies only while it is on screen", async () => {
+  it("copies only while its tab is open", async () => {
     const { play, hide } = await open(true);
     await play(output(osc("unseen")));
     hide(false);
