@@ -865,3 +865,41 @@ Recommendation: leave it as it is, unless an agent session shows something you n
 - The cursor's blink and focus with the window in front.
 - Appearance on System, as macOS changes between light and dark.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9003af9c
+kind: comment
+occurred_at: 2026-12-25T15:32:03.889Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Correction to the item 13 comment above, in its part on item 14.2, faint text. Two things there are wrong:
+
+- "The contrast floor cannot fix it … a floor of 6 still gives 1.76:1." It can. xterm holds faint text to half the floor, and a colour that has to be lifted to reach that is drawn at full strength. Only a colour that needs no lift is drawn at half strength (TextureAtlas.ts:317-355 in the WebGL add-on; the DOM renderer does the same).
+- Faint black is 1.50:1 today, not 1.29:1.
+
+The other figures in that table hold. All were read again from pixels, drawn by the installed xterm 6.0.0 and its WebGL add-on in WebKit. These are the colours a higher floor changes, normal / faint; the floor today is 3:
+
+| colour | floor 3 | floor 4.5 | floor 5 | floor 6 |
+| --- | --- | --- | --- | --- |
+| bright black | 3.08 / 1.55 | 5.10 / 1.55 | 5.10 / 3.08 | 6.38 / 3.08 |
+| black | 3.39 / 1.50 | 4.74 / 2.74 | 5.42 / 2.74 | 6.10 / 3.39 |
+| red | 3.77 / 1.93 | 5.02 / 1.93 | 5.02 / 1.93 | 6.25 / 1.93 |
+| bright red | 3.36 / 1.77 | 5.06 / 1.77 | 5.06 / 1.77 | 6.27 / 1.77 |
+
+A floor of 6 also lifts ordinary blue, magenta and their bright forms.
+
+The options for 14.2:
+
+1. **Leave it.** Plain faint text is 4.73:1 and reads well. Faint grey, at 1.55:1, does not.
+2. **Raise the floor to 5.** Faint grey goes to 3.08:1. Ordinary black, red, grey and bright red are drawn lighter too, and so is any colour of a program's own that is under 5:1. Faint red stays at 1.93:1. 4.5 is not enough for faint grey.
+3. **A lighter bright black.** It changes only grey, but helps faint grey less: #999999 gives 4.91 / 2.33, and #A6A6A6 gives 5.75 / 2.55. Ordinary grey text then stands out more, when it is meant to recede.
+
+Recommendation: leave it, unless an agent session shows faint grey you need to read. If it does, raise the floor to 5 rather than change bright black: it does more for faint grey, and the palette stays as chosen. Look at red and at the agent's own muted colours again after it.
+
+14.2 stays unchecked.
+<!-- /longclaw:event -->
