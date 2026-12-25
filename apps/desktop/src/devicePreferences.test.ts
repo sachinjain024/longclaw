@@ -14,7 +14,9 @@ import {
   readAutomaticUpdateCheck,
   readCommandLinePrompted,
   readLastUpdateCheck,
+  followTerminalFont,
   readOptionAsAlt,
+  readTerminalFont,
   readPanelWidth,
   readProjectWorkspaces,
   rememberActiveProject,
@@ -22,6 +24,7 @@ import {
   rememberAutomaticUpdateCheck,
   rememberCommandLinePrompted,
   rememberOptionAsAlt,
+  rememberTerminalFont,
   rememberUpdateCheck,
   rememberPanelWidth,
   rememberProjectWorkspaces,
@@ -567,5 +570,52 @@ describe("Option as Alt (LC-309v)", () => {
     await restoreDevicePreferences();
     expect(readOptionAsAlt()).toBe("off");
     expect(api.writePreferences).not.toHaveBeenCalled();
+  });
+});
+
+describe("the terminal's font (LC-309v)", () => {
+  it("is the default until a person chooses, and their choice after a relaunch", async () => {
+    await restoreDevicePreferences();
+    expect(readTerminalFont()).toEqual({});
+    rememberTerminalFont({ family: "Fira Code", size: 16 });
+    await landed({
+      projectWorkspaces: {},
+      terminal: { fontFamily: "Fira Code", fontSize: 16 },
+    });
+    await relaunch();
+    expect(readTerminalFont()).toEqual({ family: "Fira Code", size: 16 });
+  });
+
+  it("leaves Option as Alt alone, and a reset takes both out of the file", async () => {
+    await restoreDevicePreferences();
+    rememberOptionAsAlt("on");
+    rememberTerminalFont({ family: "Fira Code", size: 16 });
+    rememberTerminalFont({ family: "", size: 14 });
+    await landed({ projectWorkspaces: {}, terminal: { optionAsAlt: "on" } });
+  });
+
+  it("drops a bad value and keeps the good one beside it", async () => {
+    for (const [terminal, kept] of [
+      [{ fontFamily: "Menlo", fontSize: 200 }, { family: "Menlo" }],
+      [{ fontFamily: "Men\nlo", fontSize: 16 }, { size: 16 }],
+      [{ fontFamily: ["Menlo"], fontSize: 14.5 }, {}],
+      [{ fontFamily: "", fontSize: "16" }, {}],
+    ]) {
+      disk = { terminal };
+      await relaunch();
+      expect(readTerminalFont(), JSON.stringify(terminal)).toEqual(kept);
+    }
+  });
+
+  it("tells the open terminals of a change, and of nothing else", () => {
+    const changed = vi.fn();
+    const stop = followTerminalFont(changed);
+    rememberTerminalFont({ size: 16 });
+    rememberTerminalFont({ size: 16 });
+    rememberOptionAsAlt("on");
+    expect(changed).toHaveBeenCalledTimes(1);
+    stop();
+    rememberTerminalFont({});
+    expect(changed).toHaveBeenCalledTimes(1);
   });
 });

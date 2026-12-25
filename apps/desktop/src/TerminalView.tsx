@@ -50,7 +50,9 @@ import {
   type TerminalSession,
 } from "./terminal";
 import { followCursor } from "./terminalCursor";
+import { followTerminalFont, readTerminalFont } from "./devicePreferences";
 import { followOptionKey } from "./optionAsAlt";
+import { loadFamily, terminalFamily } from "./terminalFont";
 import {
   altSequence,
   fenceTerminalKeys,
@@ -62,6 +64,14 @@ import {
   xtermSkipsKey,
 } from "./terminalKeys";
 import type { SplitDirection } from "./terminalLayout";
+
+/**
+ * How long after the last change to the font or size the panes take it. A
+ * person stepping through sizes would otherwise resize each program at every
+ * step, and one that draws the whole screen loses what a smaller grid cuts off
+ * if the grid is back at its old size before the program has heard of it.
+ */
+const FONT_SETTLE_MS = 150;
 
 /** What a pane offers the header and the keys that will drive it. */
 export interface TerminalViewHandle {
@@ -168,13 +178,22 @@ export function TerminalView(props: {
     const priority = snapshotPriority(element);
     const tokens = tokenReader(element);
     let unmount: (() => void) | undefined;
+    let refont: (() => void) | undefined;
+    // This Mac's choice over the terminal's own type (LC-309v 7).
+    const type = () => {
+      const chosen = readTerminalFont();
+      return {
+        family: terminalFamily(chosen.family, tokens.value("font-terminal")),
+        size: chosen.size ?? parseFloat(tokens.value("type-terminal-size")),
+      };
+    };
 
     const mount = () => {
+      const { family, size } = type();
       const term = new Terminal({
         allowProposedApi: true, // the Unicode 11 width tables
-        // The terminal's own type, not the app's code type (LC-309v).
-        fontFamily: tokens.value("font-terminal"),
-        fontSize: parseFloat(tokens.value("type-terminal-size")),
+        fontFamily: family,
+        fontSize: size,
         fontWeight: parseFloat(tokens.value("type-terminal-weight")),
         fontWeightBold: parseFloat(tokens.value("type-terminal-weight-bold")),
         lineHeight: parseFloat(tokens.value("type-terminal-leading")),
@@ -295,7 +314,17 @@ export function TerminalView(props: {
       const resizing = new ResizeObserver(fitIfShown);
       resizing.observe(element);
 
+      // A hidden pane takes the font now and its new size as it is shown.
+      refont = () => {
+        const { family, size } = type();
+        term.options.fontFamily = family;
+        term.options.fontSize = size;
+        term.clearTextureAtlas();
+        fitIfShown();
+      };
+
       return () => {
+        refont = undefined;
         resizing.disconnect();
         unfollowCursor();
         option.dispose();
@@ -312,14 +341,28 @@ export function TerminalView(props: {
     // xterm measures its cell once and keeps every glyph it has drawn: opened
     // while a face is still loading, it would keep the fallback's.
     const font = `${tokens.value("type-terminal-size")} ${tokens.value("font-terminal")}`;
-    const cancelOpen = openWithFonts(document.fonts, font, {
-      open: () => {
-        unmount = mount();
+    const cancelOpen = openWithFonts(
+      document.fonts,
+      font,
+      {
+        open: () => {
+          unmount = mount();
+        },
+        redraw: () => refont?.(),
       },
-      redraw: () => terminal.current?.clearTextureAtlas(),
+      loadChosen(),
+    );
+    let settling: ReturnType<typeof setTimeout> | undefined;
+    const unfollowFont = followTerminalFont(() => {
+      clearTimeout(settling);
+      settling = setTimeout(() => {
+        void loadChosen().then(() => refont?.());
+      }, FONT_SETTLE_MS);
     });
 
     return () => {
+      clearTimeout(settling);
+      unfollowFont();
       cancelOpen();
       priority.release?.();
       unmount?.();
@@ -392,6 +435,12 @@ export function TerminalView(props: {
       )}
     </>
   );
+}
+
+/** The chosen font's faces, where the app is what bundles them. */
+async function loadChosen(): Promise<void> {
+  const { family } = readTerminalFont();
+  if (family) await loadFamily(family);
 }
 
 /**

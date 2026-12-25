@@ -922,6 +922,117 @@ async function checkTerminalIcons() {
   );
 }
 
+/* ---------- the terminal's font settings (LC-309v 7) ----------
+ * What a chosen font and size do to a real pane: from its first measurement
+ * after a restart, and to one that is already open. The icon card is the
+ * screen that must survive, and it says the icons still draw. */
+
+async function checkTerminalFont() {
+  const fail = (what) => failures.push(`terminal font — ${what}`);
+  const open = async (query) => {
+    const page = await browser.newPage({
+      // Room for the whole card at 20px, so its icons can be read back.
+      viewport: { width: 1_400, height: 1_000 },
+      deviceScaleFactor: TERMINAL_SCALE,
+      reducedMotion: "reduce",
+    });
+    await page.goto(`${preview.origin}/terminal.html?icons&${query}`);
+    if (!(await terminalSettled(page))) fail(`${query} never fitted its box`);
+    return page;
+  };
+  const resizes = (page) =>
+    page.evaluate(() => window.__longclawTerminal.resizes);
+  /** Chooses each font in turn, 30 ms apart, and waits for the pane. */
+  const choose = async (page, ...fonts) => {
+    await page.evaluate(async (fonts) => {
+      for (const font of fonts) {
+        window.__longclawTerminal.setFont(font);
+        await new Promise((done) => setTimeout(done, 30));
+      }
+      await new Promise((done) => setTimeout(done, 400));
+    }, fonts);
+    if (!(await terminalSettled(page)))
+      fail(`${JSON.stringify(fonts.at(-1))} never fitted its box`);
+  };
+  const same = (a, b) =>
+    a.cell.width === b.cell.width &&
+    a.cell.height === b.cell.height &&
+    a.text.key === b.text.key;
+
+  const page = await open("");
+  const first = await readIcons(page, "font-default");
+  const opened = (await resizes(page)).length;
+
+  // A burst of sizes, as from a held key, is one new size for the program.
+  await choose(
+    page,
+    ...[15, 16, 17, 18, 19, 20].map((size) => ({
+      family: "Courier New",
+      size,
+    })),
+  );
+  const live = await readIcons(page, "font-chosen");
+  const told = (await resizes(page)).length - opened;
+  if (told !== 1) fail(`six quick sizes resized the program ${told} times`);
+  // Courier New's cell is 0.6 of its size, and the pane rounds to a pixel.
+  if (Math.abs(live.cell.width - 12) > 1 / TERMINAL_SCALE)
+    fail(`Courier New at 20px has cells ${live.cell.width}px wide`);
+  if (live.missing.length > 0)
+    fail(`missing with a chosen font: ${live.missing.join(" ")}`);
+
+  // The first measurement after a restart is the chosen font's.
+  const restarted = await open("family=Courier%20New&size=20");
+  if (!same(await readIcons(restarted, "font-restarted"), live))
+    fail("a pane opened with the font chosen differs from one it was given");
+  if ((await resizes(restarted)).length !== 1)
+    fail("a pane opened with the font chosen was fitted more than once");
+  await restarted.close();
+
+  // Through a size at which the card wraps, and back to where it was.
+  await choose(page, { size: 30 });
+  await choose(page, {});
+  if (!same(await readIcons(page, "font-reset"), first))
+    fail("the screen did not come back with the default font");
+  // Changed and changed back before it settles, the program hears nothing.
+  const before = (await resizes(page)).length;
+  await choose(page, { size: 30 }, {});
+  if ((await resizes(page)).length !== before)
+    fail("a size chosen and taken back resized the program");
+
+  // The app's own web font, which is not loaded until it is chosen.
+  await choose(page, { family: "JetBrains Mono" });
+  if ((await readIcons(page, "font-bundled")).text.key === first.text.key)
+    fail("JetBrains Mono, which the app bundles, was not used");
+
+  for (const family of ["No Such Font", "Helvetica", 'a"; } \\']) {
+    await choose(page, { family });
+    if (!same(await readIcons(page, "font-refused"), first))
+      fail(`${family} did not fall back to the default`);
+  }
+
+  // A pane in a hidden tab keeps its size until it is shown, then fits.
+  const shown = await resizes(page);
+  const display = (value) =>
+    page.evaluate((value) => {
+      document.getElementById("root").style.display = value;
+    }, value);
+  await display("none");
+  await page.evaluate(async () => {
+    window.__longclawTerminal.setFont({ family: "Courier New", size: 20 });
+    await new Promise((done) => setTimeout(done, 400));
+  });
+  if ((await resizes(page)).length !== shown.length)
+    fail("a hidden pane resized its program");
+  await display("");
+  await terminalSettled(page);
+  if (!same(await readIcons(page, "font-hidden"), live))
+    fail("a pane hidden through the change is not as one that was shown");
+  await page.close();
+  console.log(
+    "terminal: checked its font settings, open, hidden and restarted",
+  );
+}
+
 /* ---------- drive ---------- */
 
 const preview = await startPreview();
@@ -1337,6 +1448,7 @@ try {
       );
   }
   await checkTerminalIcons();
+  await checkTerminalFont();
   for (const name of TERMINAL_EXEMPT) {
     exempt.push(
       `terminal ${name} — under the floor as declared, checked as lifted text instead (design-tokens.json)`,

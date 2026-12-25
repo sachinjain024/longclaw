@@ -234,7 +234,8 @@ const ICON = "\ue0a0";
 
 /**
  * Opens a pane once the faces in `font` are loaded: the text's, and the
- * bundled symbols' (`terminalFont.css`). A face that fails, or that is not in
+ * bundled symbols' (`terminalFont.css`), and once `chosen` settles, the load
+ * of a font chosen in Settings. A face that fails, or that is not in
  * within `FONT_WAIT_MS`, does not hold the pane back; one that comes later is
  * drawn then, by `redraw`. Returns the function that cancels it.
  *
@@ -245,6 +246,7 @@ export function openWithFonts(
   fonts: Pick<FontFaceSet, "load">,
   font: string,
   pane: { open(): void; redraw(): void },
+  chosen: Promise<unknown> = Promise.resolve(),
 ): () => void {
   let state: "waiting" | "open" | "gone" = "waiting";
   const open = () => {
@@ -252,13 +254,15 @@ export function openWithFonts(
     pane.open();
   };
   const timer = setTimeout(open, FONT_WAIT_MS);
-  void Promise.allSettled([fonts.load(font), fonts.load(font, ICON)]).then(
-    () => {
-      clearTimeout(timer);
-      if (state === "waiting") open();
-      else if (state === "open") pane.redraw();
-    },
-  );
+  void Promise.allSettled([
+    fonts.load(font),
+    fonts.load(font, ICON),
+    chosen,
+  ]).then(() => {
+    clearTimeout(timer);
+    if (state === "waiting") open();
+    else if (state === "open") pane.redraw();
+  });
   return () => {
     clearTimeout(timer);
     state = "gone";

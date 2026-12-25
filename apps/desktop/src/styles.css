@@ -2573,6 +2573,28 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* Why the font in the field above is not the one in use (LC-309v). */
+.font-problem {
+  margin-top: 8px;
+  color: var(--lc-ink-2);
+}
+
+/* The terminal's size (LC-309v): the number stands between its two steps and
+   does not move them as it goes from one digit to two. */
+.size-segment output {
+  min-width: 52px;
+  align-self: center;
+  font-size: var(--lc-type-small-size);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.size-segment button[aria-disabled="true"] {
+  color: var(--lc-ink-disabled);
+  background: var(--lc-wash);
+  cursor: default;
+}
+
 /* The mark never gives. The filter field is the header's flexible control and
    the one that yields; a board glyph squashed to 9px is a different glyph. */
 .view-glyph {
