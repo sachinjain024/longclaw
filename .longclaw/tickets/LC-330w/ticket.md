@@ -9,7 +9,7 @@ labels:
   - product
 type: chore
 created_at: 2026-12-26T02:37:47.941Z
-updated_at: 2026-12-26T14:11:29.100Z
+updated_at: 2026-12-26T16:01:30.612Z
 ---
 
 The latest release is 0.4.0, from 2026-11-20. `main` has over 130 commits since then. This ticket ships them as **0.5.0**, the first release with terminals.
@@ -48,7 +48,7 @@ LC-303m holds the public write-up: changelog, blog post, landing page and termin
 - [x] 2 On a release branch, bump the version to 0.5.0 in both package.json files, the desktop package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json <!-- longclaw:item=ck_8dc11dcd -->
 - [x] 3 Write docs/release-notes/v0.5.0.md as a draft, covering LC-303m's release-notes item; release-notes.mjs --check passes <!-- longclaw:item=ck_e0db604c -->
 - [ ] 4 Run the gate on the release commit: verify, matrix, a11y:audit, every probe, and perf:rust, perf:board, perf:list and perf:terminal, with the numbers quoted <!-- longclaw:item=ck_97d4cc02 -->
-- [ ] 5 On a built bundle: perf:startup (closes LC-298t 3.1 with step 6), probe:update, and LC-279b's window checks by hand <!-- longclaw:item=ck_487a804a -->
+- [x] 5 On a built bundle: probe:update, and LC-279b's window checks by hand. perf:startup skipped for 0.5.0 by the owner's decision on 2026-12-26: its one run was over budget under Low Power Mode and was not repeated, so LC-298t 3.1 stays open <!-- longclaw:item=ck_487a804a -->
 - [ ] 6 Skipped for 0.5.0 by the owner's decision on 2026-12-26: audit:network, offline, automatic-off and online. Not run, so nothing in this release claims it <!-- longclaw:item=ck_29b8ff30 -->
 - [ ] 7 Flip the notes to published, push, and run release:macos; then release:binary-audit and gatekeeper-check, online and offline, and open the copy it leaves <!-- longclaw:item=ck_b65e4823 -->
 - [ ] 8 Publish the GitHub release with the command release:macos prints, after the owner says yes <!-- longclaw:item=ck_6653b18d -->
@@ -176,4 +176,38 @@ actor:
 ### Claude Code commented
 
 Checks on release-0.5.0 so far. Passed: every part of npm run check, 2,274 frontend and 843 Rust tests, test:watcher, site:verify, matrix, a11y:audit, probe:header 147/147, probe:checklist 60/60, probe:labels 20/20, probe:terminal, probe:update 4/4 and its self-test, perf:rust, and LC-279b's five window checks by hand (in the dev app, not the built bundle). probe:drag is 79/82, the same three as main (LC-312m). Steps 4 and 5 stay open for four timings to rerun on mains power: perf:board, perf:list and perf:terminal were refused as not comparable under Low Power Mode, and perf:startup was over budget in the same conditions (first 2,041 ms, warm p95 903 ms).
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d36ce3b2
+kind: update
+occurred_at: 2026-12-26T16:01:30.588Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_487a804a.text
+    from: "5 On a built bundle: perf:startup (closes LC-298t 3.1 with step 6), probe:update, and LC-279b's window checks by hand"
+    to: "5 On a built bundle: probe:update, and LC-279b's window checks by hand. perf:startup skipped for 0.5.0 by the owner's decision on 2026-12-26: its one run was over budget under Low Power Mode and was not repeated, so LC-298t 3.1 stays open"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6a6e91a1
+kind: update
+occurred_at: 2026-12-26T16:01:30.612Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_487a804a.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Step 5 done as reworded: probe:update passes 4/4 on the built 0.5.0 bundle, and the window checks passed by hand in the dev app rather than that bundle. The owner skipped the perf:startup rerun. The only numbers for 0.5.0 are first 2,041 ms (budget 1,500) and warm p95 903 ms (budget 750), taken on battery in Low Power Mode.
 <!-- /longclaw:event -->
