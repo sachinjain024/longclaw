@@ -1,0 +1,72 @@
+---
+format: longclaw.ticket/v1
+id: 8902614c-5d9f-4e05-a0bb-519165daa48d
+key: LC-330w
+title: "Release 0.5.0: terminals"
+status: todo
+priority: none
+labels:
+  - product
+type: chore
+created_at: 2026-12-26T02:37:47.941Z
+updated_at: 2026-12-26T02:37:47.941Z
+---
+
+The latest release is 0.4.0, from 2026-11-20. `main` has over 130 commits since then. This ticket ships them as **0.5.0**, the first release with terminals.
+
+## What it brings
+
+- **Terminals** (LC-291a): shells beside the board, splits, starting one from a ticket, marks for the agent running in each, and shells that survive a restart or an update.
+- **Terminal defaults and keys** (LC-309v): font and Option as Alt settings, dropped files and pasted images, copying from programs, ⌘-click on file paths, and faster drawing.
+- **The window and what was open come back** after a restart (LC-279b).
+- **Grouped release notes** in _Settings → Updates_ (LC-271h).
+
+## Decide before starting
+
+These are open. Each one ships fixed, or as a known limitation.
+
+- **LC-313c:** pasted text can break out of the paste and run a command. Reproduced with zsh on a pty, not yet in the app. Suggested: fix first, because this release is what exposes it.
+- **LC-328y:** the app's own fonts never load. It is not new in 0.5.0, and fixing it changes how the whole app looks, so it needs a look over before release.
+- **LC-299b (p1):** the Grok and Codex hooks have gaps. LC-303m already plans to list these as a known limitation.
+- **LC-300i (p2):** a terminal surface that fails to load blanks the window.
+- **LC-298t (urgent):** startup measurement. The fixes are merged; its step 3.1 still needs a fresh bundle and a person, and the release checks below can close it.
+- **LC-279b:** its window checks by hand (move, zoom, full screen, unplugged display) have not been run.
+
+## How to ship
+
+Follow _Shipping a release_ in `docs/release-signing-runbook.md` and the order in the `changelog-entry` skill. Three things matter this time:
+
+- **The signing certificate expires on 2027-02-02.** Sign 0.5.0 before then, or reissue the certificate first.
+- **The bundle now carries the terminal host.** Check that it is signed, and that shells survive the update.
+- **`audit:network` needs a quiet Mac and a person.** It refuses to start while a terminal host job is loaded, and ends the shells opened during the run. Its online phase was cut short for 0.3.0 (LC-264e), so let this one run to the end.
+
+LC-303m holds the public write-up: changelog, blog post, landing page and terminals docs page. The site must not show 0.5.0 before it can be downloaded.
+
+## Checklist
+
+- [ ] 1 Decide what is fixed before 0.5.0 and what ships as a known limitation, and merge the fixes <!-- longclaw:item=ck_56264d34 -->
+- [ ] 2 On a release branch, bump the version to 0.5.0 in both package.json files, the desktop package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json <!-- longclaw:item=ck_8dc11dcd -->
+- [ ] 3 Write docs/release-notes/v0.5.0.md as a draft, covering LC-303m's release-notes item; release-notes.mjs --check passes <!-- longclaw:item=ck_e0db604c -->
+- [ ] 4 Run the gate on the release commit: verify, matrix, a11y:audit, every probe, and perf:rust, perf:board, perf:list and perf:terminal, with the numbers quoted <!-- longclaw:item=ck_97d4cc02 -->
+- [ ] 5 On a built bundle: perf:startup (closes LC-298t 3.1 with step 6), probe:update, and LC-279b's window checks by hand <!-- longclaw:item=ck_487a804a -->
+- [ ] 6 A person runs audit:network on a quiet Mac, offline, automatic-off and online, with a terminal opened during each run <!-- longclaw:item=ck_29b8ff30 -->
+- [ ] 7 Flip the notes to published, push, and run release:macos; then release:binary-audit and gatekeeper-check, online and offline, and open the copy it leaves <!-- longclaw:item=ck_b65e4823 -->
+- [ ] 8 Publish the GitHub release with the command release:macos prints, after the owner says yes <!-- longclaw:item=ck_6653b18d -->
+- [ ] 9 In the release PR, add the DMG to the site's downloads, move SITE.download, and make the docs and user guide match 0.5.0; site:verify passes <!-- longclaw:item=ck_ba497e1c -->
+- [ ] 10 Check that the published DMG matches the sha256 the site states, then merge the release PR <!-- longclaw:item=ck_c9069197 -->
+- [ ] 11 Update an installed 0.4.0 to 0.5.0 with Restart to update, and check the app opens with its projects and settings kept <!-- longclaw:item=ck_576d45aa -->
+- [ ] 12 Finish the rest of LC-303m: blog post, landing page and terminals docs page <!-- longclaw:item=ck_1544a038 -->
+
+## Activity
+
+<!-- longclaw:event
+id: evt_6fd1c2a3
+kind: create
+occurred_at: 2026-12-26T02:37:47.941Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code created this ticket
+<!-- /longclaw:event -->
