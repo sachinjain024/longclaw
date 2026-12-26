@@ -44,7 +44,7 @@ your-project/
             └── attachments/       files attached to it
 ```
 
-That is everything. **LongClaw writes inside `.longclaw/` and nowhere else.** It
+That is everything. **In your project, LongClaw writes inside `.longclaw/` and nowhere else.** It
 does not touch your source files, your `README`, or a root `AGENTS.md` you
 already keep — the contract it maintains is `.longclaw/AGENTS.md`, which is a
 different file on purpose.
@@ -101,10 +101,20 @@ reason the format is text: tickets diff, merge, review, and revert like the rest
 of your project. A ticket's history is visible in `git log` the same way your
 code's is.
 
-There is nothing else to back up. LongClaw keeps one thing outside your project
-— a list of which folders you have opened, in
-`~/Library/Application Support/io.longclaw.desktop/` — and losing it costs you
-nothing but re-opening your folders. **No ticket data lives there.**
+That is all your tickets need. What LongClaw keeps outside your project belongs
+to this Mac, in `~/Library/Application Support/io.longclaw.desktop/`: the list of
+folders you have opened, your settings, the window's place, and your terminals'
+names, layout and the agent conversations to resume. Lose it and you open your
+folders again, set your preferences again, and start with no terminals listed.
+**No ticket data lives there.**
+
+An image you paste into a terminal is saved in
+`~/Library/Caches/io.longclaw.desktop/` for up to a week, so the agent has a file
+to read.
+
+LongClaw also adds a hook to your agents' own settings files, and first saves a
+copy of any file it changes. [Working with agents](#4-working-with-agents) lists the files,
+and **Settings → Agents** turns each hook off.
 
 If you would rather not commit tickets, they are still just files: copy the
 folder, or let whatever backs up the rest of your disk back them up too.
@@ -163,8 +173,9 @@ where it is pointing and puts it back in one press.
 **Run your agents in LongClaw's own terminals.** ⌘T opens a shell in the
 project's folder, listed under *Board*. A ticket's **Terminal** button opens one
 named after the ticket, with the ticket docked beside it and its key in
-`LONGCLAW_TICKET`. LongClaw never starts an agent for you: you run it as you
-would anywhere. ⌘D and ⇧⌘D split a terminal, and ⌘W closes the focused pane.
+`LONGCLAW_TICKET`. You start an agent yourself, as you would anywhere;
+LongClaw starts one only to resume a conversation that a logout or restart of the
+Mac ended. ⌘D and ⇧⌘D split a terminal, and ⌘W closes the focused pane.
 
 **Quitting leaves your shells running.** ⌘Q closes the window and nothing else,
 and an update keeps them too. To end them all, use **Quit and Stop All
