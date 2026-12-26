@@ -1,6 +1,4 @@
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -79,6 +77,7 @@ import {
   splitChord,
 } from "./terminalKeys";
 import { TerminalSplits } from "./TerminalSplits";
+import { TerminalSurface } from "./TerminalSurface";
 import { rowOfPane } from "./terminalStore";
 import { classes } from "./classes";
 import { copyToClipboard } from "./clipboard";
@@ -273,8 +272,6 @@ const crossfade = (() => {
     }, 220);
   };
 })();
-
-const TerminalPane = lazy(() => import("./TerminalPane"));
 
 /** Keys that are only ever half of a chord: pressed alone, nothing is typed. */
 const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
@@ -3587,41 +3584,48 @@ export function App() {
                                 // holds this shell (4.1).
                                 <div className="terminal-pane" />
                               ) : (
-                                <Suspense fallback={null}>
-                                  <TerminalPane
-                                    // A pane whose host handed over
-                                    // attaches anew.
-                                    key={reattached[id] ?? 0}
-                                    id={id}
-                                    ref={(handle) => {
-                                      if (handle)
-                                        paneHandles.current.set(id, handle);
-                                      else paneHandles.current.delete(id);
-                                    }}
-                                    name={row.name}
-                                    label={
-                                      total > 1
-                                        ? `${row.name}, pane ${index + 1} of ${total}`
-                                        : undefined
-                                    }
-                                    active={showing}
-                                    onError={setError}
-                                    onClose={requestClosePaneByPerson}
-                                    onSplit={(_pane, direction) => {
-                                      focusPane(row.id, id);
-                                      splitTerminal(direction, row.id);
-                                    }}
-                                    // A dead shell has no folder to start
-                                    // a new one in, so Return in it does
-                                    // nothing (3.9).
-                                    onRestart={dead ? undefined : restartLive}
-                                    onLost={paneLost}
-                                    // Never attached to a shell the host
-                                    // does not hold (4.2), whichever way
-                                    // the pane mounts.
-                                    hostless={hostlessIds.has(id)}
-                                  />
-                                </Suspense>
+                                <TerminalSurface
+                                  // A pane whose host handed over
+                                  // attaches anew.
+                                  key={reattached[id] ?? 0}
+                                  id={id}
+                                  handle={(handle) => {
+                                    if (handle)
+                                      paneHandles.current.set(id, handle);
+                                    else paneHandles.current.delete(id);
+                                  }}
+                                  name={row.name}
+                                  label={
+                                    total > 1
+                                      ? `${row.name}, pane ${index + 1} of ${total}`
+                                      : undefined
+                                  }
+                                  active={showing}
+                                  onError={setError}
+                                  onClose={requestClosePaneByPerson}
+                                  onSplit={(_pane, direction) => {
+                                    focusPane(row.id, id);
+                                    splitTerminal(direction, row.id);
+                                  }}
+                                  // A dead shell has no folder to start
+                                  // a new one in, so Return in it does
+                                  // nothing (3.9).
+                                  onRestart={dead ? undefined : restartLive}
+                                  onLost={paneLost}
+                                  // Never attached to a shell the host
+                                  // does not hold (4.2), whichever way
+                                  // the pane mounts.
+                                  hostless={hostlessIds.has(id)}
+                                  running={
+                                    !["exited", "stopped"].includes(state.kind)
+                                  }
+                                  split={total > 1}
+                                  onCloseFailed={() =>
+                                    total > 1
+                                      ? requestClosePaneByPerson(id)
+                                      : requestCloseByPerson(row.id)
+                                  }
+                                />
                               )}
                             </>
                           );

@@ -144,6 +144,8 @@ export function TerminalView(props: {
   const pane = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
+  // xterm opens after React has drawn, where no boundary would see it throw.
+  const [broken, setBroken] = useState<{ error: unknown }>();
   const search = useRef<SearchAddon | null>(null);
   // The opener may change identity on every render; the add-on keeps the
   // handler it was built with, so it calls through this.
@@ -200,7 +202,6 @@ export function TerminalView(props: {
     if (!element) return;
     const priority = snapshotPriority(element);
     const tokens = tokenReader(element);
-    let unmount: (() => void) | undefined;
     let refont: (() => void) | undefined;
     // This Mac's choice over the terminal's own type (LC-309v 7).
     const type = () => {
@@ -211,6 +212,8 @@ export function TerminalView(props: {
       };
     };
 
+    // Undone last first, as the pane goes or as soon as opening it throws.
+    const undo: (() => void)[] = [];
     const mount = () => {
       const { family, size } = type();
       const term = new Terminal({
@@ -228,11 +231,18 @@ export function TerminalView(props: {
         scrollback: 10_000,
         theme: terminalTheme(tokens.colour),
       });
+      undo.push(() => {
+        terminal.current = null;
+        search.current = null;
+        term.dispose();
+      });
       const unfollowCursor = followCursor(
         term,
         window.matchMedia("(prefers-reduced-motion: reduce)"),
       );
+      undo.push(unfollowCursor);
       const option = followOptionKey();
+      undo.push(() => option.dispose());
       const fitAddon = new FitAddon();
       const searchAddon = new SearchAddon();
       term.loadAddon(fitAddon);
@@ -252,6 +262,7 @@ export function TerminalView(props: {
           open: (path, position) => fileLinks.current?.open(path, position),
         },
       );
+      undo.push(() => paths.dispose());
       term.registerLinkProvider(paths);
       // Whether the stream is over: Return then restarts the shell (3.8).
       let ended = false;
@@ -336,6 +347,12 @@ export function TerminalView(props: {
       // Every fit goes through the player, which holds it while a snapshot
       // is drawing at the host's size and fits once it is drawn.
       const player = framePlayer(term, () => fitAddon.fit(), priority.drawn);
+      undo.push(() => {
+        player.stop();
+        typed.dispose();
+        binary.dispose();
+        resized.dispose();
+      });
       // A program copying text (LC-309v 9). The host's model ignores these, so
       // this is the one place that acts on them. Only a pane its window is
       // showing copies, not one in another tab. The window may be covered or
@@ -357,6 +374,7 @@ export function TerminalView(props: {
           lostHandler.current?.();
         }
       }, priority.after);
+      undo.push(detach);
       // A tab that is not showing is `display: none`. Fitting it would tell
       // the host the pane is 0×0 and throw away the size it comes back to.
       const fitIfShown = () => {
@@ -368,6 +386,7 @@ export function TerminalView(props: {
 
       const resizing = new ResizeObserver(fitIfShown);
       resizing.observe(element);
+      undo.push(() => resizing.disconnect());
 
       // A hidden pane takes the font now and its new size as it is shown.
       refont = () => {
@@ -377,22 +396,10 @@ export function TerminalView(props: {
         term.clearTextureAtlas();
         fitIfShown();
       };
-
-      return () => {
-        refont = undefined;
-        resizing.disconnect();
-        unfollowCursor();
-        option.dispose();
-        paths.dispose();
-        detach();
-        player.stop();
-        typed.dispose();
-        binary.dispose();
-        resized.dispose();
-        terminal.current = null;
-        search.current = null;
-        term.dispose();
-      };
+    };
+    const unmount = () => {
+      refont = undefined;
+      while (undo.length) undo.pop()?.();
     };
 
     // xterm measures its cell once and keeps every glyph it has drawn: opened
@@ -403,7 +410,12 @@ export function TerminalView(props: {
       font,
       {
         open: () => {
-          unmount = mount();
+          try {
+            mount();
+          } catch (error) {
+            setBroken({ error });
+            unmount();
+          }
         },
         redraw: () => refont?.(),
       },
@@ -422,7 +434,7 @@ export function TerminalView(props: {
       unfollowFont();
       cancelOpen();
       priority.release?.();
-      unmount?.();
+      unmount();
       tokens.dispose();
     };
   }, [session]);
@@ -451,6 +463,7 @@ export function TerminalView(props: {
     terminal.current?.focus();
   };
 
+  if (broken) throw broken.error;
   return (
     <>
       <div

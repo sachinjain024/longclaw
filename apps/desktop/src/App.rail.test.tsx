@@ -21,7 +21,15 @@ import {
   within,
 } from "@testing-library/react";
 import { useCallback, useEffect, useImperativeHandle, type Ref } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import { App } from "./App";
 import * as api from "./api";
 import {
@@ -63,6 +71,8 @@ const pane = vi.hoisted(() => ({
   /** How often a pane of each name mounted able to attach (4.2: a pane
    *  mounted host-less attaches nothing). */
   attaching: new Map<string, number>(),
+  /** How the labels of the panes that throw instead of drawing end (LC-300i). */
+  broken: new Set<string>(),
 }));
 vi.mock("./TerminalPane", () => ({
   default: (props: {
@@ -77,6 +87,10 @@ vi.mock("./TerminalPane", () => ({
     ref?: Ref<unknown>;
   }) => {
     const { id, onRestart, onLost } = props;
+    if (
+      [...pane.broken].some((one) => (props.label ?? props.name).endsWith(one))
+    )
+      throw new Error("xterm broke");
     pane.restart.set(props.name, onRestart && (() => onRestart(id)));
     pane.lost.set(props.name, onLost && (() => onLost(id)));
     useEffect(() => {
@@ -316,6 +330,16 @@ function withTicketLC1() {
     sequence: 1,
   }));
   return row;
+}
+
+/** For a test that breaks a pane: React's report is kept off the console, and
+ *  the pane is mended afterwards, even when the test fails. */
+function breaksPanes() {
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+  onTestFinished(() => {
+    quiet.mockRestore();
+    pane.broken.clear();
+  });
 }
 
 async function openApp() {
@@ -647,6 +671,72 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
         },
       }),
     );
+  });
+
+  it("keeps a terminal that cannot be drawn to its own pane, and tries again (LC-300i)", async () => {
+    breaksPanes();
+    pane.broken.add("dev server");
+    vi.mocked(api.readTerminalStore).mockResolvedValue(stored);
+    vi.mocked(api.listTerminals).mockResolvedValue([live("t1"), live("t2")]);
+    vi.mocked(api.createTerminal).mockResolvedValue({ id: "t10", pid: 10 });
+    const column = await openAlpha();
+    const alert = await screen.findByText(/^This terminal couldn't be shown/);
+    expect(alert.textContent).toContain("Its shell is still running.");
+    // The rest of the window is there and works, the other terminal with it.
+    expect(screen.getByRole("navigation", { name: "Projects" })).toBeTruthy();
+    expect(
+      screen.getByRole("group", { name: "LC-1 · Keep me", hidden: true }),
+    ).toBeTruthy();
+    fireEvent.click(within(column).getByRole("button", { name: "Board" }));
+    await waitFor(() =>
+      expect(
+        within(column)
+          .getByRole("button", { name: "Board" })
+          .getAttribute("aria-current"),
+      ).toBe("page"),
+    );
+    fireEvent.click(within(column).getByRole("button", { name: "dev server" }));
+
+    const mounts = pane.mounts.get("LC-1 · Keep me");
+    pane.broken.clear();
+    fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
+    expect(
+      await screen.findByRole("group", { name: "dev server" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/couldn't be shown/)).toBeNull();
+    // Trying one again leaves the others as they are.
+    fireEvent.click(within(column).getByRole("button", { name: "Board" }));
+    expect(pane.mounts.get("LC-1 · Keep me")).toBe(mounts);
+  });
+
+  it("keeps the board and the sidebar when the terminal's code cannot load (LC-300i)", async () => {
+    breaksPanes();
+    withTicketLC1();
+    vi.mocked(api.readTerminalStore).mockResolvedValue(stored);
+    vi.mocked(api.listTerminals).mockResolvedValue([live("t1"), live("t2")]);
+    vi.mocked(api.createTerminal).mockResolvedValue({ id: "t10", pid: 10 });
+    // Not unmocked: the tests after this one need the stand-in, not xterm.
+    const standIn = await import("./TerminalPane");
+    onTestFinished(() => void vi.doMock("./TerminalPane", () => standIn));
+    vi.resetModules();
+    vi.doMock("./TerminalPane", () => {
+      throw new Error("Attempted to assign to readonly property.");
+    });
+    const { App: Fresh } = await import("./App");
+    render(<Fresh />);
+    const rail = await screen.findByRole("navigation", { name: "Projects" });
+    fireEvent.click(
+      await within(rail).findByRole("button", { name: "Alpha, ⌘1" }),
+    );
+    const column = await screen.findByRole("navigation", { name: "Alpha" });
+    expect(
+      await screen.findByRole("button", { name: "Try Again" }),
+    ).toBeTruthy();
+    fireEvent.click(within(column).getByRole("button", { name: "Board" }));
+    fireEvent.click(await screen.findByText("Also here"));
+    expect(
+      await screen.findByRole("complementary", { name: /LC-2/ }),
+    ).toBeTruthy();
   });
 
   const RENEWED =
@@ -2448,6 +2538,27 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
       );
       await waitFor(() => expect(panes()).toHaveLength(1));
       expect(api.closeTerminal).toHaveBeenCalledExactlyOnceWith("t2");
+    });
+
+    it("gives the keyboard to a pane that failed, not the shell left behind (LC-300i)", async () => {
+      breaksPanes();
+      await openTerminals(1);
+      pane.broken.add(", pane 2 of 2");
+      fireEvent.keyDown(document, { key: "d", metaKey: true });
+      const retry = await screen.findByRole("button", { name: "Try Again" });
+      expect(document.activeElement).toBe(retry);
+
+      // Away to the live pane, whose shell has the keys, and back.
+      const shell = document.createElement("textarea");
+      panes()[0].append(shell);
+      const arrow = (key: string) =>
+        fireEvent.keyDown(document, { key, metaKey: true, altKey: true });
+      arrow("ArrowLeft");
+      await waitFor(() => expect(active()).toBe(panes()[0]));
+      shell.focus();
+      expect(document.activeElement).toBe(shell);
+      arrow("ArrowRight");
+      await waitFor(() => expect(document.activeElement).toBe(retry));
     });
 
     it("offers the splits in the row's menu, and ⌘W on Close Terminal only unsplit", async () => {

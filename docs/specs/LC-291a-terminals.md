@@ -837,6 +837,12 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
   KEY_ (ticket terminals only), _Restart Shell_ (exited terminals only), a
   separator, then _Close Terminal_ (⌘W, shown only while the terminal has one
   pane).
+- **A pane that cannot be drawn** (LC-300i): when the terminal's code fails to
+  load, or throws as it opens or draws, only that pane is lost. It says so, says
+  the shell is still running where it is, and offers _Try Again_ and _Close
+  Terminal_ (_Close Pane_ in a split). The board and the other terminals stay.
+  _Try Again_ takes the keyboard wherever the shell would have, so nothing typed
+  at a failed pane goes to the one beside it.
 - **The pane's menu:** _Copy_, _Paste_, _Select All_, _Clear terminal_, a
   separator, then _Split Vertically_, _Split Horizontally_ and _Close Pane_ (⌘W).
 - **Files dropped on a pane, and pasted images** (LC-309v), arrive as paths:

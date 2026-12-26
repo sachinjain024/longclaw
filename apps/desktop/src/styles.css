@@ -8638,6 +8638,19 @@ html.theme-transition *::after {
   flex-direction: column;
 }
 
+/* A pane whose terminal could not be shown (LC-300i). A split can be a few
+   lines high, so the cell scrolls, with any banner above this one, or the
+   buttons would be out of reach. */
+.terminal-cell:has(> .terminal-failed) {
+  overflow-y: auto;
+}
+
+.terminal-failed {
+  flex: 1 0 auto;
+  padding-bottom: var(--lc-space-2);
+  background: var(--lc-terminal-background);
+}
+
 .term-banner {
   display: flex;
   flex: none;
