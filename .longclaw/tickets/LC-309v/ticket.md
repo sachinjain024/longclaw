@@ -957,3 +957,17 @@ changes:
 
 Closed at the owner's request. 14.1, 14.3 and 14.4 are optional review follow-ups and stay unticked: they were not done.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_23a79063
+kind: comment
+occurred_at: 2026-12-26T02:34:16.521Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+14.1, 14.3 and 14.4 are carried on in LC-329i.
+<!-- /longclaw:event -->
