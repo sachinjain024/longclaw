@@ -44,7 +44,7 @@ your-project/
             └── attachments/       files attached to it
 ```
 
-That is everything. **LongClaw writes inside `.longclaw/` and nowhere else.** It
+That is everything. **In your project, LongClaw writes inside `.longclaw/` and nowhere else.** It
 does not touch your source files, your `README`, or a root `AGENTS.md` you
 already keep — the contract it maintains is `.longclaw/AGENTS.md`, which is a
 different file on purpose.
@@ -101,10 +101,25 @@ reason the format is text: tickets diff, merge, review, and revert like the rest
 of your project. A ticket's history is visible in `git log` the same way your
 code's is.
 
-There is nothing else to back up. LongClaw keeps one thing outside your project
-— a list of which folders you have opened, in
-`~/Library/Application Support/io.longclaw.desktop/` — and losing it costs you
-nothing but re-opening your folders. **No ticket data lives there.**
+That is all your tickets need. What LongClaw keeps outside your project belongs
+to this Mac, in `~/Library/Application Support/io.longclaw.desktop/`: the list of
+folders you have opened, your settings, the window's place, the filter and ticket
+you last had open in each project, and your terminals' names, layout and the
+agent conversations to resume. Lose it and you open your folders again, set your
+preferences again, and start with no terminals listed.
+
+**Your ticket files stay in the project.** For a terminal started from a ticket,
+LongClaw also saves that ticket's key and title on this Mac.
+
+An image you paste into a terminal is saved in
+`~/Library/Caches/io.longclaw.desktop/`, so the agent has a file to read. When
+LongClaw starts, and when you paste another image, it removes any that are at
+least a week old, and the oldest sooner if they pass 1 GB together. While the app
+stays closed, they stay.
+
+LongClaw also adds a hook to your agents' own settings files, and first saves a
+copy of any file it changes. [Working with agents](#4-working-with-agents) lists the files,
+and **Settings → Agents** turns each hook off.
 
 If you would rather not commit tickets, they are still just files: copy the
 folder, or let whatever backs up the rest of your disk back them up too.
@@ -151,8 +166,7 @@ on first launch, and **Project settings → Command line** offers it again
 whenever you are ready. One press links `/usr/local/bin/longclaw` to the copy
 inside the app.
 
-That link is the only thing LongClaw writes outside a project folder, which is
-why it asks. `/usr/local/bin` is not writable on every Mac — on an Apple Silicon
+LongClaw asks because that link is outside your project folder. `/usr/local/bin` is not writable on every Mac — on an Apple Silicon
 Mac that has never had Homebrew there, it does not exist — so when the plain
 write is refused, macOS asks for an admin password once and LongClaw makes the
 link with that. Cancel and nothing is installed. If the password is refused,
@@ -160,6 +174,36 @@ LongClaw shows the exact `sudo` line for whoever administers the Mac, with a
 button that copies it. It never replaces a `longclaw` you installed another
 way, and checks that again after the password. And if you move the app, the link goes stale: the same pane says
 where it is pointing and puts it back in one press.
+
+**Run your agents in LongClaw's own terminals.** ⌘T opens a shell in the
+project's folder, listed under *Board*. A ticket's **Terminal** button opens one
+named after the ticket, with the ticket docked beside it and its key in
+`LONGCLAW_TICKET`. You start an agent yourself, as you would anywhere;
+LongClaw starts one only to resume a conversation that a logout or restart of the
+Mac ended. ⌘D and ⇧⌘D split a terminal, and ⌘W closes the focused pane.
+
+**Quitting leaves your shells running.** ⌘Q closes the window and nothing else,
+and an update keeps them too. To end them all, use **Quit and Stop All
+Terminals** (⌥⌘Q). A logout or restart of the Mac does end them; LongClaw then
+opens fresh shells in their place, and resumes a Claude Code conversation that
+was running.
+
+**LongClaw adds a small hook to your agents' own settings.** That is how a
+terminal can show that its agent is working, done or waiting for you. LongClaw
+does this without asking, for each of these it finds on your Mac:
+
+| Agent       | Where the hook goes            |
+| ----------- | ------------------------------ |
+| Claude Code | `~/.claude/settings.json`      |
+| Codex       | `~/.codex/hooks.json`          |
+| Grok        | `~/.grok/hooks/longclaw.json`  |
+| Gemini CLI  | `~/.gemini/settings.json`      |
+| Antigravity | `~/.gemini/config/hooks.json`  |
+
+Everything else in the file is kept, and the original is saved beside it as
+`<file>.longclaw-backup` before the first change. The hook does nothing outside a
+LongClaw terminal, and nothing it reports leaves your Mac. **Settings → Agents**
+turns it off for each agent, which removes the hook again.
 
 ---
 

@@ -251,3 +251,17 @@ changes:
 -->
 ### You updated this ticket
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d1505949
+kind: comment
+occurred_at: 2026-12-26T15:59:02.083Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+perf:startup for 0.5.0, 2026-12-26: over budget, but not a fair reading. 21 populated samples: first 2,041 ms (budget 1,500), warm p95 903 ms (budget 750), warm p50 698 ms. The Mac was on battery with Low Power Mode on, so it needs a rerun on mains power on a quiet Mac. Separately: perf:startup as written is not isolated from the person running it. Its throwaway HOME does not cover the terminal host's launchd label, its socket folder, or pty::home(), which reads the real home folder, so the launched app would reach the real terminal host and rewrite the real agent hook settings. This run used a scratch copy with those three changed. The harness needs the same isolation.
+<!-- /longclaw:event -->
