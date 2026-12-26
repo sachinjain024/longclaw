@@ -151,8 +151,7 @@ on first launch, and **Project settings → Command line** offers it again
 whenever you are ready. One press links `/usr/local/bin/longclaw` to the copy
 inside the app.
 
-That link is the only thing LongClaw writes outside a project folder, which is
-why it asks. `/usr/local/bin` is not writable on every Mac — on an Apple Silicon
+LongClaw asks because that link is outside your project folder. `/usr/local/bin` is not writable on every Mac — on an Apple Silicon
 Mac that has never had Homebrew there, it does not exist — so when the plain
 write is refused, macOS asks for an admin password once and LongClaw makes the
 link with that. Cancel and nothing is installed. If the password is refused,
@@ -160,6 +159,35 @@ LongClaw shows the exact `sudo` line for whoever administers the Mac, with a
 button that copies it. It never replaces a `longclaw` you installed another
 way, and checks that again after the password. And if you move the app, the link goes stale: the same pane says
 where it is pointing and puts it back in one press.
+
+**Run your agents in LongClaw's own terminals.** ⌘T opens a shell in the
+project's folder, listed under *Board*. A ticket's **Terminal** button opens one
+named after the ticket, with the ticket docked beside it and its key in
+`LONGCLAW_TICKET`. LongClaw never starts an agent for you: you run it as you
+would anywhere. ⌘D and ⇧⌘D split a terminal, and ⌘W closes the focused pane.
+
+**Quitting leaves your shells running.** ⌘Q closes the window and nothing else,
+and an update keeps them too. To end them all, use **Quit and Stop All
+Terminals** (⌥⌘Q). A logout or restart of the Mac does end them; LongClaw then
+opens fresh shells in their place, and resumes a Claude Code conversation that
+was running.
+
+**LongClaw adds a small hook to your agents' own settings.** That is how a
+terminal can show that its agent is working, done or waiting for you. LongClaw
+does this without asking, for each of these it finds on your Mac:
+
+| Agent       | Where the hook goes            |
+| ----------- | ------------------------------ |
+| Claude Code | `~/.claude/settings.json`      |
+| Codex       | `~/.codex/hooks.json`          |
+| Grok        | `~/.grok/hooks/longclaw.json`  |
+| Gemini CLI  | `~/.gemini/settings.json`      |
+| Antigravity | `~/.gemini/config/hooks.json`  |
+
+Everything else in the file is kept, and the original is saved beside it as
+`<file>.longclaw-backup` before the first change. The hook does nothing outside a
+LongClaw terminal, and nothing it reports leaves your Mac. **Settings → Agents**
+turns it off for each agent, which removes the hook again.
 
 ---
 

@@ -1,6 +1,6 @@
 [package]
 name = "longclaw-terminal-host"
-version = "0.4.0"
+version = "0.5.0"
 description = "LongClaw's terminal host: holds shells and their screens across app restarts (LC-291a)"
 authors = ["LongClaw"]
 edition = "2021"

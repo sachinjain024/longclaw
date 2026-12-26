@@ -9,7 +9,7 @@ labels:
   - product
 type: chore
 created_at: 2026-12-26T02:37:47.941Z
-updated_at: 2026-12-26T02:56:20.890Z
+updated_at: 2026-12-26T14:01:04.306Z
 ---
 
 The latest release is 0.4.0, from 2026-11-20. `main` has over 130 commits since then. This ticket ships them as **0.5.0**, the first release with terminals.
@@ -44,9 +44,9 @@ LC-303m holds the public write-up: changelog, blog post, landing page and termin
 
 ## Checklist
 
-- [ ] 1 Fix and merge LC-313c and LC-300i before 0.5.0; decide whether LC-328y is fixed too, and list what is left as known limitations <!-- longclaw:item=ck_56264d34 -->
-- [ ] 2 On a release branch, bump the version to 0.5.0 in both package.json files, the desktop package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json <!-- longclaw:item=ck_8dc11dcd -->
-- [ ] 3 Write docs/release-notes/v0.5.0.md as a draft, covering LC-303m's release-notes item; release-notes.mjs --check passes <!-- longclaw:item=ck_e0db604c -->
+- [x] 1 Fix and merge LC-313c and LC-300i before 0.5.0; decide whether LC-328y is fixed too, and list what is left as known limitations <!-- longclaw:item=ck_56264d34 -->
+- [x] 2 On a release branch, bump the version to 0.5.0 in both package.json files, the desktop package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json <!-- longclaw:item=ck_8dc11dcd -->
+- [x] 3 Write docs/release-notes/v0.5.0.md as a draft, covering LC-303m's release-notes item; release-notes.mjs --check passes <!-- longclaw:item=ck_e0db604c -->
 - [ ] 4 Run the gate on the release commit: verify, matrix, a11y:audit, every probe, and perf:rust, perf:board, perf:list and perf:terminal, with the numbers quoted <!-- longclaw:item=ck_97d4cc02 -->
 - [ ] 5 On a built bundle: perf:startup (closes LC-298t 3.1 with step 6), probe:update, and LC-279b's window checks by hand <!-- longclaw:item=ck_487a804a -->
 - [ ] 6 A person runs audit:network on a quiet Mac, offline, automatic-off and online, with a terminal opened during each run <!-- longclaw:item=ck_29b8ff30 -->
@@ -56,6 +56,7 @@ LC-303m holds the public write-up: changelog, blog post, landing page and termin
 - [ ] 10 Check that the published DMG matches the sha256 the site states, then merge the release PR <!-- longclaw:item=ck_c9069197 -->
 - [ ] 11 Update an installed 0.4.0 to 0.5.0 with Restart to update, and check the app opens with its projects and settings kept <!-- longclaw:item=ck_576d45aa -->
 - [ ] 12 Finish the rest of LC-303m: blog post, landing page and terminals docs page <!-- longclaw:item=ck_1544a038 -->
+- [ ] 13 After the release, move probe:terminal's baseline host to the v0.5.0 tag (perf/terminal-probe.mjs, BASELINE) <!-- longclaw:item=ck_848d51e7 -->
 
 ## Activity
 
@@ -104,4 +105,43 @@ actor:
 ### Claude Code commented
 
 Both fixes the owner wanted before 0.5.0 are merged: LC-313c in #243 and LC-300i in #244. Step 1 stays open for LC-328y, the fonts.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8882a7f7
+kind: update
+occurred_at: 2026-12-26T14:01:04.275Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_56264d34.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_8dc11dcd.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_e0db604c.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Steps 1 to 3, on branch release-0.5.0. LC-313c, LC-300i and LC-328y are merged. What is left ships as known limitations in docs/release-notes/v0.5.0.md: the agent hook gaps (LC-299b), hyperlinks a program marks (LC-325q), a flooded terminal (LC-326n) and more than 16 terminals (LC-327h). The terminal host's own Cargo.toml moves to 0.5.0 too, since shells see it as TERM_PROGRAM_VERSION. The notes are a draft and their date is set when they are published.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9a2e8169
+kind: update
+occurred_at: 2026-12-26T14:01:04.306Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_848d51e7.added
+    to: 13 After the release, move probe:terminal's baseline host to the v0.5.0 tag (perf/terminal-probe.mjs, BASELINE)
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->

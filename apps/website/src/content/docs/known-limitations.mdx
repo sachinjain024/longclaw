@@ -23,6 +23,24 @@ that adds one puts it here.
 - Projects past the ninth have no `⌘` chord to switch to them.
 - The GitHub star count is shown only at 50 stars and above.
 
+## Terminals and agents
+
+- Codex's hook does not reach LongClaw, so its terminal may not show when Codex
+  is working, done or waiting for you, and Codex does not resume after a reboot.
+- Grok does not resume after a logout or reboot. Resuming Gemini CLI has not been
+  tested. Antigravity cannot be resumed, or show that it is waiting for you.
+- LongClaw cannot add a hook to Cursor's terminal agent. Its terminal shows only
+  that it is running.
+- A Claude Code session with no prompt yet cannot be resumed, though the terminal
+  says that it was.
+- A terminal is dark in every theme and appearance.
+- After a program floods a terminal with output, the terminal can go on drawing
+  for several seconds once you stop it.
+- With more than 16 terminals open, heavy output in one can make typing in the
+  others lag.
+- A plain click on a link that a program marks as a hyperlink asks whether to
+  open it, instead of waiting for ⌘-click.
+
 ## Attachments
 
 - Removing an attachment keeps its bytes recoverable, and there is no way yet
