@@ -9,7 +9,7 @@ labels:
   - product
 type: chore
 created_at: 2026-12-26T02:37:47.941Z
-updated_at: 2026-12-26T16:26:19.515Z
+updated_at: 2026-12-26T16:52:12.017Z
 ---
 
 The latest release is 0.4.0, from 2026-11-20. `main` has over 130 commits since then. This ticket ships them as **0.5.0**, the first release with terminals.
@@ -48,7 +48,7 @@ LC-303m holds the public write-up: changelog, blog post, landing page and termin
 - [x] 2 On a release branch, bump the version to 0.5.0 in both package.json files, the desktop package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json <!-- longclaw:item=ck_8dc11dcd -->
 - [x] 3 Write docs/release-notes/v0.5.0.md as a draft, covering LC-303m's release-notes item; release-notes.mjs --check passes <!-- longclaw:item=ck_e0db604c -->
 - [x] 4 Run the gate on the release branch: verify, matrix, a11y:audit, every probe and perf:rust, with the numbers quoted. perf:board, perf:list and perf:terminal skipped for 0.5.0 by the owner's decision on 2026-12-26: they ran only under Low Power Mode, where they give no verdict <!-- longclaw:item=ck_97d4cc02 -->
-- [x] 5 On a built bundle: probe:update, and LC-279b's window checks by hand. perf:startup skipped for 0.5.0 by the owner's decision on 2026-12-26: its one run was over budget under Low Power Mode and was not repeated, so LC-298t 3.1 stays open <!-- longclaw:item=ck_487a804a -->
+- [x] 5 On the built 0.5.0 bundle: probe:update. In the dev app, the same window code but not that bundle: LC-279b's five window checks by hand. perf:startup skipped for 0.5.0 by the owner's decision on 2026-12-26: its one run was over budget under Low Power Mode and was not repeated, so LC-298t 3.1 stays open <!-- longclaw:item=ck_487a804a -->
 - [ ] 6 Skipped for 0.5.0 by the owner's decision on 2026-12-26: audit:network, offline, automatic-off and online. Not run, so nothing in this release claims it <!-- longclaw:item=ck_29b8ff30 -->
 - [x] 7 Flip the notes to published, push, and run release:macos; then release:binary-audit and gatekeeper-check online, and open the copy it leaves. gatekeeper-check offline skipped for 0.5.0 by the owner's decision on 2026-12-26 <!-- longclaw:item=ck_b65e4823 -->
 - [x] 8 Publish the GitHub release with the command release:macos prints, after the owner says yes <!-- longclaw:item=ck_6653b18d -->
@@ -286,4 +286,20 @@ changes:
 ### Claude Code updated this ticket
 
 0.5.0 is published: https://github.com/sachinjain024/longclaw/releases/tag/v0.5.0, tagged at 0f79d2b, after the owner opened the signed copy and said yes. The DMG and update archive downloaded back from GitHub match the tested files, and latest.json says 0.5.0. The release PR now carries the DMG and the site's download points at it, with the same sha256; site:verify passes.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d1e5d1c7
+kind: update
+occurred_at: 2026-12-26T16:52:12.017Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_487a804a.text
+    from: "5 On a built bundle: probe:update, and LC-279b's window checks by hand. perf:startup skipped for 0.5.0 by the owner's decision on 2026-12-26: its one run was over budget under Low Power Mode and was not repeated, so LC-298t 3.1 stays open"
+    to: "5 On the built 0.5.0 bundle: probe:update. In the dev app, the same window code but not that bundle: LC-279b's five window checks by hand. perf:startup skipped for 0.5.0 by the owner's decision on 2026-12-26: its one run was over budget under Low Power Mode and was not repeated, so LC-298t 3.1 stays open"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
