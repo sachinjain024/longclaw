@@ -9,7 +9,7 @@ labels:
   - product
   - frontend
 created_at: 2026-12-20T02:40:47.369Z
-updated_at: 2026-12-20T03:36:11.704Z
+updated_at: 2026-12-26T17:22:53.160Z
 ---
 
 Fast follow-up to LC-291a (terminals), moved out of its checklist item 8.2 so that terminals can launch with 8.1 and 8.4 and without waiting on the public write-up.
@@ -24,11 +24,11 @@ Write the v0.5.0 release up on longclaw.io with the website's own skills (`chang
 
 ## Checklist
 
-- [ ] Changelog entry for v0.5.0 (changelog-entry skill), listing the Grok and Codex hooks as a known limitation (LC-299b) <!-- longclaw:item=ck_623ae793 -->
+- [x] Changelog entry for v0.5.0 (changelog-entry skill), listing the Grok and Codex hooks as a known limitation (LC-299b) <!-- longclaw:item=ck_623ae793 -->
 - [ ] Blog post announcing terminals in v0.5.0 <!-- longclaw:item=ck_8d16636c -->
 - [ ] Landing-page changes for terminals and the project rail, with token-driven HTML and CSS and no screenshots (website-change skill) <!-- longclaw:item=ck_934faf58 -->
 - [ ] Terminals docs page explaining the agent hooks: what each agent's hook reports and how to switch it, with Grok and Codex marked as not yet supported (product-docs skill, one DOCS_NAV line) <!-- longclaw:item=ck_0ce522ff -->
-- [ ] v0.5.0 release notes: drop the Phase 2 terminals bullet from What is not here (it opens with Unchanged in v0.4.0), and say that ⌘-click opens a terminal's http or https link in the browser <!-- longclaw:item=ck_dc8e1f4c -->
+- [x] v0.5.0 release notes: drop the Phase 2 terminals bullet from What is not here (it opens with Unchanged in v0.4.0), and say that ⌘-click opens a terminal's http or https link in the browser <!-- longclaw:item=ck_dc8e1f4c -->
 
 ## Activity
 
@@ -71,4 +71,25 @@ changes:
     to: "v0.5.0 release notes: drop the Phase 2 terminals bullet from What is not here (it opens with Unchanged in v0.4.0), and say that ⌘-click opens a terminal's http or https link in the browser"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_564adcc4
+kind: update
+occurred_at: 2026-12-26T17:22:53.160Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_623ae793.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_dc8e1f4c.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+The changelog entry and release notes shipped with 0.5.0 (LC-330w, #247). The blog post, landing page and terminals docs page are left.
 <!-- /longclaw:event -->
