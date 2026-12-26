@@ -6,9 +6,9 @@
  * the shell (`terminal/files.rs`). They go in as a paste: at the cursor, and
  * without Return.
  *
- * A paste with text of its own is xterm's, as it always was. A spreadsheet
- * copies its cells as text and as a picture of them, and the text is what a
- * terminal is for. The one text that gives way is an image's own web address,
+ * A paste with text of its own goes in as that text. A spreadsheet copies its
+ * cells as text and as a picture of them, and the text is what a terminal is
+ * for. The one text that gives way is an image's own web address,
  * which some apps copy with it. Rust says whether that is what it is.
  */
 
@@ -29,6 +29,21 @@ export interface FilePane {
 /** Whether text on the clipboard may be no more than an image's address. */
 export function mayBeImage(text: string): boolean {
   return text === "" || /^https?:\/\/\S+$/i.test(text.trim());
+}
+
+/**
+ * Text that is safe to paste. xterm sends a paste as it is, between marks that
+ * tell the shell not to run it, and two characters in it can end that early:
+ * ESC, which can spell the closing mark, and ⌃C, which stops zsh reading. A
+ * line after either one runs at once (LC-313c). So every control character but
+ * tab and the line ends is shown as its picture, such as ␛, and not sent.
+ */
+export function pasteable(text: string): string {
+  return text.replace(/[^\P{Cc}\t\n\r]/gu, (control) => {
+    const code = control.charCodeAt(0);
+    if (code < 0x20) return String.fromCharCode(0x2400 + code);
+    return code === 0x7f ? "\u2421" : "\ufffd";
+  });
 }
 
 /** `otherwise` goes in when there is nothing to read. */
@@ -57,8 +72,8 @@ export function pasteFiles(pane: FilePane, text: string): Promise<void> {
 }
 
 /**
- * Takes the files dropped on `area` and the images pasted in it, ahead of
- * xterm. Returns the function that stops it.
+ * Takes the files dropped on `area` and everything pasted in it, ahead of
+ * xterm, whose own paste sends text as it is. Returns the function that stops it.
  */
 export function takeFiles(area: HTMLElement, pane: FilePane): () => void {
   // ⌘F's field floats over the pane, and is a field like any other.
@@ -79,12 +94,12 @@ export function takeFiles(area: HTMLElement, pane: FilePane): () => void {
   };
   const paste = (event: ClipboardEvent) => {
     const data = event.clipboardData;
-    if (!data || !carriesFiles(data) || inField(event)) return;
-    const text = data.getData("text/plain");
-    if (!mayBeImage(text)) return;
+    if (!data || inField(event)) return;
     event.preventDefault();
     event.stopPropagation();
-    void pasteFiles(pane, text);
+    const text = data.getData("text/plain");
+    if (carriesFiles(data) && mayBeImage(text)) void pasteFiles(pane, text);
+    else if (text) pane.insert(text);
   };
   area.addEventListener("dragover", over);
   area.addEventListener("drop", drop);

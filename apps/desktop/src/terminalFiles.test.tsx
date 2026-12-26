@@ -4,7 +4,13 @@
  * else in the window (LC-309v 8). How a path is escaped, and that no shell runs
  * any of it, is tested in Rust against real shells.
  */
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { guardDrops } from "./dropGuard";
 import { useMutationStore } from "./mutations";
@@ -193,6 +199,36 @@ it("pastes an image as its file's path, and text as text", async () => {
   expect(sent.slice(1)).toEqual(["a\tb", "ls\r"]);
 });
 
+it("pastes text that would break out of a paste as harmless text", async () => {
+  const { sent, textarea, play } = await openPane();
+  play({
+    event: "output",
+    data: {
+      bytes: Array.from(new TextEncoder().encode("\x1b[?2004h")),
+      at: Date.now(),
+    },
+  });
+  const breakout = "safe\x1b[201~\x03\x7f\u009b201~;\trm x\r\n";
+  const sentAs = "\x1b[200~safe␛[201~␃␡\ufffd201~;\trm x\r\x1b[201~";
+  await vi.waitFor(() => {
+    sent.length = 0;
+    fireEvent.paste(textarea, {
+      clipboardData: carrying(["text/plain"], breakout),
+    });
+    expect(sent).toEqual([sentAs]);
+  });
+  // The menu's Paste has a route of its own.
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { readText: () => Promise.resolve(breakout) },
+  });
+  fireEvent.contextMenu(textarea);
+  fireEvent.click(screen.getByRole("menuitem", { name: /^Paste/ }));
+  await settle();
+  Reflect.deleteProperty(navigator, "clipboard");
+  expect(sent).toEqual([sentAs, sentAs]);
+});
+
 it("asks which it is when an image came with an address, and pastes the address if it is text", async () => {
   const address = "https://example.com/a.png";
   const { sent, textarea } = await openPane();
@@ -205,7 +241,7 @@ it("asks which it is when an image came with an address, and pastes the address 
   fireEvent.paste(textarea, both);
   await settle();
   expect(sent.slice(1)).toEqual([address]);
-  // A link alone, and text with a link in it, are xterm's.
+  // A link alone, and text with a link in it, go in as they are.
   for (const [types, text] of [
     [["text/plain"], address],
     [[...FILES, "text/plain"], `see ${address}`],

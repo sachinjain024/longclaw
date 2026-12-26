@@ -66,7 +66,12 @@ import {
 } from "./terminalKeys";
 import { copyFromProgram } from "./terminalClipboard";
 import { filePathLinks, type PaneFiles } from "./terminalPaths";
-import { pasteFiles, takeFiles, type FilePane } from "./terminalFiles";
+import {
+  pasteable,
+  pasteFiles,
+  takeFiles,
+  type FilePane,
+} from "./terminalFiles";
 import type { SplitDirection } from "./terminalLayout";
 
 /**
@@ -172,15 +177,17 @@ export function TerminalView(props: {
   const [finding, setFinding] = useState(false);
   // ⌘F again, with the bar already open, goes back to its field.
   const findField = useRef<HTMLInputElement>(null);
+  // Every paste goes through here: xterm's own would send text as it is.
+  const paste = (text: string) => terminal.current?.paste(pasteable(text));
   const files: FilePane = {
     // xterm types nothing for an ended shell, or one whose host went.
     takes: () => terminal.current?.options.disableStdin === false,
-    insert: (text) => terminal.current?.paste(text),
+    insert: paste,
     focus: () => terminal.current?.focus(),
   };
   const paneActions: PaneActions = {
     selection: () => terminal.current?.getSelection() ?? "",
-    paste: (text) => terminal.current?.paste(text),
+    paste,
     pasteFiles: (text) => void pasteFiles(files, text),
     selectAll: () => terminal.current?.selectAll(),
     clear: () => session.clear(),

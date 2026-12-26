@@ -855,6 +855,9 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
     and says so.
   - A file or link dropped where nothing takes one is refused, so it never
     replaces the app.
+  - Pasted text cannot end its own paste and run (LC-313c). Every control
+    character in it but tab and the line ends goes in as a picture of itself,
+    such as ␛ for ESC, whichever way it was pasted.
 - **A program copying text** (OSC 52, LC-309v): vim, tmux or a program over SSH
   can put text on the Mac clipboard, and none can read it.
   - The pane acts on it, and nothing else does: the host's model ignores the

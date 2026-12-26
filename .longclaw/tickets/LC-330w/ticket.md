@@ -3,13 +3,13 @@ format: longclaw.ticket/v1
 id: 8902614c-5d9f-4e05-a0bb-519165daa48d
 key: LC-330w
 title: "Release 0.5.0: terminals"
-status: todo
+status: in_progress
 priority: none
 labels:
   - product
 type: chore
 created_at: 2026-12-26T02:37:47.941Z
-updated_at: 2026-12-26T02:37:47.941Z
+updated_at: 2026-12-26T02:56:20.890Z
 ---
 
 The latest release is 0.4.0, from 2026-11-20. `main` has over 130 commits since then. This ticket ships them as **0.5.0**, the first release with terminals.
@@ -44,7 +44,7 @@ LC-303m holds the public write-up: changelog, blog post, landing page and termin
 
 ## Checklist
 
-- [ ] 1 Decide what is fixed before 0.5.0 and what ships as a known limitation, and merge the fixes <!-- longclaw:item=ck_56264d34 -->
+- [ ] 1 Fix and merge LC-313c and LC-300i before 0.5.0; decide whether LC-328y is fixed too, and list what is left as known limitations <!-- longclaw:item=ck_56264d34 -->
 - [ ] 2 On a release branch, bump the version to 0.5.0 in both package.json files, the desktop package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json <!-- longclaw:item=ck_8dc11dcd -->
 - [ ] 3 Write docs/release-notes/v0.5.0.md as a draft, covering LC-303m's release-notes item; release-notes.mjs --check passes <!-- longclaw:item=ck_e0db604c -->
 - [ ] 4 Run the gate on the release commit: verify, matrix, a11y:audit, every probe, and perf:rust, perf:board, perf:list and perf:terminal, with the numbers quoted <!-- longclaw:item=ck_97d4cc02 -->
@@ -69,4 +69,25 @@ actor:
   name: Claude Code
 -->
 ### Claude Code created this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7a53cce4
+kind: update
+occurred_at: 2026-12-26T02:56:20.890Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: todo
+    to: in_progress
+  - field: checklist.ck_56264d34.text
+    from: 1 Decide what is fixed before 0.5.0 and what ships as a known limitation, and merge the fixes
+    to: 1 Fix and merge LC-313c and LC-300i before 0.5.0; decide whether LC-328y is fixed too, and list what is left as known limitations
+-->
+### Claude Code updated this ticket
+
+Decided by the owner on 2026-12-26: LC-313c (a paste that runs a command) and LC-300i (a terminal that fails to load blanks the window) are fixed before the release. LC-328y, the fonts, is not decided yet.
 <!-- /longclaw:event -->
