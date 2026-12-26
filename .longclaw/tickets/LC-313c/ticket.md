@@ -85,3 +85,17 @@ The marker was not the only way out. On a pty, a ⌃C character in the pasted te
 
 macOS's own bash 3.2 never asks for bracketed paste, so a pasted line that ends in Return still runs there, as it does in any terminal.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_158416e0
+kind: comment
+occurred_at: 2026-12-26T10:56:36.129Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Tried in a separate copy of the app with its own settings and terminal host, in zsh. With the filter off, text holding ESC [201~ and text holding ⌃C each ran their hidden command. With it on, neither did, by ⌘V, and the marker did not by the menu's Paste. A normal paste of several lines still works.
+<!-- /longclaw:event -->

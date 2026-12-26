@@ -36,7 +36,8 @@ export function mayBeImage(text: string): boolean {
  * tell the shell not to run it, and two characters in it can end that early:
  * ESC, which can spell the closing mark, and ⌃C, which stops zsh reading. A
  * line after either one runs at once (LC-313c). So every control character but
- * tab and the line ends is shown as its picture, such as ␛, and not sent.
+ * tab and the line ends is shown as its picture, such as ␛, or as � where it
+ * has none, and not sent.
  */
 export function pasteable(text: string): string {
   return text.replace(/[^\P{Cc}\t\n\r]/gu, (control) => {
