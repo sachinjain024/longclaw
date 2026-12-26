@@ -9,7 +9,7 @@ labels:
   - product
 type: chore
 created_at: 2026-12-26T02:37:47.941Z
-updated_at: 2026-12-26T16:01:30.612Z
+updated_at: 2026-12-26T16:05:38.930Z
 ---
 
 The latest release is 0.4.0, from 2026-11-20. `main` has over 130 commits since then. This ticket ships them as **0.5.0**, the first release with terminals.
@@ -47,7 +47,7 @@ LC-303m holds the public write-up: changelog, blog post, landing page and termin
 - [x] 1 Fix and merge LC-313c and LC-300i before 0.5.0; decide whether LC-328y is fixed too, and list what is left as known limitations <!-- longclaw:item=ck_56264d34 -->
 - [x] 2 On a release branch, bump the version to 0.5.0 in both package.json files, the desktop package-lock.json, Cargo.toml, Cargo.lock and tauri.conf.json <!-- longclaw:item=ck_8dc11dcd -->
 - [x] 3 Write docs/release-notes/v0.5.0.md as a draft, covering LC-303m's release-notes item; release-notes.mjs --check passes <!-- longclaw:item=ck_e0db604c -->
-- [ ] 4 Run the gate on the release commit: verify, matrix, a11y:audit, every probe, and perf:rust, perf:board, perf:list and perf:terminal, with the numbers quoted <!-- longclaw:item=ck_97d4cc02 -->
+- [x] 4 Run the gate on the release branch: verify, matrix, a11y:audit, every probe and perf:rust, with the numbers quoted. perf:board, perf:list and perf:terminal skipped for 0.5.0 by the owner's decision on 2026-12-26: they ran only under Low Power Mode, where they give no verdict <!-- longclaw:item=ck_97d4cc02 -->
 - [x] 5 On a built bundle: probe:update, and LC-279b's window checks by hand. perf:startup skipped for 0.5.0 by the owner's decision on 2026-12-26: its one run was over budget under Low Power Mode and was not repeated, so LC-298t 3.1 stays open <!-- longclaw:item=ck_487a804a -->
 - [ ] 6 Skipped for 0.5.0 by the owner's decision on 2026-12-26: audit:network, offline, automatic-off and online. Not run, so nothing in this release claims it <!-- longclaw:item=ck_29b8ff30 -->
 - [ ] 7 Flip the notes to published, push, and run release:macos; then release:binary-audit and gatekeeper-check, online and offline, and open the copy it leaves <!-- longclaw:item=ck_b65e4823 -->
@@ -210,4 +210,38 @@ changes:
 ### Claude Code updated this ticket
 
 Step 5 done as reworded: probe:update passes 4/4 on the built 0.5.0 bundle, and the window checks passed by hand in the dev app rather than that bundle. The owner skipped the perf:startup rerun. The only numbers for 0.5.0 are first 2,041 ms (budget 1,500) and warm p95 903 ms (budget 750), taken on battery in Low Power Mode.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6bf142a1
+kind: update
+occurred_at: 2026-12-26T16:05:38.905Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_97d4cc02.text
+    from: "4 Run the gate on the release commit: verify, matrix, a11y:audit, every probe, and perf:rust, perf:board, perf:list and perf:terminal, with the numbers quoted"
+    to: "4 Run the gate on the release branch: verify, matrix, a11y:audit, every probe and perf:rust, with the numbers quoted. perf:board, perf:list and perf:terminal skipped for 0.5.0 by the owner's decision on 2026-12-26: they ran only under Low Power Mode, where they give no verdict"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e341f97c
+kind: update
+occurred_at: 2026-12-26T16:05:38.930Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_97d4cc02.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Step 4 done as reworded. The owner skipped rerunning perf:board, perf:list and perf:terminal, as no charger was at hand. In the Low Power Mode runs every terminal value was within its budget, and board and list frames were at p95 32 to 46 ms against 50 ms, but the harness refused all three as not comparable, so 0.5.0 claims no pass for them.
 <!-- /longclaw:event -->
