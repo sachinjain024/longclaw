@@ -94,3 +94,17 @@ The review of #244 found three problems, all fixed:
 
 Tried in a separate copy of the app with its own settings and terminal host: code that cannot load, an error as it draws, an error as it opens, a 50px high pane, Try Again and Close Pane. Try Again recovered every one, including code that failed to load, without reopening the app.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_56137793
+kind: comment
+occurred_at: 2026-12-26T11:41:01.848Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Second review of #244: under the stopped shell's banner, a very short split still hid Try Again and Close Pane. The whole pane now scrolls, both banners together. Checked in WebKit at 200 by 50 and 200 by 30: both buttons can be scrolled to with the wheel and hit, where before neither could.
+<!-- /longclaw:event -->

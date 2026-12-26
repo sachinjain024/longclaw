@@ -8639,11 +8639,14 @@ html.theme-transition *::after {
 }
 
 /* A pane whose terminal could not be shown (LC-300i). A split can be a few
-   lines high, so it scrolls, or its buttons would be out of reach. */
-.terminal-failed {
-  min-height: 0;
-  flex: 1;
+   lines high, so the cell scrolls, with any banner above this one, or the
+   buttons would be out of reach. */
+.terminal-cell:has(> .terminal-failed) {
   overflow-y: auto;
+}
+
+.terminal-failed {
+  flex: 1 0 auto;
   padding-bottom: var(--lc-space-2);
   background: var(--lc-terminal-background);
 }

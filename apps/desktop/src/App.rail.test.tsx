@@ -21,7 +21,15 @@ import {
   within,
 } from "@testing-library/react";
 import { useCallback, useEffect, useImperativeHandle, type Ref } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import { App } from "./App";
 import * as api from "./api";
 import {
@@ -322,6 +330,16 @@ function withTicketLC1() {
     sequence: 1,
   }));
   return row;
+}
+
+/** For a test that breaks a pane: React's report is kept off the console, and
+ *  the pane is mended afterwards, even when the test fails. */
+function breaksPanes() {
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+  onTestFinished(() => {
+    quiet.mockRestore();
+    pane.broken.clear();
+  });
 }
 
 async function openApp() {
@@ -656,7 +674,7 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
   });
 
   it("keeps a terminal that cannot be drawn to its own pane, and tries again (LC-300i)", async () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    breaksPanes();
     pane.broken.add("dev server");
     vi.mocked(api.readTerminalStore).mockResolvedValue(stored);
     vi.mocked(api.listTerminals).mockResolvedValue([live("t1"), live("t2")]);
@@ -689,15 +707,17 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     // Trying one again leaves the others as they are.
     fireEvent.click(within(column).getByRole("button", { name: "Board" }));
     expect(pane.mounts.get("LC-1 · Keep me")).toBe(mounts);
-    quiet.mockRestore();
   });
 
   it("keeps the board and the sidebar when the terminal's code cannot load (LC-300i)", async () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    breaksPanes();
     withTicketLC1();
     vi.mocked(api.readTerminalStore).mockResolvedValue(stored);
     vi.mocked(api.listTerminals).mockResolvedValue([live("t1"), live("t2")]);
     vi.mocked(api.createTerminal).mockResolvedValue({ id: "t10", pid: 10 });
+    // Not unmocked: the tests after this one need the stand-in, not xterm.
+    const standIn = await import("./TerminalPane");
+    onTestFinished(() => void vi.doMock("./TerminalPane", () => standIn));
     vi.resetModules();
     vi.doMock("./TerminalPane", () => {
       throw new Error("Attempted to assign to readonly property.");
@@ -717,8 +737,6 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     expect(
       await screen.findByRole("complementary", { name: /LC-2/ }),
     ).toBeTruthy();
-    vi.doUnmock("./TerminalPane");
-    quiet.mockRestore();
   });
 
   const RENEWED =
@@ -2523,7 +2541,7 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
     });
 
     it("gives the keyboard to a pane that failed, not the shell left behind (LC-300i)", async () => {
-      const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+      breaksPanes();
       await openTerminals(1);
       pane.broken.add(", pane 2 of 2");
       fireEvent.keyDown(document, { key: "d", metaKey: true });
@@ -2541,8 +2559,6 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
       expect(document.activeElement).toBe(shell);
       arrow("ArrowRight");
       await waitFor(() => expect(document.activeElement).toBe(retry));
-      pane.broken.clear();
-      quiet.mockRestore();
     });
 
     it("offers the splits in the row's menu, and ⌘W on Close Terminal only unsplit", async () => {
