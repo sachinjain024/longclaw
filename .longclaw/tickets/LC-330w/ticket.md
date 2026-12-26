@@ -91,3 +91,17 @@ changes:
 
 Decided by the owner on 2026-12-26: LC-313c (a paste that runs a command) and LC-300i (a terminal that fails to load blanks the window) are fixed before the release. LC-328y, the fonts, is not decided yet.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f3485b8e
+kind: comment
+occurred_at: 2026-12-26T12:44:16.852Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Both fixes the owner wanted before 0.5.0 are merged: LC-313c in #243 and LC-300i in #244. Step 1 stays open for LC-328y, the fonts.
+<!-- /longclaw:event -->

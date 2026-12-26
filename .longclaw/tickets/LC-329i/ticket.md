@@ -9,7 +9,7 @@ labels:
   - frontend
 type: bug
 created_at: 2026-12-26T02:34:16.451Z
-updated_at: 2026-12-26T02:34:16.451Z
+updated_at: 2026-12-26T12:44:16.794Z
 ---
 
 Three optional findings from the reviews of LC-309v's PRs were recorded for later and not done before that ticket closed. This ticket holds them. They do not depend on each other. The first is the only one a person can notice.
@@ -41,6 +41,7 @@ From the review of #235 (14.3 on LC-309v).
 - [ ] A real path stays a link while other text on its row changes, with a test that redraws (1.2s) and [3/40] beside it <!-- longclaw:item=ck_7f4bc751 -->
 - [ ] The ESC[?1047l write is dropped, or its comment is corrected; an unfocused pane of a restored split still shows its cursor, and npm run matrix is clean <!-- longclaw:item=ck_d622eb90 -->
 - [ ] The TicketPanel test waits for the order it checks <!-- longclaw:item=ck_20c59cce -->
+- [ ] A dead shell whose view also fails shows one close button, not two the same (TerminalSurface.tsx, TerminalBanner.tsx) <!-- longclaw:item=ck_1a52d920 -->
 
 ## Activity
 
@@ -54,4 +55,21 @@ actor:
   name: Claude Code
 -->
 ### Claude Code created this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_30b15e15
+kind: update
+occurred_at: 2026-12-26T12:44:16.794Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1a52d920.added
+    to: A dead shell whose view also fails shows one close button, not two the same (TerminalSurface.tsx, TerminalBanner.tsx)
+-->
+### Claude Code updated this ticket
+
+Added from the last review of #244 (LC-300i), as Optional. Both buttons work; the second is a spare Tab stop.
 <!-- /longclaw:event -->
