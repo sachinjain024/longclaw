@@ -2,6 +2,9 @@ import {
   Component,
   lazy,
   Suspense,
+  useEffect,
+  useImperativeHandle,
+  useRef,
   type ComponentProps,
   type Ref,
 } from "react";
@@ -9,13 +12,11 @@ import type { TerminalViewHandle } from "./TerminalView";
 
 /**
  * One pane's terminal, loaded when the first one opens, with its failures kept
- * to the pane (LC-300i): xterm that cannot load, or that throws as it draws,
- * would otherwise take the whole window with it.
+ * to the pane (LC-300i): xterm that cannot load, or that throws as it opens or
+ * draws, would otherwise take the whole window with it, or leave a blank pane.
  *
  * _Try Again_ mounts the pane anew. `React.lazy` keeps a failed load for good,
- * so it loads anew too. WebKit may still answer with the same failure, which is
- * why the note also says to reopen LongClaw. The shell is the host's, and runs
- * on through both.
+ * so it loads anew too. The shell is the host's, and runs on through it all.
  */
 const load = () => import("./TerminalPane");
 let LoadedPane = lazy(load);
@@ -52,42 +53,73 @@ export class TerminalSurface extends Component<
   render() {
     const { handle, running, split, onCloseFailed, ...pane } = this.props;
     const { failed, Pane } = this.state;
-    if (!failed) {
-      return (
-        <Suspense fallback={null}>
-          <Pane {...pane} ref={handle} />
-        </Suspense>
-      );
-    }
-    return (
-      <>
-        <div className="term-banner-region" role="alert">
-          <div className="term-banner">
-            <span className="term-banner-text">
-              {running
-                ? "This terminal couldn't be shown. Its shell is still running. Try again, or quit LongClaw and open it again."
-                : "This terminal couldn't be shown. Try again, or quit LongClaw and open it again."}
-            </span>
-            <button
-              type="button"
-              tabIndex={0}
-              className="primary small"
-              onClick={this.retry}
-            >
-              Try Again
-            </button>
-            <button
-              type="button"
-              tabIndex={0}
-              className="secondary small"
-              onClick={onCloseFailed}
-            >
-              {split ? "Close Pane" : "Close Terminal"}
-            </button>
-          </div>
-        </div>
-        <div className="terminal-pane" />
-      </>
+    return failed ? (
+      <FailedPane
+        ref={handle}
+        active={pane.active}
+        running={running}
+        split={split}
+        onRetry={this.retry}
+        onClose={onCloseFailed}
+      />
+    ) : (
+      <Suspense fallback={null}>
+        <Pane {...pane} ref={handle} />
+      </Suspense>
     );
   }
+}
+
+/**
+ * What stands in a failed pane's place. It takes the keyboard whenever the
+ * terminal would have, or what is typed at it would go to the shell of the
+ * pane that had it before.
+ */
+function FailedPane(props: {
+  active?: boolean;
+  running: boolean;
+  split: boolean;
+  onRetry: () => void;
+  onClose: () => void;
+  ref?: Ref<TerminalViewHandle>;
+}) {
+  const { active, ref } = props;
+  const retry = useRef<HTMLButtonElement>(null);
+  useImperativeHandle(ref, () => ({
+    focus: () => retry.current?.focus(),
+    find: () => false,
+    clearFind: () => {},
+    clear: () => {},
+  }));
+  useEffect(() => {
+    if (active) retry.current?.focus();
+  }, [active]);
+  return (
+    <div className="terminal-failed" role="alert">
+      <div className="term-banner">
+        <span className="term-banner-text">
+          {props.running
+            ? "This terminal couldn't be shown. Its shell is still running. Try again, or quit LongClaw and open it again."
+            : "This terminal couldn't be shown. Try again, or quit LongClaw and open it again."}
+        </span>
+        <button
+          ref={retry}
+          type="button"
+          tabIndex={0}
+          className="primary small"
+          onClick={props.onRetry}
+        >
+          Try Again
+        </button>
+        <button
+          type="button"
+          tabIndex={0}
+          className="secondary small"
+          onClick={props.onClose}
+        >
+          {props.split ? "Close Pane" : "Close Terminal"}
+        </button>
+      </div>
+    </div>
+  );
 }

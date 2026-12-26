@@ -63,7 +63,7 @@ const pane = vi.hoisted(() => ({
   /** How often a pane of each name mounted able to attach (4.2: a pane
    *  mounted host-less attaches nothing). */
   attaching: new Map<string, number>(),
-  /** The names of the panes that throw instead of drawing (LC-300i). */
+  /** How the labels of the panes that throw instead of drawing end (LC-300i). */
   broken: new Set<string>(),
 }));
 vi.mock("./TerminalPane", () => ({
@@ -79,7 +79,10 @@ vi.mock("./TerminalPane", () => ({
     ref?: Ref<unknown>;
   }) => {
     const { id, onRestart, onLost } = props;
-    if (pane.broken.has(props.name)) throw new Error("xterm broke");
+    if (
+      [...pane.broken].some((one) => (props.label ?? props.name).endsWith(one))
+    )
+      throw new Error("xterm broke");
     pane.restart.set(props.name, onRestart && (() => onRestart(id)));
     pane.lost.set(props.name, onLost && (() => onLost(id)));
     useEffect(() => {
@@ -686,6 +689,35 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
     // Trying one again leaves the others as they are.
     fireEvent.click(within(column).getByRole("button", { name: "Board" }));
     expect(pane.mounts.get("LC-1 · Keep me")).toBe(mounts);
+    quiet.mockRestore();
+  });
+
+  it("keeps the board and the sidebar when the terminal's code cannot load (LC-300i)", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    withTicketLC1();
+    vi.mocked(api.readTerminalStore).mockResolvedValue(stored);
+    vi.mocked(api.listTerminals).mockResolvedValue([live("t1"), live("t2")]);
+    vi.mocked(api.createTerminal).mockResolvedValue({ id: "t10", pid: 10 });
+    vi.resetModules();
+    vi.doMock("./TerminalPane", () => {
+      throw new Error("Attempted to assign to readonly property.");
+    });
+    const { App: Fresh } = await import("./App");
+    render(<Fresh />);
+    const rail = await screen.findByRole("navigation", { name: "Projects" });
+    fireEvent.click(
+      await within(rail).findByRole("button", { name: "Alpha, ⌘1" }),
+    );
+    const column = await screen.findByRole("navigation", { name: "Alpha" });
+    expect(
+      await screen.findByRole("button", { name: "Try Again" }),
+    ).toBeTruthy();
+    fireEvent.click(within(column).getByRole("button", { name: "Board" }));
+    fireEvent.click(await screen.findByText("Also here"));
+    expect(
+      await screen.findByRole("complementary", { name: /LC-2/ }),
+    ).toBeTruthy();
+    vi.doUnmock("./TerminalPane");
     quiet.mockRestore();
   });
 
@@ -2488,6 +2520,29 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
       );
       await waitFor(() => expect(panes()).toHaveLength(1));
       expect(api.closeTerminal).toHaveBeenCalledExactlyOnceWith("t2");
+    });
+
+    it("gives the keyboard to a pane that failed, not the shell left behind (LC-300i)", async () => {
+      const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+      await openTerminals(1);
+      pane.broken.add(", pane 2 of 2");
+      fireEvent.keyDown(document, { key: "d", metaKey: true });
+      const retry = await screen.findByRole("button", { name: "Try Again" });
+      expect(document.activeElement).toBe(retry);
+
+      // Away to the live pane, whose shell has the keys, and back.
+      const shell = document.createElement("textarea");
+      panes()[0].append(shell);
+      const arrow = (key: string) =>
+        fireEvent.keyDown(document, { key, metaKey: true, altKey: true });
+      arrow("ArrowLeft");
+      await waitFor(() => expect(active()).toBe(panes()[0]));
+      shell.focus();
+      expect(document.activeElement).toBe(shell);
+      arrow("ArrowRight");
+      await waitFor(() => expect(document.activeElement).toBe(retry));
+      pane.broken.clear();
+      quiet.mockRestore();
     });
 
     it("offers the splits in the row's menu, and ⌘W on Close Terminal only unsplit", async () => {

@@ -39,3 +39,17 @@ actor:
 -->
 ### Claude Code created this ticket
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c07f1660
+kind: comment
+occurred_at: 2026-12-26T11:03:19.478Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+A related timeout, in another suite. CI on #244 failed once on terminal-host's socket test a_lost_terminals_agent_is_resumed_in_its_session_folder_and_its_record_follows: no frame came within its 10 seconds (tests/common/mod.rs:50, run 51888337521). That PR changes no Rust. The suite then passed 6 times out of 6 on a Mac, with the keyboard audit running beside it.
+<!-- /longclaw:event -->
