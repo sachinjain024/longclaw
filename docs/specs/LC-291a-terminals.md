@@ -858,7 +858,7 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
   - In a program that asked for bracketed paste, pasted text cannot end its own
     paste and run (LC-313c), whichever way it was pasted. Control characters
     but tab and the line ends go in as pictures, such as ␛ for ESC, and the C1
-    ones as `�`. A program that did not ask still runs a line that ends in one.
+    ones as `�`. Without bracketed paste, a line that ends in Return still runs.
 - **A program copying text** (OSC 52, LC-309v): vim, tmux or a program over SSH
   can put text on the Mac clipboard, and none can read it.
   - The pane acts on it, and nothing else does: the host's model ignores the
