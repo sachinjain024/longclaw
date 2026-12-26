@@ -59,14 +59,19 @@ rather than indexed. It is never renamed, moved, or rewritten into conformity.
 
 **What belongs to this Mac**, in
 `~/Library/Application Support/io.longclaw.desktop/`: the list of folders you
-have opened, your settings, the window's place, and your terminals' names, layout
-and the agent conversations to resume. Lose it and you open your folders again,
-set your preferences again, and start with no terminals listed. **No ticket data
-lives there.**
+have opened, your settings, the window's place, the filter and ticket you last had
+open in each project, and your terminals' names, layout and the agent
+conversations to resume. Lose it and you open your folders again, set your
+preferences again, and start with no terminals listed.
+
+**Your ticket files stay in the project.** For a terminal started from a ticket,
+LongClaw also saves that ticket's key and title on this Mac.
 
 **Images you paste into a terminal**, in
-`~/Library/Caches/io.longclaw.desktop/` for up to a week, so the agent has a file
-to read.
+`~/Library/Caches/io.longclaw.desktop/`, so the agent has a file to read. When
+LongClaw starts, and when you paste another image, it removes any that are at
+least a week old, and the oldest sooner if they pass 1 GB together. While the app
+stays closed, they stay.
 
 **A hook in your agents' own settings.** It is how a terminal shows that its
 agent is working, done or waiting for you. LongClaw adds it without asking, for

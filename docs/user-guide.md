@@ -103,14 +103,19 @@ code's is.
 
 That is all your tickets need. What LongClaw keeps outside your project belongs
 to this Mac, in `~/Library/Application Support/io.longclaw.desktop/`: the list of
-folders you have opened, your settings, the window's place, and your terminals'
-names, layout and the agent conversations to resume. Lose it and you open your
-folders again, set your preferences again, and start with no terminals listed.
-**No ticket data lives there.**
+folders you have opened, your settings, the window's place, the filter and ticket
+you last had open in each project, and your terminals' names, layout and the
+agent conversations to resume. Lose it and you open your folders again, set your
+preferences again, and start with no terminals listed.
+
+**Your ticket files stay in the project.** For a terminal started from a ticket,
+LongClaw also saves that ticket's key and title on this Mac.
 
 An image you paste into a terminal is saved in
-`~/Library/Caches/io.longclaw.desktop/` for up to a week, so the agent has a file
-to read.
+`~/Library/Caches/io.longclaw.desktop/`, so the agent has a file to read. When
+LongClaw starts, and when you paste another image, it removes any that are at
+least a week old, and the oldest sooner if they pass 1 GB together. While the app
+stays closed, they stay.
 
 LongClaw also adds a hook to your agents' own settings files, and first saves a
 copy of any file it changes. [Working with agents](#4-working-with-agents) lists the files,
