@@ -209,5 +209,7 @@ Every vendored skill and its source is listed in
 
 LongClaw source code is licensed under the [Mozilla Public License 2.0](LICENSE).
 
-The terminal's prompt icons are Symbols Nerd Font Mono, under
+The interface is set in Familjen Grotesk, Geist and JetBrains Mono, under the
+[SIL Open Font License](apps/desktop/src/fonts/AppFonts-LICENSE.txt). The
+terminal's prompt icons are Symbols Nerd Font Mono, under
 [its own licences](apps/desktop/src/fonts/SymbolsNerdFontMono-LICENSE.txt).

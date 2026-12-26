@@ -41,6 +41,7 @@
       "icons/icon.ico"
     ],
     "resources": {
+      "../src/fonts/AppFonts-LICENSE.txt": "licenses/AppFonts.txt",
       "../src/fonts/SymbolsNerdFontMono-LICENSE.txt": "licenses/SymbolsNerdFontMono.txt"
     },
     "shortDescription": "Markdown-based issue tracker for humans and AI agents",
