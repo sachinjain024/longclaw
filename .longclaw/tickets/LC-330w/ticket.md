@@ -9,7 +9,7 @@ labels:
   - product
 type: chore
 created_at: 2026-12-26T02:37:47.941Z
-updated_at: 2026-12-26T14:01:04.306Z
+updated_at: 2026-12-26T14:11:29.100Z
 ---
 
 The latest release is 0.4.0, from 2026-11-20. `main` has over 130 commits since then. This ticket ships them as **0.5.0**, the first release with terminals.
@@ -49,7 +49,7 @@ LC-303m holds the public write-up: changelog, blog post, landing page and termin
 - [x] 3 Write docs/release-notes/v0.5.0.md as a draft, covering LC-303m's release-notes item; release-notes.mjs --check passes <!-- longclaw:item=ck_e0db604c -->
 - [ ] 4 Run the gate on the release commit: verify, matrix, a11y:audit, every probe, and perf:rust, perf:board, perf:list and perf:terminal, with the numbers quoted <!-- longclaw:item=ck_97d4cc02 -->
 - [ ] 5 On a built bundle: perf:startup (closes LC-298t 3.1 with step 6), probe:update, and LC-279b's window checks by hand <!-- longclaw:item=ck_487a804a -->
-- [ ] 6 A person runs audit:network on a quiet Mac, offline, automatic-off and online, with a terminal opened during each run <!-- longclaw:item=ck_29b8ff30 -->
+- [ ] 6 Skipped for 0.5.0 by the owner's decision on 2026-12-26: audit:network, offline, automatic-off and online. Not run, so nothing in this release claims it <!-- longclaw:item=ck_29b8ff30 -->
 - [ ] 7 Flip the notes to published, push, and run release:macos; then release:binary-audit and gatekeeper-check, online and offline, and open the copy it leaves <!-- longclaw:item=ck_b65e4823 -->
 - [ ] 8 Publish the GitHub release with the command release:macos prints, after the owner says yes <!-- longclaw:item=ck_6653b18d -->
 - [ ] 9 In the release PR, add the DMG to the site's downloads, move SITE.download, and make the docs and user guide match 0.5.0; site:verify passes <!-- longclaw:item=ck_ba497e1c -->
@@ -144,4 +144,22 @@ changes:
     to: 13 After the release, move probe:terminal's baseline host to the v0.5.0 tag (perf/terminal-probe.mjs, BASELINE)
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_91ab57c2
+kind: update
+occurred_at: 2026-12-26T14:11:29.100Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_29b8ff30.text
+    from: 6 A person runs audit:network on a quiet Mac, offline, automatic-off and online, with a terminal opened during each run
+    to: "6 Skipped for 0.5.0 by the owner's decision on 2026-12-26: audit:network, offline, automatic-off and online. Not run, so nothing in this release claims it"
+-->
+### Claude Code updated this ticket
+
+The owner named the release Terminals support, and decided to ship 0.5.0 without audit:network, in every phase. It has not been run on a build with terminals.
 <!-- /longclaw:event -->
