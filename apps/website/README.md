@@ -97,8 +97,8 @@ new Download or GitHub button the same names, or its clicks go uncounted.
 **Honesty constraints.** Nothing on the site may promise what the release behind
 `SITE.download` does not do: no sync, teams, accounts or billing, no Windows,
 Linux or Intel build, no custom themes, no hard deletion. Terminals left that
-list when LC-291a shipped them, but no release up to 0.4.0 carries them: until
-`SITE.download` is one that does, the site does not offer them. The build is
+list when 0.5.0, the first release to carry them, went behind `SITE.download`;
+describe them only as that release ships them. The build is
 signed and notarized as of 0.1.0 (LC-47), so first launch is one dialog — say
 that, and do not promise none. **And the app is no longer network-free**: 0.2.0
 makes one optional, identifier-free check for a newer LongClaw (LC-256a, ADR

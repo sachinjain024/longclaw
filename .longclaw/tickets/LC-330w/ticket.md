@@ -9,7 +9,7 @@ labels:
   - product
 type: chore
 created_at: 2026-12-26T02:37:47.941Z
-updated_at: 2026-12-26T16:21:43.649Z
+updated_at: 2026-12-26T16:26:19.515Z
 ---
 
 The latest release is 0.4.0, from 2026-11-20. `main` has over 130 commits since then. This ticket ships them as **0.5.0**, the first release with terminals.
@@ -50,9 +50,9 @@ LC-303m holds the public write-up: changelog, blog post, landing page and termin
 - [x] 4 Run the gate on the release branch: verify, matrix, a11y:audit, every probe and perf:rust, with the numbers quoted. perf:board, perf:list and perf:terminal skipped for 0.5.0 by the owner's decision on 2026-12-26: they ran only under Low Power Mode, where they give no verdict <!-- longclaw:item=ck_97d4cc02 -->
 - [x] 5 On a built bundle: probe:update, and LC-279b's window checks by hand. perf:startup skipped for 0.5.0 by the owner's decision on 2026-12-26: its one run was over budget under Low Power Mode and was not repeated, so LC-298t 3.1 stays open <!-- longclaw:item=ck_487a804a -->
 - [ ] 6 Skipped for 0.5.0 by the owner's decision on 2026-12-26: audit:network, offline, automatic-off and online. Not run, so nothing in this release claims it <!-- longclaw:item=ck_29b8ff30 -->
-- [ ] 7 Flip the notes to published, push, and run release:macos; then release:binary-audit and gatekeeper-check online, and open the copy it leaves. gatekeeper-check offline skipped for 0.5.0 by the owner's decision on 2026-12-26 <!-- longclaw:item=ck_b65e4823 -->
-- [ ] 8 Publish the GitHub release with the command release:macos prints, after the owner says yes <!-- longclaw:item=ck_6653b18d -->
-- [ ] 9 In the release PR, add the DMG to the site's downloads, move SITE.download, and make the docs and user guide match 0.5.0; site:verify passes <!-- longclaw:item=ck_ba497e1c -->
+- [x] 7 Flip the notes to published, push, and run release:macos; then release:binary-audit and gatekeeper-check online, and open the copy it leaves. gatekeeper-check offline skipped for 0.5.0 by the owner's decision on 2026-12-26 <!-- longclaw:item=ck_b65e4823 -->
+- [x] 8 Publish the GitHub release with the command release:macos prints, after the owner says yes <!-- longclaw:item=ck_6653b18d -->
+- [x] 9 In the release PR, add the DMG to the site's downloads, move SITE.download, and make the docs and user guide match 0.5.0; site:verify passes <!-- longclaw:item=ck_ba497e1c -->
 - [ ] 10 Check that the published DMG matches the sha256 the site states, then merge the release PR <!-- longclaw:item=ck_c9069197 -->
 - [ ] 11 Update an installed 0.4.0 to 0.5.0 with Restart to update, and check the app opens with its projects and settings kept <!-- longclaw:item=ck_576d45aa -->
 - [ ] 12 Finish the rest of LC-303m: blog post, landing page and terminals docs page <!-- longclaw:item=ck_1544a038 -->
@@ -262,4 +262,28 @@ changes:
 ### Claude Code updated this ticket
 
 Signed build made from 0f79d2b: Apple accepted the app and the DMG, and both are stapled. release:binary-audit passes, gatekeeper-check --phase online passes, and probe:update passes 4/4 on the signed bundle. DMG sha256 b189580e3e67b4e935f2f65df7b3d8e9fa59f1e6891b4c1c5f7587cb8a0d12c6. The offline phase was not run, by the owner's decision; the online run did read the stapled ticket from the DMG and from the copied app. Step 7 stays open until a person has opened the signed copy.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_14d38ea1
+kind: update
+occurred_at: 2026-12-26T16:26:19.515Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b65e4823.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_6653b18d.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_ba497e1c.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+0.5.0 is published: https://github.com/sachinjain024/longclaw/releases/tag/v0.5.0, tagged at 0f79d2b, after the owner opened the signed copy and said yes. The DMG and update archive downloaded back from GitHub match the tested files, and latest.json says 0.5.0. The release PR now carries the DMG and the site's download points at it, with the same sha256; site:verify passes.
 <!-- /longclaw:event -->

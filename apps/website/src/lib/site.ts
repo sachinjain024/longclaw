@@ -41,13 +41,13 @@ export const SITE = {
    * and `version` together. They are four spellings of one fact and there is no
    * guard that holds them to each other yet.
    */
-  download: '/downloads/LongClaw_0.4.0_aarch64.dmg',
-  downloadFile: 'LongClaw_0.4.0_aarch64.dmg',
+  download: '/downloads/LongClaw_0.5.0_aarch64.dmg',
+  downloadFile: 'LongClaw_0.5.0_aarch64.dmg',
   /** `shasum -a 256` of the file above, so a reader can check what they got. */
-  downloadSha256: '9b27aaad10e6f0b6588617a1c3ef84a1752dba82bb8ec0f995b8cfad94024813',
+  downloadSha256: 'b189580e3e67b4e935f2f65df7b3d8e9fa59f1e6891b4c1c5f7587cb8a0d12c6',
   /** The canonical release record — notes, checksum, source tarballs. No CTA
       points here; it is for people who want the tag rather than the app. */
-  releases: 'https://github.com/sachinjain024/longclaw/releases/tag/v0.4.0',
+  releases: 'https://github.com/sachinjain024/longclaw/releases/tag/v0.5.0',
   license: 'MPL 2.0',
   licenseUrl: 'https://github.com/sachinjain024/longclaw/blob/main/LICENSE',
   contact: 'contact@longclaw.io',
@@ -55,7 +55,7 @@ export const SITE = {
       written by .github/workflows/release-stats.yml to the `stats` branch. */
   statsCsv: 'https://raw.githubusercontent.com/sachinjain024/longclaw/stats/stats/github.csv',
   author: 'Sachin Jain',
-  version: '0.4.0',
+  version: '0.5.0',
 } as const;
 
 /** Primary navigation, in header order. */
