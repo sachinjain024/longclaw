@@ -10,7 +10,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-10-16T22:54:43.305Z
-updated_at: 2026-12-18T18:09:49.347Z
+updated_at: 2026-12-26T15:59:02.054Z
 ---
 
 A restart loses where the person was. LongClaw always opens at a fixed 1180×780 window (`tauri.conf.json`), wherever macOS puts it, so on a large display it starts small and has to be dragged out on every launch, and a move or resize is forgotten on quit. It also forgets what was open: LC-49 brings back the last project, board or list, the ordering and the filter, but not the ticket panel or terminal that was open on top of them.
@@ -66,7 +66,7 @@ The spec is `docs/specs/LC-279b-restore-the-window-and-what-was-open.md`, record
 - [x] 9.24 #187 Optional: with no display connected launch_frame returns a frame at (0,0), so position() hands 1.2 a position where D6 builds from defaults with no position; return Option<Launch> or have 1.2 take D6's default path (window_state.rs:201-211) <!-- longclaw:item=ck_e5acbe33 -->
 - [ ] 9.25 #187 Nit: a saved title_bar is floored at 0 but never capped, so a corrupt/hand-edited file can make the minimum frame taller than the display (window_state.rs:170-172) <!-- longclaw:item=ck_ee71a4ef -->
 - [ ] 9.26 #192 Required: 1.2's screencapture -v no-flash recording not run (Screen Recording not granted); rerun when granted <!-- longclaw:item=ck_e8433a31 -->
-- [ ] 9.27 #192 Required: 1.2's D6 step 4 check 2 (green button after a zoomed launch) not run (Accessibility refused); needs a person to press it once <!-- longclaw:item=ck_c366f60b -->
+- [x] 9.27 #192 Required: 1.2's D6 step 4 check 2 (green button after a zoomed launch) not run (Accessibility refused); needs a person to press it once <!-- longclaw:item=ck_c366f60b -->
 - [ ] 9.28 #192 Required: 1.2's perf:startup figures not quoted; perf:startup is broken on main — blocked by LC-298t <!-- longclaw:item=ck_4a3f4b80 -->
 - [ ] 9.29 #192 Optional: D3 still says a first launch's title_bar is 28 points, but FIRST_LAUNCH_TITLE_BAR is 0 (full-size content view); correct the sentence in place and re-read 9.22, whose premise (a full-screen read of ~0 grows the next launch) looks moot when title_bar is 0 in both (docs/specs/LC-279b-restore-the-window-and-what-was-open.md:276, apps/desktop/src-tauri/src/window_state.rs:62) <!-- longclaw:item=ck_4a94cffb -->
 - [ ] 9.30 #192 Optional: D6's refused-frame path has no test; is_a_frame is pure, so add unit rows for a NaN position, a zero width and a negative content height (title_bar larger than the frame, cf. 9.25) (apps/desktop/src-tauri/src/window_launch.rs:124) <!-- longclaw:item=ck_0d33134c -->
@@ -1543,4 +1543,22 @@ changes:
     to: "9.65 #207 Nit: 9.15 is now moot and could be checked off as overtaken, as 9.16 was"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d558df51
+kind: update
+occurred_at: 2026-12-26T15:59:02.054Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c366f60b.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+9.27 done: on 2026-12-26 the owner checked the window by hand in the dev app (main at c6ae0af, the same window code as release-0.5.0) and all five passed: move and resize across two relaunches; zoom, relaunch zoomed, and the green button returning to the earlier size; full screen reopening as a zoomed window; a window left on a second display that was then unplugged; and the open ticket or terminal coming back. 9.26 stays open: no recording was made, and the check list did not ask about a flash at launch.
 <!-- /longclaw:event -->

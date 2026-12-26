@@ -163,3 +163,17 @@ changes:
 
 The owner named the release Terminals support, and decided to ship 0.5.0 without audit:network, in every phase. It has not been run on a build with terminals.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_304a9030
+kind: comment
+occurred_at: 2026-12-26T15:59:02.103Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Checks on release-0.5.0 so far. Passed: every part of npm run check, 2,274 frontend and 843 Rust tests, test:watcher, site:verify, matrix, a11y:audit, probe:header 147/147, probe:checklist 60/60, probe:labels 20/20, probe:terminal, probe:update 4/4 and its self-test, perf:rust, and LC-279b's five window checks by hand (in the dev app, not the built bundle). probe:drag is 79/82, the same three as main (LC-312m). Steps 4 and 5 stay open for four timings to rerun on mains power: perf:board, perf:list and perf:terminal were refused as not comparable under Low Power Mode, and perf:startup was over budget in the same conditions (first 2,041 ms, warm p95 903 ms).
+<!-- /longclaw:event -->
