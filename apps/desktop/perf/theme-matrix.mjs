@@ -1284,6 +1284,58 @@ async function checkFontControls(width) {
   );
 }
 
+/* ---------- the app's own fonts (LC-328y) ----------
+ * Nothing else here is served with the app's CSP, so this run drew fonts the
+ * real window refused. This page is, and it says which faces that leaves. */
+
+async function checkAppFonts() {
+  const fail = (what) => failures.push(`app fonts — ${what}`);
+  const { app } = JSON.parse(
+    readFileSync(resolve(here, "../src-tauri/tauri.conf.json"), "utf8"),
+  );
+  const page = await browser.newPage();
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() !== "document") return route.continue();
+    const response = await route.fetch();
+    return route.fulfill({
+      response,
+      headers: {
+        ...response.headers(),
+        "content-security-policy": app.security.csp,
+      },
+    });
+  });
+  await page.goto(`${preview.origin}/?tickets=${TICKETS}`);
+  await page.waitForSelector(".ticket-row");
+  // The control: a font as the app's used to be. If it loads, this page is not
+  // held to the policy and says nothing about the others.
+  const embedded = readFileSync(
+    resolve(here, "../src/fonts/Geist.woff2"),
+    "base64",
+  );
+  const { faces, control } = await page.evaluate(async (embedded) => {
+    const settle = async (face) => {
+      await face.load().catch(() => {});
+      return { name: `${face.family} ${face.weight}`, status: face.status };
+    };
+    return {
+      faces: await Promise.all([...document.fonts].map(settle)),
+      control: await settle(
+        new window.FontFace(
+          "Embedded",
+          `url(data:font/woff2;base64,${embedded})`,
+        ),
+      ),
+    };
+  }, embedded);
+  await page.close();
+  if (control.status !== "error") fail("the page is not held to the app's CSP");
+  if (faces.length !== 8) fail(`${faces.length} faces declared, not 8`);
+  for (const { name, status } of faces)
+    if (status !== "loaded") fail(`${name}: ${status}`);
+  console.log(`app fonts: checked ${faces.length} faces under the app's CSP`);
+}
+
 /* ---------- drive ---------- */
 
 const preview = await startPreview();
@@ -1698,6 +1750,7 @@ try {
         ["", "unfocused"].map((pane) => checkTerminal(theme, appearance, pane)),
       );
   }
+  await checkAppFonts();
   await checkTerminalIcons();
   await checkTerminalFont();
   await checkFileLinks();
