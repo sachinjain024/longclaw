@@ -63,6 +63,8 @@ const pane = vi.hoisted(() => ({
   /** How often a pane of each name mounted able to attach (4.2: a pane
    *  mounted host-less attaches nothing). */
   attaching: new Map<string, number>(),
+  /** The names of the panes that throw instead of drawing (LC-300i). */
+  broken: new Set<string>(),
 }));
 vi.mock("./TerminalPane", () => ({
   default: (props: {
@@ -77,6 +79,7 @@ vi.mock("./TerminalPane", () => ({
     ref?: Ref<unknown>;
   }) => {
     const { id, onRestart, onLost } = props;
+    if (pane.broken.has(props.name)) throw new Error("xterm broke");
     pane.restart.set(props.name, onRestart && (() => onRestart(id)));
     pane.lost.set(props.name, onLost && (() => onLost(id)));
     useEffect(() => {
@@ -647,6 +650,43 @@ describe("reopening where it was left (LC-291a 4.1)", () => {
         },
       }),
     );
+  });
+
+  it("keeps a terminal that cannot be drawn to its own pane, and tries again (LC-300i)", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    pane.broken.add("dev server");
+    vi.mocked(api.readTerminalStore).mockResolvedValue(stored);
+    vi.mocked(api.listTerminals).mockResolvedValue([live("t1"), live("t2")]);
+    vi.mocked(api.createTerminal).mockResolvedValue({ id: "t10", pid: 10 });
+    const column = await openAlpha();
+    const alert = await screen.findByText(/^This terminal couldn't be shown/);
+    expect(alert.textContent).toContain("Its shell is still running.");
+    // The rest of the window is there and works, the other terminal with it.
+    expect(screen.getByRole("navigation", { name: "Projects" })).toBeTruthy();
+    expect(
+      screen.getByRole("group", { name: "LC-1 · Keep me", hidden: true }),
+    ).toBeTruthy();
+    fireEvent.click(within(column).getByRole("button", { name: "Board" }));
+    await waitFor(() =>
+      expect(
+        within(column)
+          .getByRole("button", { name: "Board" })
+          .getAttribute("aria-current"),
+      ).toBe("page"),
+    );
+    fireEvent.click(within(column).getByRole("button", { name: "dev server" }));
+
+    const mounts = pane.mounts.get("LC-1 · Keep me");
+    pane.broken.clear();
+    fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
+    expect(
+      await screen.findByRole("group", { name: "dev server" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/couldn't be shown/)).toBeNull();
+    // Trying one again leaves the others as they are.
+    fireEvent.click(within(column).getByRole("button", { name: "Board" }));
+    expect(pane.mounts.get("LC-1 · Keep me")).toBe(mounts);
+    quiet.mockRestore();
   });
 
   const RENEWED =
