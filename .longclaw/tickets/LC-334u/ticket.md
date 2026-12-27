@@ -12,7 +12,7 @@ labels:
   - needs-triage
 type: feature
 created_at: 2026-12-27T01:06:03.654Z
-updated_at: 2026-12-27T05:33:14.129Z
+updated_at: 2026-12-27T09:31:52.031Z
 ---
 
 ## The idea
@@ -22,6 +22,10 @@ Extract LongClaw's local-first file handling into a Longshell plugin: watching a
 Part of Longshell, the framework extracted from LongClaw in LC-319p, and starts after that ticket has created the public repository and made its first release. The definition of a plugin is ADR 0019. It is done when its automated tests pass on macOS, Windows and Linux and LongClaw runs on the released package.
 
 It is not called sync: everything happens on one machine, and CONTEXT.md avoids that word for an external change.
+
+## Why
+
+Keeping files as the only truth while other programs edit them is the hardest part of a local-first app to get right, and LongClaw has already solved it. As a plugin, another developer would not have to solve it again.
 
 ## Open questions
 
@@ -54,6 +58,20 @@ changes:
   - field: labels
     from: longshell, platform, storage
     to: longshell, platform, storage, needs-triage
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_154b2fa7
+kind: update
+occurred_at: 2026-12-27T09:31:52.031Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

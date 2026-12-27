@@ -276,6 +276,8 @@ An installer has _started_ once Windows accepts Tauri's request to run it, and T
 | The installer fails with some files replaced | A test-only installer that fails there. NSIS: its pre-install hook replaces some of the app's files and then quits, because the post-install hook runs only once everything is in place. MSI: a deferred custom action between `InstallFiles` and `InstallFinalize` reports a failure, because an immediate one could run before any file is copied. Each test first proves that a file had changed when the failure came |
 | Recovery, wherever the old version does not open | The test runs a good installer of the new version silently, and the app launches |
 
+The two MSI methods above are not settled: a comment on LC-319p records why neither works as written, and step 1.4 settles them before it builds these tests.
+
 What a real prompt does stays an expectation until somebody using the beta reports it, and the docs say that too.
 
 ### One administrator prompt

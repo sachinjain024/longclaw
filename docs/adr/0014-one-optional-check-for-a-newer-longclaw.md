@@ -95,10 +95,14 @@ a plugin's commands do not run under `core:default`. Each PR that moves commands
 grants them by name in the capability, and adds exactly those to the list the
 release audit pins; the update commands follow in the updater's own PR. This
 replaces two statements above: that the capability's permission list is
-unchanged, and that the four update commands run under `core:default`. The rest
-stands. The webview still names an intent and never a URL, Rust still owns the
-host, the key and the request, and the commands of Tauri's own updater plugin
-are still never granted.
+unchanged, and that the four update commands run under `core:default`. It also
+limits a third, below: "No half-applied update exists at any moment" is about
+the macOS bundle swap, the only way LongClaw updates today. On Windows, once the
+installer has started, what a failed update leaves is whatever Longshell's
+late-failure tests record, and on Linux nothing is promised until its own test
+exists. The rest stands. The webview still names an intent and never a URL, Rust
+still owns the host, the key and the request, and the commands of Tauri's own
+updater plugin are still never granted.
 
 ## Offline is the baseline, not a degraded mode
 

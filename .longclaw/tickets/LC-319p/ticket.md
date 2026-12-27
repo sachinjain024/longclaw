@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-27T08:14:31.769Z
+updated_at: 2026-12-27T09:31:52.090Z
 ---
 
 ## The idea
@@ -81,7 +81,7 @@ All carry the `longshell` label.
 - [ ] 1.1 Foundation: longshell-core with atomic write and replace, the base error type and the unsupported error, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it, with the spec's first two corrections (one closes LC-283u); the release audit's source scans cover packages/ <!-- longclaw:item=ck_6c81be9a -->
 - [ ] 1.2 Window plugin (restore and zoom), and the demo app with automated window tests on all three systems; LongClaw runs on it <!-- longclaw:item=ck_3ba1c480 -->
 - [ ] 1.3 Theme plugin: token build, presets, light/dark/system, picker and contrast checks, with app-supplied tokens; LongClaw runs on it and the theme matrix is unchanged <!-- longclaw:item=ck_f63bfb61 -->
-- [ ] 1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the restart hold, and the shared administrator prompt moved into longshell-core (ADR 0018), with the spec's last two corrections; the demo app performs a real update on all three systems and probe:update passes <!-- longclaw:item=ck_f21049f1 -->
+- [ ] 1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the restart hold, and the shared administrator prompt moved into longshell-core (ADR 0018), with the spec's last two corrections; the demo app performs a real update on all three systems and probe:update passes; first settle the three Windows points in the comment "Deferred to step 1.4" <!-- longclaw:item=ck_f21049f1 -->
 - [ ] 1.5 Merge longshell into main as AGENTS.md (Git workflow) says, once LongClaw and the demo app run on all three plugins <!-- longclaw:item=ck_d5f85cd7 -->
 - [ ] 2.1 Human: reserve the longpack GitHub organisation and the longshell npm organisation <!-- longclaw:item=ck_4f47b3ba -->
 - [ ] 2.2 Create longpack/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check <!-- longclaw:item=ck_692ec4aa -->
@@ -805,4 +805,38 @@ changes:
     to: "1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the restart hold, and the shared administrator prompt moved into longshell-core (ADR 0018), with the spec's last two corrections; the demo app performs a real update on all three systems and probe:update passes"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5e97f10d
+kind: update
+occurred_at: 2026-12-27T09:31:52.090Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f21049f1.text
+    from: "1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the restart hold, and the shared administrator prompt moved into longshell-core (ADR 0018), with the spec's last two corrections; the demo app performs a real update on all three systems and probe:update passes"
+    to: "1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the restart hold, and the shared administrator prompt moved into longshell-core (ADR 0018), with the spec's last two corrections; the demo app performs a real update on all three systems and probe:update passes; first settle the three Windows points in the comment \"Deferred to step 1.4\""
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4a7909fc
+kind: comment
+occurred_at: 2026-12-27T09:31:52.113Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**Deferred to step 1.4**, from the sixth review of PR #248 (https://github.com/sachinjain024/longclaw/pull/248#issuecomment-8116975527). All three are about Windows installs. Settle them, and correct the spec, before building the tests.
+
+1. **The MSI that stops early.** Schedule its immediate custom action in InstallExecuteSequence, before InstallInitialize. Tauri's default passive mode skips InstallUISequence, so an action there never runs and the install completes.
+2. **The MSI that fails with some files replaced.** A deferred action that fails before InstallFinalize makes Windows Installer roll the files back, which leaves the old version. Either change the files outside the transaction, as the NSIS hook does, or turn rollback off, and say which. Keep the proof that a file had changed where rollback cannot remove it, and state what is there after msiexec exits.
+3. **Where the second question is asked.** Tauri's step before exit returns nothing, so an app's "no" there cannot stop the installer. The plugin takes the hold and asks the app again before it calls Tauri's install. Only the last writes belong in the step before exit.
 <!-- /longclaw:event -->
