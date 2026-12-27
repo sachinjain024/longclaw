@@ -37,7 +37,7 @@ has a foundation crate and three plugins (window, theme and updater), working on
 macOS, Windows and Linux, with a demo app that shows all three.
 
 LongClaw becomes the first app built on it. A person using LongClaw sees the same
-screens, words, files and shortcuts, apart from the three corrections listed in
+screens, words, files and shortcuts, apart from the four corrections listed in
 _What changes in LongClaw_.
 
 ## User Stories
@@ -109,17 +109,18 @@ _What changes in LongClaw_.
 
 ### What changes in LongClaw
 
-These three corrections are the only deliberate changes. Each brings LongClaw in line with what it already promises, and anything else a person would notice is a defect in the extraction.
+These four corrections are the only deliberate changes. Each brings LongClaw in line with what it already promises, and anything else a person would notice is a defect in the extraction.
 
 1. **A save on a volume that cannot exchange files is refused** (LC-283u). Today, on FAT32, it can lose another program's change.
-2. **A second save that lands while the first is being put back is kept,** beside the ticket, and the conflict message names it. Today it is deleted.
-3. **An app left open checks for updates every day,** as ADR 0014 says. Today the repeating timer starts just before the first check, so the next tick falls just short of a day and is skipped, and the check runs about every two days.
+2. **When a second save lands while the first is being put back, both are kept.** The second stays at the ticket's path. The first is kept beside it as a recovered file, and the conflict message names that file. Today the second is deleted.
+3. **An app left open checks for updates every day,** as ADR 0014 says. Today the repeating timer starts just before the first check, so the next tick falls just short of a day and is skipped, and the check runs about every two days. Turning automatic checks on also schedules the next one, without reopening the app.
+4. **A restart to update waits for a save that began while the update was installing.** Today the app checks for saves once, before it installs, so a save that starts while the password prompt is open can be cut off by the restart. A save in the instant of the restart itself is refused with a message instead of being cut off.
 
 ### Packages
 
-- **The foundation** is `longshell-core`, a plain Rust crate with no Tauri dependency. It holds the atomic write, the conditional replace, the count of writes in flight and the base error type. It is not a plugin.
+- **The foundation** is `longshell-core`, a plain Rust crate with no Tauri dependency. It holds the atomic write, the conditional replace, the count of writes in flight with the restart hold, the base error type and, on macOS, the administrator prompt. It is not a plugin.
 - **The plugins** are `tauri-plugin-longshell-window`, `-theme` and `-updater`, with `@longshell/window`, `@longshell/theme` and `@longshell/updater`. A half with nothing in it is not published. The theme plugin is expected to need only its npm package.
-- **All packages share one version** and are released together, on `0.x` until terminals and shell are extracted. Mixing versions is unsupported, and matters beyond tidiness: two copies of the foundation in one app would each keep their own count of writes in flight. The demo app and LongClaw fail their build if the foundation resolves twice.
+- **All packages share one version** and are released together, on `0.x` until terminals and the app shell are extracted. Mixing versions is unsupported, and matters beyond tidiness: two copies of the foundation in one app would each keep their own count of writes in flight. The demo app and LongClaw fail their build if the foundation resolves twice.
 - **Until the public repository exists**, the packages and the demo app live in a top-level packages folder in this repository. LongClaw points at them by local path and keeps its own lockfile. The root does not become an npm workspace.
 - **Nothing in a package may name LongClaw, a ticket or a project.** A guard enforces this in the gate, over names, strings and imports.
 
@@ -155,7 +156,13 @@ Every exchange therefore checks what it displaced, including the ones that put a
 
 **After a failure the path is read again rather than assumed,** because another program may have saved, renamed or deleted the file first, and that may be why the exchange failed. The error's context says what was found there: `caller` (the caller's new version), `other` (anything else), `missing`, or `unknown` when it could not be read. It also gives the recovered file's path, and its hash where it could be read. The path is where the bytes actually are: if renaming the recovered file fails too, that is its temporary name. The table describes the moment the call returns, since another program may write again after it.
 
-**Accepted when** tests with a hook before each exchange produce every row, and the `missing` case, on all three systems, and compare the bytes at the original path and at the reported path. LongClaw tests that a recovered file reaches the person: its conflict message names the file.
+**Accepted when** tests with a hook before each exchange compare the bytes at the original path and at the reported path, as follows:
+
+- **On a system with a working exchange,** on a volume that supports it, the tests produce every row and the `missing` case. macOS must be one of these systems.
+- **On a system that refuses with `platform`,** the recovery rows cannot happen and are not required. Its native test instead shows that the call returns `unsupported`, the file is byte for byte what it was, and no temporary file is left.
+- **Which systems are which** is one list in the package, which the tests read and the platform labels repeat as a limit. A system without a working exchange goes on it only with the evidence from step 1.1 in the PR, so a failing recovery test cannot be cleared by quietly refusing.
+
+LongClaw tests that a recovered file reaches the person. In the two-save case, its conflict message names a path, and the file at that path holds the first save's bytes while the ticket holds the second's.
 
 ### Operations that are not supported
 
@@ -172,7 +179,7 @@ One contract covers every package, so an app handles it once.
 | Operation | When it cannot be done | What the app gets | Acceptance test |
 | --- | --- | --- | --- |
 | Conditional replace | No implementation for the system | `unsupported`, `platform` | Forced through the existing hook, on all three systems |
-| Conditional replace | The volume cannot exchange files | `unsupported`, `volume` | A real FAT32 disk image on macOS. On Windows and Linux, a mounted volume that step 1.1 finds lacks it, or the hook if the runner can mount none. The file is unchanged and no temporary file remains |
+| Conditional replace | The volume cannot exchange files | `unsupported`, `volume` | A real FAT32 disk image on macOS. On Windows and Linux, only where the system has a working exchange (elsewhere `platform` is the answer first): a mounted volume that step 1.1 finds lacks it, or the hook if the runner can mount none. The file is unchanged and no temporary file remains |
 | Restoring a window's position | The system does not let an app place its window | No error: the size is restored, and the result says the position was not | The system's answer is faked, on all three systems |
 | Checking for updates | This copy cannot replace itself | No error: the status is `unavailable`, and no request is made | A development build on each system, with the local update server seeing no request |
 | Downloading or installing an update | The same | `unsupported`, `install` | The same build, calling each command directly |
@@ -200,14 +207,62 @@ One contract covers every package, so an app handles it once.
 - **Automatic checks are off unless the app turns them on.** An app that adds the plugin and configures nothing makes no request until a person presses _Check now_. This follows user story 33: a framework should not make requests a developer did not ask for.
   - **The app's setting** is given when the plugin is added in Rust: automatic checks on or off, off by default. While it is off, Rust refuses a scheduled check before any request is made, so a mistake in the webview cannot send one. _Check now_ still works.
   - **The person's choice** appears in the update pane only when the app has turned automatic checks on. The app stores it and passes it in, and it is read before a scheduled check, not after.
-  - **On opening the app,** a check runs after the first paint and the first idle moment, unless one succeeded within the last day. The app stores the time of the last success.
-  - **While the app stays open,** the next check is due one day after the last attempt, whether it succeeded or failed. It is scheduled from that attempt, not from when the app opened, so it cannot fall just short of a day and be skipped.
-  - **After a failure,** opening the app again checks again, because a failed attempt is remembered only while the app runs. LongClaw does this today, and it lets somebody who first opened the app offline get a check the next time they open it.
+  - **When a check is due:** one day after the last success or the last attempt in this run of the app, whichever is later. With neither, it is due at once. _Check now_ counts as both an attempt and, if it works, a success. The app stores the time of the last success; attempts are remembered only while the app runs.
+  - **On opening the app,** a check that is due runs after the first paint and the first idle moment.
+  - **While the app stays open,** the next check is scheduled for the moment it is due, not counted from when the app opened, so it cannot fall just short of a day and be skipped. Turning automatic checks on schedules it by the same rule, so a check that is already overdue runs then.
+  - **So a failure is retried on the next opening,** unless a check succeeded within the last day. LongClaw does this today, and it lets somebody who first opened the app offline get a check the next time they open it.
   - _Last checked_ shows only a check that succeeded. A failure never changes it.
   - **LongClaw** turns the setting on and passes its existing preference, which is on until a person turns it off, so its users keep the choice they made ([ADR 0014](../adr/0014-one-optional-check-for-a-newer-longclaw.md)).
-- **Is it safe to restart?** The app registers a check when it adds the plugin in Rust. The plugin calls it immediately before installing, and the app answers yes, or no with a reason. The foundation's count of writes in flight is always checked as well, so an app that registers nothing is still protected from interrupting its own saves. The answer comes from Rust because that is the guarantee; the pane can also be told to hold the button and show a reason, which is only the experience.
-- **On macOS** it uses LongClaw's safe bundle replacement and administrator prompt ([ADR 0018](../adr/0018-the-app-replaces-its-own-bundle.md)). **On Windows and Linux** it installs through Tauri's own updater, behind the same interface. It does not claim LongClaw's macOS guarantee there until a test shows a refused install leaves a working app.
+- **Is it safe to restart?** The app registers a check when it adds the plugin in Rust, and answers yes, or no with a reason. The foundation's count of writes in flight is always checked as well, so an app that registers nothing is still protected from interrupting its own saves. The answer comes from Rust because that is the guarantee; the pane can also be told to hold the button and show a reason, which is only the experience. _When a save and a restart overlap_ says when each is asked, and what happens next.
+- **On macOS** it uses LongClaw's safe bundle replacement, and the administrator prompt as _One administrator prompt_ describes ([ADR 0018](../adr/0018-the-app-replaces-its-own-bundle.md)). **On Windows and Linux** it installs through Tauri's own updater, behind the same interface. It does not claim LongClaw's macOS guarantee there until a test shows a refused install leaves a working app.
 - A copy that cannot update itself, such as a development build or one owned by a system package manager, reports updates as unavailable rather than as an error, as _Operations that are not supported_ describes.
+
+### When a save and a restart overlap
+
+**The save wins.** A restart never interrupts a save. New saves are stopped only while the app is ending, by a **restart hold** in the foundation:
+
+- **Taking it.** The foundation grants the hold only when no save is running. Checking that and granting it are one step, so no save can start in between.
+- **While it is held,** a new save is refused before it writes anything, with the code `restarting`, which is recoverable. It is not queued, because a queued save would vanish with the process. LongClaw converts it to a recoverable error in its own closed set, never to a ticket conflict, with a sentence saying that the change was not saved because LongClaw is restarting to update.
+- **The app's last writes** go through a separate call that only shutdown code uses. LongClaw saves the window's place this way.
+- **One save can be several writes.** An app can mark a whole operation as one save, and the hold is not granted until it ends. LongClaw does this where it writes more than one file, as when it attaches a file and then updates the ticket.
+
+When the person presses restart, the plugin first checks for running saves and asks the app. If a save is running or the app says no, it refuses and installs nothing, as LongClaw does today. What follows depends on when the process can end:
+
+| | macOS and Linux | Windows |
+| --- | --- | --- |
+| Who ends the process | The app, by restarting itself once the update is in place | Tauri's updater, as soon as it has started the installer, with no exit event |
+| Order | Install, take the hold, ask the app again, make the last writes, restart | Take the hold, ask the app again, make the last writes, start the installer |
+| Saves while it installs | Carry on as normal, even while the password prompt waits for a person | Refused, including while Windows asks for permission |
+| If a save is running when the hold is wanted | Wait for it, then take the hold | Refuse the restart, and install nothing |
+| If the app now says no | Release the hold, and restart once it says yes | Release the hold, and install nothing |
+| If the install fails or is declined | The hold was never taken | Release the hold, and leave the app's windows as they were |
+
+- **Waiting to restart is its own state.** On macOS and Linux the update is then already in place. Pressing restart again only tries the restart again, and never reports a failed download. Quitting and reopening opens the new version.
+- **On Windows the plugin replaces Tauri's step before exit.** The default one hides every window before the installer starts, so a declined installer would leave an app nobody can see. The plugin's own step runs the last writes, through a callback the app and the window plugin register, and touches no window. A window moved while Windows is asking for permission may come back at its earlier place, which the docs state.
+
+**Accepted when** tests with hooks at each step show:
+
+| Order of events | Systems | Result |
+| --- | --- | --- |
+| A save is running when restart is pressed | All | Refused, and nothing is installed |
+| A save starts while the update installs, and is still running afterwards | macOS, Linux | The save finishes, its bytes are on disk, then the app restarts once |
+| The hold is taken, then a save starts | All | The save returns `restarting`, its file is unchanged and no temporary file is left |
+| A save and the hold are attempted at the same moment, many times over | All | Either the save completes before the hold is granted, or it is refused. Never both, and never half a save |
+| The hold is wanted between the two writes of one marked save | All | It is not granted until both are done |
+| The install fails, or its permission prompt is declined | All | The old version keeps running with its window visible, and the next save succeeds |
+| The app says no when asked again | macOS, Linux | Saves succeed, a second press does not fail, and the restart happens after the app says yes |
+| The app says no when asked again | Windows | Nothing is installed, and saves succeed |
+| The window is moved, then the app restarts to update | All | It opens at its last place |
+
+### One administrator prompt
+
+LongClaw asks for an administrator password for two things: replacing its own bundle, and linking the `longclaw` command. [ADR 0018](../adr/0018-the-app-replaces-its-own-bundle.md) requires one module to own both, and that stays true.
+
+- **The module moves whole into the foundation,** in step 1.4, on macOS only and behind a Cargo feature, so an app that does not need the prompt does not compile it. The updater plugin and LongClaw's command install both call it there. It is not in the updater plugin, because the command install would then have to name the update path, which [ADR 0014](../adr/0014-one-optional-check-for-a-newer-longclaw.md)'s offline rule forbids.
+- **The scripts stay a closed set:** replace a bundle, and link a command. A caller picks one and gives its paths. No caller can pass shell text, and no command exposes the module to the webview.
+- **The caller supplies two things the foundation cannot know:** a way to run on the main thread, which keeps the foundation free of Tauri, and an optional sentence for the password sheet, which the module quotes itself. LongClaw's command install passes the one it uses today. The bundle replacement passes none and keeps macOS's own wording, as today.
+- **LongClaw's command install stays in LongClaw:** its settings row, its choice of paths and its messages. Only the script it asks for lives in the foundation.
+- **The release audit keeps one allowed file.** The rule that pins it to LongClaw's privileged module is pointed at the foundation's in the same PR, and at the installed package after step 2.4. LongClaw's own old path loses its exemption. The self-test proves the audit rejects a second script executor in LongClaw, in the terminal host, in another package, and in a file that only shares the module's name.
 
 ### Styles
 
@@ -260,10 +315,10 @@ Each extraction PR lists where every moved test went, so coverage cannot disappe
 
 | Area | The package tests | LongClaw tests |
 | --- | --- | --- |
-| Foundation | Writes landing inside the replace, one or several, are kept and reported as a conflict | That conflict becomes the ticket conflict and its banner, which names a recovered file |
+| Foundation | Writes landing inside the replace, one or several, are kept and reported as a conflict | That conflict becomes the ticket conflict and its banner, which names the recovered file that holds the first save |
 | Window | A saved frame is restored, and moved when its display is gone | The existing window file is still read; zoom is saved in device preferences |
 | Theme | Tokens merge, gaps and faint text fail the build, the picker works by keyboard | Status, priority and label colours; the theme follows the open project |
-| Updater | Check, download, refuse, install, and the app's restart check is obeyed | A ticket being saved refuses the restart; LongClaw's wording and links |
+| Updater | Check, download, refuse, install, the app's restart check is obeyed, and saves and restarts overlap safely | A ticket being saved refuses the restart, and one saved during the install is on disk after it; the command install still works through the shared prompt; LongClaw's wording and links |
 
 **Automatic checks, accepted when** the local update server, which records every request, shows:
 
@@ -274,11 +329,13 @@ Each extraction PR lists where every moved test went, so coverage cannot disappe
 | On | Off | No request | One request |
 | On | On | One request on opening and one after the day | One request |
 
-With both on, three more cases are tested:
+With both on, five more cases are tested:
 
 - **A failed check, then the same session:** no second request before a day has passed on the test clock, exactly one when it has, and _Last checked_ is unchanged until one succeeds.
 - **A failed check, then a relaunch within the day:** one request.
 - **A successful check, then a relaunch within the day:** no request, and _Last checked_ still shows the successful one.
+- **A successful check at 09:00, a failed _Check now_ at 10:00, then a relaunch at 10:05:** no request on opening, _Last checked_ still shows 09:00, and one request at 09:00 the next day.
+- **Automatic checks turned off by the person, the due time passes, then turned on again:** no request while off, and one when turned on.
 
 **LongClaw's startup is tested separately.** Counting requests would not notice one sent too early, so a test holds the first paint and the first idle callback in turn and sees no check before both have happened, as ADR 0014 requires.
 
@@ -287,10 +344,10 @@ LongClaw also keeps its own network audit phase, which runs with automatic check
 **The three seams**, agreed on 2026-12-27:
 
 1. **The demo app, driven as a person would use it**, on macOS, Windows and Linux. This is the only new seam. It moves and relaunches the window, zooms, switches theme, and updates itself from an older build to a newer one served locally and signed with a key made for the test. It also refuses an update and checks that the old version still launches. Tauri documents WebDriver testing for all three systems.
-2. **LongClaw's own suite and gate**, including the update probe, header probe, keyboard audit, theme matrix, startup budgets and release audits. Command names, class names and imports in tests and stubs may change. What a test expects a person to see may not; if it has to, the extraction changed behaviour, and that is a finding rather than a test to update. The exceptions are the three in _What changes in LongClaw_.
-3. **Each package's public API**, for what a running app cannot trigger reliably: a write inside the replace, a full disk, a refused swap, a failed download, a day passing. Most hooks for these exist today (the fake updater, the test clock, the hook before the swap) and move with the code. The hook before a file is put back is new.
+2. **LongClaw's own suite and gate**, including the update probe, header probe, keyboard audit, theme matrix, startup budgets and release audits. Command names, class names and imports in tests and stubs may change. What a test expects a person to see may not; if it has to, the extraction changed behaviour, and that is a finding rather than a test to update. The exceptions are the four in _What changes in LongClaw_.
+3. **Each package's public API**, for what a running app cannot trigger reliably: a write inside the replace, a full disk, a refused swap, a failed download, a day passing. Most hooks for these exist today (the fake updater, the test clock, the hook before the swap) and move with the code. The hooks before a file is put back and around the restart hold are new.
 
-**Where they run.** Package tests and the demo app run on all three systems for every PR that touches the packages, from the foundation step on. Linux means Ubuntu; other distributions are best effort. LongClaw's gate stays on macOS. Nothing on Windows or Linux waits for a person.
+**Where they run.** Package tests run on all three systems for every PR that touches the packages, from the foundation step (1.1) on. The demo app's tests join them in step 1.2, which creates the demo app with the window plugin. Linux means Ubuntu; other distributions are best effort. LongClaw's gate stays on macOS. Nothing on Windows or Linux waits for a person.
 
 **What automation will not show:** how things look and feel, differences between Linux desktops, and the warnings Windows shows for unsigned apps. That is why both are labelled beta. A plugin leaves beta on a system once real users have confirmed it there and no serious bugs are open.
 
@@ -298,12 +355,12 @@ Prior art: the storage integration tests that write inside the save window, the 
 
 ## Out of Scope
 
-- Terminals (LC-332e), shell and layout (LC-333f), local-first file handling (LC-334u) and diagnostics (LC-335b).
+- Terminals (LC-332e), app shell and layout (LC-333f), local-first file handling (LC-334u) and diagnostics (LC-335b).
 - LongClaw on Windows and Linux (LC-336c).
 - Notifications, file explorer, git and diff, rich editor and in-app browser.
-- A shell that assembles the window from plugins, or loads plugins at run time.
+- An app shell that assembles the window from plugins, or loads plugins at run time.
 - Any change to what LongClaw looks like or does, other than _What changes in LongClaw_.
-- LongClaw's command-line install, preferences document and attachments.
+- LongClaw's command-line install (other than the shared administrator script it runs), preferences document and attachments.
 - A documentation website, a project generator, and mobile.
 - A stable `1.0`.
 

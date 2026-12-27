@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-27T05:35:52.464Z
+updated_at: 2026-12-27T08:14:31.769Z
 ---
 
 ## The idea
@@ -27,7 +27,7 @@ LongClaw already solves hard desktop problems: safe file writes, updates that ne
 
 ## Where this ticket ends
 
-At Longshell's first public release, with LongClaw running on the released packages. LongClaw looks and behaves as it does today, apart from the three corrections the spec lists under _What changes in LongClaw_.
+At Longshell's first public release, with LongClaw running on the released packages. LongClaw looks and behaves as it does today, apart from the four corrections the spec lists under _What changes in LongClaw_.
 
 It covers the foundation crate, the window, theme and updater plugins, the demo app, the public repository, the first `0.x` release and getting-started docs.
 
@@ -40,7 +40,7 @@ Settled in the grilling session of 2026-12-26 and 2026-12-27. The comments below
 3. **Extract here first.** The first three plugins are extracted in this repository. The public one is created once LongClaw and the demo app both run on all three.
 4. **Order:** foundation, window, theme, updater. Terminals come next, in their own ticket.
 5. **What stays in LongClaw:** ticket paths, keys and parsing; status, priority and label colours; the theme saved per project; update URLs, wording and the star count; linking a terminal to a ticket.
-6. **Packages:** one per plugin plus the foundation, all sharing one version, on `0.x` until terminals and shell are extracted. They live in a top-level `packages/` folder until the move, and LongClaw points at them by local path. The root does not become an npm workspace.
+6. **Packages:** one per plugin plus the foundation, all sharing one version, on `0.x` until terminals and the app shell are extracted. They live in a top-level `packages/` folder until the move, and LongClaw points at them by local path. The root does not become an npm workspace.
 7. **License:** MIT OR Apache-2.0. LongClaw stays MPL-2.0.
 8. **Platforms:** macOS, Windows and Linux from the start. Nothing on Windows or Linux may depend on a manual step. This is new work, and the one exception to extracting only what exists.
 9. **Done means** automated tests pass on all three systems before a plugin's PR merges. The demo app starts with the first plugin, so the tests have an app to drive. macOS is labelled supported; Windows and Linux are beta until real users confirm them.
@@ -62,7 +62,7 @@ The spec in this ticket's references settles the rest: app tokens, the restart c
 All carry the `longshell` label.
 
 - LC-332e: terminals plugin.
-- LC-333f: shell and layout plugin, after LC-311e, LC-315d and LC-316w.
+- LC-333f: app shell and layout plugin, after LC-311e, LC-315d and LC-316w.
 - LC-334u: local-first file handling plugin.
 - LC-335b: diagnostics plugin.
 - LC-336c: LongClaw on Windows and Linux.
@@ -81,7 +81,7 @@ All carry the `longshell` label.
 - [ ] 1.1 Foundation: longshell-core with atomic write and replace, the base error type and the unsupported error, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it, with the spec's first two corrections (one closes LC-283u); the release audit's source scans cover packages/ <!-- longclaw:item=ck_6c81be9a -->
 - [ ] 1.2 Window plugin (restore and zoom), and the demo app with automated window tests on all three systems; LongClaw runs on it <!-- longclaw:item=ck_3ba1c480 -->
 - [ ] 1.3 Theme plugin: token build, presets, light/dark/system, picker and contrast checks, with app-supplied tokens; LongClaw runs on it and the theme matrix is unchanged <!-- longclaw:item=ck_f63bfb61 -->
-- [ ] 1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the demo app performs a real update on all three systems and probe:update passes <!-- longclaw:item=ck_f21049f1 -->
+- [ ] 1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the restart hold, and the shared administrator prompt moved into longshell-core (ADR 0018), with the spec's last two corrections; the demo app performs a real update on all three systems and probe:update passes <!-- longclaw:item=ck_f21049f1 -->
 - [ ] 1.5 Merge longshell into main as AGENTS.md (Git workflow) says, once LongClaw and the demo app run on all three plugins <!-- longclaw:item=ck_d5f85cd7 -->
 - [ ] 2.1 Human: reserve the longpack GitHub organisation and the longshell npm organisation <!-- longclaw:item=ck_4f47b3ba -->
 - [ ] 2.2 Create longpack/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check <!-- longclaw:item=ck_692ec4aa -->
@@ -757,6 +757,52 @@ changes:
   - field: checklist.ck_a44a9160.text
     from: 2.4 LongClaw runs on the released packages, packages/ is removed here, and the full gate, audits and probes show nothing changed
     to: 2.4 LongClaw runs on the released packages, packages/ is removed here, and the full gate, audits and probes show no change beyond the spec's listed corrections
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c270d0c7
+kind: update
+occurred_at: 2026-12-27T08:14:10.026Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ace5a236
+kind: update
+occurred_at: 2026-12-27T08:14:10.049Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f21049f1.text
+    from: "1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the demo app performs a real update on all three systems and probe:update passes"
+    to: "Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the restart hold, and the shared administrator prompt moved into longshell-core (ADR 0018), with the spec's last two corrections; the demo app performs a real update on all three systems and probe:update passes"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_aecd58a1
+kind: update
+occurred_at: 2026-12-27T08:14:31.769Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f21049f1.text
+    from: "Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the restart hold, and the shared administrator prompt moved into longshell-core (ADR 0018), with the spec's last two corrections; the demo app performs a real update on all three systems and probe:update passes"
+    to: "1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the restart hold, and the shared administrator prompt moved into longshell-core (ADR 0018), with the spec's last two corrections; the demo app performs a real update on all three systems and probe:update passes"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

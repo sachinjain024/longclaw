@@ -73,8 +73,20 @@ _Avoid_: Rank, sort order
 _Avoid_: Hotkey, accelerator, project number
 
 **Longshell**:
-The open-source framework of reusable desktop app parts extracted from LongClaw, which LongClaw and other apps are built on. It knows nothing about tickets or projects. "Shell" alone means this kind of app frame; the command-line kind is always a terminal.
+The open-source framework of reusable desktop app parts extracted from LongClaw, which LongClaw and other apps are built on. It knows nothing about tickets or projects. It provides the parts of an **App shell**, and has nothing to do with a command-line **Shell**.
 _Avoid_: Core, platform, app shell package
+
+**App shell**:
+The frame of a desktop app: its window, sidebar, panes and menus, around whatever the app is for. Always written in full, because "shell" alone means the command-line program.
+_Avoid_: Shell, frame, chrome
+
+**Shell**:
+The command-line program, such as `zsh`, that runs inside a **Terminal**. It can exit while its terminal stays open.
+_Avoid_: Terminal, console
+
+**Terminal**:
+A named place in a project to run commands, listed in the sidebar and made of one or more panes that each run a **Shell**. It is not a shell itself, and can outlive the ones it started.
+_Avoid_: Shell, console, pane
 
 **Plugin**:
 An opt-in capability of Longshell, made of a Tauri plugin, a React package or both, that knows nothing about tickets or projects ([ADR 0019](docs/adr/0019-a-shell-plugin-is-a-tauri-plugin-and-a-react-package.md)). An app that does not want one leaves it out.

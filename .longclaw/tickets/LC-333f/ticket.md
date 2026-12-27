@@ -2,7 +2,7 @@
 format: longclaw.ticket/v1
 id: 6193c0a1-6993-438a-81bc-a0d41950f94a
 key: LC-333f
-title: "Longshell: extract shell and layout as a plugin"
+title: "Longshell: extract app shell and layout as a plugin"
 status: todo
 priority: none
 labels:
@@ -12,7 +12,7 @@ labels:
   - needs-triage
 type: feature
 created_at: 2026-12-27T01:06:03.572Z
-updated_at: 2026-12-27T05:33:14.109Z
+updated_at: 2026-12-27T08:14:10.072Z
 ---
 
 ## The idea
@@ -62,6 +62,22 @@ changes:
   - field: labels
     from: longshell, frontend, design
     to: longshell, frontend, design, needs-triage
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_21c8b81b
+kind: update
+occurred_at: 2026-12-27T08:14:10.072Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: title
+    from: "Longshell: extract shell and layout as a plugin"
+    to: "Longshell: extract app shell and layout as a plugin"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
