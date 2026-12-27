@@ -14,12 +14,12 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-27T09:31:52.090Z
+updated_at: 2026-12-27T12:33:32.725Z
 ---
 
 ## The idea
 
-Extract the reusable desktop foundation out of LongClaw into **Longshell**, an open-source framework of opt-in plugins at `github.com/longpack/longshell`. LongClaw is refactored to run on it, and other developers can build their own desktop apps with it.
+Extract the reusable desktop foundation out of LongClaw into **Longshell**, an open-source framework of opt-in plugins at `github.com/longpackai/longshell`. LongClaw is refactored to run on it, and other developers can build their own desktop apps with it.
 
 ## Why
 
@@ -76,16 +76,29 @@ All carry the `longshell` label.
 
 - [x] 0.1 Brainstorm & sharpen: decide repo shape, plugin boundaries, what stays LongClaw-specific, and extraction order <!-- longclaw:item=ck_51d96212 -->
 - [x] 0.2 Spec: write docs/specs/LC-319p-longshell.md, settling the four points listed for the spec <!-- longclaw:item=ck_c1132e18 -->
-- [ ] 0.3 Spec review <!-- longclaw:item=ck_3c67c0de -->
-- [ ] 0.4 Plan: check the steps below against the spec, split any that is more than one PR, and review the plan <!-- longclaw:item=ck_b542699b -->
-- [ ] 1.1 Foundation: longshell-core with atomic write and replace, the base error type and the unsupported error, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it, with the spec's first two corrections (one closes LC-283u); the release audit's source scans cover packages/ <!-- longclaw:item=ck_6c81be9a -->
-- [ ] 1.2 Window plugin (restore and zoom), and the demo app with automated window tests on all three systems; LongClaw runs on it <!-- longclaw:item=ck_3ba1c480 -->
-- [ ] 1.3 Theme plugin: token build, presets, light/dark/system, picker and contrast checks, with app-supplied tokens; LongClaw runs on it and the theme matrix is unchanged <!-- longclaw:item=ck_f63bfb61 -->
-- [ ] 1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the restart hold, and the shared administrator prompt moved into longshell-core (ADR 0018), with the spec's last two corrections; the demo app performs a real update on all three systems and probe:update passes; first settle the three Windows points in the comment "Deferred to step 1.4" <!-- longclaw:item=ck_f21049f1 -->
+- [x] 0.3 Spec review <!-- longclaw:item=ck_3c67c0de -->
+- [x] 0.4 Plan: check the steps below against the spec, split any that is more than one PR, and review the plan <!-- longclaw:item=ck_b542699b -->
+- [ ] 1.1a Foundation on macOS, moved without changing behaviour: packages/ with longshell-core (atomic write, conditional replace, count of writes in flight, base error type, app-supplied names) and LongClaw running on it. A CI job tests packages/ on macOS, Windows and Linux, where the replace refuses for now. The release audit's source scans cover packages/, and a guard rejects LongClaw, ticket or project names there. Done when: LongClaw's storage suite passes with its expectations unchanged, and the PR lists where every moved test went <!-- longclaw:item=ck_6c81be9a -->
+- [ ] 1.1b Write safety: the unsupported error, the package's one list of systems that refuse a conditional replace, a replace refused on a volume that cannot exchange files, and recovered files, with the conflict message naming them (the spec's corrections 1 and 2; closes LC-283u). Done when: on macOS every row of the recovery table and the missing case pass, and a real FAT32 image is refused with unsupported and volume; the platform refusal, forced through the hook, passes on all three systems; each refusal leaves the file byte for byte unchanged and no temporary file; the tests read that list, which names Linux and Windows only as not built yet, until 1.1c and 1.1d settle each; and the banner test reads the first save from the path it names <!-- longclaw:item=ck_d7e44ec4 -->
+- [ ] 1.1c Conditional replace on Linux, by exchange rename. Done when, on the Linux runner: every row of the recovery table and the missing case pass, a volume that cannot exchange is refused with unsupported and volume (a mounted one, or the hook if the runner can mount none), and Linux is off the package's list. If the exchange cannot keep the guarantee, Linux stays on the list instead: the PR gives the evidence, and the native test shows unsupported and platform. Either way a refusal leaves the file unchanged and no temporary file <!-- longclaw:item=ck_203816eb -->
+- [ ] 1.1d Conditional replace on Windows, by the replace that keeps a backup, and the docs of what durability each system gives. Done when, on the Windows runner: the same as 1.1c, with Windows in place of Linux, and the docs state the durability of all three systems <!-- longclaw:item=ck_55e817ac -->
+- [ ] 1.2a Demo app: a small Tauri app in packages/ on the foundation, driven through WebDriver in CI on macOS, Windows and Linux. Done when: a test on each system launches it and reads its window, and the demo app and LongClaw both fail their build if the foundation resolves twice <!-- longclaw:item=ck_3ba1c480 -->
+- [ ] 1.2b Window plugin: restore size, place, display and maximized state; LongClaw runs on it. Done when: on all three systems the demo app's window comes back after a relaunch with its size, place, display and maximized state, a saved frame whose display is gone is moved onto one that is there, and with the system's answer faked as refusing to place a window, the size is restored, there is no error and the result says the position was not; an existing LongClaw window-state file still brings its window back; and the PR lists where every moved test went <!-- longclaw:item=ck_580f39c2 -->
+- [ ] 1.2c Zoom, in the window plugin: the ladder of levels and the menu items; LongClaw keeps storing the level. Done when: the demo app zooms on all three systems, LongClaw's zoom tests and probe:header pass, and the PR lists where every moved test went <!-- longclaw:item=ck_3a5a1e07 -->
+- [ ] 1.3a Token build: base --ls- tokens merged with an app's own file, with gaps, overrides and contrast failures as build errors; LongClaw's --lc- names become aliases in every block that sets the base token. Done when: a test for each shows that a missing value in the merged set, a base token redefined without being marked as an override, a contrast failure inside either file, and one that appears only once the two are merged, all fail the build, and that a marked override passes; npm run matrix is unchanged, including the nested theme swatches and project dots; and the PR lists where every moved test went <!-- longclaw:item=ck_f63bfb61 -->
+- [ ] 1.3b Theme package: presets, light, dark and system, and the picker with its styles; LongClaw runs on it. Done when: the demo app switches theme on all three systems, npm run matrix and a11y:audit pass, and the PR lists where every moved test went <!-- longclaw:item=ck_24e5dbf5 -->
+- [ ] 1.4a Administrator prompt: the privileged module moves into longshell-core behind a Cargo feature, and the bundle replacement and the command install both call it there (ADR 0018). Done when: the audit allows only the new file, its self-test rejects a second script executor in each place the spec lists, probe:update passes, LongClaw's tests show that the command install still works through the shared prompt, and the PR lists where every moved test went <!-- longclaw:item=ck_f21049f1 -->
+- [ ] 1.4b Restart hold in longshell-core, with one save of several writes, used by LongClaw's current updater (the spec's correction 4). Done when: every macOS row of the spec's save and restart table passes; the hold's own rows (a save after the hold, a save and the hold attempted at the same moment many times over, with never both and never half a save, and two writes of one marked save) pass in longshell-core on all three systems; and LongClaw's tests show that a ticket being saved refuses the restart, and that a ticket saved during the install is on disk after it <!-- longclaw:item=ck_f241b252 -->
+- [ ] 1.4c Updater plugin: check, download, verify, install on macOS and the update pane, with the rule for when a check is due (the spec's correction 3); LongClaw runs on it. Checks work on all three systems. Until 1.4d and 1.4f, download and install on Linux and Windows return unsupported and install, and change nothing. Done when: every automatic-check case passes on all three systems; a development build on each reports unavailable, the server sees no request, and calling download or install directly returns unsupported and install; LongClaw makes no check before both its first paint and its first idle moment; the demo app updates itself on macOS; every macOS row of the save and restart table, and 1.4b's two ticket-save tests, still pass through the plugin; probe:update and the release audit pass; and the PR lists where every moved test went <!-- longclaw:item=ck_be640ff8 -->
+- [ ] 1.4d Updating on Linux. Done when, on the Linux runner: the demo app, as an AppImage, updates itself, every Linux row of the save and restart table passes, and after a failed install the old version still launches <!-- longclaw:item=ck_ad2e1d08 -->
+- [ ] 1.4e Settle the Windows installer tests, before any are built: decide the three points in the comment "Deferred to step 1.4" and correct the spec. Done when: the spec gives a method for every case, for NSIS and for MSI, that a trial on the Windows runner, from a throwaway branch, has shown to work; the spec says where the app is asked the second time, and the trial shows that a no there starts no installer; the PR gives the evidence for both and changes only the spec and this ticket <!-- longclaw:item=ck_1ac26388 -->
+- [ ] 1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under "A Windows installer that fails late" passes for each installer type it applies to, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens <!-- longclaw:item=ck_c4bb6cd9 -->
 - [ ] 1.5 Merge longshell into main as AGENTS.md (Git workflow) says, once LongClaw and the demo app run on all three plugins <!-- longclaw:item=ck_d5f85cd7 -->
-- [ ] 2.1 Human: reserve the longpack GitHub organisation and the longshell npm organisation <!-- longclaw:item=ck_4f47b3ba -->
-- [ ] 2.2 Create longpack/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check <!-- longclaw:item=ck_692ec4aa -->
-- [ ] 2.3 First 0.x release to crates.io and npm, with every row of the spec's "What the first release must include" passing its check <!-- longclaw:item=ck_88f23de0 -->
+- [ ] 2.1 Human: reserve the longshell npm organisation (the longpackai GitHub organisation exists) <!-- longclaw:item=ck_4f47b3ba -->
+- [ ] 2.2 Create longpackai/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check. Done when: CI passes there on macOS, Windows and Linux, and the template's check fails if any field the spec requires is missing or optional, including the distribution and desktop on Linux <!-- longclaw:item=ck_692ec4aa -->
+- [ ] 2.3a Getting-started guide and plugin guide in the new repository. Done when, on all three systems: a job follows the first guide's own commands and code from an empty folder, with packages built from the repository, and the app it makes launches using all three plugins, with their permissions and styles; and the second guide's code is taken from an example plugin kept in the repository, which covers commands, permissions, the unsupported error and styles, and builds and passes its tests <!-- longclaw:item=ck_88f23de0 -->
+- [ ] 2.3b Platform labels and the release action. Done when: the labels come from one file and repeat, as limits, the package's list of systems that refuse a conditional replace; the label check passes, and is shown to fail when a package has no label for a system or when a README or the docs disagree with the file; and a trial release to a local registry publishes every package at one version and, run again after a forced failure, publishes only what is missing <!-- longclaw:item=ck_7c78be3c -->
+- [ ] 2.3c First 0.x release to crates.io and npm, on the maintainer's word. Done when: every row of the spec's "What the first release must include" passes against the published packages, which means running 2.3a's getting-started job again with them, and building and launching the demo app from them, on all three systems <!-- longclaw:item=ck_6fef2bd6 -->
 - [ ] 2.4 LongClaw runs on the released packages, packages/ is removed here, and the full gate, audits and probes show no change beyond the spec's listed corrections <!-- longclaw:item=ck_a44a9160 -->
 
 ## Ticket References
@@ -839,4 +852,1038 @@ actor:
 1. **The MSI that stops early.** Schedule its immediate custom action in InstallExecuteSequence, before InstallInitialize. Tauri's default passive mode skips InstallUISequence, so an action there never runs and the install completes.
 2. **The MSI that fails with some files replaced.** A deferred action that fails before InstallFinalize makes Windows Installer roll the files back, which leaves the old version. Either change the files outside the transaction, as the NSIS hook does, or turn rollback off, and say which. Keep the proof that a file had changed where rollback cannot remove it, and state what is there after msiexec exits.
 3. **Where the second question is asked.** Tauri's step before exit returns nothing, so an app's "no" there cannot stop the installer. The plugin takes the hold and asks the app again before it calls Tauri's install. Only the last writes belong in the step before exit.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a89f7afe
+kind: update
+occurred_at: 2026-12-27T09:55:02.156Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6c81be9a.text
+    from: "1.1 Foundation: longshell-core with atomic write and replace, the base error type and the unsupported error, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it, with the spec's first two corrections (one closes LC-283u); the release audit's source scans cover packages/"
+    to: "1.1a Foundation on macOS, moved without changing behaviour: packages/ with longshell-core (atomic write, conditional replace, count of writes in flight, base error type, app-supplied names) and LongClaw running on it. A CI job tests packages/ on macOS, Windows and Linux, where the replace refuses for now. The release audit's source scans cover packages/, and a guard rejects LongClaw, ticket or project names there. Done when: LongClaw's storage suite passes with its expectations unchanged, and the PR lists where every moved test went"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b4ed4263
+kind: update
+occurred_at: 2026-12-27T09:55:02.191Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d7e44ec4.added
+    to: "1.1b Write safety: the unsupported error, a replace refused on a volume that cannot exchange files, and recovered files, with the conflict message naming them (the spec's corrections 1 and 2; closes LC-283u). Done when: every row of the recovery table passes on macOS, a real FAT32 image is refused with the file unchanged, and the banner test reads the first save from the path it names"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d8a4680f
+kind: update
+occurred_at: 2026-12-27T09:55:02.223Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d7e44ec4.moved
+    from: "14"
+    to: "6"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2b2da230
+kind: update
+occurred_at: 2026-12-27T09:55:02.251Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_203816eb.added
+    to: "1.1c Conditional replace on Linux, by exchange rename. Done when: the recovery table passes on the Linux runner, and a volume that cannot exchange is refused; or the refusal is shown to be necessary, with the evidence in the PR"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a77b34e9
+kind: update
+occurred_at: 2026-12-27T09:55:02.278Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_203816eb.moved
+    from: "15"
+    to: "7"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e50873e5
+kind: update
+occurred_at: 2026-12-27T09:55:02.306Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_55e817ac.added
+    to: "1.1d Conditional replace on Windows, by the replace that keeps a backup, and the docs of what durability each system gives. Done when: the recovery table passes on the Windows runner; or the refusal is shown to be necessary, with the evidence in the PR"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1bf38cc0
+kind: update
+occurred_at: 2026-12-27T09:55:02.334Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_55e817ac.moved
+    from: "16"
+    to: "8"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2474f0ba
+kind: update
+occurred_at: 2026-12-27T09:55:02.361Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3ba1c480.text
+    from: 1.2 Window plugin (restore and zoom), and the demo app with automated window tests on all three systems; LongClaw runs on it
+    to: "1.2a Demo app: a small Tauri app in packages/ on the foundation, driven through WebDriver in CI on macOS, Windows and Linux. Done when: a test on each system launches it and reads its window, and the demo app and LongClaw both fail their build if the foundation resolves twice"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_cfa7848f
+kind: update
+occurred_at: 2026-12-27T09:55:02.387Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_580f39c2.added
+    to: "1.2b Window plugin: restore size, place, display and maximized state; LongClaw runs on it. Done when: the demo app's window tests pass on all three systems, and an existing LongClaw window-state file still brings its window back"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_32955b57
+kind: update
+occurred_at: 2026-12-27T09:55:02.416Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_580f39c2.moved
+    from: "17"
+    to: "10"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_572ea004
+kind: update
+occurred_at: 2026-12-27T09:55:02.445Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3a5a1e07.added
+    to: "1.2c Zoom, in the window plugin: the ladder of levels and the menu items; LongClaw keeps storing the level. Done when: the demo app zooms on all three systems, and LongClaw's zoom tests and probe:header pass"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_56801527
+kind: update
+occurred_at: 2026-12-27T09:55:02.473Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3a5a1e07.moved
+    from: "18"
+    to: "11"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9af6b537
+kind: update
+occurred_at: 2026-12-27T09:55:02.497Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f63bfb61.text
+    from: "1.3 Theme plugin: token build, presets, light/dark/system, picker and contrast checks, with app-supplied tokens; LongClaw runs on it and the theme matrix is unchanged"
+    to: "1.3a Token build: base --ls- tokens merged with an app's own file, with gaps, overrides and contrast failures as build errors; LongClaw's --lc- names become aliases in every block that sets the base token. Done when: npm run matrix is unchanged, including the nested theme swatches and project dots"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_fb9e7965
+kind: update
+occurred_at: 2026-12-27T09:55:02.524Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_24e5dbf5.added
+    to: "1.3b Theme package: presets, light, dark and system, and the picker with its styles; LongClaw runs on it. Done when: the demo app switches theme on all three systems, and npm run matrix and a11y:audit pass"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_adc1b2a6
+kind: update
+occurred_at: 2026-12-27T09:55:02.552Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_24e5dbf5.moved
+    from: "19"
+    to: "13"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4573a033
+kind: update
+occurred_at: 2026-12-27T09:55:02.581Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f21049f1.text
+    from: "1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the restart hold, and the shared administrator prompt moved into longshell-core (ADR 0018), with the spec's last two corrections; the demo app performs a real update on all three systems and probe:update passes; first settle the three Windows points in the comment \"Deferred to step 1.4\""
+    to: "1.4a Administrator prompt: the privileged module moves into longshell-core behind a Cargo feature, and the bundle replacement and the command install both call it there (ADR 0018). Done when: the audit allows only the new file, its self-test rejects a second script executor in each place the spec lists, and probe:update passes"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f21c3402
+kind: update
+occurred_at: 2026-12-27T09:55:02.608Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f241b252.added
+    to: "1.4b Restart hold in longshell-core, with one save of several writes, used by LongClaw's current updater (the spec's correction 4). Done when: every macOS row of the spec's save and restart table passes"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3c128bcf
+kind: update
+occurred_at: 2026-12-27T09:55:02.638Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f241b252.moved
+    from: "20"
+    to: "15"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_11723c26
+kind: update
+occurred_at: 2026-12-27T09:55:02.667Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_be640ff8.added
+    to: "1.4c Updater plugin: check, download, verify, install on macOS and the update pane, with the rule for when a check is due (the spec's correction 3); LongClaw runs on it. Windows and Linux answer unavailable for now. Done when: the automatic-check cases pass on all three systems, the demo app updates itself on macOS, and probe:update and the release audit pass"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b6971698
+kind: update
+occurred_at: 2026-12-27T09:55:02.696Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_be640ff8.moved
+    from: "21"
+    to: "16"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_549ffec6
+kind: update
+occurred_at: 2026-12-27T09:55:02.724Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_ad2e1d08.added
+    to: "1.4d Updating on Linux. Done when: the demo app, as an AppImage, updates itself on the Linux runner, and a failed install leaves the old version working"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_67ad5e32
+kind: update
+occurred_at: 2026-12-27T09:55:02.755Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_ad2e1d08.moved
+    from: "22"
+    to: "17"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8d806151
+kind: update
+occurred_at: 2026-12-27T09:55:02.784Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c4bb6cd9.added
+    to: "1.4e Updating on Windows. First settle the three points in the comment \"Deferred to step 1.4\" and correct the spec. Done when: the demo app updates itself from NSIS and MSI installers on the Windows runner, and every row of the spec's table of Windows install failures passes"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_84d22381
+kind: update
+occurred_at: 2026-12-27T09:55:02.813Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c4bb6cd9.moved
+    from: "23"
+    to: "18"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_56764b01
+kind: update
+occurred_at: 2026-12-27T09:55:02.842Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_88f23de0.text
+    from: 2.3 First 0.x release to crates.io and npm, with every row of the spec's "What the first release must include" passing its check
+    to: "2.3a Getting-started guide and plugin guide in the new repository. Done when: a job builds an app by following the first from an empty folder, using packages built from the repository, and the second's example plugin builds and passes, on all three systems"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ce55342c
+kind: update
+occurred_at: 2026-12-27T09:55:02.871Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_7c78be3c.added
+    to: "2.3b Platform labels and the release action. Done when: the label check passes, and a trial release to a local registry publishes every package at one version and, run again after a forced failure, publishes only what is missing"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e623dde3
+kind: update
+occurred_at: 2026-12-27T09:55:02.901Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_7c78be3c.moved
+    from: "24"
+    to: "23"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ae926ebd
+kind: update
+occurred_at: 2026-12-27T09:55:02.929Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6fef2bd6.added
+    to: "2.3c First 0.x release to crates.io and npm, on the maintainer's word. Done when: every row of the spec's \"What the first release must include\" passes against the published packages"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c7f5feea
+kind: update
+occurred_at: 2026-12-27T09:55:02.958Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6fef2bd6.moved
+    from: "25"
+    to: "24"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_bd11f76f
+kind: update
+occurred_at: 2026-12-27T09:55:02.987Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3c67c0de.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6eaeeadb
+kind: comment
+occurred_at: 2026-12-27T09:55:03.015Z
+edited_at: 2026-12-27T12:33:45.000Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**Step 0.4: the plan.** Each step is now split so that one row is one PR. The letters keep the spec's step numbers true: its "step 1.4" is 1.4a to 1.4f together.
+
+- **The foundation moves first and changes afterwards.** 1.1a changes nothing a person can see, so a failure there is a mistake in the move. The two write-safety corrections, Linux and Windows follow one at a time.
+- **The demo app comes before the first plugin.** A plugin's PR has to pass on all three systems (decision 9), so the tests need an app to drive. This also shows early whether WebDriver works on all three.
+- **The two pieces the updater shares with the rest of LongClaw go first.** The administrator prompt and the restart hold move while the updater is still in LongClaw, so each can be tested alone.
+- **Updating on Windows comes last in step 1.** It has the most unknowns, and the three deferred points belong to 1.4e.
+- **Until 1.4d and 1.4e merge,** the updater answers unavailable on Linux and Windows, as the spec allows for a copy that cannot update itself.
+- **CI files change in 1.1a and 1.2a.** `/proj-ship-step` does not allow that by default, so the prompt that starts those steps has to.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1e9d7a0b
+kind: update
+occurred_at: 2026-12-27T09:55:16.539Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b542699b.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d8a0f102
+kind: update
+occurred_at: 2026-12-27T10:19:42.988Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ca536a97
+kind: update
+occurred_at: 2026-12-27T10:19:43.017Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_4f47b3ba.text
+    from: "2.1 Human: reserve the longpack GitHub organisation and the longshell npm organisation"
+    to: "2.1 Human: reserve the longshell npm organisation (the longpackai GitHub organisation exists)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_892c7d0a
+kind: update
+occurred_at: 2026-12-27T10:19:43.044Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_692ec4aa.text
+    from: 2.2 Create longpack/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check
+    to: 2.2 Create longpackai/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_af07464a
+kind: comment
+occurred_at: 2026-12-27T10:19:43.069Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+The GitHub organization is **longpackai**, created by the human on 2026-12-27: https://github.com/longpackai. It replaces `longpack` in decision 10, so the repository will be longpackai/longshell. Crate and npm names do not change.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b7f06f15
+kind: update
+occurred_at: 2026-12-27T11:23:22.193Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d7e44ec4.text
+    from: "1.1b Write safety: the unsupported error, a replace refused on a volume that cannot exchange files, and recovered files, with the conflict message naming them (the spec's corrections 1 and 2; closes LC-283u). Done when: every row of the recovery table passes on macOS, a real FAT32 image is refused with the file unchanged, and the banner test reads the first save from the path it names"
+    to: "1.1b Write safety: the unsupported error, the package's one list of systems that refuse a conditional replace, a replace refused on a volume that cannot exchange files, and recovered files, with the conflict message naming them (the spec's corrections 1 and 2; closes LC-283u). Done when: on macOS every row of the recovery table and the missing case pass, and a real FAT32 image is refused with unsupported and volume; the platform refusal, forced through the hook, passes on all three systems; each refusal leaves the file byte for byte unchanged and no temporary file; the tests read that list, which names Linux and Windows until 1.1c and 1.1d; and the banner test reads the first save from the path it names"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_19999363
+kind: update
+occurred_at: 2026-12-27T11:23:22.229Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_203816eb.text
+    from: "1.1c Conditional replace on Linux, by exchange rename. Done when: the recovery table passes on the Linux runner, and a volume that cannot exchange is refused; or the refusal is shown to be necessary, with the evidence in the PR"
+    to: "1.1c Conditional replace on Linux, by exchange rename. Done when, on the Linux runner: every row of the recovery table and the missing case pass, a volume that cannot exchange is refused with unsupported and volume (a mounted one, or the hook if the runner can mount none), and Linux is off the package's list. If the exchange cannot keep the guarantee, Linux stays on the list instead: the PR gives the evidence, and the native test shows unsupported and platform. Either way a refusal leaves the file unchanged and no temporary file"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9eddedea
+kind: update
+occurred_at: 2026-12-27T11:23:22.260Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_55e817ac.text
+    from: "1.1d Conditional replace on Windows, by the replace that keeps a backup, and the docs of what durability each system gives. Done when: the recovery table passes on the Windows runner; or the refusal is shown to be necessary, with the evidence in the PR"
+    to: "1.1d Conditional replace on Windows, by the replace that keeps a backup, and the docs of what durability each system gives. Done when, on the Windows runner: the same as 1.1c, with Windows in place of Linux, and the docs state the durability of all three systems"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6f70261c
+kind: update
+occurred_at: 2026-12-27T11:23:22.294Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_580f39c2.text
+    from: "1.2b Window plugin: restore size, place, display and maximized state; LongClaw runs on it. Done when: the demo app's window tests pass on all three systems, and an existing LongClaw window-state file still brings its window back"
+    to: "1.2b Window plugin: restore size, place, display and maximized state; LongClaw runs on it. Done when: on all three systems the demo app's window comes back after a relaunch, a saved frame whose display is gone is moved onto one that is there, and with the system's answer faked as refusing to place a window, the size is restored, there is no error and the result says the position was not; an existing LongClaw window-state file still brings its window back; and the PR lists where every moved test went"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_76581263
+kind: update
+occurred_at: 2026-12-27T11:23:22.331Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3a5a1e07.text
+    from: "1.2c Zoom, in the window plugin: the ladder of levels and the menu items; LongClaw keeps storing the level. Done when: the demo app zooms on all three systems, and LongClaw's zoom tests and probe:header pass"
+    to: "1.2c Zoom, in the window plugin: the ladder of levels and the menu items; LongClaw keeps storing the level. Done when: the demo app zooms on all three systems, LongClaw's zoom tests and probe:header pass, and the PR lists where every moved test went"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8e90db0d
+kind: update
+occurred_at: 2026-12-27T11:23:22.362Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f63bfb61.text
+    from: "1.3a Token build: base --ls- tokens merged with an app's own file, with gaps, overrides and contrast failures as build errors; LongClaw's --lc- names become aliases in every block that sets the base token. Done when: npm run matrix is unchanged, including the nested theme swatches and project dots"
+    to: "1.3a Token build: base --ls- tokens merged with an app's own file, with gaps, overrides and contrast failures as build errors; LongClaw's --lc- names become aliases in every block that sets the base token. Done when: a test for each shows that a missing value, a base token redefined without being marked as an override, and a contrast failure in either file fail the build, and that a marked override passes; npm run matrix is unchanged, including the nested theme swatches and project dots; and the PR lists where every moved test went"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_030764ef
+kind: update
+occurred_at: 2026-12-27T11:23:22.395Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_24e5dbf5.text
+    from: "1.3b Theme package: presets, light, dark and system, and the picker with its styles; LongClaw runs on it. Done when: the demo app switches theme on all three systems, and npm run matrix and a11y:audit pass"
+    to: "1.3b Theme package: presets, light, dark and system, and the picker with its styles; LongClaw runs on it. Done when: the demo app switches theme on all three systems, npm run matrix and a11y:audit pass, and the PR lists where every moved test went"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c294f520
+kind: update
+occurred_at: 2026-12-27T11:23:22.427Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f21049f1.text
+    from: "1.4a Administrator prompt: the privileged module moves into longshell-core behind a Cargo feature, and the bundle replacement and the command install both call it there (ADR 0018). Done when: the audit allows only the new file, its self-test rejects a second script executor in each place the spec lists, and probe:update passes"
+    to: "1.4a Administrator prompt: the privileged module moves into longshell-core behind a Cargo feature, and the bundle replacement and the command install both call it there (ADR 0018). Done when: the audit allows only the new file, its self-test rejects a second script executor in each place the spec lists, probe:update passes, and the PR lists where every moved test went"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e366d81f
+kind: update
+occurred_at: 2026-12-27T11:23:22.459Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f241b252.text
+    from: "1.4b Restart hold in longshell-core, with one save of several writes, used by LongClaw's current updater (the spec's correction 4). Done when: every macOS row of the spec's save and restart table passes"
+    to: "1.4b Restart hold in longshell-core, with one save of several writes, used by LongClaw's current updater (the spec's correction 4). Done when: every macOS row of the spec's save and restart table passes in LongClaw; the hold's own rows (a save after the hold, a save and the hold at the same moment, and two writes of one marked save) pass in longshell-core on all three systems; and LongClaw's tests show that a ticket being saved refuses the restart, and that a ticket saved during the install is on disk after it"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6c6fa0cd
+kind: update
+occurred_at: 2026-12-27T11:23:22.491Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_be640ff8.text
+    from: "1.4c Updater plugin: check, download, verify, install on macOS and the update pane, with the rule for when a check is due (the spec's correction 3); LongClaw runs on it. Windows and Linux answer unavailable for now. Done when: the automatic-check cases pass on all three systems, the demo app updates itself on macOS, and probe:update and the release audit pass"
+    to: "1.4c Updater plugin: check, download, verify, install on macOS and the update pane, with the rule for when a check is due (the spec's correction 3); LongClaw runs on it. Checks work on all three systems. Until 1.4d and 1.4f, download and install on Linux and Windows return unsupported and install, and change nothing. Done when: every automatic-check case passes on all three systems; a development build on each reports unavailable, the server sees no request, and calling download or install directly returns unsupported and install; LongClaw makes no check before both its first paint and its first idle moment; the demo app updates itself on macOS; every macOS row of the save and restart table, and 1.4b's two ticket-save tests, still pass through the plugin; probe:update and the release audit pass; and the PR lists where every moved test went"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_46b19626
+kind: update
+occurred_at: 2026-12-27T11:23:22.522Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_ad2e1d08.text
+    from: "1.4d Updating on Linux. Done when: the demo app, as an AppImage, updates itself on the Linux runner, and a failed install leaves the old version working"
+    to: "1.4d Updating on Linux. Done when, on the Linux runner: the demo app, as an AppImage, updates itself, every Linux row of the save and restart table passes, and after a failed install the old version still launches"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_93e706e3
+kind: update
+occurred_at: 2026-12-27T11:23:22.553Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c4bb6cd9.text
+    from: "1.4e Updating on Windows. First settle the three points in the comment \"Deferred to step 1.4\" and correct the spec. Done when: the demo app updates itself from NSIS and MSI installers on the Windows runner, and every row of the spec's table of Windows install failures passes"
+    to: "1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under \"A Windows installer that fails late\" passes for each installer type it applies to, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ae336b6f
+kind: update
+occurred_at: 2026-12-27T11:23:22.586Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_88f23de0.text
+    from: "2.3a Getting-started guide and plugin guide in the new repository. Done when: a job builds an app by following the first from an empty folder, using packages built from the repository, and the second's example plugin builds and passes, on all three systems"
+    to: "2.3a Getting-started guide and plugin guide in the new repository. Done when, on all three systems: a job follows the first guide's own commands and code from an empty folder, with packages built from the repository, and the app it makes launches using all three plugins, with their permissions and styles; and the second guide's example plugin builds and passes its tests"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_664f4e69
+kind: update
+occurred_at: 2026-12-27T11:23:22.620Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1ac26388.added
+    to: "1.4e Settle the Windows installer tests, before any are built: decide the three points in the comment \"Deferred to step 1.4\" and correct the spec. Done when: the spec gives a method for every case, for NSIS and for MSI, that a trial on the Windows runner has shown to work, with the evidence in the PR; and that PR changes no app or package code"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_74f6fa42
+kind: update
+occurred_at: 2026-12-27T11:23:22.655Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1ac26388.moved
+    from: "26"
+    to: "18"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_def16ad7
+kind: comment
+occurred_at: 2026-12-27T11:23:22.690Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**The plan, corrected after the review of PR #249** (https://github.com/sachinjain024/longclaw/pull/249#issuecomment-8117779428). This replaces two points of the comment "Step 0.4: the plan".
+
+- **Until updating on Linux and Windows is built,** checking for updates works on both. Only download and install are refused, as `unsupported` / `install`. The earlier comment said the whole updater answers `unavailable` there, which was wrong: `unavailable` describes one copy, such as a development build, and makes no request, so the automatic-check cases could not have passed. No released app is in this state, because Longshell is first released after step 1.
+- **Updating on Windows is now two rows.** 1.4e settles the three points deferred from PR #248 and corrects the spec. 1.4f, which was 1.4e, builds it. The spec change is then reviewed before any test depends on it.
+- **Each row's _Done when_ now names the spec's own tests:** the save and restart rows for each system, what a refused replace must leave behind, and where moved tests went.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4106f47c
+kind: update
+occurred_at: 2026-12-27T11:23:37.404Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d7e44ec4.text
+    from: "1.1b Write safety: the unsupported error, the package's one list of systems that refuse a conditional replace, a replace refused on a volume that cannot exchange files, and recovered files, with the conflict message naming them (the spec's corrections 1 and 2; closes LC-283u). Done when: on macOS every row of the recovery table and the missing case pass, and a real FAT32 image is refused with unsupported and volume; the platform refusal, forced through the hook, passes on all three systems; each refusal leaves the file byte for byte unchanged and no temporary file; the tests read that list, which names Linux and Windows until 1.1c and 1.1d; and the banner test reads the first save from the path it names"
+    to: "1.1b Write safety: the unsupported error, the package's one list of systems that refuse a conditional replace, a replace refused on a volume that cannot exchange files, and recovered files, with the conflict message naming them (the spec's corrections 1 and 2; closes LC-283u). Done when: on macOS every row of the recovery table and the missing case pass, and a real FAT32 image is refused with unsupported and volume; the platform refusal, forced through the hook, passes on all three systems; each refusal leaves the file byte for byte unchanged and no temporary file; the tests read that list, which names Linux and Windows only as not built yet, until 1.1c and 1.1d settle each; and the banner test reads the first save from the path it names"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_bfbcee32
+kind: update
+occurred_at: 2026-12-27T11:23:37.444Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_580f39c2.text
+    from: "1.2b Window plugin: restore size, place, display and maximized state; LongClaw runs on it. Done when: on all three systems the demo app's window comes back after a relaunch, a saved frame whose display is gone is moved onto one that is there, and with the system's answer faked as refusing to place a window, the size is restored, there is no error and the result says the position was not; an existing LongClaw window-state file still brings its window back; and the PR lists where every moved test went"
+    to: "1.2b Window plugin: restore size, place, display and maximized state; LongClaw runs on it. Done when: on all three systems the demo app's window comes back after a relaunch with its size, place, display and maximized state, a saved frame whose display is gone is moved onto one that is there, and with the system's answer faked as refusing to place a window, the size is restored, there is no error and the result says the position was not; an existing LongClaw window-state file still brings its window back; and the PR lists where every moved test went"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_17d4ba63
+kind: update
+occurred_at: 2026-12-27T11:23:37.477Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f241b252.text
+    from: "1.4b Restart hold in longshell-core, with one save of several writes, used by LongClaw's current updater (the spec's correction 4). Done when: every macOS row of the spec's save and restart table passes in LongClaw; the hold's own rows (a save after the hold, a save and the hold at the same moment, and two writes of one marked save) pass in longshell-core on all three systems; and LongClaw's tests show that a ticket being saved refuses the restart, and that a ticket saved during the install is on disk after it"
+    to: "1.4b Restart hold in longshell-core, with one save of several writes, used by LongClaw's current updater (the spec's correction 4). Done when: every macOS row of the spec's save and restart table passes; the hold's own rows (a save after the hold, a save and the hold at the same moment, and two writes of one marked save) pass in longshell-core on all three systems; and LongClaw's tests show that a ticket being saved refuses the restart, and that a ticket saved during the install is on disk after it"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4a5072d2
+kind: update
+occurred_at: 2026-12-27T11:23:37.510Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1ac26388.text
+    from: "1.4e Settle the Windows installer tests, before any are built: decide the three points in the comment \"Deferred to step 1.4\" and correct the spec. Done when: the spec gives a method for every case, for NSIS and for MSI, that a trial on the Windows runner has shown to work, with the evidence in the PR; and that PR changes no app or package code"
+    to: "1.4e Settle the Windows installer tests, before any are built: decide the three points in the comment \"Deferred to step 1.4\" and correct the spec. Done when: the spec gives a method for every case, for NSIS and for MSI, that a trial on the Windows runner, from a throwaway branch, has shown to work; the PR gives the evidence and changes only the spec and this ticket"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_86a363c2
+kind: update
+occurred_at: 2026-12-27T12:33:32.480Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f21049f1.text
+    from: "1.4a Administrator prompt: the privileged module moves into longshell-core behind a Cargo feature, and the bundle replacement and the command install both call it there (ADR 0018). Done when: the audit allows only the new file, its self-test rejects a second script executor in each place the spec lists, probe:update passes, and the PR lists where every moved test went"
+    to: "1.4a Administrator prompt: the privileged module moves into longshell-core behind a Cargo feature, and the bundle replacement and the command install both call it there (ADR 0018). Done when: the audit allows only the new file, its self-test rejects a second script executor in each place the spec lists, probe:update passes, LongClaw's tests show that the command install still works through the shared prompt, and the PR lists where every moved test went"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2d87180d
+kind: update
+occurred_at: 2026-12-27T12:33:32.516Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f241b252.text
+    from: "1.4b Restart hold in longshell-core, with one save of several writes, used by LongClaw's current updater (the spec's correction 4). Done when: every macOS row of the spec's save and restart table passes; the hold's own rows (a save after the hold, a save and the hold at the same moment, and two writes of one marked save) pass in longshell-core on all three systems; and LongClaw's tests show that a ticket being saved refuses the restart, and that a ticket saved during the install is on disk after it"
+    to: "1.4b Restart hold in longshell-core, with one save of several writes, used by LongClaw's current updater (the spec's correction 4). Done when: every macOS row of the spec's save and restart table passes; the hold's own rows (a save after the hold, a save and the hold attempted at the same moment many times over, with never both and never half a save, and two writes of one marked save) pass in longshell-core on all three systems; and LongClaw's tests show that a ticket being saved refuses the restart, and that a ticket saved during the install is on disk after it"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6c555ce7
+kind: update
+occurred_at: 2026-12-27T12:33:32.553Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1ac26388.text
+    from: "1.4e Settle the Windows installer tests, before any are built: decide the three points in the comment \"Deferred to step 1.4\" and correct the spec. Done when: the spec gives a method for every case, for NSIS and for MSI, that a trial on the Windows runner, from a throwaway branch, has shown to work; the PR gives the evidence and changes only the spec and this ticket"
+    to: "1.4e Settle the Windows installer tests, before any are built: decide the three points in the comment \"Deferred to step 1.4\" and correct the spec. Done when: the spec gives a method for every case, for NSIS and for MSI, that a trial on the Windows runner, from a throwaway branch, has shown to work; the spec says where the app is asked the second time, and the trial shows that a no there starts no installer; the PR gives the evidence for both and changes only the spec and this ticket"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_017fb2bc
+kind: update
+occurred_at: 2026-12-27T12:33:32.587Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f63bfb61.text
+    from: "1.3a Token build: base --ls- tokens merged with an app's own file, with gaps, overrides and contrast failures as build errors; LongClaw's --lc- names become aliases in every block that sets the base token. Done when: a test for each shows that a missing value, a base token redefined without being marked as an override, and a contrast failure in either file fail the build, and that a marked override passes; npm run matrix is unchanged, including the nested theme swatches and project dots; and the PR lists where every moved test went"
+    to: "1.3a Token build: base --ls- tokens merged with an app's own file, with gaps, overrides and contrast failures as build errors; LongClaw's --lc- names become aliases in every block that sets the base token. Done when: a test for each shows that a missing value in the merged set, a base token redefined without being marked as an override, a contrast failure inside either file, and one that appears only once the two are merged, all fail the build, and that a marked override passes; npm run matrix is unchanged, including the nested theme swatches and project dots; and the PR lists where every moved test went"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_30204c7b
+kind: update
+occurred_at: 2026-12-27T12:33:32.621Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_692ec4aa.text
+    from: 2.2 Create longpackai/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check
+    to: "2.2 Create longpackai/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check. Done when: CI passes there on macOS, Windows and Linux, and the template's check fails if any field the spec requires is missing or optional, including the distribution and desktop on Linux"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3f2400e7
+kind: update
+occurred_at: 2026-12-27T12:33:32.656Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_88f23de0.text
+    from: "2.3a Getting-started guide and plugin guide in the new repository. Done when, on all three systems: a job follows the first guide's own commands and code from an empty folder, with packages built from the repository, and the app it makes launches using all three plugins, with their permissions and styles; and the second guide's example plugin builds and passes its tests"
+    to: "2.3a Getting-started guide and plugin guide in the new repository. Done when, on all three systems: a job follows the first guide's own commands and code from an empty folder, with packages built from the repository, and the app it makes launches using all three plugins, with their permissions and styles; and the second guide's code is taken from an example plugin kept in the repository, which covers commands, permissions, the unsupported error and styles, and builds and passes its tests"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_92fc819b
+kind: update
+occurred_at: 2026-12-27T12:33:32.691Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_7c78be3c.text
+    from: "2.3b Platform labels and the release action. Done when: the label check passes, and a trial release to a local registry publishes every package at one version and, run again after a forced failure, publishes only what is missing"
+    to: "2.3b Platform labels and the release action. Done when: the labels come from one file and repeat, as limits, the package's list of systems that refuse a conditional replace; the label check passes, and is shown to fail when a package has no label for a system or when a README or the docs disagree with the file; and a trial release to a local registry publishes every package at one version and, run again after a forced failure, publishes only what is missing"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f49e1fae
+kind: update
+occurred_at: 2026-12-27T12:33:32.725Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6fef2bd6.text
+    from: "2.3c First 0.x release to crates.io and npm, on the maintainer's word. Done when: every row of the spec's \"What the first release must include\" passes against the published packages"
+    to: "2.3c First 0.x release to crates.io and npm, on the maintainer's word. Done when: every row of the spec's \"What the first release must include\" passes against the published packages, which means running 2.3a's getting-started job again with them, and building and launching the demo app from them, on all three systems"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f03958ae
+kind: comment
+occurred_at: 2026-12-27T14:47:36.231Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**Deferred from the third review of PR #249** (https://github.com/sachinjain024/longclaw/pull/249#issuecomment-8122989124). None of it affects step 1.1a. Each point adds to the _Done when_ of the step it names, so read this before starting that step.
+
+- **1.4c, wording and links:** LongClaw's tests still show its current update wording, and its star count and other website links stay in LongClaw.
+- **1.4c, release audit:** its self-test shows the audit still fails on an unlisted permission, on any plugin's default set, and on every permission of Tauri's own updater plugin. The spec asks this of every extraction, so 1.2b, the first plugin LongClaw grants, needs the first two as well.
+- **2.3a:** the getting-started job uses the release candidate packages, not just packages built from the repository. 2.3c still runs it again with the published ones.
+- **2.4:** the local override that points LongClaw at a Longshell checkout is written down.
 <!-- /longclaw:event -->
