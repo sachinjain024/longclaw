@@ -1868,3 +1868,22 @@ changes:
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f03958ae
+kind: comment
+occurred_at: 2026-12-27T14:47:36.231Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**Deferred from the third review of PR #249** (https://github.com/sachinjain024/longclaw/pull/249#issuecomment-8122989124). None of it affects step 1.1a. Each point adds to the _Done when_ of the step it names, so read this before starting that step.
+
+- **1.4c, wording and links:** LongClaw's tests still show its current update wording, and its star count and other website links stay in LongClaw.
+- **1.4c, release audit:** its self-test shows the audit still fails on an unlisted permission, on any plugin's default set, and on every permission of Tauri's own updater plugin. The spec asks this of every extraction, so 1.2b, the first plugin LongClaw grants, needs the first two as well.
+- **2.3a:** the getting-started job uses the release candidate packages, not just packages built from the repository. 2.3c still runs it again with the published ones.
+- **2.4:** the local override that points LongClaw at a Longshell checkout is written down.
+<!-- /longclaw:event -->
