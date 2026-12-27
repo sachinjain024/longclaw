@@ -9,9 +9,10 @@ labels:
   - longshell
   - platform
   - frontend
+  - needs-triage
 type: feature
 created_at: 2026-12-27T01:06:03.211Z
-updated_at: 2026-12-27T01:06:03.211Z
+updated_at: 2026-12-27T05:33:14.089Z
 ---
 
 ## The idea
@@ -47,4 +48,20 @@ actor:
   name: Claude Code
 -->
 ### Claude Code created this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_77193a7d
+kind: update
+occurred_at: 2026-12-27T05:33:14.089Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: labels
+    from: longshell, platform, frontend
+    to: longshell, platform, frontend, needs-triage
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->

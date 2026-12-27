@@ -36,8 +36,9 @@ permissions, and places its React components where they like. The first release
 has a foundation crate and three plugins (window, theme and updater), working on
 macOS, Windows and Linux, with a demo app that shows all three.
 
-LongClaw becomes the first app built on it. A person using LongClaw notices
-nothing: the same screens, words, files and shortcuts.
+LongClaw becomes the first app built on it. A person using LongClaw sees the same
+screens, words, files and shortcuts, apart from the three corrections listed in
+_What changes in LongClaw_.
 
 ## User Stories
 
@@ -91,7 +92,7 @@ nothing: the same screens, words, files and shortcuts.
 
 ### LongClaw
 
-34. As a LongClaw user, I want everything to look and behave as it did, so that this work costs me nothing.
+34. As a LongClaw user, I want everything except the listed corrections to look and behave as it did, so that this work costs me nothing.
 35. As a LongClaw user, I want my window position, zoom, theme and settings to survive the update that brings this in, so that I do not set them again.
 36. As a LongClaw user, I want the app to make no new network request, so that its local-only promise still holds.
 37. As a LongClaw maintainer, I want ticket and project rules to stay in LongClaw, so that Longshell never needs to know about them.
@@ -106,6 +107,14 @@ nothing: the same screens, words, files and shortcuts.
 
 ## Implementation Decisions
 
+### What changes in LongClaw
+
+These three corrections are the only deliberate changes. Each brings LongClaw in line with what it already promises, and anything else a person would notice is a defect in the extraction.
+
+1. **A save on a volume that cannot exchange files is refused** (LC-283u). Today, on FAT32, it can lose another program's change.
+2. **A second save that lands while the first is being put back is kept,** beside the ticket, and the conflict message names it. Today it is deleted.
+3. **An app left open checks for updates every day,** as ADR 0014 says. Today the repeating timer starts just before the first check, so the next tick falls just short of a day and is skipped, and the check runs about every two days.
+
 ### Packages
 
 - **The foundation** is `longshell-core`, a plain Rust crate with no Tauri dependency. It holds the atomic write, the conditional replace, the count of writes in flight and the base error type. It is not a plugin.
@@ -116,12 +125,37 @@ nothing: the same screens, words, files and shortcuts.
 
 ### Foundation
 
-- The write and replace guarantees are those LongClaw has today. A replace swaps the new file in, then checks what it displaced. If that was not the version the caller read, the displaced file is put back and the call returns a conflict.
-- **The conflict is generic.** It carries the path and the expected and found hashes. LongClaw turns it into the ticket conflict people see now, reading the ticket itself.
+- The write guarantee is the one LongClaw has today. The conditional replace keeps LongClaw's approach and closes one gap in it: it swaps the new file in, checks what it displaced, and if that was not the version the caller read, puts the displaced file back as _When a replace finds another program's change_ describes.
+- **The conflict is generic.** It carries the path, the expected and found hashes, and any recovered file. LongClaw turns it into the ticket conflict people see now, reading the ticket itself.
 - **Windows and Linux need new code,** because the swap exists only for macOS today. The expected means are the atomic exchange rename on Linux, and the replace call that keeps a backup of the displaced file on Windows. Step 1.1 has to prove both keep the guarantee. Where it cannot be done, the call is refused as _Operations that are not supported_ describes, and never falls back to an unchecked overwrite.
 - Making a directory entry durable has no direct equivalent on Windows. The docs state what durability each system gives.
 - **The error type** keeps the shape LongClaw sends to its webview: a code, a message, whether it is recoverable, and context. The foundation has only generic codes. LongClaw's own closed set of codes ([ADR 0010](../adr/0010-errors-cross-ipc-as-a-closed-tagged-shape.md)) stays in LongClaw, which converts one to the other.
 - The app supplies its name for error sentences and for the names of temporary files. LongClaw supplies the values it uses now, so its messages and files on disk do not change.
+
+### When a replace finds another program's change
+
+The rule is that **a save by another program that is there when a displaced file is checked is never deleted**. LongClaw breaks it in one case today: if a second save lands while the first is being put back, the second one comes off the path and is deleted as though it were LongClaw's own file.
+
+The rule has one limit, which the docs state. A program that already had the file open can keep writing to it after it was displaced and checked, and those bytes go when the file is deleted. No exchange of paths can prevent that. Programs that save by replacing the file are not affected.
+
+Every exchange therefore checks what it displaced, including the ones that put a file back:
+
+1. The new file goes in. If what came off is the version the caller read, the replace succeeded.
+2. Otherwise what came off is another program's save, and it is put back. If the caller's own bytes come off, they are deleted and the call returns a conflict. This is the ordinary case, and it leaves no extra file.
+3. If something else comes off, a second save landed in between. It is the newer one, so it is put back at the path in turn. Whatever comes off this time is kept beside the original as a **recovered file**. The replace stops here however many more saves arrive, so it always ends, with at most one recovered file.
+
+| What happened | At the original path | Recovered file | What the caller gets |
+| --- | --- | --- | --- |
+| One other save | That save | None | `conflict` |
+| A second save while the first was put back | The second save | The first save | `conflict`, with the recovered file's path |
+| A third save during the last exchange | The second save | The third save | `conflict`, with the recovered file's path |
+| The displaced file could not be read | Read again, see below | The displaced file, unidentified | An I/O error, with the recovered file's path |
+| Putting the first save back failed | Read again, see below | The first save | An I/O error, with the recovered file's path |
+| Putting the second save back failed | Read again, see below | The second save | `conflict`, with the recovered file's path |
+
+**After a failure the path is read again rather than assumed,** because another program may have saved, renamed or deleted the file first, and that may be why the exchange failed. The error's context says what was found there: `caller` (the caller's new version), `other` (anything else), `missing`, or `unknown` when it could not be read. It also gives the recovered file's path, and its hash where it could be read. The path is where the bytes actually are: if renaming the recovered file fails too, that is its temporary name. The table describes the moment the call returns, since another program may write again after it.
+
+**Accepted when** tests with a hook before each exchange produce every row, and the `missing` case, on all three systems, and compare the bytes at the original path and at the reported path. LongClaw tests that a recovered file reaches the person: its conflict message names the file.
 
 ### Operations that are not supported
 
@@ -133,7 +167,7 @@ One contract covers every package, so an app handles it once.
   1. If the package has no implementation for this system, it refuses with `platform` before writing anything.
   2. If the system can say whether the volume supports the exchange, it asks first, and refuses with `volume` before writing anything. This step matters because the call itself can lie: macOS's FAT32 driver reports success and does a plain rename, which loses the other program's change.
   3. If the system cannot say, it attempts the exchange, and an answer of "not supported" becomes `volume`. Step 1.1 must show, for each system, that such a volume answers honestly. One that does not is refused by its type.
-- **LongClaw** turns the error into the code and sentence it shows today. Asking the volume first also fixes LC-283u, where a save on a FAT32 volume can lose another program's change. A refusal there is the one deliberate change in what LongClaw does.
+- **LongClaw** turns the error into the code and sentence it shows today. Asking the volume first also fixes LC-283u.
 
 | Operation | When it cannot be done | What the app gets | Acceptance test |
 | --- | --- | --- | --- |
@@ -166,8 +200,11 @@ One contract covers every package, so an app handles it once.
 - **Automatic checks are off unless the app turns them on.** An app that adds the plugin and configures nothing makes no request until a person presses _Check now_. This follows user story 33: a framework should not make requests a developer did not ask for.
   - **The app's setting** is given when the plugin is added in Rust: automatic checks on or off, off by default. While it is off, Rust refuses a scheduled check before any request is made, so a mistake in the webview cannot send one. _Check now_ still works.
   - **The person's choice** appears in the update pane only when the app has turned automatic checks on. The app stores it and passes it in, and it is read before a scheduled check, not after.
-  - A scheduled check runs at most once a day, on opening the app or while it stays open, counted from the stored time of the last check. A failed one is not retried until the next is due.
-  - **LongClaw** turns the setting on and passes its existing preference, which is on until a person turns it off, so nothing changes for its users ([ADR 0014](../adr/0014-one-optional-check-for-a-newer-longclaw.md)).
+  - **On opening the app,** a check runs after the first paint and the first idle moment, unless one succeeded within the last day. The app stores the time of the last success.
+  - **While the app stays open,** the next check is due one day after the last attempt, whether it succeeded or failed. It is scheduled from that attempt, not from when the app opened, so it cannot fall just short of a day and be skipped.
+  - **After a failure,** opening the app again checks again, because a failed attempt is remembered only while the app runs. LongClaw does this today, and it lets somebody who first opened the app offline get a check the next time they open it.
+  - _Last checked_ shows only a check that succeeded. A failure never changes it.
+  - **LongClaw** turns the setting on and passes its existing preference, which is on until a person turns it off, so its users keep the choice they made ([ADR 0014](../adr/0014-one-optional-check-for-a-newer-longclaw.md)).
 - **Is it safe to restart?** The app registers a check when it adds the plugin in Rust. The plugin calls it immediately before installing, and the app answers yes, or no with a reason. The foundation's count of writes in flight is always checked as well, so an app that registers nothing is still protected from interrupting its own saves. The answer comes from Rust because that is the guarantee; the pane can also be told to hold the button and show a reason, which is only the experience.
 - **On macOS** it uses LongClaw's safe bundle replacement and administrator prompt ([ADR 0018](../adr/0018-the-app-replaces-its-own-bundle.md)). **On Windows and Linux** it installs through Tauri's own updater, behind the same interface. It does not claim LongClaw's macOS guarantee there until a test shows a refused install leaves a working app.
 - A copy that cannot update itself, such as a development build or one owned by a system package manager, reports updates as unavailable rather than as an error, as _Operations that are not supported_ describes.
@@ -181,7 +218,9 @@ One contract covers every package, so an app handles it once.
 ### Commands, permissions and events
 
 - A command that moves is renamed to its plugin's form: LongClaw's update check becomes `plugin:longshell-updater|check`. Arguments and answers keep their shape. Events move to a Longshell name in the same way.
-- Each plugin defines a default permission set. LongClaw's capabilities file grants them by name, and its description of what the webview may do is updated in the same PR.
+- Each plugin defines one permission per command, and a default set for convenience. **LongClaw grants each command by name, never a default set,** because a default set could grow in a later version without LongClaw's list changing. Its description of what the webview may do is updated in the same PR.
+- **The release audit moves with each extraction.** It pins LongClaw's permission list exactly, so the first plugin grant would fail it. Each extraction PR adds that PR's commands to the exact list, and nothing else. The audit keeps failing on any unlisted permission, on any plugin's default set, and on every permission of Tauri's own updater plugin, and its self-test proves each one. [ADR 0014](../adr/0014-one-optional-check-for-a-newer-longclaw.md) is amended to say so.
+- **The audit's source scans follow the code.** They read only LongClaw's own source folders today, so moved code would leave them. They cover the packages folder from step 1.1, and the installed Longshell packages after step 2.4.
 - The npm package holds the typed calls. LongClaw's single API module re-exports them, so its components and the tests that replace that module are not touched. The stubs behind the probes and audits, which answer commands by name, change to the new names.
 
 ### The demo app
@@ -205,7 +244,7 @@ The repository is not announced, and step 2.3 is not done, until each of these e
 | Plugin guide | How to write a plugin with a Rust half and a React half: commands, permissions, the `unsupported` error, styles, and tests on three systems | Its example plugin is kept in the repository, the guide's code is taken from it, and it builds and passes its tests |
 | Platform labels | For each package, _supported_ or _beta_ on macOS, Windows and Linux, what beta means, and any limits | The labels come from one file. A check (on one system) fails if a package has no label for a system, or if its README or the docs disagree with that file |
 | Bug report template | Required fields for the system and its version, the Longshell version, the package, what happened and the steps. On Linux it also asks for the distribution and desktop | A check (on one system) fails if a required field is missing or optional. It ships with the repository in step 2.2, so feedback has somewhere to go from the start |
-| Packages | Every crate and npm package at one version, with the license and a README | After publishing, the demo app builds and launches from the published packages rather than local paths |
+| Packages | Every crate and npm package at one version, with the license and a README | One release action, given one version, publishes every package. Running it again after a partial failure publishes only what is missing. Then the demo app builds and launches from the published packages rather than local paths |
 
 ## Testing Decisions
 
@@ -221,7 +260,7 @@ Each extraction PR lists where every moved test went, so coverage cannot disappe
 
 | Area | The package tests | LongClaw tests |
 | --- | --- | --- |
-| Foundation | A write landing inside the replace is kept and reported as a conflict | That conflict becomes the ticket conflict and its banner |
+| Foundation | Writes landing inside the replace, one or several, are kept and reported as a conflict | That conflict becomes the ticket conflict and its banner, which names a recovered file |
 | Window | A saved frame is restored, and moved when its display is gone | The existing window file is still read; zoom is saved in device preferences |
 | Theme | Tokens merge, gaps and faint text fail the build, the picker works by keyboard | Status, priority and label colours; the theme follows the open project |
 | Updater | Check, download, refuse, install, and the app's restart check is obeyed | A ticket being saved refuses the restart; LongClaw's wording and links |
@@ -235,13 +274,21 @@ Each extraction PR lists where every moved test went, so coverage cannot disappe
 | On | Off | No request | One request |
 | On | On | One request on opening and one after the day | One request |
 
+With both on, three more cases are tested:
+
+- **A failed check, then the same session:** no second request before a day has passed on the test clock, exactly one when it has, and _Last checked_ is unchanged until one succeeds.
+- **A failed check, then a relaunch within the day:** one request.
+- **A successful check, then a relaunch within the day:** no request, and _Last checked_ still shows the successful one.
+
+**LongClaw's startup is tested separately.** Counting requests would not notice one sent too early, so a test holds the first paint and the first idle callback in turn and sees no check before both have happened, as ADR 0014 requires.
+
 LongClaw also keeps its own network audit phase, which runs with automatic checks off and must stay silent.
 
 **The three seams**, agreed on 2026-12-27:
 
 1. **The demo app, driven as a person would use it**, on macOS, Windows and Linux. This is the only new seam. It moves and relaunches the window, zooms, switches theme, and updates itself from an older build to a newer one served locally and signed with a key made for the test. It also refuses an update and checks that the old version still launches. Tauri documents WebDriver testing for all three systems.
-2. **LongClaw's own suite and gate**, including the update probe, header probe, keyboard audit, theme matrix, startup budgets and release audits. Command names, class names and imports in tests and stubs may change. What a test expects a person to see may not; if it has to, the extraction changed behaviour, and that is a finding rather than a test to update. The refusal on a volume that cannot exchange files (LC-283u) is the one exception.
-3. **Each package's public API**, for what a running app cannot trigger reliably: a write inside the replace, a full disk, a refused swap, a failed download, a day passing. Most hooks for these exist today (the fake updater, the test clock, the hook before the swap) and move with the code.
+2. **LongClaw's own suite and gate**, including the update probe, header probe, keyboard audit, theme matrix, startup budgets and release audits. Command names, class names and imports in tests and stubs may change. What a test expects a person to see may not; if it has to, the extraction changed behaviour, and that is a finding rather than a test to update. The exceptions are the three in _What changes in LongClaw_.
+3. **Each package's public API**, for what a running app cannot trigger reliably: a write inside the replace, a full disk, a refused swap, a failed download, a day passing. Most hooks for these exist today (the fake updater, the test clock, the hook before the swap) and move with the code. The hook before a file is put back is new.
 
 **Where they run.** Package tests and the demo app run on all three systems for every PR that touches the packages, from the foundation step on. Linux means Ubuntu; other distributions are best effort. LongClaw's gate stays on macOS. Nothing on Windows or Linux waits for a person.
 
@@ -255,7 +302,7 @@ Prior art: the storage integration tests that write inside the save window, the 
 - LongClaw on Windows and Linux (LC-336c).
 - Notifications, file explorer, git and diff, rich editor and in-app browser.
 - A shell that assembles the window from plugins, or loads plugins at run time.
-- Any change to what LongClaw looks like or does, other than the LC-283u fix.
+- Any change to what LongClaw looks like or does, other than _What changes in LongClaw_.
 - LongClaw's command-line install, preferences document and attachments.
 - A documentation website, a project generator, and mobile.
 - A stable `1.0`.

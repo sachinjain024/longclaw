@@ -88,6 +88,18 @@ preferences without reading them, and the automatic-check preference lives
 there. Rust performs the request. That split adds no second reader of the
 preferences document.
 
+**Amended 2026-12-27, for [LC-319p](../../.longclaw/tickets/LC-319p/ticket.md).**
+Parts of LongClaw move into Longshell plugins
+([ADR 0019](0019-a-shell-plugin-is-a-tauri-plugin-and-a-react-package.md)), and
+a plugin's commands do not run under `core:default`. Each PR that moves commands
+grants them by name in the capability, and adds exactly those to the list the
+release audit pins; the update commands follow in the updater's own PR. This
+replaces two statements above: that the capability's permission list is
+unchanged, and that the four update commands run under `core:default`. The rest
+stands. The webview still names an intent and never a URL, Rust still owns the
+host, the key and the request, and the commands of Tauri's own updater plugin
+are still never granted.
+
 ## Offline is the baseline, not a degraded mode
 
 This decision would not be worth making if it cost the offline case anything, so

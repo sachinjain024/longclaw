@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-27T02:07:26.075Z
+updated_at: 2026-12-27T05:35:52.464Z
 ---
 
 ## The idea
@@ -27,7 +27,7 @@ LongClaw already solves hard desktop problems: safe file writes, updates that ne
 
 ## Where this ticket ends
 
-At Longshell's first public release, with LongClaw running on the released packages. LongClaw looks and behaves exactly as it does today.
+At Longshell's first public release, with LongClaw running on the released packages. LongClaw looks and behaves as it does today, apart from the three corrections the spec lists under _What changes in LongClaw_.
 
 It covers the foundation crate, the window, theme and updater plugins, the demo app, the public repository, the first `0.x` release and getting-started docs.
 
@@ -53,7 +53,7 @@ Settled in the grilling session of 2026-12-26 and 2026-12-27. The comments below
     - Each step is its own PR into `longshell`, with the full gate green.
     - `main` is merged into `longshell` before every step, checking whether a new fix touched code that has already moved.
     - `longshell` returns to `main` after step 1.4, before the public repository is created.
-    - That final PR is a merge commit, a one-time exception to squash merging, so each step stays traceable.
+    - That final PR is a merge commit, a one-time exception to squash merging that AGENTS.md (_Git workflow_) records, so each step stays traceable.
 
 The spec in this ticket's references settles the rest: app tokens, the restart check, how styles ship and how commands are renamed.
 
@@ -78,15 +78,15 @@ All carry the `longshell` label.
 - [x] 0.2 Spec: write docs/specs/LC-319p-longshell.md, settling the four points listed for the spec <!-- longclaw:item=ck_c1132e18 -->
 - [ ] 0.3 Spec review <!-- longclaw:item=ck_3c67c0de -->
 - [ ] 0.4 Plan: check the steps below against the spec, split any that is more than one PR, and review the plan <!-- longclaw:item=ck_b542699b -->
-- [ ] 1.1 Foundation: longshell-core with atomic write and replace, the base error type and the unsupported error, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it, and LC-283u is fixed by it <!-- longclaw:item=ck_6c81be9a -->
+- [ ] 1.1 Foundation: longshell-core with atomic write and replace, the base error type and the unsupported error, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it, with the spec's first two corrections (one closes LC-283u); the release audit's source scans cover packages/ <!-- longclaw:item=ck_6c81be9a -->
 - [ ] 1.2 Window plugin (restore and zoom), and the demo app with automated window tests on all three systems; LongClaw runs on it <!-- longclaw:item=ck_3ba1c480 -->
 - [ ] 1.3 Theme plugin: token build, presets, light/dark/system, picker and contrast checks, with app-supplied tokens; LongClaw runs on it and the theme matrix is unchanged <!-- longclaw:item=ck_f63bfb61 -->
 - [ ] 1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the demo app performs a real update on all three systems and probe:update passes <!-- longclaw:item=ck_f21049f1 -->
-- [ ] 1.5 Merge longshell into main with a merge commit, once LongClaw and the demo app run on all three plugins <!-- longclaw:item=ck_d5f85cd7 -->
+- [ ] 1.5 Merge longshell into main as AGENTS.md (Git workflow) says, once LongClaw and the demo app run on all three plugins <!-- longclaw:item=ck_d5f85cd7 -->
 - [ ] 2.1 Human: reserve the longpack GitHub organisation and the longshell npm organisation <!-- longclaw:item=ck_4f47b3ba -->
 - [ ] 2.2 Create longpack/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check <!-- longclaw:item=ck_692ec4aa -->
 - [ ] 2.3 First 0.x release to crates.io and npm, with every row of the spec's "What the first release must include" passing its check <!-- longclaw:item=ck_88f23de0 -->
-- [ ] 2.4 LongClaw runs on the released packages, packages/ is removed here, and the full gate, audits and probes show nothing changed <!-- longclaw:item=ck_a44a9160 -->
+- [ ] 2.4 LongClaw runs on the released packages, packages/ is removed here, and the full gate, audits and probes show no change beyond the spec's listed corrections <!-- longclaw:item=ck_a44a9160 -->
 
 ## Ticket References
 
@@ -663,6 +663,100 @@ changes:
   - field: checklist.ck_6c81be9a.text
     from: "1.1 Foundation: longshell-core with atomic write and replace and the base error type, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it"
     to: "1.1 Foundation: longshell-core with atomic write and replace, the base error type and the unsupported error, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it, and LC-283u is fixed by it"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_68cb3994
+kind: update
+occurred_at: 2026-12-27T05:33:14.192Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6c81be9a.text
+    from: "1.1 Foundation: longshell-core with atomic write and replace, the base error type and the unsupported error, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it, and LC-283u is fixed by it"
+    to: "1.1 Foundation: longshell-core with atomic write and replace, the base error type and the unsupported error, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it, which fixes LC-283u and the second save lost while the first is put back; the release audit's source scans cover packages/"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7eae8473
+kind: update
+occurred_at: 2026-12-27T05:33:14.216Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d5f85cd7.text
+    from: 1.5 Merge longshell into main with a merge commit, once LongClaw and the demo app run on all three plugins
+    to: 1.5 Merge longshell into main with a merge commit (gh pr merge --merge), once LongClaw and the demo app run on all three plugins. By hand on the human's explicit word, never through proj-ship-step, which squashes
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3e6ca862
+kind: update
+occurred_at: 2026-12-27T05:35:52.392Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ca4574fd
+kind: update
+occurred_at: 2026-12-27T05:35:52.416Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d5f85cd7.text
+    from: 1.5 Merge longshell into main with a merge commit (gh pr merge --merge), once LongClaw and the demo app run on all three plugins. By hand on the human's explicit word, never through proj-ship-step, which squashes
+    to: 1.5 Merge longshell into main as AGENTS.md (Git workflow) says, once LongClaw and the demo app run on all three plugins
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_315ff573
+kind: update
+occurred_at: 2026-12-27T05:35:52.444Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6c81be9a.text
+    from: "1.1 Foundation: longshell-core with atomic write and replace, the base error type and the unsupported error, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it, which fixes LC-283u and the second save lost while the first is put back; the release audit's source scans cover packages/"
+    to: "1.1 Foundation: longshell-core with atomic write and replace, the base error type and the unsupported error, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it, with the spec's first two corrections (one closes LC-283u); the release audit's source scans cover packages/"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6a056c38
+kind: update
+occurred_at: 2026-12-27T05:35:52.464Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_a44a9160.text
+    from: 2.4 LongClaw runs on the released packages, packages/ is removed here, and the full gate, audits and probes show nothing changed
+    to: 2.4 LongClaw runs on the released packages, packages/ is removed here, and the full gate, audits and probes show no change beyond the spec's listed corrections
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

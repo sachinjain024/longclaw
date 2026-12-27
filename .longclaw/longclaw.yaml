@@ -54,6 +54,9 @@ labels:
   longshell:
     name: Longshell
     color: cyan
+  needs-triage:
+    name: Needs triage
+    color: amber
 properties:
   type:
     enabled: true

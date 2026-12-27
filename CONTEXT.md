@@ -79,3 +79,7 @@ _Avoid_: Core, platform, app shell package
 **Plugin**:
 An opt-in capability of Longshell, made of a Tauri plugin, a React package or both, that knows nothing about tickets or projects ([ADR 0019](docs/adr/0019-a-shell-plugin-is-a-tauri-plugin-and-a-react-package.md)). An app that does not want one leaves it out.
 _Avoid_: Module, extension, add-on
+
+**Recovered file**:
+A copy of another program's save, kept beside the original file when a conflicting save could not leave it in place. The conflict message names it, and nothing deletes it but a person.
+_Avoid_: Backup, temporary file
