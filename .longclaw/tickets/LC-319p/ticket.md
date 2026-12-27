@@ -2,80 +2,105 @@
 format: longclaw.ticket/v1
 id: 82fa21de-d43d-4541-a248-e20db7675141
 key: LC-319p
-title: Extract a reusable, plugin-based desktop app shell repository from LongClaw
-status: todo
+title: Extract Longshell, a reusable plugin-based desktop app framework, from LongClaw
+status: in_progress
 priority: none
 labels:
   - platform
   - frontend
   - design
   - product
+  - longshell
+  - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-25T09:12:39.319Z
+updated_at: 2026-12-27T09:31:52.090Z
 ---
 
 ## The idea
 
-Extract the reusable desktop app foundation out of LongClaw into a separate repository/package — a **modular, plugin-based desktop shell** — that LongClaw consumes as a dependency and that future desktop apps can be built on top of.
-
-Each capability is offered as an opt-in, Lego-style plugin so an app includes only what it needs:
-
-- **Local-first & two-way sync plugin** (file watching, atomic writes, conflict detection, recovery/rebuild)
-- **Notifications plugin** (desktop notifications, Dock/app icon badge, permission handling, click routing)
-- **File explorer plugin** (directory tree, filename search, reload, preview/pinned VS Code–style tabs)
-- **Git & diff plugin** (modified/gitignored status highlights, inline or side-by-side diffs)
-- **Rich editor plugin** (Markdown/MDX, HTML, JSON, CSV formatting and editing)
-- **In-app browser plugin** (embedded web preview surface)
-- **Theme & appearance plugin** (design tokens, presets, light/dark/system switching)
-- **Shell & layout plugin** (project rail, collapsible/resizable left and right panels, overlay title bar, command palette, keyboard focus management)
-- **Terminals plugin** (persistent shell host, split panes, status hooks)
-- **Release & auto-update plugin** (signed build pipeline, release archive checks, safe bundle replacement, update prompt, CLI install helper)
-- **Diagnostics & observability plugin** (local-only debug recorder, startup/interaction probes)
-
-The package ships with reusable UI components, clear plugin APIs, starter documentation, and examples so new desktop apps can be bootstrapped quickly.
+Extract the reusable desktop foundation out of LongClaw into **Longshell**, an open-source framework of opt-in plugins at `github.com/longpack/longshell`. LongClaw is refactored to run on it, and other developers can build their own desktop apps with it.
 
 ## Why
 
-LongClaw already solves many hard desktop-app problems (safe local-first file I/O, macOS signing/updating, keyboard-first shell chrome, themes, watcher round trips, terminals). Extracting these into a versioned, documented core repository avoids rewriting them for every new desktop app while keeping LongClaw's own codebase focused on tickets, projects, and agent collaboration.
+LongClaw already solves hard desktop problems: safe file writes, updates that never lose the app, window restore, themes, terminals. Extracting them saves rewriting them for the next app, and keeps LongClaw's own code about tickets, projects and agents.
 
-## Open questions
+## Where this ticket ends
 
-- **Repository & packaging shape:** monorepo of workspace packages (core shell + one package per plugin), or a single package with subpath exports?
-- **Frontend & backend boundaries:** how are Tauri/Rust capabilities (permissions, commands, plugins) paired with their matching React/UI components and design tokens?
-- **Extraction strategy:** extract incrementally (one plugin at a time, starting with the cleanest seams like updater, theme, or shell layout) vs. extracting a full shell upfront?
-- **Versioning & local development:** how will LongClaw iterate on the shared package locally (path/workspace link during dev, tagged releases for CI)?
-- **What stays LongClaw-specific:** tickets, `.longclaw/` format, project registry, agent attribution, and ticket-linked terminals should stay in LongClaw rather than leaking into the generic core.
-- **License & visibility:** private internal package or open-source repository?
-- **Documentation & showcase:** should the repo include a demo/playground app showing every plugin turned on, plus guides for authoring a custom plugin?
-- **In-app browser security model:** sandboxing, permissions, and network-audit guarantees for apps that opt into the browser plugin (especially for apps with strict local-only defaults like LongClaw).
+At Longshell's first public release, with LongClaw running on the released packages. LongClaw looks and behaves as it does today, apart from the four corrections the spec lists under _What changes in LongClaw_.
+
+It covers the foundation crate, the window, theme and updater plugins, the demo app, the public repository, the first `0.x` release and getting-started docs.
+
+## Decisions
+
+Settled in the grilling session of 2026-12-26 and 2026-12-27. The comments below carry the detail.
+
+1. **The framework is the product.** It is open source and meant for other developers. Only what exists today is extracted; notifications, file explorer, git and diff, rich editor and in-app browser come later. No second app has to be named.
+2. **A plugin** is a Tauri plugin, a React package or both, and knows nothing about tickets or projects. The app does the composing (`docs/adr/0019-a-shell-plugin-is-a-tauri-plugin-and-a-react-package.md`).
+3. **Extract here first.** The first three plugins are extracted in this repository. The public one is created once LongClaw and the demo app both run on all three.
+4. **Order:** foundation, window, theme, updater. Terminals come next, in their own ticket.
+5. **What stays in LongClaw:** ticket paths, keys and parsing; status, priority and label colours; the theme saved per project; update URLs, wording and the star count; linking a terminal to a ticket.
+6. **Packages:** one per plugin plus the foundation, all sharing one version, on `0.x` until terminals and the app shell are extracted. They live in a top-level `packages/` folder until the move, and LongClaw points at them by local path. The root does not become an npm workspace.
+7. **License:** MIT OR Apache-2.0. LongClaw stays MPL-2.0.
+8. **Platforms:** macOS, Windows and Linux from the start. Nothing on Windows or Linux may depend on a manual step. This is new work, and the one exception to extracting only what exists.
+9. **Done means** automated tests pass on all three systems before a plugin's PR merges. The demo app starts with the first plugin, so the tests have an app to drive. macOS is labelled supported; Windows and Linux are beta until real users confirm them.
+10. **Names:** `longshell-core`, `tauri-plugin-longshell-<name>` and `@longshell/<name>`.
+11. **No UX prototype.** There are no new screens. The theme matrix and keyboard audit check that LongClaw has not changed.
+12. **Who tests what.** Packages test only their generic behaviour and public API. LongClaw keeps, updates or gains tests for what it builds on top, in the same PR that moves the code.
+
+13. **Branching.** The extraction is built on a long-lived branch, `longshell`, not on `main`:
+    - PR #248 (scope and spec) merges into `main` first, and `longshell` is cut from it.
+    - Each step is its own PR into `longshell`, with the full gate green.
+    - `main` is merged into `longshell` before every step, checking whether a new fix touched code that has already moved.
+    - `longshell` returns to `main` after step 1.4, before the public repository is created.
+    - That final PR is a merge commit, a one-time exception to squash merging that AGENTS.md (_Git workflow_) records, so each step stays traceable.
+
+The spec in this ticket's references settles the rest: app tokens, the restart check, how styles ship and how commands are renamed.
+
+## Follow-up tickets
+
+All carry the `longshell` label.
+
+- LC-332e: terminals plugin.
+- LC-333f: app shell and layout plugin, after LC-311e, LC-315d and LC-316w.
+- LC-334u: local-first file handling plugin.
+- LC-335b: diagnostics plugin.
+- LC-336c: LongClaw on Windows and Linux.
 
 ## Related tickets
 
-- LC-311e — top bar and window chrome layout.
-- LC-312t — two-letter project rail initials.
-- LC-313a — terminal status indicators and notifications (coordinates with LC-293w).
-- LC-315d — collapsible right panel shell.
-- LC-316w — resizable left and right panels.
-- LC-317r — directory browser, git status highlights, and VS Code-style file tabs.
-- LC-318b — rich editing and formatting for MDX, HTML, JSON, CSV, and other file types.
-- LC-256a / LC-267r — auto-update and safe bundle replacement.
-- LC-285r — CLI installer with administrator prompt.
+- LC-293w, LC-317r, LC-318b: features that may later become plugins.
+- LC-256a, LC-267r: the update path and safe bundle replacement, which the updater plugin extracts.
 
 ## Checklist
 
-- [ ] 0.1 Brainstorm & sharpen: decide repo shape, plugin boundaries, what stays LongClaw-specific, and extraction order <!-- longclaw:item=ck_51d96212 -->
-- [ ] 0.2 Spec: write architecture & plugin contract spec <!-- longclaw:item=ck_c1132e18 -->
-- [ ] 0.3 Spec review: review the spec and settle open questions <!-- longclaw:item=ck_3c67c0de -->
-- [ ] 0.4 UX prototype: build a showcase/shell prototype covering composable panels and plugins <!-- longclaw:item=ck_4bd9bb44 -->
-- [ ] 0.5 UX review: review prototype in light and dark appearances and settle API/copy expectations <!-- longclaw:item=ck_0b0db75c -->
-- [ ] 0.6 Plan: break extraction into incremental steps (one plugin/package at a time) <!-- longclaw:item=ck_b542699b -->
-- [ ] 0.7 Plan review: review extraction plan, versioning strategy, and migration risk <!-- longclaw:item=ck_7915308a -->
-- [ ] 1.1 Bootstrap: create the new repository with core shell, build/release setup, and plugin template <!-- longclaw:item=ck_6c81be9a -->
-- [ ] 1.2 Extract plugins incrementally (theme/tokens, updater/release, local-first sync, notifications, shell layout, file explorer, git diff, rich editor, in-app browser) <!-- longclaw:item=ck_3ba1c480 -->
-- [ ] 1.3 Documentation: write plugin authoring guides, component reference, and starter example app <!-- longclaw:item=ck_f63bfb61 -->
-- [ ] 1.4 Migrate LongClaw to consume the new core package and selected plugins as dependencies <!-- longclaw:item=ck_f21049f1 -->
-- [ ] 2.1 Code review: verify LongClaw parity, network/security guarantees, and full gate across both repos <!-- longclaw:item=ck_4f47b3ba -->
+- [x] 0.1 Brainstorm & sharpen: decide repo shape, plugin boundaries, what stays LongClaw-specific, and extraction order <!-- longclaw:item=ck_51d96212 -->
+- [x] 0.2 Spec: write docs/specs/LC-319p-longshell.md, settling the four points listed for the spec <!-- longclaw:item=ck_c1132e18 -->
+- [ ] 0.3 Spec review <!-- longclaw:item=ck_3c67c0de -->
+- [ ] 0.4 Plan: check the steps below against the spec, split any that is more than one PR, and review the plan <!-- longclaw:item=ck_b542699b -->
+- [ ] 1.1 Foundation: longshell-core with atomic write and replace, the base error type and the unsupported error, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it, with the spec's first two corrections (one closes LC-283u); the release audit's source scans cover packages/ <!-- longclaw:item=ck_6c81be9a -->
+- [ ] 1.2 Window plugin (restore and zoom), and the demo app with automated window tests on all three systems; LongClaw runs on it <!-- longclaw:item=ck_3ba1c480 -->
+- [ ] 1.3 Theme plugin: token build, presets, light/dark/system, picker and contrast checks, with app-supplied tokens; LongClaw runs on it and the theme matrix is unchanged <!-- longclaw:item=ck_f63bfb61 -->
+- [ ] 1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the restart hold, and the shared administrator prompt moved into longshell-core (ADR 0018), with the spec's last two corrections; the demo app performs a real update on all three systems and probe:update passes; first settle the three Windows points in the comment "Deferred to step 1.4" <!-- longclaw:item=ck_f21049f1 -->
+- [ ] 1.5 Merge longshell into main as AGENTS.md (Git workflow) says, once LongClaw and the demo app run on all three plugins <!-- longclaw:item=ck_d5f85cd7 -->
+- [ ] 2.1 Human: reserve the longpack GitHub organisation and the longshell npm organisation <!-- longclaw:item=ck_4f47b3ba -->
+- [ ] 2.2 Create longpack/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check <!-- longclaw:item=ck_692ec4aa -->
+- [ ] 2.3 First 0.x release to crates.io and npm, with every row of the spec's "What the first release must include" passing its check <!-- longclaw:item=ck_88f23de0 -->
+- [ ] 2.4 LongClaw runs on the released packages, packages/ is removed here, and the full gate, audits and probes show no change beyond the spec's listed corrections <!-- longclaw:item=ck_a44a9160 -->
+
+## Ticket References
+
+<!-- longclaw:reference
+id: ref_37d8cc31
+path: docs/specs/LC-319p-longshell.md
+added_at: 2026-12-27T01:41:33.318Z
+added_by:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+[LC-319p-longshell.md](../../../docs/specs/LC-319p-longshell.md)
+<!-- /longclaw:reference -->
 
 ## Activity
 
@@ -89,4 +114,729 @@ actor:
   name: Antigravity
 -->
 ### Antigravity created this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_14fdd781
+kind: update
+occurred_at: 2026-12-26T14:13:37.738Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: todo
+    to: in_progress
+-->
+### Claude Code updated this ticket
+
+Work started in a git worktree: `../longclaw-LC-319p` (beside the main checkout), on branch `LC-319p-app-shell`, cut from `origin/main` at c6ae0af. First stage is 0.1, a scope-grilling session (2026-12-26).
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6b9753f9
+kind: comment
+occurred_at: 2026-12-26T14:17:40.140Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Grilling session, 2026-12-26. Decision 1 (scope), settled by the human:
+
+- This ticket only extracts components that exist today, and refactors LongClaw to build on them. It builds nothing new: notifications, file explorer, git and diff, rich editor and in-app browser were listed to show the intended structure and come later, outside this ticket.
+- No second app is named yet, and it does not block the work.
+- The boundaries are drawn inside this repository first, as workspace packages that may not import ticket code. A separate repository waits until a second app starts.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_708f4478
+kind: comment
+occurred_at: 2026-12-26T14:18:03.122Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Grilling session, 2026-12-26. Decision 1 revised by the human: the shell is the product, an open-source framework for other developers, so documentation, a demo app and stable APIs matter from the start.
+
+This replaces two parts of the earlier decision 1: that the boundaries stay inside this repository until a second app starts, and that a second app is what triggers a separate repository. When the separate repository is created is open again.
+
+Still standing: only components that exist today are extracted, LongClaw is refactored to build on them, missing components come later, and no second app has to be named.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_bf3012c1
+kind: comment
+occurred_at: 2026-12-26T14:19:41.202Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Grilling session, 2026-12-26. Decision 2, settled by the human: a plugin is a Tauri plugin, a React package or both, and knows nothing about tickets or projects. The app places the React half in its own layout; the shell does not assemble the window from plugins. Recorded in docs/adr/0019-a-shell-plugin-is-a-tauri-plugin-and-a-react-package.md and as **Plugin** in CONTEXT.md.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_769e1247
+kind: comment
+occurred_at: 2026-12-26T16:03:30.383Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Grilling session, 2026-12-26. Decision 3, settled by the human: the first three plugins are extracted inside this repository. The public framework repository is created once LongClaw runs on all three and a small demo app, which is not LongClaw, uses all three.
+
+Decision 4: terminals are a plugin and in scope. They come next, after the repository exists. Linking a terminal to a ticket stays in LongClaw.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_93eebc84
+kind: comment
+occurred_at: 2026-12-26T16:38:04.841Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Grilling session, 2026-12-26. Decision 5, settled by the human: the order before the public repository exists.
+
+0. Foundation, not a plugin: atomic write and replace, and the base error type, separated from the ticket rules in core/storage.rs.
+1. Window plugin: restoring size, position and display, and zoom.
+2. Theme plugin: token build, presets, light/dark/system, theme picker, contrast checks. Status, priority and label colours and the per-project theme stay in LongClaw, so an app needs a way to add its own tokens.
+3. Updater plugin: check, download, verify, safe bundle replacement, update pane. URLs, wording and the star count stay in LongClaw, and the app answers a general check for whether it is safe to restart.
+
+Shell and layout (rail, resizable panels, command palette, focus handling) comes after the repository exists. The first public version is a set of plugins and a simple demo window, not a full shell.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4b884ff0
+kind: comment
+occurred_at: 2026-12-26T16:42:04.337Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Grilling session, 2026-12-26. Decision 6, settled by the human: one repository with one package per plugin (a Rust crate, an npm package or both) plus the foundation crate, all sharing one version and released together. It stays on 0.x until terminals and shell have been extracted. Until the public repository exists the packages live in a top-level packages/ folder here, and LongClaw points at them by local path; the root stays out of npm workspaces, so each app keeps its own lockfile.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c61dc62b
+kind: comment
+occurred_at: 2026-12-26T17:14:37.839Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Grilling session, 2026-12-26. Decision 7, settled by the human: the framework is licensed MIT OR Apache-2.0. LongClaw stays MPL-2.0. The human confirmed that Sachin Jain and The Infin8y (theinfin8y) are both them, and those are the only human authors in the history, so code moving out of LongClaw can be relicensed. Bundled fonts keep their own licences.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_26c776c3
+kind: comment
+occurred_at: 2026-12-26T17:26:34.815Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Grilling session, 2026-12-26. Decision 8, settled by the human: the framework supports macOS, Windows and Linux from the start, which also makes a later LongClaw port easier. The human has no Windows or Linux machine, so nothing on those two may depend on a manual step: they are covered by automation and public feedback only. This is new work, and so an exception to decision 1's rule that the ticket only extracts what exists.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_90219c36
+kind: comment
+occurred_at: 2026-12-26T17:30:29.713Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Grilling session, 2026-12-26. Decision 9, settled by the human: what makes a plugin done.
+
+1. Each plugin, and the foundation crate, passes automated tests on macOS, Windows and Linux (Ubuntu; other distributions are best effort) before its PR merges.
+2. The demo app starts with the first plugin rather than after the third, because LongClaw does not run on Windows or Linux and the tests need an app to drive. This moves the demo app earlier than decision 3 had it; the trigger for creating the repository is unchanged.
+3. macOS is labelled supported, Windows and Linux beta, meaning tested by automation only. A plugin leaves beta on a system once real users have confirmed it there and no serious bugs are open.
+4. Running LongClaw itself on Windows and Linux is a separate ticket.
+
+Checked: GitHub's standard runners for all three are free for public repositories, Tauri documents WebDriver testing on all three (macOS through the WebdriverIO service), and tauri-plugin-updater already installs on Windows and Linux.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2f02749e
+kind: comment
+occurred_at: 2026-12-26T17:37:19.156Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Grilling session, 2026-12-26. Decision 10, settled by the human: the framework is Longshell, at github.com/longpack/longshell. Crates are longshell-core and tauri-plugin-longshell-<name>; npm packages are @longshell/<name>. Tagline proposed: "Longshell: plugins for building desktop apps with Tauri". On 2026-12-26 longpack and longshell were unused as GitHub accounts, crates and npm packages, and neither npm scope had public packages; trademarks were not checked. The human reserves the longpack GitHub organisation and the longshell npm organisation. Longshell is defined in CONTEXT.md.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_46413c22
+kind: update
+occurred_at: 2026-12-27T01:06:24.119Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: title
+    from: Extract a reusable, plugin-based desktop app shell repository from LongClaw
+    to: Extract Longshell, a reusable plugin-based desktop app framework, from LongClaw
+  - field: labels
+    from: platform, frontend, design, product
+    to: platform, frontend, design, product, longshell
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e1065682
+kind: update
+occurred_at: 2026-12-27T01:06:24.150Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_51d96212.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_cf5f98d1
+kind: update
+occurred_at: 2026-12-27T01:06:24.174Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c1132e18.text
+    from: "0.2 Spec: write architecture & plugin contract spec"
+    to: "0.2 Spec: write docs/specs/LC-319p-longshell.md, settling the four points listed for the spec"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d29279c9
+kind: update
+occurred_at: 2026-12-27T01:06:24.194Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3c67c0de.text
+    from: "0.3 Spec review: review the spec and settle open questions"
+    to: 0.3 Spec review
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9abca8c3
+kind: update
+occurred_at: 2026-12-27T01:06:24.216Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_4bd9bb44.removed
+    from: "0.4 UX prototype: build a showcase/shell prototype covering composable panels and plugins"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_201eba01
+kind: update
+occurred_at: 2026-12-27T01:06:24.236Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_0b0db75c.removed
+    from: "0.5 UX review: review prototype in light and dark appearances and settle API/copy expectations"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_96629e34
+kind: update
+occurred_at: 2026-12-27T01:06:24.256Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b542699b.text
+    from: "0.6 Plan: break extraction into incremental steps (one plugin/package at a time)"
+    to: "0.4 Plan: check the steps below against the spec, split any that is more than one PR, and review the plan"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_39ed82a4
+kind: update
+occurred_at: 2026-12-27T01:06:24.276Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_7915308a.removed
+    from: "0.7 Plan review: review extraction plan, versioning strategy, and migration risk"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_64e44143
+kind: update
+occurred_at: 2026-12-27T01:06:24.297Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6c81be9a.text
+    from: "1.1 Bootstrap: create the new repository with core shell, build/release setup, and plugin template"
+    to: "1.1 Foundation: longshell-core with atomic write and replace and the base error type, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_443a4668
+kind: update
+occurred_at: 2026-12-27T01:06:24.318Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3ba1c480.text
+    from: 1.2 Extract plugins incrementally (theme/tokens, updater/release, local-first sync, notifications, shell layout, file explorer, git diff, rich editor, in-app browser)
+    to: 1.2 Window plugin (restore and zoom), and the demo app with automated window tests on all three systems; LongClaw runs on it
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d64c6459
+kind: update
+occurred_at: 2026-12-27T01:06:24.340Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f63bfb61.text
+    from: "1.3 Documentation: write plugin authoring guides, component reference, and starter example app"
+    to: "1.3 Theme plugin: token build, presets, light/dark/system, picker and contrast checks, with app-supplied tokens; LongClaw runs on it and the theme matrix is unchanged"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_71c8071a
+kind: update
+occurred_at: 2026-12-27T01:06:24.370Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f21049f1.text
+    from: 1.4 Migrate LongClaw to consume the new core package and selected plugins as dependencies
+    to: "1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the demo app performs a real update on all three systems and probe:update passes"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_30a23eb0
+kind: update
+occurred_at: 2026-12-27T01:06:24.394Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_4f47b3ba.text
+    from: "2.1 Code review: verify LongClaw parity, network/security guarantees, and full gate across both repos"
+    to: "2.1 Human: reserve the longpack GitHub organisation and the longshell npm organisation"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_48ca8f2a
+kind: update
+occurred_at: 2026-12-27T01:06:24.416Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_692ec4aa.added
+    to: 2.2 Create longpack/longshell with the packages, demo app, CI, licences and release setup
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2e6c78b7
+kind: update
+occurred_at: 2026-12-27T01:06:24.440Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_88f23de0.added
+    to: 2.3 First 0.x release to crates.io and npm, with getting-started docs, a guide to writing a plugin and platform labels
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_52a7c4e2
+kind: update
+occurred_at: 2026-12-27T01:06:24.466Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_a44a9160.added
+    to: 2.4 LongClaw runs on the released packages, packages/ is removed here, and the full gate, audits and probes show nothing changed
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3f3fceaa
+kind: update
+occurred_at: 2026-12-27T01:41:33.318Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: references.ref_37d8cc31.added
+    to: LC-319p-longshell.md
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f1d87254
+kind: update
+occurred_at: 2026-12-27T01:41:33.342Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: labels
+    from: platform, frontend, design, product, longshell
+    to: platform, frontend, design, product, longshell, ready-for-agent
+  - field: description
+  - field: checklist.ck_c1132e18.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f8c0a071
+kind: update
+occurred_at: 2026-12-27T01:57:56.293Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_d5f85cd7.added
+    to: 1.5 Merge longshell into main with a merge commit, once LongClaw and the demo app run on all three plugins
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7c445670
+kind: update
+occurred_at: 2026-12-27T01:57:56.339Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d5f85cd7.moved
+    from: "13"
+    to: "9"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e6398073
+kind: update
+occurred_at: 2026-12-27T02:07:26.000Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_692ec4aa.text
+    from: 2.2 Create longpack/longshell with the packages, demo app, CI, licences and release setup
+    to: 2.2 Create longpack/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b4343404
+kind: update
+occurred_at: 2026-12-27T02:07:26.038Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_88f23de0.text
+    from: 2.3 First 0.x release to crates.io and npm, with getting-started docs, a guide to writing a plugin and platform labels
+    to: 2.3 First 0.x release to crates.io and npm, with every row of the spec's "What the first release must include" passing its check
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_fec6ce3e
+kind: update
+occurred_at: 2026-12-27T02:07:26.075Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6c81be9a.text
+    from: "1.1 Foundation: longshell-core with atomic write and replace and the base error type, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it"
+    to: "1.1 Foundation: longshell-core with atomic write and replace, the base error type and the unsupported error, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it, and LC-283u is fixed by it"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_68cb3994
+kind: update
+occurred_at: 2026-12-27T05:33:14.192Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6c81be9a.text
+    from: "1.1 Foundation: longshell-core with atomic write and replace, the base error type and the unsupported error, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it, and LC-283u is fixed by it"
+    to: "1.1 Foundation: longshell-core with atomic write and replace, the base error type and the unsupported error, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it, which fixes LC-283u and the second save lost while the first is put back; the release audit's source scans cover packages/"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7eae8473
+kind: update
+occurred_at: 2026-12-27T05:33:14.216Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d5f85cd7.text
+    from: 1.5 Merge longshell into main with a merge commit, once LongClaw and the demo app run on all three plugins
+    to: 1.5 Merge longshell into main with a merge commit (gh pr merge --merge), once LongClaw and the demo app run on all three plugins. By hand on the human's explicit word, never through proj-ship-step, which squashes
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3e6ca862
+kind: update
+occurred_at: 2026-12-27T05:35:52.392Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ca4574fd
+kind: update
+occurred_at: 2026-12-27T05:35:52.416Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d5f85cd7.text
+    from: 1.5 Merge longshell into main with a merge commit (gh pr merge --merge), once LongClaw and the demo app run on all three plugins. By hand on the human's explicit word, never through proj-ship-step, which squashes
+    to: 1.5 Merge longshell into main as AGENTS.md (Git workflow) says, once LongClaw and the demo app run on all three plugins
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_315ff573
+kind: update
+occurred_at: 2026-12-27T05:35:52.444Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6c81be9a.text
+    from: "1.1 Foundation: longshell-core with atomic write and replace, the base error type and the unsupported error, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it, which fixes LC-283u and the second save lost while the first is put back; the release audit's source scans cover packages/"
+    to: "1.1 Foundation: longshell-core with atomic write and replace, the base error type and the unsupported error, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it, with the spec's first two corrections (one closes LC-283u); the release audit's source scans cover packages/"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6a056c38
+kind: update
+occurred_at: 2026-12-27T05:35:52.464Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_a44a9160.text
+    from: 2.4 LongClaw runs on the released packages, packages/ is removed here, and the full gate, audits and probes show nothing changed
+    to: 2.4 LongClaw runs on the released packages, packages/ is removed here, and the full gate, audits and probes show no change beyond the spec's listed corrections
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c270d0c7
+kind: update
+occurred_at: 2026-12-27T08:14:10.026Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ace5a236
+kind: update
+occurred_at: 2026-12-27T08:14:10.049Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f21049f1.text
+    from: "1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the demo app performs a real update on all three systems and probe:update passes"
+    to: "Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the restart hold, and the shared administrator prompt moved into longshell-core (ADR 0018), with the spec's last two corrections; the demo app performs a real update on all three systems and probe:update passes"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_aecd58a1
+kind: update
+occurred_at: 2026-12-27T08:14:31.769Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f21049f1.text
+    from: "Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the restart hold, and the shared administrator prompt moved into longshell-core (ADR 0018), with the spec's last two corrections; the demo app performs a real update on all three systems and probe:update passes"
+    to: "1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the restart hold, and the shared administrator prompt moved into longshell-core (ADR 0018), with the spec's last two corrections; the demo app performs a real update on all three systems and probe:update passes"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5e97f10d
+kind: update
+occurred_at: 2026-12-27T09:31:52.090Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f21049f1.text
+    from: "1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the restart hold, and the shared administrator prompt moved into longshell-core (ADR 0018), with the spec's last two corrections; the demo app performs a real update on all three systems and probe:update passes"
+    to: "1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the restart hold, and the shared administrator prompt moved into longshell-core (ADR 0018), with the spec's last two corrections; the demo app performs a real update on all three systems and probe:update passes; first settle the three Windows points in the comment \"Deferred to step 1.4\""
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4a7909fc
+kind: comment
+occurred_at: 2026-12-27T09:31:52.113Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**Deferred to step 1.4**, from the sixth review of PR #248 (https://github.com/sachinjain024/longclaw/pull/248#issuecomment-8116975527). All three are about Windows installs. Settle them, and correct the spec, before building the tests.
+
+1. **The MSI that stops early.** Schedule its immediate custom action in InstallExecuteSequence, before InstallInitialize. Tauri's default passive mode skips InstallUISequence, so an action there never runs and the install completes.
+2. **The MSI that fails with some files replaced.** A deferred action that fails before InstallFinalize makes Windows Installer roll the files back, which leaves the old version. Either change the files outside the transaction, as the NSIS hook does, or turn rollback off, and say which. Keep the proof that a file had changed where rollback cannot remove it, and state what is there after msiexec exits.
+3. **Where the second question is asked.** Tauri's step before exit returns nothing, so an app's "no" there cannot stop the installer. The plugin takes the hold and asks the app again before it calls Tauri's install. Only the last writes belong in the step before exit.
 <!-- /longclaw:event -->

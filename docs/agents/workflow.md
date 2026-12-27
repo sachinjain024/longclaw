@@ -144,7 +144,7 @@ describe when it stops and asks, and how it watches for a stalled subagent.
 | Implement | `/implement` (uses `tdd`) | Builds the step test-first at agreed seams; run `code-review` locally before opening the PR           |
 | Review    | `/proj-review-pr`         | `code-review` (Standards and Spec axes) plus `security-audit` in diff review mode; posts the verdict  |
 | Address   | `/proj-address-pr-review` | Fixes or answers every finding, checks the fixes with `code-review`, pushes, and reports on the PR    |
-| Merge     | `gh pr merge --squash`    | Only once the latest review approves the current head and CI is green, and only when the user says so |
+| Merge     | `gh pr merge --squash`    | Only once the latest review approves the current head and CI is green, and only when the user says so. AGENTS.md (_Git workflow_) names the one PR that is not squashed |
 
 Repeat review and address until the verdict is Approve with nothing open.
 

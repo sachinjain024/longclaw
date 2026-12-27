@@ -131,6 +131,24 @@ other folder is no way round it. The update-path naming rule is unaffected: the
 command install is to name the privileged module, never the bundle replacement,
 so ADR 0014's offline invariant still covers the update path alone.
 
+**Amended 2026-12-27, for [LC-319p](../../.longclaw/tickets/LC-319p/ticket.md).**
+The updater moves into a Longshell plugin and the command install stays in
+LongClaw, so the module both call moves to the package both use: Longshell's
+foundation crate. It is not in the updater plugin, because the command install
+may not name the update path. From the PR that extracts the updater, this
+replaces two statements in the amendment above:
+
+- that the module holds the hop onto the main thread. The caller supplies it,
+  because the foundation does not depend on Tauri. The caller also supplies the
+  password sheet's sentence, if it has one: the command install does, and the
+  bundle replacement still has none.
+- that the file the release audit's rule is keyed on is LongClaw's
+  `privileged.rs`. It becomes the foundation's, and LongClaw's own path loses
+  its exemption.
+
+The rest stands: one module owns the prompt, its scripts are the same closed
+set, and nobody hands it a shell string.
+
 ## Consequences
 
 - A plugin bump no longer changes how the bundle is replaced, but must still be

@@ -208,6 +208,12 @@ Agents may commit only on topic branches. Agents must not commit directly to `ma
 
 When merging a PR, use **Squash and merge** (`gh pr merge --squash`).
 
+One exception: the single PR that brings the `longshell` branch into `main`
+(LC-319p step 1.5) is merged with a merge commit (`gh pr merge --merge`), so each
+extraction step stays its own commit in the history. It is merged by hand on the
+user's explicit word, never through `/proj-ship-step`, which squashes by default.
+Step PRs into `longshell` are squashed as usual.
+
 ## Toolchain and the gate
 
 The shims are not all on `PATH`. Export this before any Rust work:

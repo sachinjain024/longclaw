@@ -71,3 +71,27 @@ _Avoid_: Rank, sort order
 **Project chord**:
 `⌘1`–`⌘9`, which opens the project sitting at that place in the sidebar's **Local** list. Nine is the whole set and the place is the **Sidebar order**, so a row is not assigned a chord and cannot be given one: it has the chord its position implies, loses it by being moved or pushed past the ninth place, and gains one by arriving above it ([LC-260j](.longclaw/tickets/LC-260j/ticket.md)). The number a row shows is the chord that opens it — one fact drawn twice, not a badge and a shortcut that have to be kept in agreement.
 _Avoid_: Hotkey, accelerator, project number
+
+**Longshell**:
+The open-source framework of reusable desktop app parts extracted from LongClaw, which LongClaw and other apps are built on. It knows nothing about tickets or projects. It provides the parts of an **App shell**, and has nothing to do with a command-line **Shell**.
+_Avoid_: Core, platform, app shell package
+
+**App shell**:
+The frame of a desktop app: its window, sidebar, panes and menus, around whatever the app is for. Always written in full, because "shell" alone means the command-line program.
+_Avoid_: Shell, frame, chrome
+
+**Shell**:
+The command-line program, such as `zsh`, that runs inside a **Terminal**. It can exit while its terminal stays open.
+_Avoid_: Terminal, console
+
+**Terminal**:
+A named place in a project to run commands, listed in the sidebar and made of one or more panes that each run a **Shell**. It is not a shell itself, and can outlive the ones it started.
+_Avoid_: Shell, console, pane
+
+**Plugin**:
+An opt-in capability of Longshell, made of a Tauri plugin, a React package or both, that knows nothing about tickets or projects ([ADR 0019](docs/adr/0019-a-shell-plugin-is-a-tauri-plugin-and-a-react-package.md)). An app that does not want one leaves it out.
+_Avoid_: Module, extension, add-on
+
+**Recovered file**:
+A copy of another program's save, kept beside the original file when a conflicting save could not leave it in place. The conflict message names it, and nothing deletes it but a person.
+_Avoid_: Backup, temporary file
