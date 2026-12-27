@@ -203,7 +203,7 @@ One contract covers every package, so an app handles it once.
 ### Updater plugin
 
 - It keeps the two-step consent: one press downloads, a second restarts. Signature checking is always on.
-- **The app supplies** the update address, the public key, the allowed hosts, the wording, how release notes are rendered, and where the last check is stored. English wording is included as a default. LongClaw supplies its current wording unchanged. Its star count and website links stay in LongClaw.
+- **The app supplies** the update address, the download page's address, the public key, the allowed hosts, the wording, how release notes are rendered, and where the last check is stored. English wording is included as a default. LongClaw supplies its current wording unchanged. Its star count and other website links stay in LongClaw.
 - **Automatic checks are off unless the app turns them on.** An app that adds the plugin and configures nothing makes no request until a person presses _Check now_. This follows user story 33: a framework should not make requests a developer did not ask for.
   - **The app's setting** is given when the plugin is added in Rust: automatic checks on or off, off by default. While it is off, Rust refuses a scheduled check before any request is made, so a mistake in the webview cannot send one. _Check now_ still works.
   - **The person's choice** appears in the update pane only when the app has turned automatic checks on. The app stores it and passes it in, and it is read before a scheduled check, not after.
@@ -240,7 +240,6 @@ When the person presses restart, the plugin first checks for running saves and a
 
 - **Waiting to restart is its own state.** On macOS and Linux the update is then already in place. Pressing restart again only tries the restart again, and never reports a failed download. Quitting and reopening opens the new version.
 - **On Windows the plugin replaces Tauri's step before exit.** The default one hides every window before the installer starts, so a declined installer would leave an app nobody can see. The plugin's own step runs the last writes, through a callback the app and the window plugin register, and touches no window. A window moved while Windows is asking for permission may come back at its earlier place, which the docs state.
-- **A Windows installer that fails late.** An installer has _started_ once Windows accepts Tauri's request to run it, and Tauri then closes the app at once. After that the app cannot show an error or keep its window, and what the person can open depends on how far the installer got. Where permission is asked for decides which side a refusal falls on. An NSIS installer that needs an administrator should ask before it starts. An MSI should ask after, so declining it is a late failure. Step 1.4 confirms both on Windows, and makes each installer type fail and be cancelled after it starts. The docs then state what was seen for each: the old version still opens, or the person has to run the installer again. Until those tests exist, neither the docs nor the update pane promises that the old version survives.
 
 **Accepted when** tests with hooks at each step show:
 
@@ -252,11 +251,32 @@ When the person presses restart, the plugin first checks for running saves and a
 | A save and the hold are attempted at the same moment, many times over | All | Either the save completes before the hold is granted, or it is refused. Never both, and never half a save |
 | The hold is wanted between the two writes of one marked save | All | It is not granted until both are done |
 | The install fails (on Linux, an AppImage that cannot be replaced), or on macOS the password prompt is declined | macOS, Linux | The old version keeps running with its window visible, and the next save succeeds |
-| Windows does not start the installer: once with the launch forced to fail, and once with an NSIS installer whose permission prompt is declined | Windows | The old version keeps running with its window visible, and the next save succeeds |
-| The installer starts, then fails or is cancelled, including a declined MSI permission prompt | Windows | The app has closed, and every save that finished before the hold is on disk. The old version opens, or running the installer again gives a working app, whichever the docs state for that installer type |
+| Windows does not start the installer | Windows | The old version keeps running with its window visible, and the next save succeeds |
+| The installer starts, then fails or is cancelled | Windows | The app has closed, and every save that finished before the hold is on disk. The old version opens, or a fresh install from the download page gives a working app, whichever the docs state for that installer type |
 | The app says no when asked again | macOS, Linux | Saves succeed, a second press does not fail, and the restart happens after the app says yes |
 | The app says no when asked again | Windows | Nothing is installed, and saves succeed |
 | The window is moved before the last writes, then the app restarts to update | All | It opens at exactly those coordinates, where the system lets an app place its window. On Windows the test makes no move after the last writes, since a move during the permission prompt may be lost |
+
+### A Windows installer that fails late
+
+An installer has _started_ once Windows accepts Tauri's request to run it, and Tauri then closes the app at once. After that the app cannot show an error or keep its window, and what the person can open depends on how far the installer got.
+
+**Which side a declined permission prompt falls on** depends on the installer. An NSIS installer that needs an administrator is expected to ask before it starts, so the old app stays open. An MSI is expected to ask after, so the app has already closed.
+
+**What is promised.** Step 1.4 makes each installer type stop early and stop late, and the docs state what was seen for each: the old version still opens, or it has to be installed again. The docs and the update pane promise that the old version survives only for an installer type and a case whose test shows it.
+
+**How the person recovers.** They install again from the app's download page, whose address the app sets in Rust with its other update settings. The pane shows it, and opens it through a command that takes no address ([ADR 0014](../adr/0014-one-optional-check-for-a-newer-longclaw.md)). Because the app may not be there to say so afterwards, on Windows the update pane shows that address beside the restart button, before it is pressed, and the docs repeat it. The downloaded installer is not the recovery route: Tauri leaves it in a new folder in the person's temporary files, which is hard to find and which Windows may clear. The plugin neither moves it nor cleans it up, and the docs say so.
+
+**How CI causes each case, with nobody present.** GitHub's Windows machines run as an administrator with permission prompts turned off, so a real prompt cannot appear there. The tests cause the same outcomes in other ways:
+
+| Case | How the test causes it |
+| --- | --- |
+| Windows does not start the installer. A prompt declined before the start is expected to reach the app the same way, as a launch that failed | The update served is a correctly signed file that has a program's header but that Windows cannot run, so the real launch fails. If Windows shows a message that blocks the test, a test hook stands in for Tauri's install call: it runs the plugin's step before exit, as the real call does, then returns the failure |
+| The installer stops before it changes anything, as when a person cancels it or declines an MSI's prompt | A test-only installer that quits there: NSIS through its pre-install hook, MSI through an immediate custom action before `InstallInitialize` that reports a cancel |
+| The installer fails with some files replaced | A test-only installer that fails there. NSIS: its pre-install hook replaces some of the app's files and then quits, because the post-install hook runs only once everything is in place. MSI: a deferred custom action between `InstallFiles` and `InstallFinalize` reports a failure, because an immediate one could run before any file is copied. Each test first proves that a file had changed when the failure came |
+| Recovery, wherever the old version does not open | The test runs a good installer of the new version silently, and the app launches |
+
+What a real prompt does stays an expectation until somebody using the beta reports it, and the docs say that too.
 
 ### One administrator prompt
 
@@ -347,13 +367,13 @@ LongClaw also keeps its own network audit phase, which runs with automatic check
 
 **The three seams**, agreed on 2026-12-27:
 
-1. **The demo app, driven as a person would use it**, on macOS, Windows and Linux. This is the only new seam. It moves and relaunches the window, zooms, switches theme, and updates itself from an older build to a newer one served locally and signed with a key made for the test. It also refuses an update and checks that the old version still launches. Tauri documents WebDriver testing for all three systems.
+1. **The demo app, driven as a person would use it**, on macOS, Windows and Linux. This is the only new seam. It moves and relaunches the window, zooms, switches theme, and updates itself from an older build to a newer one served locally and signed with a key made for the test. It also makes an update fail and checks what is left. On macOS and Linux, and on Windows when the installer never starts, the old version still launches. On Windows after the installer has started, the result is the one _A Windows installer that fails late_ describes. Tauri documents WebDriver testing for all three systems.
 2. **LongClaw's own suite and gate**, including the update probe, header probe, keyboard audit, theme matrix, startup budgets and release audits. Command names, class names and imports in tests and stubs may change. What a test expects a person to see may not; if it has to, the extraction changed behaviour, and that is a finding rather than a test to update. The exceptions are the four in _What changes in LongClaw_.
 3. **Each package's public API**, for what a running app cannot trigger reliably: a write inside the replace, a full disk, a refused swap, a failed download, a day passing. Most hooks for these exist today (the fake updater, the test clock, the hook before the swap) and move with the code. The hooks before a file is put back and around the restart hold are new.
 
 **Where they run.** Package tests run on all three systems for every PR that touches the packages, from the foundation step (1.1) on. The demo app's tests join them in step 1.2, which creates the demo app with the window plugin. Linux means Ubuntu; other distributions are best effort. LongClaw's gate stays on macOS. Nothing on Windows or Linux waits for a person.
 
-**What automation will not show:** how things look and feel, differences between Linux desktops, and the warnings Windows shows for unsigned apps. That is why both are labelled beta. A plugin leaves beta on a system once real users have confirmed it there and no serious bugs are open.
+**What automation will not show:** how things look and feel, differences between Linux desktops, and the permission prompts and unsigned-app warnings Windows shows. That is why both are labelled beta. A plugin leaves beta on a system once real users have confirmed it there and no serious bugs are open.
 
 Prior art: the storage integration tests that write inside the save window, the bundle replacement tests and update probe, the fake updater suite, the token and contrast guards, and the probes' self-tests that break the build on purpose.
 
