@@ -106,6 +106,7 @@ it does not is refused rather than written.
 | `format` | Format |
 | `frontend` | Frontend |
 | `index` | Index |
+| `longshell` | Longshell |
 | `parked` | Parked |
 | `persistence` | Persistence |
 | `platform` | Platform |

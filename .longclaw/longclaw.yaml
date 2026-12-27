@@ -51,6 +51,9 @@ labels:
   ready-for-agent:
     name: Ready for agent
     color: green
+  longshell:
+    name: Longshell
+    color: cyan
 properties:
   type:
     enabled: true

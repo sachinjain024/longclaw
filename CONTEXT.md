@@ -71,3 +71,11 @@ _Avoid_: Rank, sort order
 **Project chord**:
 `⌘1`–`⌘9`, which opens the project sitting at that place in the sidebar's **Local** list. Nine is the whole set and the place is the **Sidebar order**, so a row is not assigned a chord and cannot be given one: it has the chord its position implies, loses it by being moved or pushed past the ninth place, and gains one by arriving above it ([LC-260j](.longclaw/tickets/LC-260j/ticket.md)). The number a row shows is the chord that opens it — one fact drawn twice, not a badge and a shortcut that have to be kept in agreement.
 _Avoid_: Hotkey, accelerator, project number
+
+**Longshell**:
+The open-source framework of reusable desktop app parts extracted from LongClaw, which LongClaw and other apps are built on. It knows nothing about tickets or projects. "Shell" alone means this kind of app frame; the command-line kind is always a terminal.
+_Avoid_: Core, platform, app shell package
+
+**Plugin**:
+An opt-in capability of Longshell, made of a Tauri plugin, a React package or both, that knows nothing about tickets or projects ([ADR 0019](docs/adr/0019-a-shell-plugin-is-a-tauri-plugin-and-a-react-package.md)). An app that does not want one leaves it out.
+_Avoid_: Module, extension, add-on
