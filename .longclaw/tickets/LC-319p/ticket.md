@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-27T01:41:33.342Z
+updated_at: 2026-12-27T01:57:56.339Z
 ---
 
 ## The idea
@@ -48,6 +48,13 @@ Settled in the grilling session of 2026-12-26 and 2026-12-27. The comments below
 11. **No UX prototype.** There are no new screens. The theme matrix and keyboard audit check that LongClaw has not changed.
 12. **Who tests what.** Packages test only their generic behaviour and public API. LongClaw keeps, updates or gains tests for what it builds on top, in the same PR that moves the code.
 
+13. **Branching.** The extraction is built on a long-lived branch, `longshell`, not on `main`:
+    - PR #248 (scope and spec) merges into `main` first, and `longshell` is cut from it.
+    - Each step is its own PR into `longshell`, with the full gate green.
+    - `main` is merged into `longshell` before every step, checking whether a new fix touched code that has already moved.
+    - `longshell` returns to `main` after step 1.4, before the public repository is created.
+    - That final PR is a merge commit, a one-time exception to squash merging, so each step stays traceable.
+
 The spec in this ticket's references settles the rest: app tokens, the restart check, how styles ship and how commands are renamed.
 
 ## Follow-up tickets
@@ -75,6 +82,7 @@ All carry the `longshell` label.
 - [ ] 1.2 Window plugin (restore and zoom), and the demo app with automated window tests on all three systems; LongClaw runs on it <!-- longclaw:item=ck_3ba1c480 -->
 - [ ] 1.3 Theme plugin: token build, presets, light/dark/system, picker and contrast checks, with app-supplied tokens; LongClaw runs on it and the theme matrix is unchanged <!-- longclaw:item=ck_f63bfb61 -->
 - [ ] 1.4 Updater plugin: check, download, verify, install and update pane, with the app answering whether it is safe to restart; the demo app performs a real update on all three systems and probe:update passes <!-- longclaw:item=ck_f21049f1 -->
+- [ ] 1.5 Merge longshell into main with a merge commit, once LongClaw and the demo app run on all three plugins <!-- longclaw:item=ck_d5f85cd7 -->
 - [ ] 2.1 Human: reserve the longpack GitHub organisation and the longshell npm organisation <!-- longclaw:item=ck_4f47b3ba -->
 - [ ] 2.2 Create longpack/longshell with the packages, demo app, CI, licences and release setup <!-- longclaw:item=ck_692ec4aa -->
 - [ ] 2.3 First 0.x release to crates.io and npm, with getting-started docs, a guide to writing a plugin and platform labels <!-- longclaw:item=ck_88f23de0 -->
@@ -575,6 +583,38 @@ changes:
   - field: checklist.ck_c1132e18.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f8c0a071
+kind: update
+occurred_at: 2026-12-27T01:57:56.293Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_d5f85cd7.added
+    to: 1.5 Merge longshell into main with a merge commit, once LongClaw and the demo app run on all three plugins
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7c445670
+kind: update
+occurred_at: 2026-12-27T01:57:56.339Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d5f85cd7.moved
+    from: "13"
+    to: "9"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
