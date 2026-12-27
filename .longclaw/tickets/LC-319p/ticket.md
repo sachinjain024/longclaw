@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-27T12:33:32.725Z
+updated_at: 2026-12-27T19:52:08.161Z
 ---
 
 ## The idea
@@ -78,7 +78,7 @@ All carry the `longshell` label.
 - [x] 0.2 Spec: write docs/specs/LC-319p-longshell.md, settling the four points listed for the spec <!-- longclaw:item=ck_c1132e18 -->
 - [x] 0.3 Spec review <!-- longclaw:item=ck_3c67c0de -->
 - [x] 0.4 Plan: check the steps below against the spec, split any that is more than one PR, and review the plan <!-- longclaw:item=ck_b542699b -->
-- [ ] 1.1a Foundation on macOS, moved without changing behaviour: packages/ with longshell-core (atomic write, conditional replace, count of writes in flight, base error type, app-supplied names) and LongClaw running on it. A CI job tests packages/ on macOS, Windows and Linux, where the replace refuses for now. The release audit's source scans cover packages/, and a guard rejects LongClaw, ticket or project names there. Done when: LongClaw's storage suite passes with its expectations unchanged, and the PR lists where every moved test went <!-- longclaw:item=ck_6c81be9a -->
+- [x] 1.1a Foundation on macOS, moved without changing behaviour: packages/ with longshell-core (atomic write, conditional replace, count of writes in flight, base error type, app-supplied names) and LongClaw running on it. A CI job tests packages/ on macOS, Windows and Linux, where the replace refuses for now. The release audit's source scans cover packages/, and a guard rejects LongClaw, ticket or project names there. Done when: LongClaw's storage suite passes with its expectations unchanged, and the PR lists where every moved test went <!-- longclaw:item=ck_6c81be9a -->
 - [ ] 1.1b Write safety: the unsupported error, the package's one list of systems that refuse a conditional replace, a replace refused on a volume that cannot exchange files, and recovered files, with the conflict message naming them (the spec's corrections 1 and 2; closes LC-283u). Done when: on macOS every row of the recovery table and the missing case pass, and a real FAT32 image is refused with unsupported and volume; the platform refusal, forced through the hook, passes on all three systems; each refusal leaves the file byte for byte unchanged and no temporary file; the tests read that list, which names Linux and Windows only as not built yet, until 1.1c and 1.1d settle each; and the banner test reads the first save from the path it names <!-- longclaw:item=ck_d7e44ec4 -->
 - [ ] 1.1c Conditional replace on Linux, by exchange rename. Done when, on the Linux runner: every row of the recovery table and the missing case pass, a volume that cannot exchange is refused with unsupported and volume (a mounted one, or the hook if the runner can mount none), and Linux is off the package's list. If the exchange cannot keep the guarantee, Linux stays on the list instead: the PR gives the evidence, and the native test shows unsupported and platform. Either way a refusal leaves the file unchanged and no temporary file <!-- longclaw:item=ck_203816eb -->
 - [ ] 1.1d Conditional replace on Windows, by the replace that keeps a backup, and the docs of what durability each system gives. Done when, on the Windows runner: the same as 1.1c, with Windows in place of Linux, and the docs state the durability of all three systems <!-- longclaw:item=ck_55e817ac -->
@@ -1886,4 +1886,20 @@ actor:
 - **1.4c, release audit:** its self-test shows the audit still fails on an unlisted permission, on any plugin's default set, and on every permission of Tauri's own updater plugin. The spec asks this of every extraction, so 1.2b, the first plugin LongClaw grants, needs the first two as well.
 - **2.3a:** the getting-started job uses the release candidate packages, not just packages built from the repository. 2.3c still runs it again with the published ones.
 - **2.4:** the local override that points LongClaw at a Longshell checkout is written down.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_36762e00
+kind: update
+occurred_at: 2026-12-27T19:52:08.161Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6c81be9a.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
