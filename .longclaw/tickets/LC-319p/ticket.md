@@ -14,12 +14,12 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-27T09:55:16.539Z
+updated_at: 2026-12-27T10:19:43.044Z
 ---
 
 ## The idea
 
-Extract the reusable desktop foundation out of LongClaw into **Longshell**, an open-source framework of opt-in plugins at `github.com/longpack/longshell`. LongClaw is refactored to run on it, and other developers can build their own desktop apps with it.
+Extract the reusable desktop foundation out of LongClaw into **Longshell**, an open-source framework of opt-in plugins at `github.com/longpackai/longshell`. LongClaw is refactored to run on it, and other developers can build their own desktop apps with it.
 
 ## Why
 
@@ -93,8 +93,8 @@ All carry the `longshell` label.
 - [ ] 1.4d Updating on Linux. Done when: the demo app, as an AppImage, updates itself on the Linux runner, and a failed install leaves the old version working <!-- longclaw:item=ck_ad2e1d08 -->
 - [ ] 1.4e Updating on Windows. First settle the three points in the comment "Deferred to step 1.4" and correct the spec. Done when: the demo app updates itself from NSIS and MSI installers on the Windows runner, and every row of the spec's table of Windows install failures passes <!-- longclaw:item=ck_c4bb6cd9 -->
 - [ ] 1.5 Merge longshell into main as AGENTS.md (Git workflow) says, once LongClaw and the demo app run on all three plugins <!-- longclaw:item=ck_d5f85cd7 -->
-- [ ] 2.1 Human: reserve the longpack GitHub organisation and the longshell npm organisation <!-- longclaw:item=ck_4f47b3ba -->
-- [ ] 2.2 Create longpack/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check <!-- longclaw:item=ck_692ec4aa -->
+- [ ] 2.1 Human: reserve the longshell npm organisation (the longpackai GitHub organisation exists) <!-- longclaw:item=ck_4f47b3ba -->
+- [ ] 2.2 Create longpackai/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check <!-- longclaw:item=ck_692ec4aa -->
 - [ ] 2.3a Getting-started guide and plugin guide in the new repository. Done when: a job builds an app by following the first from an empty folder, using packages built from the repository, and the second's example plugin builds and passes, on all three systems <!-- longclaw:item=ck_88f23de0 -->
 - [ ] 2.3b Platform labels and the release action. Done when: the label check passes, and a trial release to a local registry publishes every package at one version and, run again after a forced failure, publishes only what is missing <!-- longclaw:item=ck_7c78be3c -->
 - [ ] 2.3c First 0.x release to crates.io and npm, on the maintainer's word. Done when: every row of the spec's "What the first release must include" passes against the published packages <!-- longclaw:item=ck_6fef2bd6 -->
@@ -1356,4 +1356,64 @@ changes:
     to: "true"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d8a0f102
+kind: update
+occurred_at: 2026-12-27T10:19:42.988Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ca536a97
+kind: update
+occurred_at: 2026-12-27T10:19:43.017Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_4f47b3ba.text
+    from: "2.1 Human: reserve the longpack GitHub organisation and the longshell npm organisation"
+    to: "2.1 Human: reserve the longshell npm organisation (the longpackai GitHub organisation exists)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_892c7d0a
+kind: update
+occurred_at: 2026-12-27T10:19:43.044Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_692ec4aa.text
+    from: 2.2 Create longpack/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check
+    to: 2.2 Create longpackai/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_af07464a
+kind: comment
+occurred_at: 2026-12-27T10:19:43.069Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+The GitHub organization is **longpackai**, created by the human on 2026-12-27: https://github.com/longpackai. It replaces `longpack` in decision 10, so the repository will be longpackai/longshell. Crate and npm names do not change.
 <!-- /longclaw:event -->

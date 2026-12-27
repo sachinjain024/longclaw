@@ -30,7 +30,7 @@ else. That stands in the way of a LongClaw for Windows or Linux.
 
 ## Solution
 
-Longshell, an open-source framework at `github.com/longpack/longshell`. A
+Longshell, an open-source framework at `github.com/longpackai/longshell`. A
 developer adds the plugins they want to a Tauri app, grants each one's
 permissions, and places its React components where they like. The first release
 has a foundation crate and three plugins (window, theme and updater), working on
@@ -394,5 +394,5 @@ Prior art: the storage integration tests that write inside the save window, the 
 
 - **Biggest risks,** in the order they arrive: proving the conditional replace on Windows, the nested theme aliases, and a real update test on three systems. Each belongs to a different step, so none hides behind another.
 - **The foundation step is more than a move.** If proving Windows and Linux makes it too large for one review, step 0.4 should split it: extract on macOS first, then add the other two before the window plugin starts.
-- **Needs the maintainer:** reserving the `longpack` GitHub organization and the `longshell` npm organization, and the publishing accounts for crates.io and npm. Trademarks have not been checked. Whether to buy a Windows signing certificate can wait for feedback.
+- **Needs the maintainer:** reserving the `longshell` npm organization (the `longpackai` GitHub organization exists), and the publishing accounts for crates.io and npm. Trademarks have not been checked. Whether to buy a Windows signing certificate can wait for feedback.
 - **LongClaw's website does not change.** It may not claim Windows or Linux because Longshell runs there.
