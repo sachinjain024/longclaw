@@ -11,9 +11,10 @@ labels:
   - design
   - product
   - longshell
+  - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-27T01:06:24.466Z
+updated_at: 2026-12-27T01:41:33.342Z
 ---
 
 ## The idea
@@ -45,13 +46,9 @@ Settled in the grilling session of 2026-12-26 and 2026-12-27. The comments below
 9. **Done means** automated tests pass on all three systems before a plugin's PR merges. The demo app starts with the first plugin, so the tests have an app to drive. macOS is labelled supported; Windows and Linux are beta until real users confirm them.
 10. **Names:** `longshell-core`, `tauri-plugin-longshell-<name>` and `@longshell/<name>`.
 11. **No UX prototype.** There are no new screens. The theme matrix and keyboard audit check that LongClaw has not changed.
+12. **Who tests what.** Packages test only their generic behaviour and public API. LongClaw keeps, updates or gains tests for what it builds on top, in the same PR that moves the code.
 
-## For the spec to settle
-
-- How an app adds its own tokens to the theme plugin's base set.
-- How the updater asks an app whether it is safe to restart.
-- How each plugin's styles ship.
-- How commands are renamed as they move into a plugin, and what that changes in the test and probe stubs.
+The spec in this ticket's references settles the rest: app tokens, the restart check, how styles ship and how commands are renamed.
 
 ## Follow-up tickets
 
@@ -71,7 +68,7 @@ All carry the `longshell` label.
 ## Checklist
 
 - [x] 0.1 Brainstorm & sharpen: decide repo shape, plugin boundaries, what stays LongClaw-specific, and extraction order <!-- longclaw:item=ck_51d96212 -->
-- [ ] 0.2 Spec: write docs/specs/LC-319p-longshell.md, settling the four points listed for the spec <!-- longclaw:item=ck_c1132e18 -->
+- [x] 0.2 Spec: write docs/specs/LC-319p-longshell.md, settling the four points listed for the spec <!-- longclaw:item=ck_c1132e18 -->
 - [ ] 0.3 Spec review <!-- longclaw:item=ck_3c67c0de -->
 - [ ] 0.4 Plan: check the steps below against the spec, split any that is more than one PR, and review the plan <!-- longclaw:item=ck_b542699b -->
 - [ ] 1.1 Foundation: longshell-core with atomic write and replace and the base error type, and CI that tests packages/ on macOS, Windows and Linux; LongClaw runs on it <!-- longclaw:item=ck_6c81be9a -->
@@ -82,6 +79,20 @@ All carry the `longshell` label.
 - [ ] 2.2 Create longpack/longshell with the packages, demo app, CI, licences and release setup <!-- longclaw:item=ck_692ec4aa -->
 - [ ] 2.3 First 0.x release to crates.io and npm, with getting-started docs, a guide to writing a plugin and platform labels <!-- longclaw:item=ck_88f23de0 -->
 - [ ] 2.4 LongClaw runs on the released packages, packages/ is removed here, and the full gate, audits and probes show nothing changed <!-- longclaw:item=ck_a44a9160 -->
+
+## Ticket References
+
+<!-- longclaw:reference
+id: ref_37d8cc31
+path: docs/specs/LC-319p-longshell.md
+added_at: 2026-12-27T01:41:33.318Z
+added_by:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+[LC-319p-longshell.md](../../../docs/specs/LC-319p-longshell.md)
+<!-- /longclaw:reference -->
 
 ## Activity
 
@@ -529,6 +540,41 @@ actor:
 changes:
   - field: checklist.ck_a44a9160.added
     to: 2.4 LongClaw runs on the released packages, packages/ is removed here, and the full gate, audits and probes show nothing changed
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_3f3fceaa
+kind: update
+occurred_at: 2026-12-27T01:41:33.318Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: references.ref_37d8cc31.added
+    to: LC-319p-longshell.md
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f1d87254
+kind: update
+occurred_at: 2026-12-27T01:41:33.342Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: labels
+    from: platform, frontend, design, product, longshell
+    to: platform, frontend, design, product, longshell, ready-for-agent
+  - field: description
+  - field: checklist.ck_c1132e18.checked
+    from: "false"
+    to: "true"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
