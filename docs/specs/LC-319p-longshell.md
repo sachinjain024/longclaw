@@ -118,17 +118,37 @@ nothing: the same screens, words, files and shortcuts.
 
 - The write and replace guarantees are those LongClaw has today. A replace swaps the new file in, then checks what it displaced. If that was not the version the caller read, the displaced file is put back and the call returns a conflict.
 - **The conflict is generic.** It carries the path and the expected and found hashes. LongClaw turns it into the ticket conflict people see now, reading the ticket itself.
-- **Windows and Linux need new code,** because the swap exists only for macOS today. The expected means are the atomic exchange rename on Linux, and the replace call that keeps a backup of the displaced file on Windows. Step 1.1 has to prove both keep the guarantee. Where a volume cannot do it, the call is refused, as it is today; it never falls back to an unchecked overwrite.
+- **Windows and Linux need new code,** because the swap exists only for macOS today. The expected means are the atomic exchange rename on Linux, and the replace call that keeps a backup of the displaced file on Windows. Step 1.1 has to prove both keep the guarantee. Where it cannot be done, the call is refused as _Operations that are not supported_ describes, and never falls back to an unchecked overwrite.
 - Making a directory entry durable has no direct equivalent on Windows. The docs state what durability each system gives.
 - **The error type** keeps the shape LongClaw sends to its webview: a code, a message, whether it is recoverable, and context. The foundation has only generic codes. LongClaw's own closed set of codes ([ADR 0010](../adr/0010-errors-cross-ipc-as-a-closed-tagged-shape.md)) stays in LongClaw, which converts one to the other.
 - The app supplies its name for error sentences and for the names of temporary files. LongClaw supplies the values it uses now, so its messages and files on disk do not change.
+
+### Operations that are not supported
+
+One contract covers every package, so an app handles it once.
+
+- **The error** has the code `unsupported`, which is its own code and never an ordinary I/O failure. Its context names the `operation`, the `path` where there is one, and a `reason`: `platform` (this system has no way to do it), `volume` (this disk cannot do it) or `install` (this copy of the app cannot do it). The Rust and npm packages document the three reasons as a closed set.
+- **Nothing has changed when it is returned.** The original file is byte for byte what it was, and no temporary file is left behind.
+- **How a conditional replace decides,** in this order:
+  1. If the package has no implementation for this system, it refuses with `platform` before writing anything.
+  2. If the system can say whether the volume supports the exchange, it asks first, and refuses with `volume` before writing anything. This step matters because the call itself can lie: macOS's FAT32 driver reports success and does a plain rename, which loses the other program's change.
+  3. If the system cannot say, it attempts the exchange, and an answer of "not supported" becomes `volume`. Step 1.1 must show, for each system, that such a volume answers honestly. One that does not is refused by its type.
+- **LongClaw** turns the error into the code and sentence it shows today. Asking the volume first also fixes LC-283u, where a save on a FAT32 volume can lose another program's change. A refusal there is the one deliberate change in what LongClaw does.
+
+| Operation | When it cannot be done | What the app gets | Acceptance test |
+| --- | --- | --- | --- |
+| Conditional replace | No implementation for the system | `unsupported`, `platform` | Forced through the existing hook, on all three systems |
+| Conditional replace | The volume cannot exchange files | `unsupported`, `volume` | A real FAT32 disk image on macOS. On Windows and Linux, a mounted volume that step 1.1 finds lacks it, or the hook if the runner can mount none. The file is unchanged and no temporary file remains |
+| Restoring a window's position | The system does not let an app place its window | No error: the size is restored, and the result says the position was not | The system's answer is faked, on all three systems |
+| Checking for updates | This copy cannot replace itself | No error: the status is `unavailable`, and no request is made | A development build on each system, with the local update server seeing no request |
+| Downloading or installing an update | The same | `unsupported`, `install` | The same build, calling each command directly |
 
 ### Window plugin
 
 - It restores size, position, display and maximized state before the window is shown, so nothing jumps. It keeps the current rules for a missing display and the current record format and file, so an existing LongClaw user's window comes back after the update.
 - It applies zoom from a fixed ladder of levels. The app stores the chosen level, as LongClaw does in its device preferences ([ADR 0012](../adr/0012-device-preferences-are-a-file-rust-owns.md)).
 - It offers zoom menu items and never sets the app's menu.
-- Where a system does not let an app place its own window, as some Linux desktops do not, it restores the size and leaves the position to the system. The docs say so.
+- Where a system does not let an app place its own window, as some Linux desktops do not, it restores the size, leaves the position to the system, and says so in its result.
 
 ### Theme plugin
 
@@ -143,9 +163,14 @@ nothing: the same screens, words, files and shortcuts.
 
 - It keeps the two-step consent: one press downloads, a second restarts. Signature checking is always on.
 - **The app supplies** the update address, the public key, the allowed hosts, the wording, how release notes are rendered, and where the last check is stored. English wording is included as a default. LongClaw supplies its current wording unchanged. Its star count and website links stay in LongClaw.
+- **Automatic checks are off unless the app turns them on.** An app that adds the plugin and configures nothing makes no request until a person presses _Check now_. This follows user story 33: a framework should not make requests a developer did not ask for.
+  - **The app's setting** is given when the plugin is added in Rust: automatic checks on or off, off by default. While it is off, Rust refuses a scheduled check before any request is made, so a mistake in the webview cannot send one. _Check now_ still works.
+  - **The person's choice** appears in the update pane only when the app has turned automatic checks on. The app stores it and passes it in, and it is read before a scheduled check, not after.
+  - A scheduled check runs at most once a day, on opening the app or while it stays open, counted from the stored time of the last check. A failed one is not retried until the next is due.
+  - **LongClaw** turns the setting on and passes its existing preference, which is on until a person turns it off, so nothing changes for its users ([ADR 0014](../adr/0014-one-optional-check-for-a-newer-longclaw.md)).
 - **Is it safe to restart?** The app registers a check when it adds the plugin in Rust. The plugin calls it immediately before installing, and the app answers yes, or no with a reason. The foundation's count of writes in flight is always checked as well, so an app that registers nothing is still protected from interrupting its own saves. The answer comes from Rust because that is the guarantee; the pane can also be told to hold the button and show a reason, which is only the experience.
 - **On macOS** it uses LongClaw's safe bundle replacement and administrator prompt ([ADR 0018](../adr/0018-the-app-replaces-its-own-bundle.md)). **On Windows and Linux** it installs through Tauri's own updater, behind the same interface. It does not claim LongClaw's macOS guarantee there until a test shows a refused install leaves a working app.
-- A copy that cannot update itself, such as a development build or one owned by a system package manager, reports updates as unavailable rather than as an error.
+- A copy that cannot update itself, such as a development build or one owned by a system package manager, reports updates as unavailable rather than as an error, as _Operations that are not supported_ describes.
 
 ### Styles
 
@@ -170,6 +195,18 @@ nothing: the same screens, words, files and shortcuts.
 - It is licensed MIT OR Apache-2.0. LongClaw stays MPL-2.0. Bundled fonts are LongClaw's and do not move.
 - After the first release LongClaw depends on exact released versions, and the packages folder is removed here. A documented local override points LongClaw at a checkout for work on both. A PR that raises the version runs LongClaw's full gate.
 
+### What the first release must include
+
+The repository is not announced, and step 2.3 is not done, until each of these exists and its check passes. Every check runs in CI on macOS, Windows and Linux unless it says otherwise.
+
+| Deliverable | What it must contain | Done when |
+| --- | --- | --- |
+| Getting-started guide | Every step from an empty Tauri app to a running one that uses all three plugins, including permissions and styles | A job follows the guide's own commands and code from an empty folder, using the release candidate packages, and the resulting app launches |
+| Plugin guide | How to write a plugin with a Rust half and a React half: commands, permissions, the `unsupported` error, styles, and tests on three systems | Its example plugin is kept in the repository, the guide's code is taken from it, and it builds and passes its tests |
+| Platform labels | For each package, _supported_ or _beta_ on macOS, Windows and Linux, what beta means, and any limits | The labels come from one file. A check (on one system) fails if a package has no label for a system, or if its README or the docs disagree with that file |
+| Bug report template | Required fields for the system and its version, the Longshell version, the package, what happened and the steps. On Linux it also asks for the distribution and desktop | A check (on one system) fails if a required field is missing or optional. It ships with the repository in step 2.2, so feedback has somewhere to go from the start |
+| Packages | Every crate and npm package at one version, with the license and a README | After publishing, the demo app builds and launches from the published packages rather than local paths |
+
 ## Testing Decisions
 
 A good test here checks what an app or a person can observe: the file on disk, the window's place, the colour drawn, the version that launches. It does not check which internal function ran.
@@ -189,11 +226,22 @@ Each extraction PR lists where every moved test went, so coverage cannot disappe
 | Theme | Tokens merge, gaps and faint text fail the build, the picker works by keyboard | Status, priority and label colours; the theme follows the open project |
 | Updater | Check, download, refuse, install, and the app's restart check is obeyed | A ticket being saved refuses the restart; LongClaw's wording and links |
 
+**Automatic checks, accepted when** the local update server, which records every request, shows:
+
+| App's setting | Person's choice | The app opens having never checked, then a day passes on the test clock | _Check now_ |
+| --- | --- | --- | --- |
+| Not configured | Not shown | No request | One request |
+| Off | Not shown | No request, even when the webview asks for a scheduled check | One request |
+| On | Off | No request | One request |
+| On | On | One request on opening and one after the day | One request |
+
+LongClaw also keeps its own network audit phase, which runs with automatic checks off and must stay silent.
+
 **The three seams**, agreed on 2026-12-27:
 
 1. **The demo app, driven as a person would use it**, on macOS, Windows and Linux. This is the only new seam. It moves and relaunches the window, zooms, switches theme, and updates itself from an older build to a newer one served locally and signed with a key made for the test. It also refuses an update and checks that the old version still launches. Tauri documents WebDriver testing for all three systems.
-2. **LongClaw's own suite and gate**, including the update probe, header probe, keyboard audit, theme matrix, startup budgets and release audits. Command names, class names and imports in tests and stubs may change. What a test expects a person to see may not; if it has to, the extraction changed behaviour, and that is a finding rather than a test to update.
-3. **Each package's public API**, for what a running app cannot trigger reliably: a write inside the replace, a full disk, a refused swap, a failed download, a day passing. The hooks for these exist today (the fake updater, the test clock, the hook before the swap) and move with the code.
+2. **LongClaw's own suite and gate**, including the update probe, header probe, keyboard audit, theme matrix, startup budgets and release audits. Command names, class names and imports in tests and stubs may change. What a test expects a person to see may not; if it has to, the extraction changed behaviour, and that is a finding rather than a test to update. The refusal on a volume that cannot exchange files (LC-283u) is the one exception.
+3. **Each package's public API**, for what a running app cannot trigger reliably: a write inside the replace, a full disk, a refused swap, a failed download, a day passing. Most hooks for these exist today (the fake updater, the test clock, the hook before the swap) and move with the code.
 
 **Where they run.** Package tests and the demo app run on all three systems for every PR that touches the packages, from the foundation step on. Linux means Ubuntu; other distributions are best effort. LongClaw's gate stays on macOS. Nothing on Windows or Linux waits for a person.
 
@@ -207,7 +255,7 @@ Prior art: the storage integration tests that write inside the save window, the 
 - LongClaw on Windows and Linux (LC-336c).
 - Notifications, file explorer, git and diff, rich editor and in-app browser.
 - A shell that assembles the window from plugins, or loads plugins at run time.
-- Any change to what LongClaw looks like or does.
+- Any change to what LongClaw looks like or does, other than the LC-283u fix.
 - LongClaw's command-line install, preferences document and attachments.
 - A documentation website, a project generator, and mobile.
 - A stable `1.0`.
