@@ -20,6 +20,7 @@
     "test": "npm --prefix apps/desktop run test",
     "test:frontend": "npm --prefix apps/desktop run test:frontend",
     "test:rust": "npm --prefix apps/desktop run test:rust",
+    "test:packages": "npm --prefix apps/desktop run test:packages",
     "test:watcher": "npm --prefix apps/desktop run test:watcher",
     "citations:check": "npm --prefix apps/desktop run citations:check",
     "citations:update": "npm --prefix apps/desktop run citations:update",

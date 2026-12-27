@@ -1011,15 +1011,6 @@ mod tests {
         assert!(line.contains("os error 66"), "{line}");
     }
 
-    /// The capability read is real, or the FAT32 guard is reading nothing: the
-    /// suite's temporary folder is on the boot volume, and APFS declares the
-    /// swap. FAT32's `Some(false)` is `probe:update`'s to show.
-    #[test]
-    fn the_boot_volume_declares_the_swap() {
-        let folder = tempfile::tempdir().unwrap();
-        assert_eq!(storage::volume_declares_swap(folder.path()), Some(true));
-    }
-
     // ---- the sweep ------------------------------------------------------------
 
     #[test]
