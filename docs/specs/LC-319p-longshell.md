@@ -84,7 +84,7 @@ _What changes in LongClaw_.
 ### Updates
 
 28. As a person using an app, I want to choose when to download and when to restart, so that an update never interrupts me.
-29. As a person using an app, I want a failed update to leave the app I had, so that I am never left without it.
+29. As a person using an app, I want a failed update to leave the app I had, so that I am never left without it. (On Windows this covers a failure before the installer starts; _A Windows installer that fails late_ covers the rest.)
 30. As a person using an app, I want a failed check to say why, so that I know whether to try again.
 31. As an app developer, I want to say when it is not safe to restart, so that an update never interrupts work in progress.
 32. As an app developer, I want to supply my own update address, signing key and wording, so that the updater belongs to my app.
@@ -214,7 +214,7 @@ One contract covers every package, so an app handles it once.
   - _Last checked_ shows only a check that succeeded. A failure never changes it.
   - **LongClaw** turns the setting on and passes its existing preference, which is on until a person turns it off, so its users keep the choice they made ([ADR 0014](../adr/0014-one-optional-check-for-a-newer-longclaw.md)).
 - **Is it safe to restart?** The app registers a check when it adds the plugin in Rust, and answers yes, or no with a reason. The foundation's count of writes in flight is always checked as well, so an app that registers nothing is still protected from interrupting its own saves. The answer comes from Rust because that is the guarantee; the pane can also be told to hold the button and show a reason, which is only the experience. _When a save and a restart overlap_ says when each is asked, and what happens next.
-- **On macOS** it uses LongClaw's safe bundle replacement, and the administrator prompt as _One administrator prompt_ describes ([ADR 0018](../adr/0018-the-app-replaces-its-own-bundle.md)). **On Windows and Linux** it installs through Tauri's own updater, behind the same interface. It does not claim LongClaw's macOS guarantee there until a test shows a refused install leaves a working app.
+- **On macOS** it uses LongClaw's safe bundle replacement, and the administrator prompt as _One administrator prompt_ describes ([ADR 0018](../adr/0018-the-app-replaces-its-own-bundle.md)). **On Windows and Linux** it installs through Tauri's own updater, behind the same interface. It does not claim LongClaw's macOS guarantee there: on Linux until a test shows a failed install leaves a working app, and on Windows until the tests in _A Windows installer that fails late_ do.
 - A copy that cannot update itself, such as a development build or one owned by a system package manager, reports updates as unavailable rather than as an error, as _Operations that are not supported_ describes.
 
 ### When a save and a restart overlap
@@ -232,13 +232,15 @@ When the person presses restart, the plugin first checks for running saves and a
 | --- | --- | --- |
 | Who ends the process | The app, by restarting itself once the update is in place | Tauri's updater, as soon as it has started the installer, with no exit event |
 | Order | Install, take the hold, ask the app again, make the last writes, restart | Take the hold, ask the app again, make the last writes, start the installer |
-| Saves while it installs | Carry on as normal, even while the password prompt waits for a person | Refused, including while Windows asks for permission |
+| Saves while it installs | Carry on as normal, even while the password prompt waits for a person | Refused, including while Windows asks for permission to start the installer |
 | If a save is running when the hold is wanted | Wait for it, then take the hold | Refuse the restart, and install nothing |
 | If the app now says no | Release the hold, and restart once it says yes | Release the hold, and install nothing |
-| If the install fails or is declined | The hold was never taken | Release the hold, and leave the app's windows as they were |
+| If the installer does not start, or on macOS and Linux the install fails | The hold was never taken, and the app carries on | Release the hold, and leave the app's windows as they were |
+| If the installer starts, then fails or is cancelled | Does not arise, because the app is still running while it installs | The app has already closed. See _A Windows installer that fails late_ |
 
 - **Waiting to restart is its own state.** On macOS and Linux the update is then already in place. Pressing restart again only tries the restart again, and never reports a failed download. Quitting and reopening opens the new version.
 - **On Windows the plugin replaces Tauri's step before exit.** The default one hides every window before the installer starts, so a declined installer would leave an app nobody can see. The plugin's own step runs the last writes, through a callback the app and the window plugin register, and touches no window. A window moved while Windows is asking for permission may come back at its earlier place, which the docs state.
+- **A Windows installer that fails late.** An installer has _started_ once Windows accepts Tauri's request to run it, and Tauri then closes the app at once. After that the app cannot show an error or keep its window, and what the person can open depends on how far the installer got. Where permission is asked for decides which side a refusal falls on. An NSIS installer that needs an administrator should ask before it starts. An MSI should ask after, so declining it is a late failure. Step 1.4 confirms both on Windows, and makes each installer type fail and be cancelled after it starts. The docs then state what was seen for each: the old version still opens, or the person has to run the installer again. Until those tests exist, neither the docs nor the update pane promises that the old version survives.
 
 **Accepted when** tests with hooks at each step show:
 
@@ -249,10 +251,12 @@ When the person presses restart, the plugin first checks for running saves and a
 | The hold is taken, then a save starts | All | The save returns `restarting`, its file is unchanged and no temporary file is left |
 | A save and the hold are attempted at the same moment, many times over | All | Either the save completes before the hold is granted, or it is refused. Never both, and never half a save |
 | The hold is wanted between the two writes of one marked save | All | It is not granted until both are done |
-| The install fails, or its permission prompt is declined | All | The old version keeps running with its window visible, and the next save succeeds |
+| The install fails (on Linux, an AppImage that cannot be replaced), or on macOS the password prompt is declined | macOS, Linux | The old version keeps running with its window visible, and the next save succeeds |
+| Windows does not start the installer: once with the launch forced to fail, and once with an NSIS installer whose permission prompt is declined | Windows | The old version keeps running with its window visible, and the next save succeeds |
+| The installer starts, then fails or is cancelled, including a declined MSI permission prompt | Windows | The app has closed, and every save that finished before the hold is on disk. The old version opens, or running the installer again gives a working app, whichever the docs state for that installer type |
 | The app says no when asked again | macOS, Linux | Saves succeed, a second press does not fail, and the restart happens after the app says yes |
 | The app says no when asked again | Windows | Nothing is installed, and saves succeed |
-| The window is moved, then the app restarts to update | All | It opens at its last place |
+| The window is moved before the last writes, then the app restarts to update | All | It opens at exactly those coordinates, where the system lets an app place its window. On Windows the test makes no move after the last writes, since a move during the permission prompt may be lost |
 
 ### One administrator prompt
 
