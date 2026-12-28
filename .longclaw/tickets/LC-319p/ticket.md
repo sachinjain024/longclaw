@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-28T06:35:38.608Z
+updated_at: 2026-12-28T07:10:05.712Z
 ---
 
 ## The idea
@@ -102,6 +102,8 @@ All carry the `longshell` label.
 - [ ] 2.4 LongClaw runs on the released packages, packages/ is removed here, and the full gate, audits and probes show no change beyond the spec's listed corrections <!-- longclaw:item=ck_a44a9160 -->
 - [ ] 3.1 #250 Optional: packages/Cargo.lock is not in Dependabot's list; add a cargo entry for /packages before the packages are published (.github/dependabot.yml:12) <!-- longclaw:item=ck_14088e12 -->
 - [ ] 4.1 #251 Consider: say which step carries the evidence, for macOS, that a volume which will not say whether it can exchange files (volume_declares_swap gives None, a network volume for example) answers the exchange honestly, or is refused by its type. The spec's decision order asks step 1.1 to show it for each system; 1.1b proves only the FAT32 case, and 1.1c and 1.1d cover Linux and Windows (packages/longshell-core/src/files.rs:231) <!-- longclaw:item=ck_ec40f867 -->
+- [ ] 4.2 #251 Optional: the conflict message can now carry an absolute path, and .conflict-banner p has no overflow-wrap, where .failure-path and .raw-file-path set overflow-wrap: anywhere. A long path may run past the banner's edge. Not verified in WebKit: add it and check once in the app at the panel's narrowest width (apps/desktop/src-tauri/src/core/storage.rs:728, apps/desktop/src/styles.css:3201) <!-- longclaw:item=ck_0eca4fad -->
+- [ ] 4.3 #251 Nit: a doc comment line added in review round 3 is over 100 characters where the rest of the comment wraps at 80; rustfmt does not wrap comments, so the gate does not catch it (packages/longshell-core/src/files.rs:174) <!-- longclaw:item=ck_94c0fbc4 -->
 
 ## Ticket References
 
@@ -1948,6 +1950,23 @@ actor:
 changes:
   - field: checklist.ck_ec40f867.added
     to: "4.1 #251 Consider: say which step carries the evidence, for macOS, that a volume which will not say whether it can exchange files (volume_declares_swap gives None, a network volume for example) answers the exchange honestly, or is refused by its type. The spec's decision order asks step 1.1 to show it for each system; 1.1b proves only the FAT32 case, and 1.1c and 1.1d cover Linux and Windows (packages/longshell-core/src/files.rs:231)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8f1eca6f
+kind: update
+occurred_at: 2026-12-28T07:10:05.712Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_0eca4fad.added
+    to: "4.2 #251 Optional: the conflict message can now carry an absolute path, and .conflict-banner p has no overflow-wrap, where .failure-path and .raw-file-path set overflow-wrap: anywhere. A long path may run past the banner's edge. Not verified in WebKit: add it and check once in the app at the panel's narrowest width (apps/desktop/src-tauri/src/core/storage.rs:728, apps/desktop/src/styles.css:3201)"
+  - field: checklist.ck_94c0fbc4.added
+    to: "4.3 #251 Nit: a doc comment line added in review round 3 is over 100 characters where the rest of the comment wraps at 80; rustfmt does not wrap comments, so the gate does not catch it (packages/longshell-core/src/files.rs:174)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
