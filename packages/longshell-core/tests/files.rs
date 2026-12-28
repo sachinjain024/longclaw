@@ -4,12 +4,13 @@
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use longshell_core::{
     atomic_replace, atomic_replace_with_seams, atomic_write, content_hash, replace_is_refused_on,
-    writes_in_flight, AppNames, Error, ErrorCode, ForcedRefusal, PutBack, RefusalStanding,
-    ReplaceSeams, UnsupportedReason, CONDITIONAL_REPLACE, REPLACE_REFUSED_ON,
+    writes_in_flight, AppNames, BeforeSwap, Error, ErrorCode, ForcedRefusal, PutBack,
+    RefusalStanding, ReplaceSeams, UnsupportedReason, CONDITIONAL_REPLACE, REPLACE_REFUSED_ON,
 };
 
 const APP: AppNames = AppNames {
@@ -116,6 +117,20 @@ fn replace_with(path: &Path, seams: ReplaceSeams) -> Result<(), Error> {
     )
 }
 
+/// A hook for the moment before the first exchange, which checks that the new
+/// bytes are beside the file by then and notes that it ran. A refusal that
+/// comes before anything is written never reaches it.
+fn noting_the_new_bytes_beside() -> (Arc<AtomicBool>, BeforeSwap) {
+    let reached = Arc::new(AtomicBool::new(false));
+    let seen = Arc::clone(&reached);
+    let before_swap: BeforeSwap = Arc::new(move |target| {
+        let beside = names_in(target.parent().unwrap());
+        assert_eq!(beside.len(), 2, "{beside:?}");
+        seen.store(true, Ordering::SeqCst);
+    });
+    (reached, before_swap)
+}
+
 /// The refusal, whatever the reason: its own code, the three context entries,
 /// the file byte for byte what it was, and no temporary file. `beside` is what
 /// the folder held before the call, which is all it may hold after it.
@@ -192,19 +207,21 @@ fn a_forced_platform_refusal_is_unsupported_and_changes_nothing() {
 fn a_forced_volume_refusal_is_unsupported_and_changes_nothing() {
     let _turn = serially();
     let (_temp, path) = folder_with_a_list();
+    let (written_first, before_swap) = noting_the_new_bytes_beside();
 
     let error = replace_with(
         &path,
         ReplaceSeams {
+            before_swap: Some(before_swap),
             before_put_back: Some(Arc::new(|_, _| {
                 panic!("a refused replace puts nothing back")
             })),
             forced_refusal: Some(ForcedRefusal::VolumeAtTheExchange),
-            ..ReplaceSeams::default()
         },
     )
     .unwrap_err();
 
+    assert_eq!(written_first.load(Ordering::SeqCst), exchange_works_here());
     let reason = if exchange_works_here() {
         UnsupportedReason::Volume
     } else {
@@ -219,22 +236,14 @@ fn a_forced_volume_refusal_is_unsupported_and_changes_nothing() {
 /// shows that they are gone. A system on the list refuses before that.
 #[test]
 fn a_forced_missing_exchange_call_is_unsupported_and_changes_nothing() {
-    use std::sync::atomic::{AtomicBool, Ordering};
-
     let _turn = serially();
     let (_temp, path) = folder_with_a_list();
-    let written_first = Arc::new(AtomicBool::new(false));
-    let seen = Arc::clone(&written_first);
+    let (written_first, before_swap) = noting_the_new_bytes_beside();
 
     let error = replace_with(
         &path,
         ReplaceSeams {
-            before_swap: Some(Arc::new(move |target| {
-                // The new bytes are beside the file when the exchange is asked.
-                let beside = names_in(target.parent().unwrap());
-                assert_eq!(beside.len(), 2, "{beside:?}");
-                seen.store(true, Ordering::SeqCst);
-            })),
+            before_swap: Some(before_swap),
             before_put_back: Some(Arc::new(|_, _| {
                 panic!("a refused replace puts nothing back")
             })),
