@@ -166,8 +166,12 @@ pub fn replace_seams_for_worker() -> ReplaceSeams {
 /// not be read. Where a file was recovered it has the `recoveredPath` too, and
 /// the `recoveredHash` where that file could be read.
 ///
-/// When an exchange that puts a file back fails, or a displaced file cannot be
-/// read, the displaced file is kept as the recovered file and the path is read
+/// What comes off in the last exchange is kept whatever it is, so reading it
+/// decides nothing: if it cannot be read, the call is the same conflict, with
+/// the `recoveredPath` and no `recoveredHash`.
+///
+/// When an exchange that puts a file back fails, or a file displaced by an
+/// earlier exchange cannot be read, the displaced file is kept as the recovered file and the path is read
 /// again rather than assumed. The error's `pathHolds` says what was found there
 /// ([`PathHolds`]), and `recoveredPath` says where the bytes actually are: if
 /// renaming the recovered file failed too, that is its temporary name. All of
@@ -325,6 +329,8 @@ pub fn atomic_replace_with_seams(
     }
     // What came off this time is the first save, or a third one that landed
     // during this exchange. Either way it is somebody's save, and it is kept.
+    // It is read only for its hash. Unread, it is kept all the same, and the
+    // answer is still the conflict: the path is known to hold the second save.
     let last_hash = fs::read(&temporary).ok().map(|last| content_hash(&last));
     let recovered = displaced.keep();
     Err(

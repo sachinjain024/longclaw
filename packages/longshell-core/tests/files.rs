@@ -563,6 +563,40 @@ mod recovery {
             assert_eq!(writes_in_flight(), 0);
         }
 
+        /// The last exchange keeps whatever comes off, so reading it decides
+        /// nothing. A third save nobody may read is the recovered file all the
+        /// same, and the call is the conflict it would have been, without the
+        /// hash it could not take.
+        #[test]
+        fn a_third_save_that_cannot_be_read_is_still_the_recovered_file_of_a_conflict() {
+            let _turn = serially();
+            if !exchange_works_here() || !permissions_bind_here() {
+                return;
+            }
+            let (_temp, path) = folder_with_a_list();
+            let mut seams = saves(b"first save", None, None);
+            seams.before_put_back = Some(Arc::new(|which, target| match which {
+                PutBack::First => save(target, b"second save"),
+                PutBack::Second => {
+                    save(target, b"third save");
+                    set_mode(target, 0o000);
+                }
+            }));
+
+            let error = replace_with(&path, seams).unwrap_err();
+
+            assert_eq!(error.code, ErrorCode::Conflict);
+            assert_eq!(error.context["expectedHash"], content_hash(b"read"));
+            assert_eq!(error.context["foundHash"], content_hash(b"second save"));
+            assert_eq!(fs::read(&path).unwrap(), b"second save");
+            assert!(!error.context.contains_key("recoveredHash"));
+            assert!(!error.context.contains_key("pathHolds"));
+            let recovered = recovered_beside(&error, &path);
+            set_mode(&recovered, 0o644);
+            assert_eq!(fs::read(recovered).unwrap(), b"third save");
+            assert_eq!(writes_in_flight(), 0);
+        }
+
         /// The folder turns read-only before the first save is put back, so the
         /// exchange fails and so does renaming the recovered file: the path the
         /// error gives is where the bytes actually are. What is at the original
