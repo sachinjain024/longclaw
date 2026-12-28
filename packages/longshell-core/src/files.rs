@@ -216,7 +216,7 @@ pub fn replace_seams_for_worker() -> ReplaceSeams {
 ///
 /// - with the reason `platform`, on a system in
 ///   [`REPLACE_REFUSED_ON`](crate::REPLACE_REFUSED_ON), before anything is
-///   written. Windows is the one such system, and
+///   written. The list names them, and each one's
 ///   [`RefusalStanding`](crate::RefusalStanding) says what was found there.
 ///   Also on a system off that list whose kernel or sandbox turns out
 ///   to have no exchange call, as a Linux older than 3.15 does: that is only

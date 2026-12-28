@@ -1349,11 +1349,19 @@ mod on_windows {
     /// replace built on it would delete that program's save and tell the
     /// caller the write went through.
     ///
-    /// How often the race is won is not this test's to decide, so it asserts
-    /// nothing about the count and says what it found. A run in which saves
-    /// landed and every one was kept would be news: the system's replace
-    /// would then be keeping the guarantee, and Windows could come off the
-    /// list once that is understood.
+    /// The list's standing says a test holds the evidence, so this fails when
+    /// it does not:
+    ///
+    /// - when no save landed, in either half, because a run that never won the
+    ///   race has shown nothing. One landing in 2000 rounds is all it asks,
+    ///   where the runner lands three in every four;
+    /// - when saves landed and the system's replace did not replace one of
+    ///   them with success reported. The system would then be keeping the
+    ///   guarantee, the standing would be out of date, and Windows could come
+    ///   off the list once that is understood.
+    ///
+    /// A round that failed with nothing landed counts for neither, since
+    /// another program on the machine can hold a file open for a moment.
     ///
     /// The second half races the same two steps made by renames that do not
     /// replace, which is what a replace for Windows would have to be built
@@ -1375,6 +1383,17 @@ mod on_windows {
             found.kept,
             found.failed_with_nothing_landed
         ));
+        assert!(
+            found.landed > 0,
+            "no save landed between the two steps of the system's replace in {ROUNDS} rounds, \
+             so this run holds no evidence either way: {found:?}"
+        );
+        assert!(
+            found.replaced_and_called_success > 0,
+            "saves landed between the two steps of the system's replace and it replaced none \
+             of them with success reported. RefusalStanding::SystemReplaceLosesASave is out of \
+             date: find out what changed before taking Windows off REPLACE_REFUSED_ON. {found:?}"
+        );
 
         let found = race(ROUNDS, two_renames_that_do_not_replace);
         report(&format!(
@@ -1386,6 +1405,11 @@ mod on_windows {
             found.kept,
             found.failed_with_nothing_landed
         ));
+        assert!(
+            found.landed > 0,
+            "no save landed between two renames that do not replace in {ROUNDS} rounds, so \
+             this run has not shown that they keep one: {found:?}"
+        );
         assert_eq!(found.kept, found.landed, "{found:?}");
     }
 
