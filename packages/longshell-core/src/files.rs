@@ -13,8 +13,8 @@ use uuid::Uuid;
 
 use crate::error::{Error, ErrorCode, Found, PathHolds, Result, UnsupportedReason};
 use crate::exchange::{
-    is_the_systems_refusal, is_unsupported, refused_by_the_volume, replace_is_refused_here,
-    swap_paths, volume_declares_swap,
+    is_the_systems_refusal, is_unsupported, refused_by_the_system, refused_by_the_volume,
+    replace_is_refused_here, swap_paths, volume_declares_swap,
 };
 use crate::AppNames;
 
@@ -124,6 +124,11 @@ pub struct ReplaceSeams {
     /// beforehand, so this also shows that they are removed. A system that
     /// refuses with `platform` still does that first.
     pub force_volume_unsupported: bool,
+    /// Makes the first exchange answer as a system does whose build has an
+    /// exchange and whose kernel or sandbox has no such call: `unsupported`,
+    /// with the reason `platform`. The new bytes are already beside the file
+    /// by then, so this shows that they are removed.
+    pub force_exchange_missing: bool,
 }
 
 thread_local! {
@@ -196,16 +201,22 @@ pub fn replace_seams_for_worker() -> ReplaceSeams {
 ///
 /// # Where it is refused
 ///
-/// With [`ErrorCode::Unsupported`], before anything is written, so the file is
-/// byte for byte what it was and no temporary file is left:
+/// With [`ErrorCode::Unsupported`], and in every case the file is byte for byte
+/// what it was and no temporary file is left:
 ///
 /// - with the reason `platform`, on a system in
-///   [`REPLACE_REFUSED_ON`](crate::REPLACE_REFUSED_ON);
+///   [`REPLACE_REFUSED_ON`](crate::REPLACE_REFUSED_ON), before anything is
+///   written. Also on a system off that list whose kernel or sandbox turns out
+///   to have no exchange call, as a Linux older than 3.15 does: that is only
+///   known from the exchange's own answer, so the new bytes were written
+///   beside the file first and are removed;
 /// - with the reason `volume`, on a volume that says it cannot exchange two
-///   files. The volume is asked first because the exchange itself can lie:
-///   macOS's FAT32 driver reports success and renames instead, which would lose
-///   the other program's change. A volume that will not say is tried, and its
-///   answer of "not supported" is the same refusal. No Linux volume says, and
+///   files, before anything is written. The volume is asked first because the
+///   exchange itself can lie: macOS's FAT32 driver reports success and renames
+///   instead, which would lose the other program's change. A volume that will
+///   not say is tried, and its answer of "not supported" is the same refusal:
+///   the new bytes were written beside the file by then, and are removed. No
+///   Linux volume says, and
 ///   [`volume_declares_swap`](crate::volume_declares_swap) gives the reason
 ///   their answer is one to go by.
 pub fn atomic_replace(
@@ -261,7 +272,9 @@ pub fn atomic_replace_with_seams(
         before_swap(path);
     }
 
-    let first_exchange = if seams.force_volume_unsupported {
+    let first_exchange = if seams.force_exchange_missing {
+        Err(refused_by_the_system())
+    } else if seams.force_volume_unsupported {
         Err(refused_by_the_volume())
     } else {
         swap_paths(&temporary, path)

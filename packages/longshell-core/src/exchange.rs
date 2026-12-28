@@ -199,9 +199,11 @@ pub fn volume_declares_swap(_path: &Path) -> Option<bool> {
 #[cfg(target_os = "macos")]
 pub fn is_unsupported(error: &io::Error) -> bool {
     // `EINVAL` is what a filesystem without `RENAME_SWAP` returns for the flag.
+    // `ENOSYS` is the system saying it has no such call. macOS has had it since
+    // 10.12, so that is not expected, and it is read as it is on Linux.
     matches!(
         error.raw_os_error(),
-        Some(libc::ENOTSUP) | Some(libc::EINVAL)
+        Some(libc::ENOTSUP) | Some(libc::EINVAL) | Some(libc::ENOSYS)
     )
 }
 
@@ -227,14 +229,28 @@ pub fn is_unsupported(error: &io::Error) -> bool {
 
 /// Whether an error [`is_unsupported`] recognizes came from the system and not
 /// from the volume: no volume on this system could have answered otherwise.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) fn is_the_systems_refusal(error: &io::Error) -> bool {
     error.raw_os_error() == Some(libc::ENOSYS)
 }
 
-#[cfg(not(target_os = "linux"))]
+/// A system with no exchange built refuses before it tries one, so no error
+/// from an exchange is the system's here.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub(crate) fn is_the_systems_refusal(_error: &io::Error) -> bool {
     false
+}
+
+/// The error a system with no exchange call gives, for the hook that stands in
+/// for one.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) fn refused_by_the_system() -> io::Error {
+    io::Error::from_raw_os_error(libc::ENOSYS)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+pub(crate) fn refused_by_the_system() -> io::Error {
+    io::Error::from(io::ErrorKind::Unsupported)
 }
 
 /// The error a volume with no exchange gives, for the hook that stands in for
@@ -273,11 +289,13 @@ mod tests {
         assert!(!is_the_systems_refusal(&error));
     }
 
-    /// A system with no `renameat2` is not a disk that cannot exchange.
-    #[cfg(target_os = "linux")]
+    /// A system with no call to exchange with is not a disk that cannot
+    /// exchange.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn a_missing_system_call_is_the_systems_refusal_and_not_the_volumes() {
-        let error = io::Error::from_raw_os_error(libc::ENOSYS);
+        let error = refused_by_the_system();
+        assert_eq!(error.raw_os_error(), Some(libc::ENOSYS));
         assert!(is_unsupported(&error));
         assert!(is_the_systems_refusal(&error));
     }

@@ -213,6 +213,47 @@ fn a_forced_volume_refusal_is_unsupported_and_changes_nothing() {
     assert_unsupported_and_untouched(&error, reason, &path, b"read", &["list.txt".to_owned()]);
 }
 
+/// The refusal of a system whose build has an exchange and whose kernel or
+/// sandbox has no such call, forced through the hook. It is the first exchange
+/// that answers, so the new bytes were already beside the file, and the test
+/// shows that they are gone. A system on the list refuses before that.
+#[test]
+fn a_forced_missing_exchange_call_is_unsupported_and_changes_nothing() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let _turn = serially();
+    let (_temp, path) = folder_with_a_list();
+    let written_first = Arc::new(AtomicBool::new(false));
+    let seen = Arc::clone(&written_first);
+
+    let error = replace_with(
+        &path,
+        ReplaceSeams {
+            before_swap: Some(Arc::new(move |target| {
+                // The new bytes are beside the file when the exchange is asked.
+                let beside = names_in(target.parent().unwrap());
+                assert_eq!(beside.len(), 2, "{beside:?}");
+                seen.store(true, Ordering::SeqCst);
+            })),
+            before_put_back: Some(Arc::new(|_, _| {
+                panic!("a refused replace puts nothing back")
+            })),
+            force_exchange_missing: true,
+            ..ReplaceSeams::default()
+        },
+    )
+    .unwrap_err();
+
+    assert_eq!(written_first.load(Ordering::SeqCst), exchange_works_here());
+    assert_unsupported_and_untouched(
+        &error,
+        UnsupportedReason::Platform,
+        &path,
+        b"read",
+        &["list.txt".to_owned()],
+    );
+}
+
 /// With nothing forced, a system does what the list says it does: it refuses
 /// with `platform`, or it replaces.
 #[test]
