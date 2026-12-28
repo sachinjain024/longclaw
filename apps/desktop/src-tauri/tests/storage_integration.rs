@@ -568,6 +568,141 @@ fn an_external_write_inside_the_save_window_is_a_conflict_and_survives_it() {
     assert_eq!(changed.title, "An external edit landed inside the window");
 }
 
+/// Two saves inside one: an agent's lands in the window, and a second lands while
+/// the first is being put back. Neither is LongClaw's to delete. The second, the
+/// newer, stays the ticket, the first is kept beside it, and the conflict the
+/// banner shows names the file, because a file nobody is told about is a file
+/// nobody finds.
+///
+/// The first save is read from the path the message names, not from where this
+/// test expects it to be.
+#[test]
+fn a_second_save_inside_the_window_keeps_both_and_the_conflict_names_the_first() {
+    let _serial = common::serially();
+    let (_temp, root) = copy_representative_project();
+    let (engine, _events) = start_engine(&root);
+    let validated_hash = indexed(&engine.snapshot().tickets, "LC-2")
+        .content_hash
+        .clone();
+    let path = ticket_path(&root, "LC-2");
+    let read = fs::read_to_string(&path).expect("ticket.md");
+    let first = common::replace_title(&read, "The first save, inside the window");
+    let second = common::replace_title(&read, "The second save, while the first was put back");
+
+    let (landing_first, landing_second) = (first.clone(), second.clone());
+    storage::install_replace_seams(storage::ReplaceSeams {
+        before_swap: Some(Arc::new(move |target: &Path| {
+            common::editor_atomic_replace(target, &landing_first, 1);
+        })),
+        before_put_back: Some(Arc::new(move |which, target: &Path| {
+            if which == storage::PutBack::First {
+                common::editor_atomic_replace(target, &landing_second, 2);
+            }
+        })),
+        ..storage::ReplaceSeams::default()
+    });
+    let outcome = engine.edit_ticket(
+        "LC-2",
+        &TicketEdit {
+            title: Some("A local edit that lost to two others".to_owned()),
+            ..TicketEdit::default()
+        },
+        &validated_hash,
+    );
+    storage::clear_replace_seams();
+
+    let error = outcome.expect_err("a save that displaced two others is not a success");
+    assert_eq!(error.code, ErrorCode::Conflict);
+    assert!(error.recoverable);
+    assert_eq!(error.context["ticketKey"], "LC-2");
+    assert_eq!(error.context["expectedHash"], validated_hash);
+    // The ticket is the second save, and the conflict is read from it.
+    assert_eq!(fs::read_to_string(&path).expect("the ticket"), second);
+    assert_eq!(
+        error.context["actualHash"],
+        storage::content_hash(second.as_bytes())
+    );
+    assert_eq!(error.context["conflictingActorName"], "Fixture Agent");
+
+    // The sentence the banner shows, and the path it names.
+    let (fact, named) = error
+        .message
+        .split_once(" Another change that landed while you were saving was kept at ")
+        .unwrap_or_else(|| panic!("the message names no recovered file: {}", error.message));
+    assert_eq!(
+        fact,
+        "LC-2 changed on disk. Your version was not written over it."
+    );
+    let named = Path::new(named.strip_suffix('.').expect("a sentence"));
+    assert_eq!(
+        fs::read_to_string(named).expect("the file the message names"),
+        first,
+        "the recovered file holds the first save",
+    );
+    assert_eq!(error.context["recoveredPath"], named.display().to_string());
+    assert_eq!(
+        error.context["recoveredHash"],
+        storage::content_hash(first.as_bytes())
+    );
+
+    // It is beside the ticket, it is the only thing left there, and nothing of
+    // the refused local edit is anywhere.
+    // (The engine works from the project's real path, and the temporary folder
+    // is reached through a link.)
+    assert_eq!(
+        named.parent().map(|folder| folder.canonicalize().unwrap()),
+        path.parent().map(|folder| folder.canonicalize().unwrap()),
+    );
+    let name = named.file_name().unwrap().to_str().unwrap().to_owned();
+    assert!(
+        name.starts_with(".ticket.md.longclaw-recovered-") && name.ends_with(".bak"),
+        "{name}"
+    );
+    assert_eq!(leftover_temporaries(&path), [name]);
+    for kept in [&path, named] {
+        assert!(!fs::read_to_string(kept)
+            .expect("a kept file")
+            .contains("lost to two others"));
+    }
+}
+
+/// LC-283u. macOS's FAT32 driver accepts the exchange and renames instead, so a
+/// save there used to write the new bytes, report a failure, and lose the
+/// conflict check. The volume is asked first now, on a real FAT32 disk image:
+/// the save is refused with the sentence LongClaw has always had for it, and
+/// `ticket.md` is what it was.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_save_on_a_real_fat32_volume_is_refused_and_leaves_the_ticket_as_it_was() {
+    let _serial = common::serially();
+    let fat = common::Fat32::mount();
+    let folder = fat.volume.join("LC-1");
+    fs::create_dir(&folder).expect("a ticket directory");
+    let path = folder.join("ticket.md");
+    fs::write(&path, b"read").expect("ticket.md");
+    // Read, not assumed: on FAT32 macOS keeps a file's extended attributes in a
+    // second file beside it.
+    let beside = leftover_temporaries(&path);
+
+    let error = storage::atomic_replace(&path, b"mine", &storage::content_hash(b"read"))
+        .expect_err("a volume that cannot exchange two files is refused");
+
+    assert_eq!(error.code, ErrorCode::Io);
+    assert!(error.recoverable);
+    assert!(
+        error
+            .message
+            .starts_with("This volume cannot exchange two files atomically"),
+        "{}",
+        error.message
+    );
+    assert!(error.message.contains("The ticket was left as it was."));
+    assert_eq!(error.context["path"], path.display().to_string());
+    assert_eq!(fs::read(&path).expect("untouched"), b"read");
+    assert_eq!(leftover_temporaries(&path), beside);
+    assert!(beside.iter().all(|name| !name.contains("longclaw-")));
+}
+
 /// Where the volume cannot exchange two paths atomically there is no way to learn
 /// what a replacement displaced, so LongClaw refuses the write. Refusing costs the
 /// user a save they can retry elsewhere; guessing costs them someone else's work.

@@ -105,6 +105,11 @@ impl From<longshell_core::Error> for AppError {
             longshell_core::ErrorCode::Conflict => ErrorCode::Conflict,
             longshell_core::ErrorCode::PermissionDenied => ErrorCode::PermissionDenied,
             longshell_core::ErrorCode::Io => ErrorCode::Io,
+            // LongClaw has shown a save it cannot make safely as an I/O failure
+            // since before the package had a code for it, and still does. A
+            // ticket save never gets this far: `storage::refused_save` gives it
+            // LongClaw's own sentence first.
+            longshell_core::ErrorCode::Unsupported => ErrorCode::Io,
         };
         Self {
             code,

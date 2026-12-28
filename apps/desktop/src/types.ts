@@ -47,7 +47,7 @@ export interface AppError {
   /**
    * Small string values for recovery UI: `ticketKey`, `path`, `fileName`,
    * `cause` (a `FailureCause`), `systemError`, `directory`, `temporaryPath`,
-   * `preservedPath`, `expectedHash`, `actualHash`, `conflictingActorType`,
+   * `recoveredPath`, `expectedHash`, `actualHash`, `conflictingActorType`,
    * `conflictingActorName`, `conflictingAt`.
    */
   context?: Record<string, string>;

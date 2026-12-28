@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-28T04:00:32.901Z
+updated_at: 2026-12-28T06:20:40.830Z
 ---
 
 ## The idea
@@ -79,7 +79,7 @@ All carry the `longshell` label.
 - [x] 0.3 Spec review <!-- longclaw:item=ck_3c67c0de -->
 - [x] 0.4 Plan: check the steps below against the spec, split any that is more than one PR, and review the plan <!-- longclaw:item=ck_b542699b -->
 - [x] 1.1a Foundation on macOS, moved without changing behaviour: packages/ with longshell-core (atomic write, conditional replace, count of writes in flight, base error type, app-supplied names) and LongClaw running on it. A CI job tests packages/ on macOS, Windows and Linux, where the replace refuses for now. The release audit's source scans cover packages/, and a guard rejects LongClaw, ticket or project names there. Done when: LongClaw's storage suite passes with its expectations unchanged, and the PR lists where every moved test went <!-- longclaw:item=ck_6c81be9a -->
-- [ ] 1.1b Write safety: the unsupported error, the package's one list of systems that refuse a conditional replace, a replace refused on a volume that cannot exchange files, and recovered files, with the conflict message naming them (the spec's corrections 1 and 2; closes LC-283u). Done when: on macOS every row of the recovery table and the missing case pass, and a real FAT32 image is refused with unsupported and volume; the platform refusal, forced through the hook, passes on all three systems; each refusal leaves the file byte for byte unchanged and no temporary file; the tests read that list, which names Linux and Windows only as not built yet, until 1.1c and 1.1d settle each; and the banner test reads the first save from the path it names <!-- longclaw:item=ck_d7e44ec4 -->
+- [x] 1.1b Write safety: the unsupported error, the package's one list of systems that refuse a conditional replace, a replace refused on a volume that cannot exchange files, and recovered files, with the conflict message naming them (the spec's corrections 1 and 2; closes LC-283u). Done when: on macOS every row of the recovery table and the missing case pass, and a real FAT32 image is refused with unsupported and volume; the platform refusal, forced through the hook, passes on all three systems; each refusal leaves the file byte for byte unchanged and no temporary file; the tests read that list, which names Linux and Windows only as not built yet, until 1.1c and 1.1d settle each; and the banner test reads the first save from the path it names <!-- longclaw:item=ck_d7e44ec4 -->
 - [ ] 1.1c Conditional replace on Linux, by exchange rename. Done when, on the Linux runner: every row of the recovery table and the missing case pass, a volume that cannot exchange is refused with unsupported and volume (a mounted one, or the hook if the runner can mount none), and Linux is off the package's list. If the exchange cannot keep the guarantee, Linux stays on the list instead: the PR gives the evidence, and the native test shows unsupported and platform. Either way a refusal leaves the file unchanged and no temporary file <!-- longclaw:item=ck_203816eb -->
 - [ ] 1.1d Conditional replace on Windows, by the replace that keeps a backup, and the docs of what durability each system gives. Done when, on the Windows runner: the same as 1.1c, with Windows in place of Linux, and the docs state the durability of all three systems <!-- longclaw:item=ck_55e817ac -->
 - [ ] 1.2a Demo app: a small Tauri app in packages/ on the foundation, driven through WebDriver in CI on macOS, Windows and Linux. Done when: a test on each system launches it and reads its window, and the demo app and LongClaw both fail their build if the foundation resolves twice <!-- longclaw:item=ck_3ba1c480 -->
@@ -1916,6 +1916,22 @@ actor:
 changes:
   - field: checklist.ck_14088e12.added
     to: "3.1 #250 Optional: packages/Cargo.lock is not in Dependabot's list; add a cargo entry for /packages before the packages are published (.github/dependabot.yml:12)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_abfb4261
+kind: update
+occurred_at: 2026-12-28T06:20:40.830Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d7e44ec4.checked
+    from: "false"
+    to: "true"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

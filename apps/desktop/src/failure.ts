@@ -109,9 +109,9 @@ export function failurePath(error: AppError): string | undefined {
  * ticket, and saying "nothing was written" there would be a lie.
  */
 export function failureGuarantee(error: AppError): string | undefined {
-  const preserved = error.context?.preservedPath;
-  if (preserved)
-    return `The bytes this save displaced were kept at ${preserved}.`;
+  const recovered = error.context?.recoveredPath;
+  if (recovered)
+    return `The bytes this save displaced were kept at ${recovered}.`;
   if (!error.recoverable) return undefined;
   return "The file was left as it was.";
 }

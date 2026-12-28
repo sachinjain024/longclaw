@@ -4,11 +4,57 @@
 use std::io;
 use std::path::Path;
 
-/// Whether this build can exchange two paths atomically.
+/// Whether this build has code that exchanges two paths atomically.
 ///
-/// macOS gives us `renamex_np(RENAME_SWAP)`. The other systems have no
-/// implementation yet, and rather than pretend, the caller refuses the write.
-pub(crate) const SWAP_SUPPORTED: bool = cfg!(target_os = "macos");
+/// macOS gives us `renamex_np(RENAME_SWAP)`. Where there is none the caller
+/// refuses the write rather than pretend.
+pub(crate) const SWAP_IMPLEMENTED: bool = cfg!(target_os = "macos");
+
+/// Why a system is on [`REPLACE_REFUSED_ON`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefusalStanding {
+    /// Nobody has written the replace for this system yet. Not a finding about
+    /// the system: it leaves the list when the replace is built and proven.
+    NotBuiltYet,
+}
+
+/// A system on which [`atomic_replace`](crate::atomic_replace) always refuses,
+/// with `unsupported` and `platform`, before it writes anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RefusingSystem {
+    /// The system, as [`std::env::consts::OS`] spells it.
+    pub os: &'static str,
+    pub standing: RefusalStanding,
+}
+
+/// The one list of systems that refuse a conditional replace.
+///
+/// The replace reads it, the tests read it, and the platform labels repeat it
+/// as a limit. A system not on it has a working exchange, and has to pass every
+/// recovery test. So a system goes on it only with evidence that it has no
+/// working exchange, and never to clear a failing test.
+pub const REPLACE_REFUSED_ON: [RefusingSystem; 2] = [
+    RefusingSystem {
+        os: "linux",
+        standing: RefusalStanding::NotBuiltYet,
+    },
+    RefusingSystem {
+        os: "windows",
+        standing: RefusalStanding::NotBuiltYet,
+    },
+];
+
+/// Whether `os`, spelled as [`std::env::consts::OS`] spells it, is on
+/// [`REPLACE_REFUSED_ON`].
+pub fn replace_is_refused_on(os: &str) -> bool {
+    REPLACE_REFUSED_ON.iter().any(|system| system.os == os)
+}
+
+/// Whether a replace is refused with `platform` in this build: the system is on
+/// the list, or it is one nobody has written an exchange for.
+pub(crate) fn replace_is_refused_here() -> bool {
+    !SWAP_IMPLEMENTED || replace_is_refused_on(std::env::consts::OS)
+}
 
 /// Exchanges the contents of two existing paths in one atomic step. After it
 /// returns, each path holds what the other held.
@@ -112,4 +158,20 @@ pub fn is_unsupported(error: &io::Error) -> bool {
 #[cfg(not(target_os = "macos"))]
 pub fn is_unsupported(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::Unsupported
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The list and the code agree: of the three systems, the ones with no
+    /// exchange built are the ones on the list.
+    #[test]
+    fn the_list_of_refusing_systems_matches_what_is_built() {
+        let here = std::env::consts::OS;
+        let built = SWAP_IMPLEMENTED;
+        if ["macos", "linux", "windows"].contains(&here) {
+            assert_eq!(built, !replace_is_refused_on(here), "{here}");
+        }
+    }
 }
