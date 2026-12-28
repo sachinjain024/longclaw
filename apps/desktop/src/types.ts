@@ -47,7 +47,8 @@ export interface AppError {
   /**
    * Small string values for recovery UI: `ticketKey`, `path`, `fileName`,
    * `cause` (a `FailureCause`), `systemError`, `directory`, `temporaryPath`,
-   * `recoveredPath`, `recoveredHash`, `pathHolds`, `expectedHash`,
+   * `recoveredPath`, `recoveredHash`, `alsoRecoveredPath`,
+   * `alsoRecoveredHash`, `pathHolds`, `expectedHash`,
    * `actualHash`, `conflictingActorType`, `conflictingActorName`,
    * `conflictingAt`.
    */

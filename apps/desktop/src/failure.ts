@@ -106,10 +106,16 @@ export function failurePath(error: AppError): string | undefined {
 /**
  * What the app promises about the bytes — and only what it can promise. A save
  * that failed while restoring what it displaced kept those bytes beside the
- * ticket, and saying "nothing was written" there would be a lie.
+ * ticket, in one file or in two, and saying "nothing was written" there would
+ * be a lie.
  */
 export function failureGuarantee(error: AppError): string | undefined {
   const recovered = error.context?.recoveredPath;
+  // A second kept file, which a save made of two steps can leave. Both are
+  // named: one of them may hold another program's change and nothing else does.
+  const also = error.context?.alsoRecoveredPath;
+  if (recovered && also)
+    return `The bytes this save displaced were kept at ${recovered} and ${also}.`;
   if (recovered)
     return `The bytes this save displaced were kept at ${recovered}.`;
   if (!error.recoverable) return undefined;

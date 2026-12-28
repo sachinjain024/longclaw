@@ -263,7 +263,11 @@ pub fn replace_seams_for_worker() -> ReplaceSeams {
 /// on, for a reason other than a save having landed, and the file that had
 /// come off could not be moved back either. The call is then that failure and
 /// not a conflict, with `pathHolds` saying `missing` and `recoveredPath`
-/// saying where the file that was at the path is.
+/// saying where the file that was at the path is. In the first exchange that
+/// is the version the caller read. In one that puts a file back it is the
+/// caller's own bytes or a save, and the save that was going back is kept as
+/// well, at `alsoRecoveredPath`: two files, of which that one may be the only
+/// copy of another program's change.
 ///
 /// # One limit
 ///

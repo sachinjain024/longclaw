@@ -681,7 +681,8 @@ fn refused_save(path: &Path, expected_hash: &str, error: longshell_core::Error) 
     }
     if error.code != longshell_core::ErrorCode::Conflict {
         // A failure part way through keeps what it displaced, and its context
-        // says where (`recoveredPath`), which the failure's own sentence reads.
+        // says where (`recoveredPath`, and `alsoRecoveredPath` when it kept
+        // two files), which the failure's own sentence reads.
         return error.into();
     }
     // With no hash the package found nothing to hash at the path. It was gone,
@@ -695,8 +696,11 @@ fn refused_save(path: &Path, expected_hash: &str, error: longshell_core::Error) 
             .is_none_or(|holds| holds == "missing");
     let recovered = error.context.get("recoveredPath").cloned();
     let recovered_hash = error.context.get("recoveredHash").cloned();
-    // A second kept file, which only a replace made of two steps can leave: on
-    // Windows, when a third save landed while the path held no file.
+    // A second kept file, which only a replace made of two steps can leave, as
+    // one on Windows is: a save landed while the path held no file, and another
+    // save was on its way back to the path at the time. (A replace that left
+    // the path empty and could not undo it can keep two as well. That one is a
+    // failure and not a conflict, and was returned above.)
     let also_recovered = error.context.get("alsoRecoveredPath").cloned();
     let also_recovered_hash = error.context.get("alsoRecoveredHash").cloned();
     let refused = if gone {

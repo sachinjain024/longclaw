@@ -988,8 +988,80 @@ mod recovery {
             let name = recovered.file_name().unwrap().to_str().unwrap().to_owned();
             assert!(name.starts_with(".list.txt.notes-"), "{name}");
             assert!(name.ends_with(".tmp"), "{name}");
-            assert_eq!(fs::read(recovered).unwrap(), b"read");
+            assert_eq!(fs::read(&recovered).unwrap(), b"read");
+            // The folder holds that file and one more: the new bytes, which
+            // the failure that stopped the renames also stopped the removal
+            // of. The error does not name it, since it is nobody's lost work.
+            assert_eq!(
+                beside_the_empty_path(&path, &[&recovered]),
+                [b"mine".to_vec()]
+            );
             assert_eq!(writes_in_flight(), 0);
+        }
+
+        /// The same, one exchange later: one other save came off the path, and
+        /// was on its way back when the folder turned read-only. Two files are
+        /// off the path and the path is empty. The error names both, because
+        /// the one that was going back is the only copy of the other program's
+        /// save.
+        #[test]
+        fn a_path_left_empty_while_a_save_was_going_back_keeps_two_files_and_names_both() {
+            let _turn = serially();
+            if !exchange_works_here() || !permissions_bind_here() {
+                return;
+            }
+            let (_temp, path) = folder_with_a_list();
+            let mut seams = saves(b"first save", None, None);
+            seams.inside_exchange = Some(Arc::new(|which, target| {
+                if which == WhichExchange::PutBack(PutBack::First) {
+                    set_mode(target.parent().unwrap(), 0o555);
+                }
+            }));
+
+            let error = replace_then_unlock(&path, seams);
+
+            assert_eq!(error.code, ErrorCode::PermissionDenied, "{error:?}");
+            assert_eq!(error.context["pathHolds"], "missing");
+            assert!(!path.exists());
+            // What came off the path last is the caller's own bytes, kept
+            // because nothing was read at the path.
+            assert_eq!(error.context["recoveredHash"], content_hash(b"mine"));
+            let recovered = PathBuf::from(&error.context["recoveredPath"]);
+            assert_eq!(fs::read(&recovered).unwrap(), b"mine");
+            assert_eq!(
+                error.context["alsoRecoveredHash"],
+                content_hash(b"first save")
+            );
+            let also = PathBuf::from(&error.context["alsoRecoveredPath"]);
+            assert_eq!(fs::read(&also).unwrap(), b"first save");
+            // Those two are all the folder holds.
+            assert_eq!(
+                beside_the_empty_path(&path, &[&recovered, &also]),
+                Vec::<Vec<u8>>::new()
+            );
+            assert_eq!(writes_in_flight(), 0);
+        }
+
+        /// What the folder of an empty path holds besides the files the error
+        /// named, as their bytes. Every file there has to be one of this
+        /// replace's temporary files, and every named file has to be there.
+        fn beside_the_empty_path(path: &Path, named: &[&Path]) -> Vec<Vec<u8>> {
+            let folder = path.parent().unwrap();
+            let names = names_in(folder);
+            for name in &names {
+                assert!(name.starts_with(".list.txt.notes-"), "{name}");
+                assert!(name.ends_with(".tmp"), "{name}");
+            }
+            for file in named {
+                let name = file.file_name().unwrap().to_str().unwrap().to_owned();
+                assert!(names.contains(&name), "{name} is not in {names:?}");
+            }
+            names
+                .iter()
+                .map(|name| folder.join(name))
+                .filter(|file| !named.contains(&file.as_path()))
+                .map(|file| fs::read(file).unwrap())
+                .collect()
         }
 
         #[test]
@@ -1652,12 +1724,25 @@ mod on_windows {
             let name = recovered.file_name().unwrap().to_str().unwrap().to_owned();
             assert!(name.starts_with(".list.txt.notes-"), "{name}");
             assert!(name.ends_with(".tmp"), "{name}");
-            assert_eq!(fs::read(recovered).unwrap(), b"read");
+            assert_eq!(fs::read(&recovered).unwrap(), b"read");
             report(&format!(
                 "an exchange that could not finish or be undone said: {}",
                 error.context["systemError"]
             ));
             held.lock().unwrap().clear();
+            // The folder holds that file and one more: the new bytes, which
+            // the handle that stopped the renames also stopped the removal of.
+            // The error does not name it, since it is nobody's lost work.
+            let folder = path.parent().unwrap();
+            let names = names_in(folder);
+            assert_eq!(names.len(), 2, "{names:?}");
+            for name in &names {
+                assert!(name.starts_with(".list.txt.notes-"), "{name}");
+                assert!(name.ends_with(".tmp"), "{name}");
+                let file = folder.join(name);
+                let holds: &[u8] = if file == recovered { b"read" } else { b"mine" };
+                assert_eq!(fs::read(&file).unwrap(), holds, "{name}");
+            }
             assert_eq!(writes_in_flight(), 0);
         }
 
