@@ -243,7 +243,9 @@ pub fn replace_seams_for_worker() -> ReplaceSeams {
 ///   and stays at the path, the new bytes are not written, and the call
 ///   returns the conflict, with `pathHolds`. The file that had come off the
 ///   path is deleted if it was the version the caller read or the caller's
-///   own bytes, and kept as the recovered file if it was somebody's save. If a
+///   own bytes, and a file was read at the path afterwards. Otherwise it is
+///   kept as the recovered file: it was somebody's save, or nothing could be
+///   read at the path, and it may then be the only copy of anything. If a
 ///   save was on its way back to the path at the time, that one is kept as
 ///   well. So two files are kept when three programs' saves land inside one
 ///   replace, the last of them in that moment. The error then carries
