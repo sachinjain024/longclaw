@@ -158,17 +158,21 @@ fn assert_unsupported_and_untouched(
     assert_eq!(writes_in_flight(), 0);
 }
 
-/// Windows is on the list only because nobody has built its replace yet. macOS
-/// and Linux have a working exchange, so neither may be on it: a failing
-/// recovery test there cannot be cleared by refusing.
+/// Windows is on the list with a finding: the system's own replace deletes a
+/// save that lands inside it, which `on_windows` shows. macOS and Linux have a
+/// working exchange, so neither may be on it: a failing recovery test there
+/// cannot be cleared by refusing.
 #[test]
-fn the_list_of_refusing_systems_names_windows_only_as_not_built_yet() {
+fn the_list_of_refusing_systems_names_windows_only_and_says_what_was_found() {
     let listed: Vec<(&str, RefusalStanding)> = REPLACE_REFUSED_ON
         .iter()
         .map(|system| (system.os, system.standing))
         .collect();
 
-    assert_eq!(listed, [("windows", RefusalStanding::NotBuiltYet)]);
+    assert_eq!(
+        listed,
+        [("windows", RefusalStanding::SystemReplaceLosesASave)]
+    );
     assert!(!replace_is_refused_on("macos"));
     assert!(!replace_is_refused_on("linux"));
 }
@@ -1135,5 +1139,303 @@ mod on_linux {
                 refused.join(", ")
             ));
         }
+    }
+}
+
+/// What only Windows can show: why it is on the list of systems that refuse.
+///
+/// Windows has no call that exchanges two paths. What it has is a call that
+/// replaces a file and keeps the one displaced as a backup, which would serve
+/// a conditional replace as well, since all that needs is the displaced file in
+/// its hands. These tests are the evidence that it does not serve.
+#[cfg(target_os = "windows")]
+mod on_windows {
+    use super::*;
+    use std::ffi::c_void;
+    use std::io::{self, Write};
+    use std::os::windows::ffi::OsStrExt;
+    use std::sync::atomic::AtomicUsize;
+
+    // The two calls under test. The package itself calls neither: they are
+    // declared here because this is the only place that tries them.
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn ReplaceFileW(
+            replaced: *const u16,
+            replacement: *const u16,
+            backup: *const u16,
+            flags: u32,
+            exclude: *mut c_void,
+            reserved: *mut c_void,
+        ) -> i32;
+        fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
+    }
+
+    /// A path as the system takes it: UTF-16, ended by a NUL.
+    fn wide(path: &Path) -> Vec<u16> {
+        path.as_os_str().encode_wide().chain([0]).collect()
+    }
+
+    /// The system's replace that keeps a backup: `replaced` comes to hold what
+    /// `replacement` held, and `backup` what `replaced` held.
+    fn replace_keeping_backup(
+        replaced: &Path,
+        replacement: &Path,
+        backup: &Path,
+    ) -> io::Result<()> {
+        let (replaced, replacement, backup) = (wide(replaced), wide(replacement), wide(backup));
+        // SAFETY: the three pointers are valid, NUL-terminated, and live for
+        // the call, and the two reserved arguments are null as they must be.
+        let outcome = unsafe {
+            ReplaceFileW(
+                replaced.as_ptr(),
+                replacement.as_ptr(),
+                backup.as_ptr(),
+                0,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        if outcome != 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    /// A rename that fails where the new name is taken, which is what the
+    /// system does when asked with no flags.
+    fn move_without_replacing(from: &Path, to: &Path) -> io::Result<()> {
+        let (from, to) = (wide(from), wide(to));
+        // SAFETY: both pointers are valid, NUL-terminated, and live for the
+        // call.
+        let outcome = unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 0) };
+        if outcome != 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    /// The same two steps the system's replace takes, each made so that it
+    /// cannot replace a file.
+    fn two_renames_that_do_not_replace(
+        replaced: &Path,
+        replacement: &Path,
+        backup: &Path,
+    ) -> io::Result<()> {
+        move_without_replacing(replaced, backup)?;
+        move_without_replacing(replacement, replaced)
+    }
+
+    /// Says what a test found, where a person reading the run can see it.
+    /// Written to the stream itself, because the harness holds back what a
+    /// passing test prints.
+    fn report(line: &str) {
+        let _ = writeln!(io::stderr().lock(), "windows replace: {line}");
+    }
+
+    /// The call does what it says when nothing else touches the path, which is
+    /// what makes the race below a finding about the call and not about how it
+    /// was called.
+    #[test]
+    fn the_systems_replace_keeps_the_displaced_file_when_nothing_else_writes() {
+        let temp = tempfile::tempdir().unwrap();
+        let old = temp.path().join("list.txt");
+        let new = temp.path().join("new.txt");
+        let backup = temp.path().join("backup.txt");
+        fs::write(&old, b"old").unwrap();
+        fs::write(&new, b"new").unwrap();
+
+        replace_keeping_backup(&old, &new, &backup).unwrap();
+
+        assert_eq!(fs::read(&old).unwrap(), b"new");
+        assert_eq!(fs::read(&backup).unwrap(), b"old");
+        assert_eq!(names_in(temp.path()), ["backup.txt", "list.txt"]);
+    }
+
+    /// What became of the saves that landed between a replace's two steps.
+    #[derive(Debug, Default, PartialEq, Eq)]
+    struct Tally {
+        /// Rounds in which another program's file landed while the path held
+        /// none.
+        landed: usize,
+        /// Of those, the ones still at the path when the replace returned.
+        kept: usize,
+        /// Of those, the ones gone from the path after a replace that reported
+        /// success.
+        replaced_and_called_success: usize,
+        /// Of those, the ones gone from the path after a replace that reported
+        /// a failure.
+        replaced_and_called_failure: usize,
+        /// Rounds in which nothing landed and the replace failed all the same,
+        /// as it can when another program on the machine has a file open.
+        failed_with_nothing_landed: usize,
+    }
+
+    /// Races `replace` against another thread, `rounds` times.
+    ///
+    /// Each round the path holds a file, and the replace is asked to put a new
+    /// one there keeping the old as a backup. Meanwhile the other thread tries
+    /// over and over to put its own file at the path, by a link, which fails
+    /// wherever the name is taken. So it succeeds only in a moment when the
+    /// path holds no file, and the only such moment is between the replace's
+    /// two steps: the path holds a file before the call and after it.
+    ///
+    /// Every interleaving the recovery table needs is driven by a hook. This
+    /// one cannot be, because no hook reaches inside the system's call.
+    fn race(rounds: usize, replace: fn(&Path, &Path, &Path) -> io::Result<()>) -> Tally {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("list.txt");
+        let new = temp.path().join("new.txt");
+        let backup = temp.path().join("backup.txt");
+        let theirs_at = temp.path().join("theirs.txt");
+        let mut tally = Tally::default();
+
+        for round in 0..rounds {
+            fs::write(&path, b"read").unwrap();
+            fs::write(&new, b"mine").unwrap();
+            let theirs = format!("their save in round {round}").into_bytes();
+            fs::write(&theirs_at, &theirs).unwrap();
+            let stop = AtomicBool::new(false);
+            let tries = AtomicUsize::new(0);
+
+            let (outcome, landed) = std::thread::scope(|scope| {
+                let racer = scope.spawn(|| loop {
+                    if fs::hard_link(&theirs_at, &path).is_ok() {
+                        return true;
+                    }
+                    tries.fetch_add(1, Ordering::SeqCst);
+                    if stop.load(Ordering::SeqCst) {
+                        return false;
+                    }
+                });
+                // The path is taken, so the first try fails, and the replace
+                // starts with the other thread already trying.
+                while tries.load(Ordering::SeqCst) == 0 {
+                    std::hint::spin_loop();
+                }
+                let outcome = replace(&path, &new, &backup);
+                stop.store(true, Ordering::SeqCst);
+                (outcome, racer.join().unwrap())
+            });
+
+            if landed {
+                tally.landed += 1;
+                let still_there = fs::read(&path).is_ok_and(|bytes| bytes == theirs);
+                match (still_there, &outcome) {
+                    (true, _) => tally.kept += 1,
+                    (false, Ok(())) => tally.replaced_and_called_success += 1,
+                    (false, Err(_)) => tally.replaced_and_called_failure += 1,
+                }
+            } else if outcome.is_ok() {
+                // Nothing landed, so this was a replace with nobody else
+                // writing.
+                assert_eq!(fs::read(&path).unwrap(), b"mine", "round {round}");
+                assert_eq!(fs::read(&backup).unwrap(), b"read", "round {round}");
+            } else {
+                tally.failed_with_nothing_landed += 1;
+            }
+            for file in [&path, &new, &backup] {
+                let _ = fs::remove_file(file);
+            }
+        }
+        tally
+    }
+
+    /// **The evidence that keeps Windows on the list.** The system's replace
+    /// takes two steps, and a file another program puts at the path between
+    /// them is replaced by the second, with success reported. A conditional
+    /// replace built on it would delete that program's save and tell the
+    /// caller the write went through.
+    ///
+    /// The list's standing says a test holds the evidence, so this fails when
+    /// it does not:
+    ///
+    /// - when no save landed, in either half, because a run that never won the
+    ///   race has shown nothing. One landing in 2000 rounds is all it asks,
+    ///   where the runner lands three in every four;
+    /// - when saves landed and the system's replace did not replace one of
+    ///   them with success reported. The system would then be keeping the
+    ///   guarantee, the standing would be out of date, and Windows could come
+    ///   off the list once that is understood.
+    ///
+    /// A round that failed with nothing landed counts for neither, since
+    /// another program on the machine can hold a file open for a moment.
+    ///
+    /// The second half races the same two steps made by renames that do not
+    /// replace, which is what a replace for Windows would have to be built
+    /// from in its place. Those may never replace a save, and that is asserted.
+    #[test]
+    fn the_systems_replace_deletes_a_save_that_lands_between_its_two_steps() {
+        const ROUNDS: usize = 2000;
+        let _turn = serially();
+
+        let found = race(ROUNDS, replace_keeping_backup);
+        report(&format!(
+            "raced the system's replace {ROUNDS} times. {} saves landed between its two steps. \
+             {} of them were replaced by a call that reported success, {} by a call that \
+             reported a failure, and {} were still at the path. {} rounds failed with nothing \
+             landed",
+            found.landed,
+            found.replaced_and_called_success,
+            found.replaced_and_called_failure,
+            found.kept,
+            found.failed_with_nothing_landed
+        ));
+        assert!(
+            found.landed > 0,
+            "no save landed between the two steps of the system's replace in {ROUNDS} rounds, \
+             so this run holds no evidence either way: {found:?}"
+        );
+        assert!(
+            found.replaced_and_called_success > 0,
+            "saves landed between the two steps of the system's replace and it replaced none \
+             of them with success reported. RefusalStanding::SystemReplaceLosesASave is out of \
+             date: find out what changed before taking Windows off REPLACE_REFUSED_ON. {found:?}"
+        );
+
+        let found = race(ROUNDS, two_renames_that_do_not_replace);
+        report(&format!(
+            "raced two renames that do not replace {ROUNDS} times. {} saves landed between \
+             them, {} were replaced, and {} were still at the path. {} rounds failed with \
+             nothing landed",
+            found.landed,
+            found.replaced_and_called_success + found.replaced_and_called_failure,
+            found.kept,
+            found.failed_with_nothing_landed
+        ));
+        assert!(
+            found.landed > 0,
+            "no save landed between two renames that do not replace in {ROUNDS} rounds, so \
+             this run has not shown that they keep one: {found:?}"
+        );
+        assert_eq!(found.kept, found.landed, "{found:?}");
+    }
+
+    /// What the app gets on this system: the refusal, with the file as it was
+    /// and nothing written beside it. No recovery row can happen here.
+    #[test]
+    fn a_replace_on_windows_is_unsupported_with_platform_and_changes_nothing() {
+        let _turn = serially();
+        assert!(replace_is_refused_on(std::env::consts::OS));
+        let (_temp, path) = folder_with_a_list();
+
+        let error = replace_with(
+            &path,
+            ReplaceSeams {
+                before_swap: Some(Arc::new(|_| panic!("a refused replace opens no window"))),
+                ..ReplaceSeams::default()
+            },
+        )
+        .unwrap_err();
+
+        assert_unsupported_and_untouched(
+            &error,
+            UnsupportedReason::Platform,
+            &path,
+            b"read",
+            &["list.txt".to_owned()],
+        );
     }
 }

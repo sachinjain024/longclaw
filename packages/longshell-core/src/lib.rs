@@ -9,8 +9,45 @@
 //! - [`writes_in_flight`], so an app does not quit in the middle of a write.
 //! - [`Error`], with generic codes an app converts to its own.
 //!
-//! The replace works on macOS and Linux so far. [`REPLACE_REFUSED_ON`] is the
-//! one list of the systems where it refuses, before it writes anything.
+//! The replace works on macOS and Linux. [`REPLACE_REFUSED_ON`] is the one
+//! list of the systems where it refuses, before it writes anything. Windows is
+//! on it: the call Windows has for this was tried, and deletes another
+//! program's save in one case ([`RefusalStanding`]). [`atomic_write`] works on
+//! all three.
+//!
+//! # Durability
+//!
+//! What is on the disk once a write has returned, if the power then fails.
+//! Every system gives the first of these, and they differ in the second.
+//!
+//! **The bytes, on every system.** A write puts the new bytes in a temporary
+//! file beside the original and has the system flush that file before any name
+//! changes. So the path never holds part of a file: it holds the old version
+//! whole or the new one whole, whenever the power fails.
+//!
+//! **The name, which is where the systems differ.** The new bytes become the
+//! file by a change in the folder, and that change has to reach the disk too.
+//!
+//! | System | The new bytes | The change of name | After a write returned |
+//! | --- | --- | --- | --- |
+//! | macOS | Flushed with `F_FULLFSYNC`, which also asks the drive to empty its own cache | The folder is flushed the same way | The new version is on the disk |
+//! | Linux | Flushed with `fsync` | The folder is flushed with `fsync` | The new version is on the disk, where the filesystem passes the flush on to the drive, as ext4, XFS and Btrfs do unless mounted not to |
+//! | Windows | Flushed with `FlushFileBuffers`, which also asks the drive to empty its own cache | Not flushed: Windows has no call that flushes a folder, and refuses to open one as a file | The old version or the new one, whole. On NTFS the change of name is in the volume's log, which the system writes shortly afterwards and replays after a failure, so a write that returned is usually on the disk and is not promised to be |
+//!
+//! Three things follow, and an app that needs more has to know them:
+//!
+//! - **On Windows a write that returned can be undone by a power failure
+//!   shortly after it.** The file is then the version before it, whole.
+//! - **On Windows this is [`atomic_write`]'s durability only.**
+//!   [`atomic_replace`] refuses there before it writes anything, so it has
+//!   none to state.
+//! - **A volume with no log gives less, on every system.** FAT and exFAT keep
+//!   no record of a change of name under way, so after a power failure the
+//!   folder is whatever the system's repair makes of it. The flush of the
+//!   bytes is the same there.
+//!
+//! No system here protects against a drive that reports a flush it did not
+//! do.
 //!
 //! # Operations that are not supported
 //!

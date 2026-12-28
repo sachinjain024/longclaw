@@ -66,6 +66,9 @@ impl Drop for WriteInFlight {
 /// `action` is what the person was doing, such as `Saving notes`, and every
 /// failure inside carries it. This function cannot name the operation itself,
 /// because it does not know what the file is for.
+///
+/// What is on the disk once it returns differs by system, and the crate's
+/// notes on durability say how.
 pub fn atomic_write(app: &AppNames, action: &str, path: &Path, bytes: &[u8]) -> Result<()> {
     let _in_flight = WriteInFlight::begin();
     let (parent, name) = sibling_parts(path)?;
@@ -213,7 +216,9 @@ pub fn replace_seams_for_worker() -> ReplaceSeams {
 ///
 /// - with the reason `platform`, on a system in
 ///   [`REPLACE_REFUSED_ON`](crate::REPLACE_REFUSED_ON), before anything is
-///   written. Also on a system off that list whose kernel or sandbox turns out
+///   written. The list names them, and each one's
+///   [`RefusalStanding`](crate::RefusalStanding) says what was found there.
+///   Also on a system off that list whose kernel or sandbox turns out
 ///   to have no exchange call, as a Linux older than 3.15 does: that is only
 ///   known from the exchange's own answer, so the new bytes were written
 ///   beside the file first and are removed;
@@ -507,7 +512,8 @@ fn sync_directory(app: &AppNames, action: &str, parent: &Path, subject: &Path) -
 }
 
 /// Windows has no call that makes a directory entry durable, and refuses to open
-/// a directory as a file at all. The bytes themselves were synced already.
+/// a directory as a file at all. The bytes themselves were synced already. The
+/// crate's notes on durability say what that leaves an app with.
 #[cfg(not(unix))]
 fn sync_directory(_app: &AppNames, _action: &str, _parent: &Path, _subject: &Path) -> Result<()> {
     Ok(())

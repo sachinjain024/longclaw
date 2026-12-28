@@ -7,8 +7,10 @@ use std::path::Path;
 /// Whether this build has code that exchanges two paths atomically.
 ///
 /// macOS gives us `renamex_np(RENAME_SWAP)`, and Linux gives us
-/// `renameat2(RENAME_EXCHANGE)`. Where there is none the caller refuses the
-/// write rather than pretend. This is what the compiler can know.
+/// `renameat2(RENAME_EXCHANGE)`. Windows has no such call, and what it has in
+/// its place does not do ([`RefusalStanding::SystemReplaceLosesASave`]). Where
+/// there is none the caller refuses the write rather than pretend. This is
+/// what the compiler can know.
 /// [`REPLACE_REFUSED_ON`] is what a person reads, and a test keeps the two in
 /// step for the systems the packages are built for.
 pub(crate) const SWAP_IMPLEMENTED: bool = cfg!(any(target_os = "macos", target_os = "linux"));
@@ -16,9 +18,24 @@ pub(crate) const SWAP_IMPLEMENTED: bool = cfg!(any(target_os = "macos", target_o
 /// Why a system is on [`REPLACE_REFUSED_ON`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefusalStanding {
-    /// Nobody has written the replace for this system yet. Not a finding about
-    /// the system: it leaves the list when the replace is built and proven.
-    NotBuiltYet,
+    /// The system has no call that exchanges two paths, and the call it has
+    /// for replacing a file while keeping the one displaced was tried and does
+    /// not keep the guarantee.
+    ///
+    /// On Windows that call is `ReplaceFileW`, which keeps the displaced file
+    /// as a backup. It takes two steps: the file at the path is renamed to the
+    /// backup name, then the new file is renamed to the path. For the moment
+    /// between them the path holds no file, and a file another program puts
+    /// there in that moment is replaced by the second step, which reports
+    /// success. That is another program's save deleted with nothing to check
+    /// and nothing left to report, which is the one thing a conditional replace
+    /// exists to prevent.
+    ///
+    /// This is a finding, and a test holds the evidence: on Windows it races
+    /// the system's call and says how many saves landed between its two steps
+    /// and how many of those the call replaced. The system leaves the list
+    /// when a replace is built that keeps such a save, and proven.
+    SystemReplaceLosesASave,
 }
 
 /// A system on which [`atomic_replace`](crate::atomic_replace) always refuses,
@@ -42,7 +59,7 @@ pub struct RefusingSystem {
 /// there with `platform` too, though the list does not name it.
 pub const REPLACE_REFUSED_ON: &[RefusingSystem] = &[RefusingSystem {
     os: "windows",
-    standing: RefusalStanding::NotBuiltYet,
+    standing: RefusalStanding::SystemReplaceLosesASave,
 }];
 
 /// Whether `os`, spelled as [`std::env::consts::OS`] spells it, is on
