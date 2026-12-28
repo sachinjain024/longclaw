@@ -199,11 +199,9 @@ pub fn volume_declares_swap(_path: &Path) -> Option<bool> {
 #[cfg(target_os = "macos")]
 pub fn is_unsupported(error: &io::Error) -> bool {
     // `EINVAL` is what a filesystem without `RENAME_SWAP` returns for the flag.
-    // `ENOSYS` is the system saying it has no such call. macOS has had it since
-    // 10.12, so that is not expected, and it is read as it is on Linux.
     matches!(
         error.raw_os_error(),
-        Some(libc::ENOTSUP) | Some(libc::EINVAL) | Some(libc::ENOSYS)
+        Some(libc::ENOTSUP) | Some(libc::EINVAL)
     )
 }
 
@@ -227,8 +225,13 @@ pub fn is_unsupported(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::Unsupported
 }
 
-/// Whether an error [`is_unsupported`] recognizes came from the system and not
-/// from the volume: no volume on this system could have answered otherwise.
+/// Whether an error from an exchange came from the system and not from the
+/// volume: no volume on this system could have answered otherwise.
+///
+/// The replace asks this before it asks [`is_unsupported`]. On Linux the
+/// answer is one that function recognizes too. On macOS it is not: the call
+/// has been there since 10.12, nothing is expected to give this answer, and
+/// [`is_unsupported`] is left as other callers know it.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) fn is_the_systems_refusal(error: &io::Error) -> bool {
     error.raw_os_error() == Some(libc::ENOSYS)
@@ -296,7 +299,9 @@ mod tests {
     fn a_missing_system_call_is_the_systems_refusal_and_not_the_volumes() {
         let error = refused_by_the_system();
         assert_eq!(error.raw_os_error(), Some(libc::ENOSYS));
-        assert!(is_unsupported(&error));
         assert!(is_the_systems_refusal(&error));
+        // Only Linux can lack the call, and only there is it also an answer
+        // of "cannot work here" to anyone else who asks.
+        assert_eq!(is_unsupported(&error), cfg!(target_os = "linux"));
     }
 }

@@ -98,6 +98,24 @@ pub enum PutBack {
 /// exchange it is and the path being replaced.
 pub type BeforePutBack = Arc<dyn Fn(PutBack, &Path) + Send + Sync>;
 
+/// The refusal a test forces on a replace: one of these, or none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ForcedRefusal {
+    /// The refusal of a system with no exchange built: `unsupported`, with the
+    /// reason `platform`, before anything is written.
+    PlatformBeforeWriting,
+    /// The first exchange answers as a volume with no exchange does:
+    /// `unsupported`, with the reason `volume`. The new bytes are already
+    /// beside the file by then, as they are on a volume that will not say
+    /// beforehand, so this also shows that they are removed.
+    VolumeAtTheExchange,
+    /// The first exchange answers as a system does whose build has an exchange
+    /// and whose kernel or sandbox has no such call: `unsupported`, with the
+    /// reason `platform`. The new bytes are already beside the file by then,
+    /// so this shows that they are removed.
+    PlatformAtTheExchange,
+}
+
 /// Hooks that let a test drive the replace window. Production never installs any.
 ///
 /// They are public because the behaviour under test is an interleaving, and a
@@ -115,20 +133,9 @@ pub struct ReplaceSeams {
     /// Runs immediately before each exchange that puts a displaced file back, so
     /// a save it performs provably lands while that file is off the path.
     pub before_put_back: Option<BeforePutBack>,
-    /// Forces the refusal of a system with no exchange: `unsupported`, with the
-    /// reason `platform`.
-    pub force_swap_unsupported: bool,
-    /// Makes the first exchange answer as a volume with no exchange does:
-    /// `unsupported`, with the reason `volume`. The new bytes are already
-    /// beside the file by then, as they are on a volume that will not say
-    /// beforehand, so this also shows that they are removed. A system that
-    /// refuses with `platform` still does that first.
-    pub force_volume_unsupported: bool,
-    /// Makes the first exchange answer as a system does whose build has an
-    /// exchange and whose kernel or sandbox has no such call: `unsupported`,
-    /// with the reason `platform`. The new bytes are already beside the file
-    /// by then, so this shows that they are removed.
-    pub force_exchange_missing: bool,
+    /// The refusal to force, if any. A system that refuses with `platform`
+    /// before it writes still does that first, whichever is chosen.
+    pub forced_refusal: Option<ForcedRefusal>,
 }
 
 thread_local! {
@@ -246,7 +253,9 @@ pub fn atomic_replace_with_seams(
     seams: ReplaceSeams,
 ) -> Result<()> {
     let _in_flight = WriteInFlight::begin();
-    if replace_is_refused_here() || seams.force_swap_unsupported {
+    if replace_is_refused_here()
+        || seams.forced_refusal == Some(ForcedRefusal::PlatformBeforeWriting)
+    {
         return Err(Error::replace_unsupported(
             app,
             path,
@@ -272,12 +281,10 @@ pub fn atomic_replace_with_seams(
         before_swap(path);
     }
 
-    let first_exchange = if seams.force_exchange_missing {
-        Err(refused_by_the_system())
-    } else if seams.force_volume_unsupported {
-        Err(refused_by_the_volume())
-    } else {
-        swap_paths(&temporary, path)
+    let first_exchange = match seams.forced_refusal {
+        Some(ForcedRefusal::PlatformAtTheExchange) => Err(refused_by_the_system()),
+        Some(ForcedRefusal::VolumeAtTheExchange) => Err(refused_by_the_volume()),
+        Some(ForcedRefusal::PlatformBeforeWriting) | None => swap_paths(&temporary, path),
     };
     if let Err(error) = first_exchange {
         let _ = fs::remove_file(&temporary);

@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use longshell_core::{
     atomic_replace, atomic_replace_with_seams, atomic_write, content_hash, replace_is_refused_on,
-    writes_in_flight, AppNames, Error, ErrorCode, PutBack, RefusalStanding, ReplaceSeams,
-    UnsupportedReason, CONDITIONAL_REPLACE, REPLACE_REFUSED_ON,
+    writes_in_flight, AppNames, Error, ErrorCode, ForcedRefusal, PutBack, RefusalStanding,
+    ReplaceSeams, UnsupportedReason, CONDITIONAL_REPLACE, REPLACE_REFUSED_ON,
 };
 
 const APP: AppNames = AppNames {
@@ -169,7 +169,7 @@ fn a_forced_platform_refusal_is_unsupported_and_changes_nothing() {
         &path,
         ReplaceSeams {
             before_swap: Some(Arc::new(|_| panic!("a refused replace opens no window"))),
-            force_swap_unsupported: true,
+            forced_refusal: Some(ForcedRefusal::PlatformBeforeWriting),
             ..ReplaceSeams::default()
         },
     )
@@ -199,7 +199,7 @@ fn a_forced_volume_refusal_is_unsupported_and_changes_nothing() {
             before_put_back: Some(Arc::new(|_, _| {
                 panic!("a refused replace puts nothing back")
             })),
-            force_volume_unsupported: true,
+            forced_refusal: Some(ForcedRefusal::VolumeAtTheExchange),
             ..ReplaceSeams::default()
         },
     )
@@ -238,8 +238,7 @@ fn a_forced_missing_exchange_call_is_unsupported_and_changes_nothing() {
             before_put_back: Some(Arc::new(|_, _| {
                 panic!("a refused replace puts nothing back")
             })),
-            force_exchange_missing: true,
-            ..ReplaceSeams::default()
+            forced_refusal: Some(ForcedRefusal::PlatformAtTheExchange),
         },
     )
     .unwrap_err();

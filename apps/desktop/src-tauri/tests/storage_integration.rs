@@ -871,7 +871,7 @@ fn a_volume_without_an_atomic_swap_refuses_the_write_rather_than_risking_it() {
     let before = fs::read(&path).expect("ticket.md");
 
     storage::install_replace_seams(storage::ReplaceSeams {
-        force_swap_unsupported: true,
+        forced_refusal: Some(storage::ForcedRefusal::PlatformBeforeWriting),
         ..storage::ReplaceSeams::default()
     });
     let outcome = engine.edit_ticket(
