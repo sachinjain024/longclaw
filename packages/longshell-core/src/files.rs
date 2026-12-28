@@ -12,7 +12,10 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::error::{Error, ErrorCode, Found, PathHolds, Result, UnsupportedReason};
-use crate::exchange::{is_unsupported, replace_is_refused_here, swap_paths, volume_declares_swap};
+use crate::exchange::{
+    is_the_systems_refusal, is_unsupported, refused_by_the_system, refused_by_the_volume,
+    replace_is_refused_here, swap_paths, volume_declares_swap,
+};
 use crate::AppNames;
 
 /// The hash [`atomic_replace`] compares versions by: SHA-256, in lowercase hex.
@@ -95,6 +98,24 @@ pub enum PutBack {
 /// exchange it is and the path being replaced.
 pub type BeforePutBack = Arc<dyn Fn(PutBack, &Path) + Send + Sync>;
 
+/// The refusal a test forces on a replace: one of these, or none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ForcedRefusal {
+    /// The refusal of a system with no exchange built: `unsupported`, with the
+    /// reason `platform`, before anything is written.
+    PlatformBeforeWriting,
+    /// The first exchange answers as a volume with no exchange does:
+    /// `unsupported`, with the reason `volume`. The new bytes are already
+    /// beside the file by then, as they are on a volume that will not say
+    /// beforehand, so this also shows that they are removed.
+    VolumeAtTheExchange,
+    /// The first exchange answers as a system does whose build has an exchange
+    /// and whose kernel or sandbox has no such call: `unsupported`, with the
+    /// reason `platform`. The new bytes are already beside the file by then,
+    /// so this shows that they are removed.
+    PlatformAtTheExchange,
+}
+
 /// Hooks that let a test drive the replace window. Production never installs any.
 ///
 /// They are public because the behaviour under test is an interleaving, and a
@@ -112,9 +133,9 @@ pub struct ReplaceSeams {
     /// Runs immediately before each exchange that puts a displaced file back, so
     /// a save it performs provably lands while that file is off the path.
     pub before_put_back: Option<BeforePutBack>,
-    /// Forces the refusal of a system with no exchange: `unsupported`, with the
-    /// reason `platform`.
-    pub force_swap_unsupported: bool,
+    /// The refusal to force, if any. A system that refuses with `platform`
+    /// before it writes still does that first, whichever is chosen.
+    pub forced_refusal: Option<ForcedRefusal>,
 }
 
 thread_local! {
@@ -187,16 +208,24 @@ pub fn replace_seams_for_worker() -> ReplaceSeams {
 ///
 /// # Where it is refused
 ///
-/// With [`ErrorCode::Unsupported`], before anything is written, so the file is
-/// byte for byte what it was and no temporary file is left:
+/// With [`ErrorCode::Unsupported`], and in every case the file is byte for byte
+/// what it was and no temporary file is left:
 ///
 /// - with the reason `platform`, on a system in
-///   [`REPLACE_REFUSED_ON`](crate::REPLACE_REFUSED_ON);
+///   [`REPLACE_REFUSED_ON`](crate::REPLACE_REFUSED_ON), before anything is
+///   written. Also on a system off that list whose kernel or sandbox turns out
+///   to have no exchange call, as a Linux older than 3.15 does: that is only
+///   known from the exchange's own answer, so the new bytes were written
+///   beside the file first and are removed;
 /// - with the reason `volume`, on a volume that says it cannot exchange two
-///   files. The volume is asked first because the exchange itself can lie:
-///   macOS's FAT32 driver reports success and renames instead, which would lose
-///   the other program's change. A volume that will not say is tried, and its
-///   answer of "not supported" is the same refusal.
+///   files, before anything is written. The volume is asked first because the
+///   exchange itself can lie: macOS's FAT32 driver reports success and renames
+///   instead, which would lose the other program's change. A volume that will
+///   not say is tried, and its answer of "not supported" is the same refusal:
+///   the new bytes were written beside the file by then, and are removed. No
+///   Linux volume says, and
+///   [`volume_declares_swap`](crate::volume_declares_swap) gives the reason
+///   their answer is one to go by.
 pub fn atomic_replace(
     app: &AppNames,
     action: &str,
@@ -224,7 +253,9 @@ pub fn atomic_replace_with_seams(
     seams: ReplaceSeams,
 ) -> Result<()> {
     let _in_flight = WriteInFlight::begin();
-    if replace_is_refused_here() || seams.force_swap_unsupported {
+    if replace_is_refused_here()
+        || seams.forced_refusal == Some(ForcedRefusal::PlatformBeforeWriting)
+    {
         return Err(Error::replace_unsupported(
             app,
             path,
@@ -250,12 +281,19 @@ pub fn atomic_replace_with_seams(
         before_swap(path);
     }
 
-    if let Err(error) = swap_paths(&temporary, path) {
+    let first_exchange = match seams.forced_refusal {
+        Some(ForcedRefusal::PlatformAtTheExchange) => Err(refused_by_the_system()),
+        Some(ForcedRefusal::VolumeAtTheExchange) => Err(refused_by_the_volume()),
+        Some(ForcedRefusal::PlatformBeforeWriting) | None => swap_paths(&temporary, path),
+    };
+    if let Err(error) = first_exchange {
         let _ = fs::remove_file(&temporary);
-        // The volume cannot do it, or the destination went away meanwhile.
-        // Everything else is an ordinary failure, and in every case the file is
-        // left holding whatever it held.
-        return Err(if is_unsupported(&error) {
+        // The volume cannot do it, the system cannot, or the destination went
+        // away meanwhile. Everything else is an ordinary failure, and in every
+        // case the file is left holding whatever it held.
+        return Err(if is_the_systems_refusal(&error) {
+            Error::replace_unsupported(app, path, UnsupportedReason::Platform)
+        } else if is_unsupported(&error) {
             Error::replace_unsupported(app, path, UnsupportedReason::Volume)
         } else if error.kind() == io::ErrorKind::NotFound {
             Error::conflict(path, expected_hash, Found::Gone)

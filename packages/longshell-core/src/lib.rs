@@ -9,8 +9,8 @@
 //! - [`writes_in_flight`], so an app does not quit in the middle of a write.
 //! - [`Error`], with generic codes an app converts to its own.
 //!
-//! The replace works on macOS only so far. [`REPLACE_REFUSED_ON`] is the one
-//! list of the systems where it refuses, before it writes anything.
+//! The replace works on macOS and Linux so far. [`REPLACE_REFUSED_ON`] is the
+//! one list of the systems where it refuses, before it writes anything.
 //!
 //! # Operations that are not supported
 //!
@@ -37,7 +37,7 @@ pub use exchange::{
 pub use files::{
     atomic_replace, atomic_replace_with_seams, atomic_write, clear_replace_seams, content_hash,
     install_replace_seams, replace_seams_for_worker, writes_in_flight, BeforePutBack, BeforeSwap,
-    PutBack, ReplaceSeams,
+    ForcedRefusal, PutBack, ReplaceSeams,
 };
 
 /// What the app calls itself, which only the app can say.

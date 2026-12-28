@@ -619,7 +619,7 @@ fn attachment_state(ticket_path: &Path, ticket: &Ticket) -> (Vec<String>, Vec<Or
 // `update::restart_guard` refuses a version change against.
 pub use longshell_core::{
     clear_replace_seams, content_hash, install_replace_seams, replace_seams_for_worker,
-    writes_in_flight, BeforePutBack, BeforeSwap, PutBack, ReplaceSeams,
+    writes_in_flight, BeforePutBack, BeforeSwap, ForcedRefusal, PutBack, ReplaceSeams,
 };
 pub(crate) use longshell_core::{is_unsupported, swap_paths, volume_declares_swap};
 
@@ -1763,7 +1763,7 @@ mod tests {
             b"mine",
             &hash,
             super::ReplaceSeams {
-                force_swap_unsupported: true,
+                forced_refusal: Some(super::ForcedRefusal::PlatformBeforeWriting),
                 ..Default::default()
             },
         )

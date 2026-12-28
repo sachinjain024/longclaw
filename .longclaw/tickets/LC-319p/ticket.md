@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-28T07:10:05.712Z
+updated_at: 2026-12-28T10:28:38.441Z
 ---
 
 ## The idea
@@ -80,7 +80,7 @@ All carry the `longshell` label.
 - [x] 0.4 Plan: check the steps below against the spec, split any that is more than one PR, and review the plan <!-- longclaw:item=ck_b542699b -->
 - [x] 1.1a Foundation on macOS, moved without changing behaviour: packages/ with longshell-core (atomic write, conditional replace, count of writes in flight, base error type, app-supplied names) and LongClaw running on it. A CI job tests packages/ on macOS, Windows and Linux, where the replace refuses for now. The release audit's source scans cover packages/, and a guard rejects LongClaw, ticket or project names there. Done when: LongClaw's storage suite passes with its expectations unchanged, and the PR lists where every moved test went <!-- longclaw:item=ck_6c81be9a -->
 - [x] 1.1b Write safety: the unsupported error, the package's one list of systems that refuse a conditional replace, a replace refused on a volume that cannot exchange files, and recovered files, with the conflict message naming them (the spec's corrections 1 and 2; closes LC-283u). Done when: on macOS every row of the recovery table and the missing case pass, and a real FAT32 image is refused with unsupported and volume; the platform refusal, forced through the hook, passes on all three systems; each refusal leaves the file byte for byte unchanged and no temporary file; the tests read that list, which names Linux and Windows only as not built yet, until 1.1c and 1.1d settle each; and the banner test reads the first save from the path it names <!-- longclaw:item=ck_d7e44ec4 -->
-- [ ] 1.1c Conditional replace on Linux, by exchange rename. Done when, on the Linux runner: every row of the recovery table and the missing case pass, a volume that cannot exchange is refused with unsupported and volume (a mounted one, or the hook if the runner can mount none), and Linux is off the package's list. If the exchange cannot keep the guarantee, Linux stays on the list instead: the PR gives the evidence, and the native test shows unsupported and platform. Either way a refusal leaves the file unchanged and no temporary file <!-- longclaw:item=ck_203816eb -->
+- [x] 1.1c Conditional replace on Linux, by exchange rename. Done when, on the Linux runner: every row of the recovery table and the missing case pass, a volume that cannot exchange is refused with unsupported and volume (a mounted one, or the hook if the runner can mount none), and Linux is off the package's list. If the exchange cannot keep the guarantee, Linux stays on the list instead: the PR gives the evidence, and the native test shows unsupported and platform. Either way a refusal leaves the file unchanged and no temporary file <!-- longclaw:item=ck_203816eb -->
 - [ ] 1.1d Conditional replace on Windows, by the replace that keeps a backup, and the docs of what durability each system gives. Done when, on the Windows runner: the same as 1.1c, with Windows in place of Linux, and the docs state the durability of all three systems <!-- longclaw:item=ck_55e817ac -->
 - [ ] 1.2a Demo app: a small Tauri app in packages/ on the foundation, driven through WebDriver in CI on macOS, Windows and Linux. Done when: a test on each system launches it and reads its window, and the demo app and LongClaw both fail their build if the foundation resolves twice <!-- longclaw:item=ck_3ba1c480 -->
 - [ ] 1.2b Window plugin: restore size, place, display and maximized state; LongClaw runs on it. Done when: on all three systems the demo app's window comes back after a relaunch with its size, place, display and maximized state, a saved frame whose display is gone is moved onto one that is there, and with the system's answer faked as refusing to place a window, the size is restored, there is no error and the result says the position was not; an existing LongClaw window-state file still brings its window back; and the PR lists where every moved test went <!-- longclaw:item=ck_580f39c2 -->
@@ -104,6 +104,8 @@ All carry the `longshell` label.
 - [ ] 4.1 #251 Consider: say which step carries the evidence, for macOS, that a volume which will not say whether it can exchange files (volume_declares_swap gives None, a network volume for example) answers the exchange honestly, or is refused by its type. The spec's decision order asks step 1.1 to show it for each system; 1.1b proves only the FAT32 case, and 1.1c and 1.1d cover Linux and Windows (packages/longshell-core/src/files.rs:231) <!-- longclaw:item=ck_ec40f867 -->
 - [ ] 4.2 #251 Optional: the conflict message can now carry an absolute path, and .conflict-banner p has no overflow-wrap, where .failure-path and .raw-file-path set overflow-wrap: anywhere. A long path may run past the banner's edge. Not verified in WebKit: add it and check once in the app at the panel's narrowest width (apps/desktop/src-tauri/src/core/storage.rs:728, apps/desktop/src/styles.css:3201) <!-- longclaw:item=ck_0eca4fad -->
 - [ ] 4.3 #251 Nit: a doc comment line added in review round 3 is over 100 characters where the rest of the comment wraps at 80; rustfmt does not wrap comments, so the gate does not catch it (packages/longshell-core/src/files.rs:174) <!-- longclaw:item=ck_94c0fbc4 -->
+- [ ] 5.1 #252 Optional: the mounted-volume test passes and only prints a line when no kind mounts or none refuses, so a runner image without mkfs.exfat or passwordless sudo loses the mounted proof with a green job; have CI set a variable that makes it fail when nothing refused (packages/longshell-core/tests/files.rs, the refused.is_empty() branch at the end of on_linux::a_mounted_volume_answers_the_exchange_honestly_and_one_that_cannot_is_refused) <!-- longclaw:item=ck_97d1e4bc -->
+- [ ] 5.2 #252 Consider: a plain cargo test on any Linux machine with passwordless sudo runs mkfs, sudo mount, sudo chown and sudo umount; the variable from 5.1 could make that opt-in outside CI (packages/longshell-core/tests/files.rs, on_linux::Mounted::mount and its Drop) <!-- longclaw:item=ck_16f4f9b7 -->
 
 ## Ticket References
 
@@ -1967,6 +1969,84 @@ changes:
     to: "4.2 #251 Optional: the conflict message can now carry an absolute path, and .conflict-banner p has no overflow-wrap, where .failure-path and .raw-file-path set overflow-wrap: anywhere. A long path may run past the banner's edge. Not verified in WebKit: add it and check once in the app at the panel's narrowest width (apps/desktop/src-tauri/src/core/storage.rs:728, apps/desktop/src/styles.css:3201)"
   - field: checklist.ck_94c0fbc4.added
     to: "4.3 #251 Nit: a doc comment line added in review round 3 is over 100 characters where the rest of the comment wraps at 80; rustfmt does not wrap comments, so the gate does not catch it (packages/longshell-core/src/files.rs:174)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_0fb0c9a5
+kind: update
+occurred_at: 2026-12-28T08:44:11.253Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_203816eb.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b04a62a9
+kind: update
+occurred_at: 2026-12-28T09:39:25.909Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_97d1e4bc.added
+    to: "5.1 #252 Optional: the mounted-volume test passes and only prints a line when no kind mounts or none refuses, so a runner image without mkfs.exfat or passwordless sudo loses the mounted proof with a green job; have CI set a variable that makes it fail when nothing refused (packages/longshell-core/tests/files.rs:1081)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ebeb029e
+kind: update
+occurred_at: 2026-12-28T09:39:25.950Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_16f4f9b7.added
+    to: "5.2 #252 Consider: a plain cargo test on any Linux machine with passwordless sudo runs mkfs, sudo mount, sudo chown and sudo umount; the variable from 5.1 could make that opt-in outside CI (packages/longshell-core/tests/files.rs:991)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1d1e56f7
+kind: update
+occurred_at: 2026-12-28T10:28:38.390Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_97d1e4bc.text
+    from: "5.1 #252 Optional: the mounted-volume test passes and only prints a line when no kind mounts or none refuses, so a runner image without mkfs.exfat or passwordless sudo loses the mounted proof with a green job; have CI set a variable that makes it fail when nothing refused (packages/longshell-core/tests/files.rs:1081)"
+    to: "5.1 #252 Optional: the mounted-volume test passes and only prints a line when no kind mounts or none refuses, so a runner image without mkfs.exfat or passwordless sudo loses the mounted proof with a green job; have CI set a variable that makes it fail when nothing refused (packages/longshell-core/tests/files.rs, the refused.is_empty() branch at the end of on_linux::a_mounted_volume_answers_the_exchange_honestly_and_one_that_cannot_is_refused)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2bdf3f89
+kind: update
+occurred_at: 2026-12-28T10:28:38.441Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_16f4f9b7.text
+    from: "5.2 #252 Consider: a plain cargo test on any Linux machine with passwordless sudo runs mkfs, sudo mount, sudo chown and sudo umount; the variable from 5.1 could make that opt-in outside CI (packages/longshell-core/tests/files.rs:991)"
+    to: "5.2 #252 Consider: a plain cargo test on any Linux machine with passwordless sudo runs mkfs, sudo mount, sudo chown and sudo umount; the variable from 5.1 could make that opt-in outside CI (packages/longshell-core/tests/files.rs, on_linux::Mounted::mount and its Drop)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
