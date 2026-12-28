@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-28T11:48:44.345Z
+updated_at: 2026-12-28T12:29:08.788Z
 ---
 
 ## The idea
@@ -82,7 +82,8 @@ All carry the `longshell` label.
 - [x] 1.1b Write safety: the unsupported error, the package's one list of systems that refuse a conditional replace, a replace refused on a volume that cannot exchange files, and recovered files, with the conflict message naming them (the spec's corrections 1 and 2; closes LC-283u). Done when: on macOS every row of the recovery table and the missing case pass, and a real FAT32 image is refused with unsupported and volume; the platform refusal, forced through the hook, passes on all three systems; each refusal leaves the file byte for byte unchanged and no temporary file; the tests read that list, which names Linux and Windows only as not built yet, until 1.1c and 1.1d settle each; and the banner test reads the first save from the path it names <!-- longclaw:item=ck_d7e44ec4 -->
 - [x] 1.1c Conditional replace on Linux, by exchange rename. Done when, on the Linux runner: every row of the recovery table and the missing case pass, a volume that cannot exchange is refused with unsupported and volume (a mounted one, or the hook if the runner can mount none), and Linux is off the package's list. If the exchange cannot keep the guarantee, Linux stays on the list instead: the PR gives the evidence, and the native test shows unsupported and platform. Either way a refusal leaves the file unchanged and no temporary file <!-- longclaw:item=ck_203816eb -->
 - [x] 1.1d Conditional replace on Windows, by the replace that keeps a backup, and the docs of what durability each system gives. Done when, on the Windows runner: the same as 1.1c, with Windows in place of Linux, and the docs state the durability of all three systems <!-- longclaw:item=ck_55e817ac -->
-- [ ] Decide, for the maintainer, from step 1.1d: whether to build the Windows conditional replace from two renames that do not replace (MoveFileExW with no flags), or leave Windows refusing. The evidence is the race test in PR #253: ReplaceFileW replaced every save that landed between its two steps and reported success, and two renames that do not replace kept every one. Building it has three costs: the path holds no file for a moment inside every exchange, a replace can end with two recovered files where the spec says at most one, and the new file does not take on the old one's access control list, attributes or alternate streams. Commit 02a8949c (reachable after the merge as part of refs/pull/253/head) holds a full replace on ReplaceFileW whose only failure was that race <!-- longclaw:item=ck_2b72a072 -->
+- [x] Decide, for the maintainer, from step 1.1d: whether to build the Windows conditional replace from two renames that do not replace (MoveFileExW with no flags), or leave Windows refusing. The evidence is the race test in PR #253: ReplaceFileW replaced every save that landed between its two steps and reported success, and two renames that do not replace kept every one. Building it has three costs: the path holds no file for a moment inside every exchange, a replace can end with two recovered files where the spec says at most one, and the new file does not take on the old one's access control list, attributes or alternate streams. Commit 02a8949c (reachable after the merge as part of refs/pull/253/head) holds a full replace on ReplaceFileW whose only failure was that race <!-- longclaw:item=ck_2b72a072 -->
+- [ ] 1.1e Conditional replace on Windows, by two renames that do not replace (the maintainer's decision from 1.1d, with its three costs accepted). Done when, on the Windows runner: every row of the recovery table and the missing case pass, a save that lands between the two renames is kept and not replaced, a volume that cannot do it is refused with unsupported and volume (a mounted one, or the hook if the runner can mount none), Windows is off the package's list, a refusal leaves the file unchanged and no temporary file, and the spec and the durability docs state the three accepted costs <!-- longclaw:item=ck_1bf3e032 -->
 - [ ] 1.2a Demo app: a small Tauri app in packages/ on the foundation, driven through WebDriver in CI on macOS, Windows and Linux. Done when: a test on each system launches it and reads its window, and the demo app and LongClaw both fail their build if the foundation resolves twice <!-- longclaw:item=ck_3ba1c480 -->
 - [ ] 1.2b Window plugin: restore size, place, display and maximized state; LongClaw runs on it. Done when: on all three systems the demo app's window comes back after a relaunch with its size, place, display and maximized state, a saved frame whose display is gone is moved onto one that is there, and with the system's answer faked as refusing to place a window, the size is restored, there is no error and the result says the position was not; an existing LongClaw window-state file still brings its window back; and the PR lists where every moved test went <!-- longclaw:item=ck_580f39c2 -->
 - [ ] 1.2c Zoom, in the window plugin: the ladder of levels and the menu items; LongClaw keeps storing the level. Done when: the demo app zooms on all three systems, LongClaw's zoom tests and probe:header pass, and the PR lists where every moved test went <!-- longclaw:item=ck_3a5a1e07 -->
@@ -2097,4 +2098,65 @@ changes:
     to: "9"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_06e7d756
+kind: update
+occurred_at: 2026-12-28T12:29:08.665Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1bf3e032.added
+    to: "1.1e Conditional replace on Windows, by two renames that do not replace (the maintainer's decision from 1.1d, with its three costs accepted). Done when, on the Windows runner: every row of the recovery table and the missing case pass, a save that lands between the two renames is kept and not replaced, a volume that cannot do it is refused with unsupported and volume (a mounted one, or the hook if the runner can mount none), Windows is off the package's list, a refusal leaves the file unchanged and no temporary file, and the spec and the durability docs state the three accepted costs"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c24bef27
+kind: update
+occurred_at: 2026-12-28T12:29:08.759Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1bf3e032.moved
+    from: "34"
+    to: "10"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_84867479
+kind: update
+occurred_at: 2026-12-28T12:29:08.788Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_2b72a072.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5ccccd72
+kind: comment
+occurred_at: 2026-12-28T12:29:08.815Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+The maintainer chose on 2026-12-28 to build the Windows conditional replace from two renames that do not replace, with the three costs listed in the decision item accepted. Step 1.1e builds it.
 <!-- /longclaw:event -->

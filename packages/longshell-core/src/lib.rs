@@ -9,11 +9,11 @@
 //! - [`writes_in_flight`], so an app does not quit in the middle of a write.
 //! - [`Error`], with generic codes an app converts to its own.
 //!
-//! The replace works on macOS and Linux. [`REPLACE_REFUSED_ON`] is the one
-//! list of the systems where it refuses, before it writes anything. Windows is
-//! on it: the call Windows has for this was tried, and deletes another
-//! program's save in one case ([`RefusalStanding`]). [`atomic_write`] works on
-//! all three.
+//! Both work on macOS, Linux and Windows. [`REPLACE_REFUSED_ON`] is the one
+//! list of the systems where the replace refuses, before it writes anything,
+//! and none of the three is on it. Windows has no exchange of two paths, so
+//! the replace costs three things there that it does not elsewhere, and
+//! [`atomic_replace`] says what they are.
 //!
 //! # Durability
 //!
@@ -32,15 +32,19 @@
 //! | --- | --- | --- | --- |
 //! | macOS | Flushed with `F_FULLFSYNC`, which also asks the drive to empty its own cache | The folder is flushed the same way | The new version is on the disk |
 //! | Linux | Flushed with `fsync` | The folder is flushed with `fsync` | The new version is on the disk, where the filesystem passes the flush on to the drive, as ext4, XFS and Btrfs do unless mounted not to |
-//! | Windows | Flushed with `FlushFileBuffers`, which also asks the drive to empty its own cache | Not flushed: Windows has no call that flushes a folder, and refuses to open one as a file | The old version or the new one, whole. On NTFS the change of name is in the volume's log, which the system writes shortly afterwards and replays after a failure, so a write that returned is usually on the disk and is not promised to be |
+//! | Windows | Flushed with `FlushFileBuffers`, which also asks the drive to empty its own cache | Not flushed: the package flushes no folder on Windows, which refuses to open one the way a file is opened | The old version or the new one, whole. On NTFS the change of name is in the volume's log, which the system writes shortly afterwards and replays after a failure, so a write that returned is usually on the disk and is not promised to be |
 //!
 //! Three things follow, and an app that needs more has to know them:
 //!
 //! - **On Windows a write that returned can be undone by a power failure
 //!   shortly after it.** The file is then the version before it, whole.
-//! - **On Windows this is [`atomic_write`]'s durability only.**
-//!   [`atomic_replace`] refuses there before it writes anything, so it has
-//!   none to state.
+//! - **On Windows [`atomic_replace`] changes two names, one after the other.**
+//!   For the moment between them the path holds no file, and a power failure
+//!   or a stopped process in that moment can leave it so. Nothing is lost: the
+//!   version that was there is beside it under the temporary name the replace
+//!   gave it, `.<name>.<file_tag>-<uuid>.tmp`, and so are the new bytes.
+//!   Nothing puts it back, and a person has to. [`atomic_write`] changes one
+//!   name and cannot end this way, and nor can either call on macOS or Linux.
 //! - **A volume with no log gives less, on every system.** FAT and exFAT keep
 //!   no record of a change of name under way, so after a power failure the
 //!   folder is whatever the system's repair makes of it. The flush of the
@@ -68,13 +72,13 @@ pub use error::{
     Error, ErrorCode, IoCause, PathHolds, Result, UnsupportedReason, CONDITIONAL_REPLACE,
 };
 pub use exchange::{
-    is_unsupported, replace_is_refused_on, swap_paths, volume_declares_swap, RefusalStanding,
-    RefusingSystem, REPLACE_REFUSED_ON,
+    is_unsupported, replace_is_refused_on, swap_paths, volume_declares_swap, RefusingSystem,
+    REPLACE_REFUSED_ON,
 };
 pub use files::{
     atomic_replace, atomic_replace_with_seams, atomic_write, clear_replace_seams, content_hash,
     install_replace_seams, replace_seams_for_worker, writes_in_flight, BeforePutBack, BeforeSwap,
-    ForcedRefusal, PutBack, ReplaceSeams,
+    ForcedRefusal, InsideExchange, PutBack, ReplaceSeams, WhichExchange,
 };
 
 /// What the app calls itself, which only the app can say.

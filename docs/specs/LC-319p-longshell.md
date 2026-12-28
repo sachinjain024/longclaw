@@ -128,7 +128,7 @@ These four corrections are the only deliberate changes. Each brings LongClaw in 
 
 - The write guarantee is the one LongClaw has today. The conditional replace keeps LongClaw's approach and closes one gap in it: it swaps the new file in, checks what it displaced, and if that was not the version the caller read, puts the displaced file back as _When a replace finds another program's change_ describes.
 - **The conflict is generic.** It carries the path, the expected and found hashes, and any recovered file. LongClaw turns it into the ticket conflict people see now, reading the ticket itself.
-- **Windows and Linux need new code,** because the swap exists only for macOS today. The expected means are the atomic exchange rename on Linux, and the replace call that keeps a backup of the displaced file on Windows. Step 1.1 has to prove both keep the guarantee. Where it cannot be done, the call is refused as _Operations that are not supported_ describes, and never falls back to an unchecked overwrite.
+- **Windows and Linux need new code,** because the swap exists only for macOS today. The means are the atomic exchange rename on Linux and, on Windows, two renames that each fail where the name is taken. Windows's replace call that keeps a backup of the displaced file was the expected means, and step 1.1d showed that it does not keep the guarantee: it replaces a save that lands between its two steps and reports success. Building the replace from the two renames was the maintainer's decision from 1.1d, with the costs under _What the replace costs on Windows_ accepted. Step 1.1 has to prove both keep the guarantee. Where it cannot be done, the call is refused as _Operations that are not supported_ describes, and never falls back to an unchecked overwrite.
 - Making a directory entry durable has no direct equivalent on Windows. The docs state what durability each system gives.
 - **The error type** keeps the shape LongClaw sends to its webview: a code, a message, whether it is recoverable, and context. The foundation has only generic codes. LongClaw's own closed set of codes ([ADR 0010](../adr/0010-errors-cross-ipc-as-a-closed-tagged-shape.md)) stays in LongClaw, which converts one to the other.
 - The app supplies its name for error sentences and for the names of temporary files. LongClaw supplies the values it uses now, so its messages and files on disk do not change.
@@ -143,7 +143,7 @@ Every exchange therefore checks what it displaced, including the ones that put a
 
 1. The new file goes in. If what came off is the version the caller read, the replace succeeded.
 2. Otherwise what came off is another program's save, and it is put back. If the caller's own bytes come off, they are deleted and the call returns a conflict. This is the ordinary case, and it leaves no extra file.
-3. If something else comes off, a second save landed in between. It is the newer one, so it is put back at the path in turn. Whatever comes off this time is kept beside the original as a **recovered file**. The replace stops here however many more saves arrive, so it always ends, with at most one recovered file.
+3. If something else comes off, a second save landed in between. It is the newer one, so it is put back at the path in turn. Whatever comes off this time is kept beside the original as a **recovered file**. The replace stops here however many more saves arrive, so it always ends, with at most one recovered file. Windows is the exception, with at most two, as _What the replace costs on Windows_ describes.
 
 | What happened | At the original path | Recovered file | What the caller gets |
 | --- | --- | --- | --- |
@@ -156,13 +156,19 @@ Every exchange therefore checks what it displaced, including the ones that put a
 
 **After a failure the path is read again rather than assumed,** because another program may have saved, renamed or deleted the file first, and that may be why the exchange failed. The error's context says what was found there: `caller` (the caller's new version), `other` (anything else), `missing`, or `unknown` when it could not be read. It also gives the recovered file's path, and its hash where it could be read. The path is where the bytes actually are: if renaming the recovered file fails too, that is its temporary name. The table describes the moment the call returns, since another program may write again after it.
 
+**What the replace costs on Windows.** Windows has no exchange of two paths, so each exchange there is two renames: the file at the path is renamed away, and the next file is renamed in. Neither rename can replace a file. This was the maintainer's decision from step 1.1d, and it accepts three costs that macOS and Linux do not have:
+
+- **For a moment inside every exchange the path holds no file.** A program that opens it then finds none. If the process stops or the power fails in that moment, the file that was at the path is beside it under its temporary name, and a person has to put it back.
+- **A replace can end with two recovered files.** A save that lands in that moment is never replaced. It stays at the path as the newest, the replace stops, and the caller gets a `conflict`. The file that had come off the path is kept unless it is the version the caller read or the caller's own bytes, and a save that was on its way back to the path is kept as well. So three saves inside one replace, the last of them in that moment, leave two recovered files. The error gives the second one's path and hash beside the first's, and LongClaw's conflict message names both.
+- **The new file does not take on the old one's access control list, its alternate streams, or any attribute but read-only.** It has what its folder gives a new file.
+
 **Accepted when** tests with a hook before each exchange compare the bytes at the original path and at the reported path, as follows:
 
-- **On a system with a working exchange,** on a volume that supports it, the tests produce every row and the `missing` case. macOS must be one of these systems.
+- **On a system with a working exchange,** on a volume that supports it, the tests produce every row and the `missing` case. macOS must be one of these systems. A hook between the two steps produces the saves that only Windows can meet, and makes every system's exchange two steps to do it, so those rows are tested on all three. On Windows a test also races the real calls.
 - **On a system that refuses with `platform`,** the recovery rows cannot happen and are not required. Its native test instead shows that the call returns `unsupported`, the file is byte for byte what it was, and no temporary file is left.
 - **Which systems are which** is one list in the package, which the tests read and the platform labels repeat as a limit. A system without a working exchange goes on it only with the evidence from step 1.1 in the PR, so a failing recovery test cannot be cleared by quietly refusing.
 
-LongClaw tests that a recovered file reaches the person. In the two-save case, its conflict message names a path, and the file at that path holds the first save's bytes while the ticket holds the second's.
+LongClaw tests that a recovered file reaches the person. In the two-save case, its conflict message names a path, and the file at that path holds the first save's bytes while the ticket holds the second's. Where two files were kept, the message names both paths, and a test driven through the hook reads each save from the path it names.
 
 ### Operations that are not supported
 

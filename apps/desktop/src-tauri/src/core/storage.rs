@@ -619,7 +619,8 @@ fn attachment_state(ticket_path: &Path, ticket: &Ticket) -> (Vec<String>, Vec<Or
 // `update::restart_guard` refuses a version change against.
 pub use longshell_core::{
     clear_replace_seams, content_hash, install_replace_seams, replace_seams_for_worker,
-    writes_in_flight, BeforePutBack, BeforeSwap, ForcedRefusal, PutBack, ReplaceSeams,
+    writes_in_flight, BeforePutBack, BeforeSwap, ForcedRefusal, InsideExchange, PutBack,
+    ReplaceSeams, WhichExchange,
 };
 pub(crate) use longshell_core::{is_unsupported, swap_paths, volume_declares_swap};
 
@@ -694,6 +695,10 @@ fn refused_save(path: &Path, expected_hash: &str, error: longshell_core::Error) 
             .is_none_or(|holds| holds == "missing");
     let recovered = error.context.get("recoveredPath").cloned();
     let recovered_hash = error.context.get("recoveredHash").cloned();
+    // A second kept file, which only a replace made of two steps can leave: on
+    // Windows, when a third save landed while the path held no file.
+    let also_recovered = error.context.get("alsoRecoveredPath").cloned();
+    let also_recovered_hash = error.context.get("alsoRecoveredHash").cloned();
     let refused = if gone {
         AppError::new(
             ErrorCode::Conflict,
@@ -723,11 +728,24 @@ fn refused_save(path: &Path, expected_hash: &str, error: longshell_core::Error) 
     if let Some(hash) = recovered_hash {
         refused = refused.with_context("recoveredHash", hash);
     }
+    if let Some(also) = &also_recovered {
+        refused = refused.with_context("alsoRecoveredPath", also.clone());
+    }
+    if let Some(hash) = also_recovered_hash {
+        refused = refused.with_context("alsoRecoveredHash", hash);
+    }
     if refused.code == ErrorCode::Conflict {
-        refused.message = format!(
-            "{} Another change that landed while you were saving was kept at {recovered}.",
-            refused.message
-        );
+        refused.message = match &also_recovered {
+            Some(also) => format!(
+                "{} Two other changes that landed while you were saving were kept at \
+                 {recovered} and {also}.",
+                refused.message
+            ),
+            None => format!(
+                "{} Another change that landed while you were saving was kept at {recovered}.",
+                refused.message
+            ),
+        };
     }
     refused
 }
