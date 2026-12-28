@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-27T19:52:08.161Z
+updated_at: 2026-12-28T04:00:32.901Z
 ---
 
 ## The idea
@@ -100,6 +100,7 @@ All carry the `longshell` label.
 - [ ] 2.3b Platform labels and the release action. Done when: the labels come from one file and repeat, as limits, the package's list of systems that refuse a conditional replace; the label check passes, and is shown to fail when a package has no label for a system or when a README or the docs disagree with the file; and a trial release to a local registry publishes every package at one version and, run again after a forced failure, publishes only what is missing <!-- longclaw:item=ck_7c78be3c -->
 - [ ] 2.3c First 0.x release to crates.io and npm, on the maintainer's word. Done when: every row of the spec's "What the first release must include" passes against the published packages, which means running 2.3a's getting-started job again with them, and building and launching the demo app from them, on all three systems <!-- longclaw:item=ck_6fef2bd6 -->
 - [ ] 2.4 LongClaw runs on the released packages, packages/ is removed here, and the full gate, audits and probes show no change beyond the spec's listed corrections <!-- longclaw:item=ck_a44a9160 -->
+- [ ] 3.1 #250 Optional: packages/Cargo.lock is not in Dependabot's list; add a cargo entry for /packages before the packages are published (.github/dependabot.yml:12) <!-- longclaw:item=ck_14088e12 -->
 
 ## Ticket References
 
@@ -1900,6 +1901,21 @@ changes:
   - field: checklist.ck_6c81be9a.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5316abd2
+kind: update
+occurred_at: 2026-12-28T04:00:32.901Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_14088e12.added
+    to: "3.1 #250 Optional: packages/Cargo.lock is not in Dependabot's list; add a cargo entry for /packages before the packages are published (.github/dependabot.yml:12)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
