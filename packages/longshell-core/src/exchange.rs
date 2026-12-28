@@ -7,7 +7,9 @@ use std::path::Path;
 /// Whether this build has code that exchanges two paths atomically.
 ///
 /// macOS gives us `renamex_np(RENAME_SWAP)`. Where there is none the caller
-/// refuses the write rather than pretend.
+/// refuses the write rather than pretend. This is what the compiler can know.
+/// [`REPLACE_REFUSED_ON`] is what a person reads, and a test keeps the two in
+/// step for the systems the packages are built for.
 pub(crate) const SWAP_IMPLEMENTED: bool = cfg!(target_os = "macos");
 
 /// Why a system is on [`REPLACE_REFUSED_ON`].
@@ -33,7 +35,11 @@ pub struct RefusingSystem {
 /// as a limit. A system not on it has a working exchange, and has to pass every
 /// recovery test. So a system goes on it only with evidence that it has no
 /// working exchange, and never to clear a failing test.
-pub const REPLACE_REFUSED_ON: [RefusingSystem; 2] = [
+///
+/// It covers the systems the packages are built for: macOS, Linux and Windows.
+/// On any other system nobody has written an exchange, and the replace refuses
+/// there with `platform` too, though the list does not name it.
+pub const REPLACE_REFUSED_ON: &[RefusingSystem] = &[
     RefusingSystem {
         os: "linux",
         standing: RefusalStanding::NotBuiltYet,

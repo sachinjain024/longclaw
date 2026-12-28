@@ -169,6 +169,9 @@ pub fn replace_title(raw: &str, title: &str) -> String {
 
 /// A real FAT32 disk image, mounted for as long as this is alive. FAT32 is the
 /// volume that cannot exchange two files and says it can (LC-283u).
+///
+/// A copy of the fixture in `packages/longshell-core/tests/files.rs`, which a
+/// package's tests cannot share with an app. Change both.
 #[cfg(target_os = "macos")]
 pub struct Fat32 {
     _scratch: tempfile::TempDir,

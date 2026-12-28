@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-28T06:20:40.830Z
+updated_at: 2026-12-28T06:35:38.608Z
 ---
 
 ## The idea
@@ -101,6 +101,7 @@ All carry the `longshell` label.
 - [ ] 2.3c First 0.x release to crates.io and npm, on the maintainer's word. Done when: every row of the spec's "What the first release must include" passes against the published packages, which means running 2.3a's getting-started job again with them, and building and launching the demo app from them, on all three systems <!-- longclaw:item=ck_6fef2bd6 -->
 - [ ] 2.4 LongClaw runs on the released packages, packages/ is removed here, and the full gate, audits and probes show no change beyond the spec's listed corrections <!-- longclaw:item=ck_a44a9160 -->
 - [ ] 3.1 #250 Optional: packages/Cargo.lock is not in Dependabot's list; add a cargo entry for /packages before the packages are published (.github/dependabot.yml:12) <!-- longclaw:item=ck_14088e12 -->
+- [ ] 4.1 #251 Consider: say which step carries the evidence, for macOS, that a volume which will not say whether it can exchange files (volume_declares_swap gives None, a network volume for example) answers the exchange honestly, or is refused by its type. The spec's decision order asks step 1.1 to show it for each system; 1.1b proves only the FAT32 case, and 1.1c and 1.1d cover Linux and Windows (packages/longshell-core/src/files.rs:231) <!-- longclaw:item=ck_ec40f867 -->
 
 ## Ticket References
 
@@ -1932,6 +1933,21 @@ changes:
   - field: checklist.ck_d7e44ec4.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1527312c
+kind: update
+occurred_at: 2026-12-28T06:35:38.608Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_ec40f867.added
+    to: "4.1 #251 Consider: say which step carries the evidence, for macOS, that a volume which will not say whether it can exchange files (volume_declares_swap gives None, a network volume for example) answers the exchange honestly, or is refused by its type. The spec's decision order asks step 1.1 to show it for each system; 1.1b proves only the FAT32 case, and 1.1c and 1.1d cover Linux and Windows (packages/longshell-core/src/files.rs:231)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

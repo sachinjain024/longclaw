@@ -462,12 +462,21 @@ mod recovery {
 
         /// Whether a file nobody may read is in fact unreadable. It is not for
         /// the superuser, who these rows cannot be shown to.
+        ///
+        /// On macOS that is a failure and not a skip: every row has to pass
+        /// there, and a row that returned early would pass without running.
         fn permissions_bind_here() -> bool {
             let temp = tempfile::tempdir().unwrap();
             let locked = temp.path().join("locked");
             fs::write(&locked, b"locked").unwrap();
             set_mode(&locked, 0o000);
-            fs::read(&locked).is_err()
+            let bind = fs::read(&locked).is_err();
+            assert!(
+                bind || !cfg!(target_os = "macos"),
+                "permissions do not bind this user, so the rows that need a refused read or \
+                 exchange cannot be driven. Run the tests as an ordinary user."
+            );
+            bind
         }
 
         /// Runs the replace, then gives the folder back its permissions before
@@ -522,6 +531,35 @@ mod recovery {
             let recovered = recovered_beside(&error, &path);
             set_mode(&recovered, 0o644);
             assert_eq!(fs::read(recovered).unwrap(), b"first save");
+            assert_eq!(writes_in_flight(), 0);
+        }
+
+        /// The same row, one exchange later: a second save landed while the
+        /// first was put back, and it is the second that cannot be read. The
+        /// first is back at the path, and the second is kept, unidentified.
+        #[test]
+        fn a_second_displaced_file_that_cannot_be_read_is_kept_unidentified() {
+            let _turn = serially();
+            if !exchange_works_here() || !permissions_bind_here() {
+                return;
+            }
+            let (_temp, path) = folder_with_a_list();
+            let mut seams = saves(b"first save", None, None);
+            seams.before_put_back = Some(Arc::new(|which, target| {
+                assert_eq!(which, PutBack::First, "an unread file is never put back");
+                save(target, b"second save");
+                set_mode(target, 0o000);
+            }));
+
+            let error = replace_with(&path, seams).unwrap_err();
+
+            assert_eq!(error.code, ErrorCode::PermissionDenied);
+            assert_eq!(error.context["pathHolds"], "other");
+            assert_eq!(fs::read(&path).unwrap(), b"first save");
+            assert!(!error.context.contains_key("recoveredHash"));
+            let recovered = recovered_beside(&error, &path);
+            set_mode(&recovered, 0o644);
+            assert_eq!(fs::read(recovered).unwrap(), b"second save");
             assert_eq!(writes_in_flight(), 0);
         }
 
@@ -649,6 +687,10 @@ mod on_macos {
     }
 
     /// A real FAT32 disk image, mounted for as long as this is alive.
+    ///
+    /// The app in this repository keeps a copy of this fixture for its own
+    /// test, in `apps/desktop/src-tauri/tests/common/mod.rs`, because a
+    /// package's tests are not something an app can import. Change both.
     struct Fat32 {
         _scratch: tempfile::TempDir,
         volume: PathBuf,
