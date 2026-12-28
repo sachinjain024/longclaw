@@ -12,7 +12,10 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::error::{Error, ErrorCode, Found, PathHolds, Result, UnsupportedReason};
-use crate::exchange::{is_unsupported, replace_is_refused_here, swap_paths, volume_declares_swap};
+use crate::exchange::{
+    is_the_systems_refusal, is_unsupported, refused_by_the_volume, replace_is_refused_here,
+    swap_paths, volume_declares_swap,
+};
 use crate::AppNames;
 
 /// The hash [`atomic_replace`] compares versions by: SHA-256, in lowercase hex.
@@ -115,6 +118,12 @@ pub struct ReplaceSeams {
     /// Forces the refusal of a system with no exchange: `unsupported`, with the
     /// reason `platform`.
     pub force_swap_unsupported: bool,
+    /// Makes the first exchange answer as a volume with no exchange does:
+    /// `unsupported`, with the reason `volume`. The new bytes are already
+    /// beside the file by then, as they are on a volume that will not say
+    /// beforehand, so this also shows that they are removed. A system that
+    /// refuses with `platform` still does that first.
+    pub force_volume_unsupported: bool,
 }
 
 thread_local! {
@@ -196,7 +205,9 @@ pub fn replace_seams_for_worker() -> ReplaceSeams {
 ///   files. The volume is asked first because the exchange itself can lie:
 ///   macOS's FAT32 driver reports success and renames instead, which would lose
 ///   the other program's change. A volume that will not say is tried, and its
-///   answer of "not supported" is the same refusal.
+///   answer of "not supported" is the same refusal. No Linux volume says, and
+///   [`volume_declares_swap`](crate::volume_declares_swap) gives the reason
+///   their answer is one to go by.
 pub fn atomic_replace(
     app: &AppNames,
     action: &str,
@@ -250,12 +261,19 @@ pub fn atomic_replace_with_seams(
         before_swap(path);
     }
 
-    if let Err(error) = swap_paths(&temporary, path) {
+    let first_exchange = if seams.force_volume_unsupported {
+        Err(refused_by_the_volume())
+    } else {
+        swap_paths(&temporary, path)
+    };
+    if let Err(error) = first_exchange {
         let _ = fs::remove_file(&temporary);
-        // The volume cannot do it, or the destination went away meanwhile.
-        // Everything else is an ordinary failure, and in every case the file is
-        // left holding whatever it held.
-        return Err(if is_unsupported(&error) {
+        // The volume cannot do it, the system cannot, or the destination went
+        // away meanwhile. Everything else is an ordinary failure, and in every
+        // case the file is left holding whatever it held.
+        return Err(if is_the_systems_refusal(&error) {
+            Error::replace_unsupported(app, path, UnsupportedReason::Platform)
+        } else if is_unsupported(&error) {
             Error::replace_unsupported(app, path, UnsupportedReason::Volume)
         } else if error.kind() == io::ErrorKind::NotFound {
             Error::conflict(path, expected_hash, Found::Gone)

@@ -6,11 +6,12 @@ use std::path::Path;
 
 /// Whether this build has code that exchanges two paths atomically.
 ///
-/// macOS gives us `renamex_np(RENAME_SWAP)`. Where there is none the caller
-/// refuses the write rather than pretend. This is what the compiler can know.
+/// macOS gives us `renamex_np(RENAME_SWAP)`, and Linux gives us
+/// `renameat2(RENAME_EXCHANGE)`. Where there is none the caller refuses the
+/// write rather than pretend. This is what the compiler can know.
 /// [`REPLACE_REFUSED_ON`] is what a person reads, and a test keeps the two in
 /// step for the systems the packages are built for.
-pub(crate) const SWAP_IMPLEMENTED: bool = cfg!(target_os = "macos");
+pub(crate) const SWAP_IMPLEMENTED: bool = cfg!(any(target_os = "macos", target_os = "linux"));
 
 /// Why a system is on [`REPLACE_REFUSED_ON`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,16 +40,10 @@ pub struct RefusingSystem {
 /// It covers the systems the packages are built for: macOS, Linux and Windows.
 /// On any other system nobody has written an exchange, and the replace refuses
 /// there with `platform` too, though the list does not name it.
-pub const REPLACE_REFUSED_ON: &[RefusingSystem] = &[
-    RefusingSystem {
-        os: "linux",
-        standing: RefusalStanding::NotBuiltYet,
-    },
-    RefusingSystem {
-        os: "windows",
-        standing: RefusalStanding::NotBuiltYet,
-    },
-];
+pub const REPLACE_REFUSED_ON: &[RefusingSystem] = &[RefusingSystem {
+    os: "windows",
+    standing: RefusalStanding::NotBuiltYet,
+}];
 
 /// Whether `os`, spelled as [`std::env::consts::OS`] spells it, is on
 /// [`REPLACE_REFUSED_ON`].
@@ -67,7 +62,7 @@ pub(crate) fn replace_is_refused_here() -> bool {
 ///
 /// Fails with an error [`is_unsupported`] recognizes on a system with no way to
 /// do it. On a volume with no way to do it, ask [`volume_declares_swap`] first:
-/// the call's own answer cannot be trusted there.
+/// on macOS the call's own answer cannot be trusted there.
 #[cfg(target_os = "macos")]
 pub fn swap_paths(left: &Path, right: &Path) -> io::Result<()> {
     use std::ffi::CString;
@@ -87,7 +82,39 @@ pub fn swap_paths(left: &Path, right: &Path) -> io::Result<()> {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+/// On Linux the exchange is `renameat2(RENAME_EXCHANGE)`, which the kernel
+/// performs under both names' locks or not at all.
+///
+/// It is called by number. The C library's own `renameat2` arrived in glibc
+/// 2.28, years after the kernel's, and calling it would stop the crate loading
+/// on a system that is otherwise able to do this.
+#[cfg(target_os = "linux")]
+pub fn swap_paths(left: &Path, right: &Path) -> io::Result<()> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    let left = CString::new(left.as_os_str().as_bytes())?;
+    let right = CString::new(right.as_os_str().as_bytes())?;
+    // SAFETY: both pointers are valid, NUL-terminated, and live for the call,
+    // and the arguments are the five `renameat2` takes.
+    let outcome = unsafe {
+        libc::syscall(
+            libc::SYS_renameat2,
+            libc::AT_FDCWD,
+            left.as_ptr(),
+            libc::AT_FDCWD,
+            right.as_ptr(),
+            libc::RENAME_EXCHANGE,
+        )
+    };
+    if outcome == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub fn swap_paths(_left: &Path, _right: &Path) -> io::Result<()> {
     Err(io::Error::from(io::ErrorKind::Unsupported))
 }
@@ -145,7 +172,24 @@ pub fn volume_declares_swap(path: &Path) -> Option<bool> {
         .then(|| reply.capabilities.capabilities[interfaces] & flag != 0)
 }
 
-#[cfg(not(target_os = "macos"))]
+/// Linux has no call that says: every volume there answers `None`, and the
+/// exchange's own answer is the one to go by.
+///
+/// **That answer can be trusted, which is what macOS's cannot.** The kernel
+/// hands the flag to the filesystem's own rename, and one that does not
+/// implement it has to reject it with `EINVAL`: exFAT, NTFS, NFS, SMB, 9p,
+/// HFS+, the old 8.3 FAT and minix all do, as FAT with long names did before
+/// Linux 6.0, when it gained a real exchange. None of them renames instead. A
+/// FUSE volume is sent the flag in a request an older server does not know,
+/// and the kernel turns that server's "no such request" into the same
+/// `EINVAL`. What is left is a FUSE server that takes the request and ignores
+/// the flag, which is a defect in that server and is not detected here.
+#[cfg(target_os = "linux")]
+pub fn volume_declares_swap(_path: &Path) -> Option<bool> {
+    None
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub fn volume_declares_swap(_path: &Path) -> Option<bool> {
     None
 }
@@ -161,9 +205,48 @@ pub fn is_unsupported(error: &io::Error) -> bool {
     )
 }
 
-#[cfg(not(target_os = "macos"))]
+/// On Linux, `EINVAL` is the filesystem saying it has no exchange, and
+/// `ENOSYS` is the system saying it has no `renameat2` at all: a kernel older
+/// than 3.15, or a sandbox that filters the call.
+///
+/// `EINVAL` has other meanings for a rename, and none of them can arise from
+/// exchanging two paths with this one flag unless one path is a folder that
+/// holds the other.
+#[cfg(target_os = "linux")]
+pub fn is_unsupported(error: &io::Error) -> bool {
+    matches!(
+        error.raw_os_error(),
+        Some(libc::EINVAL) | Some(libc::ENOSYS) | Some(libc::EOPNOTSUPP)
+    )
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub fn is_unsupported(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::Unsupported
+}
+
+/// Whether an error [`is_unsupported`] recognizes came from the system and not
+/// from the volume: no volume on this system could have answered otherwise.
+#[cfg(target_os = "linux")]
+pub(crate) fn is_the_systems_refusal(error: &io::Error) -> bool {
+    error.raw_os_error() == Some(libc::ENOSYS)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn is_the_systems_refusal(_error: &io::Error) -> bool {
+    false
+}
+
+/// The error a volume with no exchange gives, for the hook that stands in for
+/// one.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) fn refused_by_the_volume() -> io::Error {
+    io::Error::from_raw_os_error(libc::EINVAL)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+pub(crate) fn refused_by_the_volume() -> io::Error {
+    io::Error::from(io::ErrorKind::Unsupported)
 }
 
 #[cfg(test)]
@@ -179,5 +262,23 @@ mod tests {
         if ["macos", "linux", "windows"].contains(&here) {
             assert_eq!(built, !replace_is_refused_on(here), "{here}");
         }
+    }
+
+    /// The stand-in for a volume's refusal is one the replace reads as a
+    /// volume's, on every system.
+    #[test]
+    fn the_stand_in_for_a_volumes_refusal_is_read_as_one() {
+        let error = refused_by_the_volume();
+        assert!(is_unsupported(&error));
+        assert!(!is_the_systems_refusal(&error));
+    }
+
+    /// A system with no `renameat2` is not a disk that cannot exchange.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_missing_system_call_is_the_systems_refusal_and_not_the_volumes() {
+        let error = io::Error::from_raw_os_error(libc::ENOSYS);
+        assert!(is_unsupported(&error));
+        assert!(is_the_systems_refusal(&error));
     }
 }

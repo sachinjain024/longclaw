@@ -143,24 +143,19 @@ fn assert_unsupported_and_untouched(
     assert_eq!(writes_in_flight(), 0);
 }
 
-/// Linux and Windows are on the list only because nobody has built their
-/// replace yet. macOS has a working exchange, so it may never be on it: a
-/// failing recovery test there cannot be cleared by refusing.
+/// Windows is on the list only because nobody has built its replace yet. macOS
+/// and Linux have a working exchange, so neither may be on it: a failing
+/// recovery test there cannot be cleared by refusing.
 #[test]
-fn the_list_of_refusing_systems_names_linux_and_windows_only_as_not_built_yet() {
+fn the_list_of_refusing_systems_names_windows_only_as_not_built_yet() {
     let listed: Vec<(&str, RefusalStanding)> = REPLACE_REFUSED_ON
         .iter()
         .map(|system| (system.os, system.standing))
         .collect();
 
-    assert_eq!(
-        listed,
-        [
-            ("linux", RefusalStanding::NotBuiltYet),
-            ("windows", RefusalStanding::NotBuiltYet)
-        ]
-    );
+    assert_eq!(listed, [("windows", RefusalStanding::NotBuiltYet)]);
     assert!(!replace_is_refused_on("macos"));
+    assert!(!replace_is_refused_on("linux"));
 }
 
 /// The refusal of a system with no exchange, forced through the hook so that it
@@ -187,6 +182,35 @@ fn a_forced_platform_refusal_is_unsupported_and_changes_nothing() {
         b"read",
         &["list.txt".to_owned()],
     );
+}
+
+/// The refusal of a volume with no exchange, forced through the hook so that it
+/// runs wherever no such volume can be mounted. The hook answers for the first
+/// exchange, so the new bytes were already beside the file, and the test shows
+/// that they are gone. A system on the list refuses with `platform` first.
+#[test]
+fn a_forced_volume_refusal_is_unsupported_and_changes_nothing() {
+    let _turn = serially();
+    let (_temp, path) = folder_with_a_list();
+
+    let error = replace_with(
+        &path,
+        ReplaceSeams {
+            before_put_back: Some(Arc::new(|_, _| {
+                panic!("a refused replace puts nothing back")
+            })),
+            force_volume_unsupported: true,
+            ..ReplaceSeams::default()
+        },
+    )
+    .unwrap_err();
+
+    let reason = if exchange_works_here() {
+        UnsupportedReason::Volume
+    } else {
+        UnsupportedReason::Platform
+    };
+    assert_unsupported_and_untouched(&error, reason, &path, b"read", &["list.txt".to_owned()]);
 }
 
 /// With nothing forced, a system does what the list says it does: it refuses
@@ -463,8 +487,9 @@ mod recovery {
         /// Whether a file nobody may read is in fact unreadable. It is not for
         /// the superuser, who these rows cannot be shown to.
         ///
-        /// On macOS that is a failure and not a skip: every row has to pass
-        /// there, and a row that returned early would pass without running.
+        /// That is a failure and not a skip. This is asked only on a system
+        /// with a working exchange, where every row has to pass, and a row
+        /// that returned early would pass without running.
         fn permissions_bind_here() -> bool {
             let temp = tempfile::tempdir().unwrap();
             let locked = temp.path().join("locked");
@@ -472,7 +497,7 @@ mod recovery {
             set_mode(&locked, 0o000);
             let bind = fs::read(&locked).is_err();
             assert!(
-                bind || !cfg!(target_os = "macos"),
+                bind,
                 "permissions do not bind this user, so the rows that need a refused read or \
                  exchange cannot be driven. Run the tests as an ordinary user."
             );
@@ -810,5 +835,256 @@ mod on_macos {
             beside.iter().all(|name| !name.contains(".notes-")),
             "{beside:?}"
         );
+    }
+}
+
+/// What only Linux can show: no volume there says beforehand whether it can
+/// exchange two files, so the exchange's own answer has to be an honest one.
+#[cfg(target_os = "linux")]
+mod on_linux {
+    use super::*;
+    use longshell_core::{is_unsupported, swap_paths, volume_declares_swap};
+    use std::io::Write;
+    use std::os::unix::fs::MetadataExt;
+    use std::process::Command;
+
+    /// Says which route a test took, where a person reading the run can see
+    /// it. Written to the stream itself, because the harness holds back what a
+    /// passing test prints.
+    fn report(line: &str) {
+        let _ = writeln!(std::io::stderr().lock(), "volume route: {line}");
+    }
+
+    #[test]
+    fn no_volume_says_beforehand_and_the_temporary_folder_exchanges_for_real() {
+        let temp = tempfile::tempdir().unwrap();
+        assert_eq!(volume_declares_swap(temp.path()), None);
+
+        assert_eq!(exchange_between_two_files(temp.path()), Answer::Exchanged);
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Answer {
+        Exchanged,
+        Refused,
+    }
+
+    /// Exchanges two files in `folder` and reads both back. Either answer is an
+    /// honest one: each file holds what the other held, or the call said it
+    /// could not and each file holds what it did. Anything else fails here,
+    /// and above all a success that left either file with the wrong bytes.
+    fn exchange_between_two_files(folder: &Path) -> Answer {
+        let left = folder.join("left.txt");
+        let right = folder.join("right.txt");
+        fs::write(&left, b"left").unwrap();
+        fs::write(&right, b"right").unwrap();
+
+        let answer = match swap_paths(&left, &right) {
+            Ok(()) => {
+                assert_eq!(fs::read(&left).unwrap(), b"right", "{folder:?}");
+                assert_eq!(fs::read(&right).unwrap(), b"left", "{folder:?}");
+                Answer::Exchanged
+            }
+            Err(error) => {
+                assert!(is_unsupported(&error), "{folder:?}: {error}");
+                assert_eq!(fs::read(&left).unwrap(), b"left", "{folder:?}");
+                assert_eq!(fs::read(&right).unwrap(), b"right", "{folder:?}");
+                Answer::Refused
+            }
+        };
+        fs::remove_file(&left).unwrap();
+        fs::remove_file(&right).unwrap();
+        answer
+    }
+
+    /// A filesystem to try: what makes it in a plain file, and how it mounts.
+    struct Kind {
+        name: &'static str,
+        make: &'static [&'static str],
+        mounts_as: &'static str,
+        /// Whether a mount option hands the files to one user. The others keep
+        /// owners of their own, and the folder is handed over afterwards.
+        owner_is_an_option: bool,
+    }
+
+    /// FAT with long names gained a real exchange in Linux 6.0 and refuses
+    /// before it. The rest have none: exFAT and NTFS in the kernel, NTFS
+    /// through FUSE, and minix.
+    const KINDS: &[Kind] = &[
+        Kind {
+            name: "vfat",
+            make: &["mkfs.fat"],
+            mounts_as: "vfat",
+            owner_is_an_option: true,
+        },
+        Kind {
+            name: "exfat",
+            make: &["mkfs.exfat"],
+            mounts_as: "exfat",
+            owner_is_an_option: true,
+        },
+        Kind {
+            name: "ntfs3",
+            make: &["mkfs.ntfs", "--force", "--quick"],
+            mounts_as: "ntfs3",
+            owner_is_an_option: true,
+        },
+        Kind {
+            name: "ntfs-3g (FUSE)",
+            make: &["mkfs.ntfs", "--force", "--quick"],
+            mounts_as: "ntfs-3g",
+            owner_is_an_option: true,
+        },
+        Kind {
+            name: "minix",
+            make: &["mkfs.minix", "-3"],
+            mounts_as: "minix",
+            owner_is_an_option: false,
+        },
+    ];
+
+    /// Runs a command to its end and gives back why it failed, if it did.
+    fn run(program: &str, arguments: &[&str], paths: &[&Path]) -> Result<(), String> {
+        let output = Command::new(program)
+            .args(arguments)
+            .args(paths)
+            .output()
+            .map_err(|error| format!("{program} did not run ({error})"))?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            let said = String::from_utf8_lossy(&output.stderr);
+            let said = said.lines().last().unwrap_or("").trim().to_owned();
+            Err(format!("{program} {arguments:?} failed ({said})"))
+        }
+    }
+
+    /// A disk image of one kind, mounted for as long as this is alive.
+    struct Mounted {
+        _scratch: tempfile::TempDir,
+        volume: PathBuf,
+    }
+
+    impl Mounted {
+        /// Mounting needs the superuser, asked for without a prompt: where
+        /// that is refused, or the tools or the driver are missing, this says
+        /// why and the caller goes on to the next kind.
+        fn mount(kind: &Kind) -> Result<Self, String> {
+            let scratch = tempfile::tempdir().unwrap();
+            let image = scratch.path().join("volume.img");
+            let volume = scratch.path().join("mnt");
+            fs::create_dir(&volume).unwrap();
+            fs::File::create(&image)
+                .unwrap()
+                .set_len(64 * 1024 * 1024)
+                .unwrap();
+            let owner = fs::metadata(scratch.path()).unwrap();
+            let (uid, gid) = (owner.uid(), owner.gid());
+
+            run(kind.make[0], &kind.make[1..], &[&image])?;
+            let options = if kind.owner_is_an_option {
+                format!("loop,uid={uid},gid={gid}")
+            } else {
+                "loop".to_owned()
+            };
+            run(
+                "sudo",
+                &["-n", "mount", "-t", kind.mounts_as, "-o", &options],
+                &[&image, &volume],
+            )?;
+            let mounted = Self {
+                _scratch: scratch,
+                volume,
+            };
+            if !kind.owner_is_an_option {
+                run(
+                    "sudo",
+                    &["-n", "chown", &format!("{uid}:{gid}")],
+                    &[&mounted.volume],
+                )?;
+            }
+            Ok(mounted)
+        }
+    }
+
+    impl Drop for Mounted {
+        fn drop(&mut self) {
+            if run("sudo", &["-n", "umount"], &[&self.volume]).is_err() {
+                let _ = run("sudo", &["-n", "umount", "--lazy"], &[&self.volume]);
+            }
+        }
+    }
+
+    /// Every kind of volume this machine can mount is asked to exchange two
+    /// files, and has to answer honestly. One that cannot exchange is then
+    /// given a replace, which it has to refuse with `volume`, with the file
+    /// byte for byte what it was and no temporary file.
+    ///
+    /// Where nothing can be mounted, or nothing mounted refuses, this proves
+    /// nothing and says so: `a_forced_volume_refusal_is_unsupported_and_changes_nothing`
+    /// is then what shows the refusal, through the hook.
+    #[test]
+    fn a_mounted_volume_answers_the_exchange_honestly_and_one_that_cannot_is_refused() {
+        let _turn = serially();
+        let mut refused = Vec::new();
+
+        for kind in KINDS {
+            let mounted = match Mounted::mount(kind) {
+                Ok(mounted) => mounted,
+                Err(why) => {
+                    report(&format!("{} was not mounted: {why}", kind.name));
+                    continue;
+                }
+            };
+            let folder = mounted.volume.join("lists");
+            fs::create_dir(&folder).unwrap();
+            assert_eq!(volume_declares_swap(&folder), None);
+
+            match exchange_between_two_files(&folder) {
+                Answer::Exchanged => {
+                    report(&format!(
+                        "{} was mounted and exchanges two files for real",
+                        kind.name
+                    ));
+                    continue;
+                }
+                Answer::Refused => {}
+            }
+
+            let path = folder.join("list.txt");
+            fs::write(&path, b"read").unwrap();
+            let error = replace_with(
+                &path,
+                ReplaceSeams {
+                    before_put_back: Some(Arc::new(|_, _| {
+                        panic!("a refused replace puts nothing back")
+                    })),
+                    ..ReplaceSeams::default()
+                },
+            )
+            .unwrap_err();
+            assert_unsupported_and_untouched(
+                &error,
+                UnsupportedReason::Volume,
+                &path,
+                b"read",
+                &["list.txt".to_owned()],
+            );
+            report(&format!(
+                "{} was mounted, refuses the exchange and leaves both files as they were, \
+                 and a replace on it is unsupported with volume",
+                kind.name
+            ));
+            refused.push(kind.name);
+        }
+
+        if refused.is_empty() {
+            report("no mounted volume refused the exchange, so the hook is the proof here");
+        } else {
+            report(&format!(
+                "the volume refusal was proven on a mounted volume: {}",
+                refused.join(", ")
+            ));
+        }
     }
 }

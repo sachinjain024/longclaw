@@ -14,9 +14,10 @@ serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 uuid = { version = "1", features = ["v4"] }
 
-[target.'cfg(target_os = "macos")'.dependencies]
-# `renamex_np(RENAME_SWAP)`: the only way to replace a file and still hold the
-# bytes it displaced. See `atomic_replace`.
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+# `renamex_np(RENAME_SWAP)` on macOS and `renameat2(RENAME_EXCHANGE)` on Linux:
+# the only way to replace a file and still hold the bytes it displaced. See
+# `atomic_replace`.
 libc = "0.2"
 
 [dev-dependencies]
