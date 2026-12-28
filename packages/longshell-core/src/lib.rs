@@ -9,9 +9,11 @@
 //! - [`writes_in_flight`], so an app does not quit in the middle of a write.
 //! - [`Error`], with generic codes an app converts to its own.
 //!
-//! The replace works on macOS, Linux and Windows. [`REPLACE_REFUSED_ON`] is
-//! the one list of the systems where it refuses, before it writes anything,
-//! and none of the three is on it.
+//! The replace works on macOS and Linux. [`REPLACE_REFUSED_ON`] is the one
+//! list of the systems where it refuses, before it writes anything. Windows is
+//! on it: the call Windows has for this was tried, and deletes another
+//! program's save in one case ([`RefusalStanding`]). [`atomic_write`] works on
+//! all three.
 //!
 //! # Durability
 //!
@@ -36,12 +38,9 @@
 //!
 //! - **On Windows a write that returned can be undone by a power failure
 //!   shortly after it.** The file is then the version before it, whole.
-//! - **On Windows [`atomic_replace`] changes two names, one after the other.**
-//!   A power failure between the two can leave the path with no file. Nothing
-//!   is lost: the version that was there is beside it under the temporary name
-//!   the replace gave it, `.<name>.<file_tag>-<uuid>.tmp`, and so are the new
-//!   bytes. [`atomic_write`] changes one name and cannot end this way, and nor
-//!   can either call on macOS or Linux.
+//! - **On Windows this is [`atomic_write`]'s durability only.**
+//!   [`atomic_replace`] refuses there before it writes anything, so it has
+//!   none to state.
 //! - **A volume with no log gives less, on every system.** FAT and exFAT keep
 //!   no record of a change of name under way, so after a power failure the
 //!   folder is whatever the system's repair makes of it. The flush of the
@@ -68,8 +67,6 @@ mod files;
 pub use error::{
     Error, ErrorCode, IoCause, PathHolds, Result, UnsupportedReason, CONDITIONAL_REPLACE,
 };
-#[cfg(target_os = "windows")]
-pub use exchange::replace_keeping_backup;
 pub use exchange::{
     is_unsupported, replace_is_refused_on, swap_paths, volume_declares_swap, RefusalStanding,
     RefusingSystem, REPLACE_REFUSED_ON,
@@ -77,7 +74,7 @@ pub use exchange::{
 pub use files::{
     atomic_replace, atomic_replace_with_seams, atomic_write, clear_replace_seams, content_hash,
     install_replace_seams, replace_seams_for_worker, writes_in_flight, BeforePutBack, BeforeSwap,
-    ForcedRefusal, InsideExchange, PutBack, ReplaceSeams, WhichExchange,
+    ForcedRefusal, PutBack, ReplaceSeams,
 };
 
 /// What the app calls itself, which only the app can say.

@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use longshell_core::{
     atomic_replace, atomic_replace_with_seams, atomic_write, content_hash, replace_is_refused_on,
-    writes_in_flight, AppNames, BeforeSwap, Error, ErrorCode, ForcedRefusal, PutBack, ReplaceSeams,
-    UnsupportedReason, WhichExchange, CONDITIONAL_REPLACE, REPLACE_REFUSED_ON,
+    writes_in_flight, AppNames, BeforeSwap, Error, ErrorCode, ForcedRefusal, PutBack,
+    RefusalStanding, ReplaceSeams, UnsupportedReason, CONDITIONAL_REPLACE, REPLACE_REFUSED_ON,
 };
 
 const APP: AppNames = AppNames {
@@ -158,17 +158,23 @@ fn assert_unsupported_and_untouched(
     assert_eq!(writes_in_flight(), 0);
 }
 
-/// macOS, Linux and Windows each have a working replace, so none of them may
-/// be on the list: a failing recovery test there cannot be cleared by
-/// refusing.
+/// Windows is on the list with a finding: the system's own replace deletes a
+/// save that lands inside it, which `on_windows` shows. macOS and Linux have a
+/// working exchange, so neither may be on it: a failing recovery test there
+/// cannot be cleared by refusing.
 #[test]
-fn the_list_of_refusing_systems_names_none_of_the_three() {
-    let listed: Vec<&str> = REPLACE_REFUSED_ON.iter().map(|system| system.os).collect();
+fn the_list_of_refusing_systems_names_windows_only_and_says_what_was_found() {
+    let listed: Vec<(&str, RefusalStanding)> = REPLACE_REFUSED_ON
+        .iter()
+        .map(|system| (system.os, system.standing))
+        .collect();
 
-    assert_eq!(listed, Vec::<&str>::new());
+    assert_eq!(
+        listed,
+        [("windows", RefusalStanding::SystemReplaceLosesASave)]
+    );
     assert!(!replace_is_refused_on("macos"));
     assert!(!replace_is_refused_on("linux"));
-    assert!(!replace_is_refused_on("windows"));
 }
 
 /// The refusal of a system with no exchange, forced through the hook so that it
@@ -215,7 +221,6 @@ fn a_forced_volume_refusal_is_unsupported_and_changes_nothing() {
                 panic!("a refused replace puts nothing back")
             })),
             forced_refusal: Some(ForcedRefusal::VolumeAtTheExchange),
-            ..ReplaceSeams::default()
         },
     )
     .unwrap_err();
@@ -247,7 +252,6 @@ fn a_forced_missing_exchange_call_is_unsupported_and_changes_nothing() {
                 panic!("a refused replace puts nothing back")
             })),
             forced_refusal: Some(ForcedRefusal::PlatformAtTheExchange),
-            ..ReplaceSeams::default()
         },
     )
     .unwrap_err();
@@ -520,218 +524,6 @@ mod recovery {
         assert_eq!(fs::read(&recovered).unwrap(), b"second save");
         let name = recovered.file_name().unwrap().to_str().unwrap().to_owned();
         assert_eq!(names_in(path.parent().unwrap()), [name]);
-    }
-
-    /// What only an exchange of two steps can meet: a save that lands after
-    /// one file came off the path and before the next went on. Windows's
-    /// replace is such an exchange. The hook makes every system's one, so the
-    /// same rows are shown on all three.
-    mod inside_an_exchange {
-        use super::*;
-
-        /// Lands `landing` inside the one exchange named, and nothing inside
-        /// the others.
-        fn landing_inside(mut seams: ReplaceSeams, inside: WhichExchange) -> ReplaceSeams {
-            seams.inside_exchange = Some(Arc::new(move |which, target| {
-                assert!(!target.exists(), "the path holds no file between the steps");
-                if which == inside {
-                    save(target, b"landed inside");
-                }
-            }));
-            seams
-        }
-
-        /// The files beside the original, which are the recovered ones.
-        fn recovered_files(path: &Path) -> Vec<String> {
-            let beside: Vec<String> = names_in(path.parent().unwrap())
-                .into_iter()
-                .filter(|name| name != "list.txt")
-                .collect();
-            for name in &beside {
-                assert!(name.starts_with(".list.txt.notes-recovered-"), "{name}");
-                assert!(name.ends_with(".bak"), "{name}");
-            }
-            beside
-        }
-
-        fn assert_the_landed_save_is_the_conflict(error: &Error, path: &Path) {
-            assert_eq!(error.code, ErrorCode::Conflict);
-            assert_eq!(error.context["expectedHash"], content_hash(b"read"));
-            assert_eq!(error.context["foundHash"], content_hash(b"landed inside"));
-            assert_eq!(error.context["pathHolds"], "other");
-            assert_eq!(fs::read(path).unwrap(), b"landed inside");
-            assert_eq!(writes_in_flight(), 0);
-        }
-
-        /// With nothing landing, two steps end as one exchange does.
-        #[test]
-        fn two_steps_with_nothing_between_them_replace_the_file() {
-            let _turn = serially();
-            let (temp, path) = folder_with_a_list();
-
-            replace_with(
-                &path,
-                ReplaceSeams {
-                    inside_exchange: Some(Arc::new(|_, _| {})),
-                    ..ReplaceSeams::default()
-                },
-            )
-            .unwrap();
-
-            assert_eq!(fs::read(&path).unwrap(), b"mine");
-            assert_eq!(names_in(temp.path()), ["list.txt"]);
-        }
-
-        /// The ordinary conflict, made in two steps, still leaves no extra file.
-        #[test]
-        fn two_steps_put_one_other_save_back_with_no_recovered_file() {
-            let _turn = serially();
-            let (temp, path) = folder_with_a_list();
-            let mut seams = saves(b"first save", None, None);
-            seams.inside_exchange = Some(Arc::new(|_, _| {}));
-
-            let error = replace_with(&path, seams).unwrap_err();
-
-            assert_eq!(error.code, ErrorCode::Conflict);
-            assert_eq!(error.context["foundHash"], content_hash(b"first save"));
-            assert!(!error.context.contains_key("recoveredPath"));
-            assert_eq!(fs::read(&path).unwrap(), b"first save");
-            assert_eq!(names_in(temp.path()), ["list.txt"]);
-        }
-
-        /// The version the caller read came off, and a save landed before the
-        /// new file went on. The save stays, the new file is not written, and
-        /// nothing is left beside it.
-        #[test]
-        fn a_save_inside_the_first_exchange_stays_at_the_path() {
-            let _turn = serially();
-            let (temp, path) = folder_with_a_list();
-
-            let error = replace_with(
-                &path,
-                landing_inside(ReplaceSeams::default(), WhichExchange::NewFileIn),
-            )
-            .unwrap_err();
-
-            assert_the_landed_save_is_the_conflict(&error, &path);
-            assert!(!error.context.contains_key("recoveredPath"));
-            assert_eq!(names_in(temp.path()), ["list.txt"]);
-        }
-
-        /// The same, when what came off was itself another program's save: it
-        /// is kept, as the older of the two.
-        #[test]
-        fn a_save_inside_the_first_exchange_keeps_the_save_that_came_off() {
-            let _turn = serially();
-            let (_temp, path) = folder_with_a_list();
-
-            let error = replace_with(
-                &path,
-                landing_inside(saves(b"first save", None, None), WhichExchange::NewFileIn),
-            )
-            .unwrap_err();
-
-            assert_the_landed_save_is_the_conflict(&error, &path);
-            assert_eq!(error.context["recoveredHash"], content_hash(b"first save"));
-            let recovered = recovered_beside(&error, &path);
-            assert_eq!(fs::read(recovered).unwrap(), b"first save");
-        }
-
-        /// The first save was on its way back when a second landed in its
-        /// place. What came off was the caller's own bytes, which go, and the
-        /// first save is kept.
-        #[test]
-        fn a_save_inside_the_first_put_back_keeps_the_save_that_was_going_back() {
-            let _turn = serially();
-            let (_temp, path) = folder_with_a_list();
-
-            let error = replace_with(
-                &path,
-                landing_inside(
-                    saves(b"first save", None, None),
-                    WhichExchange::PutBack(PutBack::First),
-                ),
-            )
-            .unwrap_err();
-
-            assert_the_landed_save_is_the_conflict(&error, &path);
-            assert_eq!(error.context["recoveredHash"], content_hash(b"first save"));
-            assert!(!error.context.contains_key("alsoRecoveredPath"));
-            let recovered = recovered_beside(&error, &path);
-            assert_eq!(fs::read(recovered).unwrap(), b"first save");
-        }
-
-        /// Three saves by other programs, the last of them inside an exchange:
-        /// two are off the path and neither is this replace's to delete. Both
-        /// are kept, and the error names both.
-        #[test]
-        fn a_third_save_inside_a_put_back_keeps_both_of_the_others() {
-            let _turn = serially();
-            let rows = [
-                // (inside which exchange, what came off the path, what was going back)
-                (PutBack::First, "second save", "first save"),
-                (PutBack::Second, "first save", "second save"),
-            ];
-            for (put_back, came_off, going_back) in rows {
-                let (_temp, path) = folder_with_a_list();
-
-                let error = replace_with(
-                    &path,
-                    landing_inside(
-                        saves(b"first save", Some(b"second save"), None),
-                        WhichExchange::PutBack(put_back),
-                    ),
-                )
-                .unwrap_err();
-
-                assert_the_landed_save_is_the_conflict(&error, &path);
-                assert_eq!(
-                    error.context["recoveredHash"],
-                    content_hash(came_off.as_bytes()),
-                    "{put_back:?}"
-                );
-                assert_eq!(
-                    error.context["alsoRecoveredHash"],
-                    content_hash(going_back.as_bytes()),
-                    "{put_back:?}"
-                );
-                let recovered = PathBuf::from(&error.context["recoveredPath"]);
-                let also = PathBuf::from(&error.context["alsoRecoveredPath"]);
-                assert_eq!(fs::read(&recovered).unwrap(), came_off.as_bytes());
-                assert_eq!(fs::read(&also).unwrap(), going_back.as_bytes());
-                let mut reported = vec![
-                    recovered.file_name().unwrap().to_str().unwrap().to_owned(),
-                    also.file_name().unwrap().to_str().unwrap().to_owned(),
-                ];
-                reported.sort();
-                assert_eq!(recovered_files(&path), reported, "{put_back:?}");
-            }
-        }
-
-        /// A file that left the path is deleted only when a file was read
-        /// there afterwards. Here what landed is nothing a read can open, so
-        /// the version the caller read is the only copy of anything that can
-        /// be shown to exist, and it is kept.
-        #[test]
-        fn the_file_that_came_off_is_kept_when_nothing_is_left_at_the_path() {
-            let _turn = serially();
-            let (_temp, path) = folder_with_a_list();
-            // A folder at the path is something no file can be moved over, and
-            // nothing a read can open.
-            let seams = ReplaceSeams {
-                inside_exchange: Some(Arc::new(|_, target| fs::create_dir(target).unwrap())),
-                ..ReplaceSeams::default()
-            };
-
-            let error = replace_with(&path, seams).unwrap_err();
-
-            assert_eq!(error.code, ErrorCode::Conflict);
-            assert!(!error.context.contains_key("foundHash"));
-            assert_eq!(error.context["recoveredHash"], content_hash(b"read"));
-            let recovered = PathBuf::from(&error.context["recoveredPath"]);
-            assert_eq!(fs::read(recovered).unwrap(), b"read");
-            assert!(path.is_dir());
-        }
     }
 
     /// The rows that need an exchange or a read to fail while the file is still
@@ -1350,375 +1142,166 @@ mod on_linux {
     }
 }
 
-/// What only Windows can show: its replace is the system's own call, which
-/// keeps the displaced file as a backup and takes two steps to do it.
+/// What only Windows can show: why it is on the list of systems that refuse.
+///
+/// Windows has no call that exchanges two paths. What it has is a call that
+/// replaces a file and keeps the one displaced as a backup, which would serve
+/// a conditional replace as well, since all that needs is the displaced file in
+/// its hands. These tests are the evidence that it does not serve.
 #[cfg(target_os = "windows")]
 mod on_windows {
     use super::*;
-    use longshell_core::{is_unsupported, replace_keeping_backup, volume_declares_swap};
-    use std::fs::{File, OpenOptions};
-    use std::io::Write;
-    use std::os::windows::fs::OpenOptionsExt;
-    use std::process::Command;
+    use std::ffi::c_void;
+    use std::io::{self, Write};
+    use std::os::windows::ffi::OsStrExt;
     use std::sync::atomic::AtomicUsize;
 
-    /// Lets other programs read a file and nothing else: while a handle opened
-    /// this way is held, the file cannot be renamed or deleted.
-    const FILE_SHARE_READ: u32 = 0x0000_0001;
+    // The two calls under test. The package itself calls neither: they are
+    // declared here because this is the only place that tries them.
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn ReplaceFileW(
+            replaced: *const u16,
+            replacement: *const u16,
+            backup: *const u16,
+            flags: u32,
+            exclude: *mut c_void,
+            reserved: *mut c_void,
+        ) -> i32;
+        fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
+    }
+
+    /// A path as the system takes it: UTF-16, ended by a NUL.
+    fn wide(path: &Path) -> Vec<u16> {
+        path.as_os_str().encode_wide().chain([0]).collect()
+    }
+
+    /// The system's replace that keeps a backup: `replaced` comes to hold what
+    /// `replacement` held, and `backup` what `replaced` held.
+    fn replace_keeping_backup(
+        replaced: &Path,
+        replacement: &Path,
+        backup: &Path,
+    ) -> io::Result<()> {
+        let (replaced, replacement, backup) = (wide(replaced), wide(replacement), wide(backup));
+        // SAFETY: the three pointers are valid, NUL-terminated, and live for
+        // the call, and the two reserved arguments are null as they must be.
+        let outcome = unsafe {
+            ReplaceFileW(
+                replaced.as_ptr(),
+                replacement.as_ptr(),
+                backup.as_ptr(),
+                0,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        if outcome != 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    /// A rename that fails where the new name is taken, which is what the
+    /// system does when asked with no flags.
+    fn move_without_replacing(from: &Path, to: &Path) -> io::Result<()> {
+        let (from, to) = (wide(from), wide(to));
+        // SAFETY: both pointers are valid, NUL-terminated, and live for the
+        // call.
+        let outcome = unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 0) };
+        if outcome != 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    /// The same two steps the system's replace takes, each made so that it
+    /// cannot replace a file.
+    fn two_renames_that_do_not_replace(
+        replaced: &Path,
+        replacement: &Path,
+        backup: &Path,
+    ) -> io::Result<()> {
+        move_without_replacing(replaced, backup)?;
+        move_without_replacing(replacement, replaced)
+    }
 
     /// Says what a test found, where a person reading the run can see it.
     /// Written to the stream itself, because the harness holds back what a
     /// passing test prints.
     fn report(line: &str) {
-        let _ = writeln!(std::io::stderr().lock(), "windows replace: {line}");
+        let _ = writeln!(io::stderr().lock(), "windows replace: {line}");
     }
 
-    /// Another program saving `bytes` the way most do: a new file, renamed over
-    /// the old one.
-    fn save(target: &Path, bytes: &[u8]) {
-        let beside = target.with_file_name("list.txt.editor");
-        fs::write(&beside, bytes).unwrap();
-        fs::rename(&beside, target).unwrap();
-    }
-
-    /// Handles a hook opened and has to keep open until the replace returns.
-    type Held = Arc<Mutex<Vec<File>>>;
-
-    /// The one temporary file beside the original, which is the file a replace
-    /// has off the path.
-    fn the_file_off_the_path(folder: &Path) -> PathBuf {
-        let off: Vec<String> = names_in(folder)
-            .into_iter()
-            .filter(|name| name.ends_with(".tmp"))
-            .collect();
-        assert_eq!(off.len(), 1, "{off:?}");
-        folder.join(&off[0])
-    }
-
-    /// Opens the file a replace has off the path so that it can be read and
-    /// cannot be renamed, which fails both the exchange that would put it back
-    /// and the rename that would give it a recovered file's name.
-    fn pin_the_file_off_the_path(target: &Path, held: &Held) {
-        let off = the_file_off_the_path(target.parent().unwrap());
-        let pinned = OpenOptions::new()
-            .read(true)
-            .share_mode(FILE_SHARE_READ)
-            .open(off)
-            .unwrap();
-        held.lock().unwrap().push(pinned);
-    }
-
-    /// The one file beside the original, which is the recovered file under the
-    /// temporary name it could not be renamed from.
-    fn recovered_at_its_temporary_name(error: &Error, path: &Path) -> PathBuf {
-        let recovered = PathBuf::from(&error.context["recoveredPath"]);
-        let name = recovered.file_name().unwrap().to_str().unwrap().to_owned();
-        assert!(name.starts_with(".list.txt.notes-"), "{name}");
-        assert!(name.ends_with(".tmp"), "{name}");
-        let mut expected = vec![name, "list.txt".to_owned()];
-        expected.sort();
-        assert_eq!(names_in(path.parent().unwrap()), expected);
-        recovered
-    }
-
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    enum Answer {
-        Replaced,
-        Refused,
-    }
-
-    /// Replaces one file with another in `folder`, keeping a backup, and reads
-    /// all three names back. Either answer is an honest one: the replaced name
-    /// holds the new bytes and the backup holds the old ones, or the call said
-    /// it could not and each file holds what it did. Anything else fails here,
-    /// and above all a success that lost the old bytes.
-    fn replace_between_two_files(folder: &Path) -> Answer {
-        let old = folder.join("old.txt");
-        let new = folder.join("new.txt");
-        let backup = folder.join("old.txt.backup");
+    /// The call does what it says when nothing else touches the path, which is
+    /// what makes the race below a finding about the call and not about how it
+    /// was called.
+    #[test]
+    fn the_systems_replace_keeps_the_displaced_file_when_nothing_else_writes() {
+        let temp = tempfile::tempdir().unwrap();
+        let old = temp.path().join("list.txt");
+        let new = temp.path().join("new.txt");
+        let backup = temp.path().join("backup.txt");
         fs::write(&old, b"old").unwrap();
         fs::write(&new, b"new").unwrap();
 
-        let answer = match replace_keeping_backup(&old, &new, &backup) {
-            Ok(()) => {
-                assert_eq!(fs::read(&old).unwrap(), b"new", "{folder:?}");
-                assert_eq!(fs::read(&backup).unwrap(), b"old", "{folder:?}");
-                assert!(!new.exists(), "{folder:?}");
-                fs::remove_file(&backup).unwrap();
-                Answer::Replaced
-            }
-            Err(error) => {
-                assert!(is_unsupported(&error), "{folder:?}: {error}");
-                assert_eq!(fs::read(&old).unwrap(), b"old", "{folder:?}");
-                assert_eq!(fs::read(&new).unwrap(), b"new", "{folder:?}");
-                assert!(!backup.exists(), "{folder:?}");
-                fs::remove_file(&new).unwrap();
-                Answer::Refused
-            }
-        };
-        fs::remove_file(&old).unwrap();
-        answer
+        replace_keeping_backup(&old, &new, &backup).unwrap();
+
+        assert_eq!(fs::read(&old).unwrap(), b"new");
+        assert_eq!(fs::read(&backup).unwrap(), b"old");
+        assert_eq!(names_in(temp.path()), ["backup.txt", "list.txt"]);
     }
 
-    #[test]
-    fn no_volume_says_beforehand_and_the_temporary_folder_replaces_for_real() {
-        let temp = tempfile::tempdir().unwrap();
-        assert_eq!(volume_declares_swap(temp.path()), None);
-
-        assert_eq!(replace_between_two_files(temp.path()), Answer::Replaced);
+    /// What became of the saves that landed between a replace's two steps.
+    #[derive(Debug, Default, PartialEq, Eq)]
+    struct Tally {
+        /// Rounds in which another program's file landed while the path held
+        /// none.
+        landed: usize,
+        /// Of those, the ones still at the path when the replace returned.
+        kept: usize,
+        /// Of those, the ones gone from the path after a replace that reported
+        /// success.
+        replaced_and_called_success: usize,
+        /// Of those, the ones gone from the path after a replace that reported
+        /// a failure.
+        replaced_and_called_failure: usize,
+        /// Rounds in which nothing landed and the replace failed all the same,
+        /// as it can when another program on the machine has a file open.
+        failed_with_nothing_landed: usize,
     }
 
-    /// The rows that need an exchange or a read to fail while the file is still
-    /// there. Windows has no permission bits to arrange that with. It has
-    /// handles: a program that holds a file open decides what others may do
-    /// with it meanwhile.
-    mod refused_by_an_open_handle {
-        use super::*;
-
-        /// The displaced file is one another program holds a lock on, as a
-        /// database or an editor does: it can be renamed, and no byte of it
-        /// can be read.
-        #[test]
-        fn a_displaced_file_that_cannot_be_read_is_kept_unidentified() {
-            let _turn = serially();
-            let (_temp, path) = folder_with_a_list();
-            let held = Held::default();
-            let holding = Arc::clone(&held);
-
-            let error = replace_with(
-                &path,
-                ReplaceSeams {
-                    before_swap: Some(Arc::new(move |target| {
-                        save(target, b"first save");
-                        let locked = OpenOptions::new()
-                            .read(true)
-                            .write(true)
-                            .open(target)
-                            .unwrap();
-                        locked.lock().unwrap();
-                        holding.lock().unwrap().push(locked);
-                    })),
-                    ..ReplaceSeams::default()
-                },
-            )
-            .unwrap_err();
-
-            // An I/O failure, of the kind the system gave: not a conflict,
-            // because nobody can say whose file it is.
-            assert_ne!(error.code, ErrorCode::Conflict, "{error:?}");
-            assert_ne!(error.code, ErrorCode::Unsupported, "{error:?}");
-            assert!(error.context.contains_key("systemError"), "{error:?}");
-            assert_eq!(error.context["pathHolds"], "caller");
-            assert_eq!(fs::read(&path).unwrap(), b"mine");
-            assert!(!error.context.contains_key("recoveredHash"));
-            let recovered = PathBuf::from(&error.context["recoveredPath"]);
-            let name = recovered.file_name().unwrap().to_str().unwrap().to_owned();
-            assert!(name.starts_with(".list.txt.notes-recovered-"), "{name}");
-            let mut expected = vec![name, "list.txt".to_owned()];
-            expected.sort();
-            assert_eq!(names_in(path.parent().unwrap()), expected);
-            held.lock().unwrap().clear();
-            assert_eq!(fs::read(recovered).unwrap(), b"first save");
-            assert_eq!(writes_in_flight(), 0);
-        }
-
-        /// The first save cannot be put back, because another program holds it
-        /// so that it cannot be renamed, and for the same reason it stays at
-        /// its temporary name: the path the error gives is where the bytes
-        /// actually are. What is at the original path is read again, and is
-        /// whatever the other program left there.
-        #[test]
-        fn a_first_save_that_cannot_be_put_back_is_kept_and_the_path_is_read_again() {
-            let _turn = serially();
-            type Arrange = fn(&Path, &Held);
-            let rows: [(&str, Arrange, Option<&[u8]>); 3] = [
-                ("caller", |_, _| {}, Some(b"mine")),
-                (
-                    "other",
-                    |target, _| save(target, b"second save"),
-                    Some(b"second save"),
-                ),
-                (
-                    "unknown",
-                    // Held so that nobody else may open it at all.
-                    |target, held| {
-                        let alone = OpenOptions::new()
-                            .read(true)
-                            .share_mode(0)
-                            .open(target)
-                            .unwrap();
-                        held.lock().unwrap().push(alone);
-                    },
-                    None,
-                ),
-            ];
-            for (holds, arrange, at_the_path) in rows {
-                let (_temp, path) = folder_with_a_list();
-                let held = Held::default();
-                let holding = Arc::clone(&held);
-                let mut seams = recovery_saves(b"first save");
-                seams.before_put_back = Some(Arc::new(move |_, target| {
-                    arrange(target, &holding);
-                    pin_the_file_off_the_path(target, &holding);
-                }));
-
-                let error = replace_with(&path, seams).unwrap_err();
-
-                assert_ne!(error.code, ErrorCode::Conflict, "{holds}: {error:?}");
-                assert_ne!(error.code, ErrorCode::Unsupported, "{holds}: {error:?}");
-                assert_eq!(error.context["pathHolds"], holds, "{error:?}");
-                assert_eq!(error.context["recoveredHash"], content_hash(b"first save"));
-                let recovered = recovered_at_its_temporary_name(&error, &path);
-                assert_eq!(fs::read(recovered).unwrap(), b"first save", "{holds}");
-                held.lock().unwrap().clear();
-                match at_the_path {
-                    Some(bytes) => assert_eq!(fs::read(&path).unwrap(), bytes, "{holds}"),
-                    None => assert_eq!(fs::read(&path).unwrap(), b"mine", "{holds}"),
-                }
-                assert_eq!(writes_in_flight(), 0);
-            }
-        }
-
-        #[test]
-        fn a_second_save_that_cannot_be_put_back_is_kept_and_reported_as_a_conflict() {
-            let _turn = serially();
-            let (_temp, path) = folder_with_a_list();
-            let held = Held::default();
-            let holding = Arc::clone(&held);
-            let mut seams = recovery_saves(b"first save");
-            seams.before_put_back = Some(Arc::new(move |which, target| match which {
-                PutBack::First => save(target, b"second save"),
-                PutBack::Second => pin_the_file_off_the_path(target, &holding),
-            }));
-
-            let error = replace_with(&path, seams).unwrap_err();
-
-            assert_eq!(error.code, ErrorCode::Conflict);
-            assert_eq!(error.context["expectedHash"], content_hash(b"read"));
-            // The first save went back at the path, and is still there.
-            assert_eq!(error.context["pathHolds"], "other");
-            assert_eq!(error.context["foundHash"], content_hash(b"first save"));
-            assert_eq!(fs::read(&path).unwrap(), b"first save");
-            assert_eq!(error.context["recoveredHash"], content_hash(b"second save"));
-            let recovered = recovered_at_its_temporary_name(&error, &path);
-            assert_eq!(fs::read(recovered).unwrap(), b"second save");
-            held.lock().unwrap().clear();
-        }
-
-        /// A file another program holds so that it cannot be renamed is not
-        /// replaced: the failure names the file, which is left as it was with
-        /// nothing beside it.
-        #[test]
-        fn a_replace_of_a_file_held_open_names_the_file_and_leaves_it_as_it_was() {
-            let _turn = serially();
-            let (temp, path) = folder_with_a_list();
-            let pinned = OpenOptions::new()
-                .read(true)
-                .share_mode(FILE_SHARE_READ)
-                .open(&path)
-                .unwrap();
-
-            let error = replace_with(&path, ReplaceSeams::default()).unwrap_err();
-
-            assert_ne!(error.code, ErrorCode::Conflict, "{error:?}");
-            assert_ne!(error.code, ErrorCode::Unsupported, "{error:?}");
-            assert!(error.recoverable);
-            assert!(
-                error
-                    .message
-                    .starts_with("Saving the list failed for list.txt."),
-                "{}",
-                error.message
-            );
-            assert_eq!(error.context["fileName"], "list.txt");
-            assert_eq!(error.context["path"], path.display().to_string());
-            assert_eq!(fs::read(&path).unwrap(), b"read");
-            assert_eq!(names_in(temp.path()), ["list.txt"]);
-            drop(pinned);
-        }
-
-        /// A hook that lands `first` inside the window.
-        fn recovery_saves(first: &'static [u8]) -> ReplaceSeams {
-            ReplaceSeams {
-                before_swap: Some(Arc::new(move |target| save(target, first))),
-                ..ReplaceSeams::default()
-            }
-        }
-    }
-
-    /// A read-only file is replaced or it is refused, as the system decides.
-    /// Either way the path holds one whole version and nothing is left beside
-    /// it, and the run says which.
-    #[test]
-    fn a_read_only_file_is_replaced_or_left_whole_with_nothing_beside_it() {
-        let _turn = serially();
-        let (temp, path) = folder_with_a_list();
-        let mut permissions = fs::metadata(&path).unwrap().permissions();
-        permissions.set_readonly(true);
-        fs::set_permissions(&path, permissions).unwrap();
-
-        let outcome = replace_with(&path, ReplaceSeams::default());
-
-        let beside = names_in(temp.path());
-        let still_read_only = fs::metadata(&path).unwrap().permissions().readonly();
-        let mut permissions = fs::metadata(&path).unwrap().permissions();
-        #[allow(clippy::permissions_set_readonly_false)]
-        permissions.set_readonly(false);
-        fs::set_permissions(&path, permissions).unwrap();
-        assert_eq!(beside, ["list.txt"]);
-        match outcome {
-            Ok(()) => {
-                assert_eq!(fs::read(&path).unwrap(), b"mine");
-                report(&format!(
-                    "a read-only file was replaced, and is read-only afterwards: {still_read_only}"
-                ));
-            }
-            Err(error) => {
-                assert_eq!(fs::read(&path).unwrap(), b"read");
-                assert_ne!(error.code, ErrorCode::Conflict, "{error:?}");
-                report(&format!(
-                    "a read-only file was not replaced ({})",
-                    error.context["systemError"]
-                ));
-            }
-        }
-        assert_eq!(writes_in_flight(), 0);
-    }
-
-    /// The system's replace takes two steps, and for the moment between them
-    /// the path holds no file. No hook reaches inside the system's call, so
-    /// this races it for real: while a replace runs, another thread tries over
-    /// and over to put a file at the path in the one way that succeeds only
-    /// when nothing is there.
+    /// Races `replace` against another thread, `rounds` times.
     ///
-    /// A save that lands there has to be at the path when the replace returns,
-    /// and the replace has to say it was a conflict. A replace that returned
-    /// success over it, or put the old file back over it, would have deleted
-    /// another program's save, and that is what would keep Windows on the list
-    /// of systems that refuse.
+    /// Each round the path holds a file, and the replace is asked to put a new
+    /// one there keeping the old as a backup. Meanwhile the other thread tries
+    /// over and over to put its own file at the path, by a link, which fails
+    /// wherever the name is taken. So it succeeds only in a moment when the
+    /// path holds no file, and the only such moment is between the replace's
+    /// two steps: the path holds a file before the call and after it.
     ///
-    /// How often the race is won is not this test's to decide. It says how
-    /// often, and a run that never won it has shown nothing.
-    #[test]
-    fn a_save_that_lands_inside_the_systems_replace_is_never_lost() {
-        const ROUNDS: usize = 2000;
-        let _turn = serially();
+    /// Every interleaving the recovery table needs is driven by a hook. This
+    /// one cannot be, because no hook reaches inside the system's call.
+    fn race(rounds: usize, replace: fn(&Path, &Path, &Path) -> io::Result<()>) -> Tally {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("list.txt");
+        let new = temp.path().join("new.txt");
+        let backup = temp.path().join("backup.txt");
         let theirs_at = temp.path().join("theirs.txt");
-        let mut landed = 0;
+        let mut tally = Tally::default();
 
-        for round in 0..ROUNDS {
+        for round in 0..rounds {
             fs::write(&path, b"read").unwrap();
-            let theirs = format!("landed inside round {round}").into_bytes();
+            fs::write(&new, b"mine").unwrap();
+            let theirs = format!("their save in round {round}").into_bytes();
             fs::write(&theirs_at, &theirs).unwrap();
             let stop = AtomicBool::new(false);
             let tries = AtomicUsize::new(0);
 
-            let (outcome, won) = std::thread::scope(|scope| {
+            let (outcome, landed) = std::thread::scope(|scope| {
                 let racer = scope.spawn(|| loop {
-                    // A link fails where the name is taken, so it succeeds
-                    // only in the moment the path holds no file.
                     if fs::hard_link(&theirs_at, &path).is_ok() {
                         return true;
                     }
@@ -1727,259 +1310,108 @@ mod on_windows {
                         return false;
                     }
                 });
+                // The path is taken, so the first try fails, and the replace
+                // starts with the other thread already trying.
                 while tries.load(Ordering::SeqCst) == 0 {
                     std::hint::spin_loop();
                 }
-                let outcome = replace_with(&path, ReplaceSeams::default());
+                let outcome = replace(&path, &new, &backup);
                 stop.store(true, Ordering::SeqCst);
                 (outcome, racer.join().unwrap())
             });
 
-            let at_the_path = fs::read(&path).unwrap();
-            if won {
-                landed += 1;
-                assert_eq!(
-                    String::from_utf8_lossy(&at_the_path),
-                    String::from_utf8_lossy(&theirs),
-                    "round {round}: a save landed inside the replace and is not at the path                      afterwards (the replace returned {outcome:?})"
-                );
-                let error = outcome.expect_err("a replace that met another save is a conflict");
-                assert_eq!(error.code, ErrorCode::Conflict, "round {round}: {error:?}");
-                assert_eq!(error.context["foundHash"], content_hash(&theirs));
-                assert!(!error.context.contains_key("recoveredPath"), "{error:?}");
+            if landed {
+                tally.landed += 1;
+                let still_there = fs::read(&path).is_ok_and(|bytes| bytes == theirs);
+                match (still_there, &outcome) {
+                    (true, _) => tally.kept += 1,
+                    (false, Ok(())) => tally.replaced_and_called_success += 1,
+                    (false, Err(_)) => tally.replaced_and_called_failure += 1,
+                }
+            } else if outcome.is_ok() {
+                // Nothing landed, so this was a replace with nobody else
+                // writing.
+                assert_eq!(fs::read(&path).unwrap(), b"mine", "round {round}");
+                assert_eq!(fs::read(&backup).unwrap(), b"read", "round {round}");
             } else {
-                outcome.unwrap_or_else(|error| panic!("round {round}: {error:?}"));
-                assert_eq!(at_the_path, b"mine", "round {round}");
+                tally.failed_with_nothing_landed += 1;
             }
-            assert_eq!(
-                names_in(temp.path()),
-                ["list.txt", "theirs.txt"],
-                "round {round}"
-            );
-            fs::remove_file(&path).unwrap();
-            assert_eq!(writes_in_flight(), 0);
-        }
-
-        if landed == 0 {
-            report(&format!(
-                "raced the system's replace {ROUNDS} times and no save landed inside it, \
-                 so this run shows nothing about one that does"
-            ));
-        } else {
-            report(&format!(
-                "raced the system's replace {ROUNDS} times: {landed} saves landed between its \
-                 two steps, every one of them was at the path afterwards, and every one was \
-                 reported as a conflict"
-            ));
-        }
-    }
-
-    /// A volume to try: how it is made, or where it already is.
-    enum Kind {
-        /// A virtual disk formatted as this filesystem and attached at a folder.
-        Disk(&'static str),
-        /// The temporary folder's own drive, reached as a network share of
-        /// this machine.
-        Share,
-    }
-
-    impl Kind {
-        fn name(&self) -> &'static str {
-            match self {
-                Kind::Disk(filesystem) => filesystem,
-                Kind::Share => "a network share of this machine",
+            for file in [&path, &new, &backup] {
+                let _ = fs::remove_file(file);
             }
         }
+        tally
     }
 
-    const KINDS: &[Kind] = &[Kind::Disk("fat32"), Kind::Disk("exfat"), Kind::Share];
-
-    /// Runs a script through the system's disk tool and gives back why it
-    /// failed, if it did.
-    fn diskpart(scratch: &Path, script: &str) -> Result<(), String> {
-        let file = scratch.join("script.txt");
-        fs::write(&file, script).unwrap();
-        let output = Command::new("diskpart")
-            .arg("/s")
-            .arg(&file)
-            .output()
-            .map_err(|error| format!("diskpart did not run ({error})"))?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            let said = String::from_utf8_lossy(&output.stdout);
-            let lines: Vec<&str> = said
-                .lines()
-                .map(str::trim)
-                .filter(|line| !line.is_empty())
-                .collect();
-            let said = lines[lines.len().saturating_sub(3)..].join(" / ");
-            Err(format!("diskpart failed ({said})"))
-        }
-    }
-
-    /// A volume of one kind, there for as long as this is alive.
-    struct Mounted {
-        scratch: tempfile::TempDir,
-        volume: PathBuf,
-        disk: Option<PathBuf>,
-    }
-
-    impl Mounted {
-        /// Attaching a disk needs an administrator, and a share needs the
-        /// machine to be serving its drives: where either is missing this says
-        /// why and the caller goes on to the next kind.
-        fn mount(kind: &Kind) -> Result<Self, String> {
-            let scratch = tempfile::tempdir().unwrap();
-            match kind {
-                Kind::Disk(filesystem) => {
-                    let disk = scratch.path().join("volume.vhd");
-                    let volume = scratch.path().join("mnt");
-                    fs::create_dir(&volume).unwrap();
-                    let script = format!(
-                        "create vdisk file=\"{}\" maximum=256 type=expandable\r\n\
-                         attach vdisk\r\n\
-                         convert mbr\r\n\
-                         create partition primary\r\n\
-                         format fs={filesystem} quick\r\n\
-                         assign mount=\"{}\"\r\n",
-                        disk.display(),
-                        volume.display()
-                    );
-                    // Made first, so that a disk attached by a script that
-                    // then failed is detached all the same.
-                    let mounted = Self {
-                        scratch,
-                        volume,
-                        disk: Some(disk),
-                    };
-                    diskpart(mounted.scratch.path(), &script)?;
-                    Ok(mounted)
-                }
-                Kind::Share => {
-                    // `C:\folder` is `\\localhost\C$\folder` to an administrator.
-                    let local = scratch.path().to_str().ok_or("the folder has no name")?;
-                    let (drive, rest) = local
-                        .split_once(":\\")
-                        .ok_or_else(|| format!("{local} is not on a lettered drive"))?;
-                    let volume = PathBuf::from(format!("\\\\localhost\\{drive}$\\{rest}"));
-                    fs::read_dir(&volume).map_err(|error| {
-                        format!("{} was not reached ({error})", volume.display())
-                    })?;
-                    Ok(Self {
-                        scratch,
-                        volume,
-                        disk: None,
-                    })
-                }
-            }
-        }
-    }
-
-    impl Drop for Mounted {
-        fn drop(&mut self) {
-            if let Some(disk) = &self.disk {
-                let _ = diskpart(
-                    self.scratch.path(),
-                    &format!(
-                        "select vdisk file=\"{}\"\r\ndetach vdisk\r\n",
-                        disk.display()
-                    ),
-                );
-            }
-        }
-    }
-
-    /// Every kind of volume this machine can attach is asked to replace a file
-    /// keeping a backup, and has to answer honestly. One that does it is then
-    /// given a whole replace, and the conflict another program's save makes.
-    /// One that cannot is given a replace, which it has to refuse with
-    /// `volume`, with the file byte for byte what it was and no temporary
-    /// file.
+    /// **The evidence that keeps Windows on the list.** The system's replace
+    /// takes two steps, and a file another program puts at the path between
+    /// them is replaced by the second, with success reported. A conditional
+    /// replace built on it would delete that program's save and tell the
+    /// caller the write went through.
     ///
-    /// Where nothing can be attached, or nothing attached refuses, this proves
-    /// nothing about the refusal and says so:
-    /// `a_forced_volume_refusal_is_unsupported_and_changes_nothing` is then
-    /// what shows it, through the hook.
+    /// How often the race is won is not this test's to decide, so it asserts
+    /// nothing about the count and says what it found. A run in which saves
+    /// landed and every one was kept would be news: the system's replace
+    /// would then be keeping the guarantee, and Windows could come off the
+    /// list once that is understood.
+    ///
+    /// The second half races the same two steps made by renames that do not
+    /// replace, which is what a replace for Windows would have to be built
+    /// from in its place. Those may never replace a save, and that is asserted.
     #[test]
-    fn an_attached_volume_answers_the_replace_honestly_and_one_that_cannot_is_refused() {
+    fn the_systems_replace_deletes_a_save_that_lands_between_its_two_steps() {
+        const ROUNDS: usize = 2000;
         let _turn = serially();
-        let mut refused = Vec::new();
 
-        for kind in KINDS {
-            let mounted = match Mounted::mount(kind) {
-                Ok(mounted) => mounted,
-                Err(why) => {
-                    report(&format!("{} was not attached: {why}", kind.name()));
-                    continue;
-                }
-            };
-            let folder = mounted.volume.join("lists");
-            fs::create_dir(&folder).unwrap();
-            assert_eq!(volume_declares_swap(&folder), None);
-            let path = folder.join("list.txt");
+        let found = race(ROUNDS, replace_keeping_backup);
+        report(&format!(
+            "raced the system's replace {ROUNDS} times. {} saves landed between its two steps. \
+             {} of them were replaced by a call that reported success, {} by a call that \
+             reported a failure, and {} were still at the path. {} rounds failed with nothing \
+             landed",
+            found.landed,
+            found.replaced_and_called_success,
+            found.replaced_and_called_failure,
+            found.kept,
+            found.failed_with_nothing_landed
+        ));
 
-            match replace_between_two_files(&folder) {
-                Answer::Replaced => {
-                    fs::write(&path, b"read").unwrap();
-                    replace_with(&path, ReplaceSeams::default()).unwrap();
-                    assert_eq!(fs::read(&path).unwrap(), b"mine", "{}", kind.name());
-                    assert_eq!(names_in(&folder), ["list.txt"], "{}", kind.name());
+        let found = race(ROUNDS, two_renames_that_do_not_replace);
+        report(&format!(
+            "raced two renames that do not replace {ROUNDS} times. {} saves landed between \
+             them, {} were replaced, and {} were still at the path. {} rounds failed with \
+             nothing landed",
+            found.landed,
+            found.replaced_and_called_success + found.replaced_and_called_failure,
+            found.kept,
+            found.failed_with_nothing_landed
+        ));
+        assert_eq!(found.kept, found.landed, "{found:?}");
+    }
 
-                    fs::write(&path, b"read").unwrap();
-                    let error = replace_with(
-                        &path,
-                        ReplaceSeams {
-                            before_swap: Some(Arc::new(|target| save(target, b"first save"))),
-                            ..ReplaceSeams::default()
-                        },
-                    )
-                    .unwrap_err();
-                    assert_eq!(error.code, ErrorCode::Conflict, "{}", kind.name());
-                    assert_eq!(fs::read(&path).unwrap(), b"first save", "{}", kind.name());
-                    assert_eq!(names_in(&folder), ["list.txt"], "{}", kind.name());
-                    report(&format!(
-                        "{} was attached and replaces a file keeping its backup for real, \
-                         and a replace and a conflict on it leave what they do elsewhere",
-                        kind.name()
-                    ));
-                }
-                Answer::Refused => {
-                    fs::write(&path, b"read").unwrap();
-                    let error = replace_with(
-                        &path,
-                        ReplaceSeams {
-                            before_put_back: Some(Arc::new(|_, _| {
-                                panic!("a refused replace puts nothing back")
-                            })),
-                            ..ReplaceSeams::default()
-                        },
-                    )
-                    .unwrap_err();
-                    assert_unsupported_and_untouched(
-                        &error,
-                        UnsupportedReason::Volume,
-                        &path,
-                        b"read",
-                        &["list.txt".to_owned()],
-                    );
-                    report(&format!(
-                        "{} was attached, refuses the replace and leaves both files as they \
-                         were, and a replace on it is unsupported with volume",
-                        kind.name()
-                    ));
-                    refused.push(kind.name());
-                }
-            }
-        }
+    /// What the app gets on this system: the refusal, with the file as it was
+    /// and nothing written beside it. No recovery row can happen here.
+    #[test]
+    fn a_replace_on_windows_is_unsupported_with_platform_and_changes_nothing() {
+        let _turn = serially();
+        assert!(replace_is_refused_on(std::env::consts::OS));
+        let (_temp, path) = folder_with_a_list();
 
-        if refused.is_empty() {
-            report("no attached volume refused the replace, so the hook is the proof here");
-        } else {
-            report(&format!(
-                "the volume refusal was proven on an attached volume: {}",
-                refused.join(", ")
-            ));
-        }
+        let error = replace_with(
+            &path,
+            ReplaceSeams {
+                before_swap: Some(Arc::new(|_| panic!("a refused replace opens no window"))),
+                ..ReplaceSeams::default()
+            },
+        )
+        .unwrap_err();
+
+        assert_unsupported_and_untouched(
+            &error,
+            UnsupportedReason::Platform,
+            &path,
+            b"read",
+            &["list.txt".to_owned()],
+        );
     }
 }

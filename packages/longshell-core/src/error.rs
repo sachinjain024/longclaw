@@ -233,13 +233,6 @@ impl Error {
         }
     }
 
-    /// Says where a second displaced file was kept, which only a replace made
-    /// in two steps can come to hold.
-    pub(crate) fn with_also_recovered(self, recovered: &Path, hash: &str) -> Self {
-        self.with_context("alsoRecoveredPath", recovered.display().to_string())
-            .with_context("alsoRecoveredHash", hash)
-    }
-
     pub(crate) fn with_path_holds(self, holds: PathHolds) -> Self {
         self.with_context("pathHolds", holds.as_str())
     }
