@@ -619,7 +619,7 @@ fn attachment_state(ticket_path: &Path, ticket: &Ticket) -> (Vec<String>, Vec<Or
 // `update::restart_guard` refuses a version change against.
 pub use longshell_core::{
     clear_replace_seams, content_hash, install_replace_seams, replace_seams_for_worker,
-    writes_in_flight, BeforeSwap, ReplaceSeams,
+    writes_in_flight, BeforePutBack, BeforeSwap, PutBack, ReplaceSeams,
 };
 pub(crate) use longshell_core::{is_unsupported, swap_paths, volume_declares_swap};
 
@@ -675,29 +675,61 @@ pub fn atomic_replace_with_seams(
 /// Turns the package's refusal, which knows a path and two hashes, into the one
 /// a person saving a ticket reads.
 fn refused_save(path: &Path, expected_hash: &str, error: longshell_core::Error) -> AppError {
-    if error.is_exchange_refusal() {
+    if error.code == longshell_core::ErrorCode::Unsupported {
         return swap_unsupported_error(path);
     }
     if error.code != longshell_core::ErrorCode::Conflict {
+        // A failure part way through keeps what it displaced, and its context
+        // says where (`recoveredPath`), which the failure's own sentence reads.
         return error.into();
     }
-    if !error.context.contains_key("foundHash") {
-        return AppError::new(
+    // With no hash the package found nothing to hash at the path. It was gone,
+    // unless the package read the path again and found something it could not
+    // read.
+    let found_nothing = !error.context.contains_key("foundHash");
+    let gone = found_nothing
+        && error
+            .context
+            .get("pathHolds")
+            .is_none_or(|holds| holds == "missing");
+    let recovered = error.context.get("recoveredPath").cloned();
+    let recovered_hash = error.context.get("recoveredHash").cloned();
+    let refused = if gone {
+        AppError::new(
             ErrorCode::Conflict,
             "This ticket's file was removed while you were saving. Your version was \
              not written over whatever replaced it.",
             true,
         )
-        .with_context("path", path.display().to_string());
+        .with_context("path", path.display().to_string())
+    } else {
+        // The same answer the pre-write check gives, just discovered later, so
+        // it is read from the ticket that is there now.
+        match read_ticket_file_unowned(path) {
+            Ok(file) => conflict_error(&file, expected_hash)
+                .with_context("path", path.display().to_string())
+                .with_context("racedInsideWrite", "true".to_owned()),
+            Err(error) => error,
+        }
+    };
+    let Some(recovered) = recovered else {
+        return refused;
+    };
+    // More than one save landed inside this one, and the package kept the one
+    // that is not the ticket now. The message names the file because the
+    // message is what the conflict banner and the toast show: a file nobody is
+    // told about is a file nobody finds.
+    let mut refused = refused.with_context("recoveredPath", recovered.clone());
+    if let Some(hash) = recovered_hash {
+        refused = refused.with_context("recoveredHash", hash);
     }
-    // The same answer the pre-write check gives, just discovered later, so it is
-    // read from the ticket that is there now.
-    match read_ticket_file_unowned(path) {
-        Ok(file) => conflict_error(&file, expected_hash)
-            .with_context("path", path.display().to_string())
-            .with_context("racedInsideWrite", "true".to_owned()),
-        Err(error) => error,
+    if refused.code == ErrorCode::Conflict {
+        refused.message = format!(
+            "{} Another change that landed while you were saving was kept at {recovered}.",
+            refused.message
+        );
     }
+    refused
 }
 
 fn swap_unsupported_error(path: &Path) -> AppError {

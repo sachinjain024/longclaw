@@ -11,8 +11,8 @@ use std::sync::Arc;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::error::{Error, ErrorCode, Result};
-use crate::exchange::{is_unsupported, swap_paths, SWAP_SUPPORTED};
+use crate::error::{Error, ErrorCode, Found, PathHolds, Result, UnsupportedReason};
+use crate::exchange::{is_unsupported, replace_is_refused_here, swap_paths, volume_declares_swap};
 use crate::AppNames;
 
 /// The hash [`atomic_replace`] compares versions by: SHA-256, in lowercase hex.
@@ -81,6 +81,20 @@ pub fn atomic_write(app: &AppNames, action: &str, path: &Path, bytes: &[u8]) -> 
 /// What runs inside the replace window, given the path being replaced.
 pub type BeforeSwap = Arc<dyn Fn(&Path) + Send + Sync>;
 
+/// Which exchange is about to put a displaced file back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PutBack {
+    /// Another program's save came off the path, and is going back.
+    First,
+    /// A second save landed while the first was put back, and is going back in
+    /// turn.
+    Second,
+}
+
+/// What runs immediately before a displaced file is put back, given which
+/// exchange it is and the path being replaced.
+pub type BeforePutBack = Arc<dyn Fn(PutBack, &Path) + Send + Sync>;
+
 /// Hooks that let a test drive the replace window. Production never installs any.
 ///
 /// They are public because the behaviour under test is an interleaving, and a
@@ -95,7 +109,11 @@ pub struct ReplaceSeams {
     /// Runs after the temporary file is durable and immediately before the swap,
     /// so a write it performs provably lands inside the validate-to-replace window.
     pub before_swap: Option<BeforeSwap>,
-    /// Forces the no-swap path, as on a volume that cannot exchange two files.
+    /// Runs immediately before each exchange that puts a displaced file back, so
+    /// a save it performs provably lands while that file is off the path.
+    pub before_put_back: Option<BeforePutBack>,
+    /// Forces the refusal of a system with no exchange: `unsupported`, with the
+    /// reason `platform`.
     pub force_swap_unsupported: bool,
 }
 
@@ -123,26 +141,62 @@ pub fn replace_seams_for_worker() -> ReplaceSeams {
 /// check and the rename is destroyed with nothing left to report. Re-reading just
 /// before the rename narrows that window rather than closing it.
 ///
-/// So this does not check and then replace. It swaps, which puts the displaced
-/// bytes in our hands at the temporary path, and *then* asks what they were:
+/// So this does not check and then replace. It exchanges, which puts the
+/// displaced bytes in our hands at the temporary path, and *then* asks what they
+/// were. Every exchange is checked this way, the ones that put a file back
+/// included, so **a save by another program that is there when a displaced file
+/// is checked is never deleted**:
 ///
-/// - The expected version: nothing else happened inside the window. Done.
-/// - Anything else: another write landed inside the window. Swap back, so those
-///   bytes are the file again, and return [`ErrorCode::Conflict`].
+/// 1. The new file goes in. If the expected version came off, nothing else
+///    happened inside the window. Done.
+/// 2. Otherwise another program's save came off, and it is put back. If the
+///    caller's own bytes come off, they are deleted and the call returns
+///    [`ErrorCode::Conflict`]. This is the ordinary case, and it leaves no extra
+///    file.
+/// 3. If something else comes off, a second save landed in between. It is the
+///    newer one, so it is put back in turn, and whatever comes off this time is
+///    kept beside the original as a **recovered file**. The replace stops here
+///    however many more saves arrive, so it always ends, with at most one
+///    recovered file.
+///
+/// # What the error carries
 ///
 /// A conflict's context has the `path`, the `expectedHash`, and the `foundHash`
-/// of the version that was there. With no `foundHash`, the file was gone.
+/// of the version at the path. With no `foundHash`, the file was gone or could
+/// not be read. Where a file was recovered it has the `recoveredPath` too, and
+/// the `recoveredHash` where that file could be read.
 ///
-/// If the restoring swap itself fails, the displaced bytes are kept beside the
-/// file and the error's `preservedPath` says where.
+/// What comes off in the last exchange is kept whatever it is, so reading it
+/// decides nothing: if it cannot be read, the call is the same conflict, with
+/// the `recoveredPath` and no `recoveredHash`.
 ///
-/// Where the system or the volume says two files cannot be exchanged, the call is
-/// refused and the file is left as it was ([`Error::is_exchange_refusal`]).
+/// When an exchange that puts a file back fails, or a file displaced by an
+/// earlier exchange cannot be read, the displaced file is kept as the recovered file and the path is read
+/// again rather than assumed. The error's `pathHolds` says what was found there
+/// ([`PathHolds`]), and `recoveredPath` says where the bytes actually are: if
+/// renaming the recovered file failed too, that is its temporary name. All of
+/// this describes the moment the call returns, since another program may write
+/// again after it.
 ///
-/// **A FAT32 volume on macOS is not refused yet.** It reports the exchange as done
-/// and renames instead, so the new bytes replace whatever was there, another
-/// program's change included, and the call then fails with [`ErrorCode::Io`]. Ask
-/// [`volume_declares_swap`](crate::volume_declares_swap) first where that matters.
+/// # One limit
+///
+/// A program that already had the file open can keep writing to it after it was
+/// displaced and checked, and those bytes go when the file is deleted. No
+/// exchange of paths can prevent that. Programs that save by replacing the file
+/// are not affected.
+///
+/// # Where it is refused
+///
+/// With [`ErrorCode::Unsupported`], before anything is written, so the file is
+/// byte for byte what it was and no temporary file is left:
+///
+/// - with the reason `platform`, on a system in
+///   [`REPLACE_REFUSED_ON`](crate::REPLACE_REFUSED_ON);
+/// - with the reason `volume`, on a volume that says it cannot exchange two
+///   files. The volume is asked first because the exchange itself can lie:
+///   macOS's FAT32 driver reports success and renames instead, which would lose
+///   the other program's change. A volume that will not say is tried, and its
+///   answer of "not supported" is the same refusal.
 pub fn atomic_replace(
     app: &AppNames,
     action: &str,
@@ -170,10 +224,21 @@ pub fn atomic_replace_with_seams(
     seams: ReplaceSeams,
 ) -> Result<()> {
     let _in_flight = WriteInFlight::begin();
-    if !SWAP_SUPPORTED || seams.force_swap_unsupported {
-        return Err(Error::exchange_refused(app, path));
+    if replace_is_refused_here() || seams.force_swap_unsupported {
+        return Err(Error::replace_unsupported(
+            app,
+            path,
+            UnsupportedReason::Platform,
+        ));
     }
     let (parent, name) = sibling_parts(path)?;
+    if volume_declares_swap(parent) == Some(false) {
+        return Err(Error::replace_unsupported(
+            app,
+            path,
+            UnsupportedReason::Volume,
+        ));
+    }
     let temporary = temporary_beside(app, parent, &name);
 
     if let Err(error) = write_durable_sibling(app, action, &temporary, path, bytes) {
@@ -191,42 +256,153 @@ pub fn atomic_replace_with_seams(
         // Everything else is an ordinary failure, and in every case the file is
         // left holding whatever it held.
         return Err(if is_unsupported(&error) {
-            Error::exchange_refused(app, path)
+            Error::replace_unsupported(app, path, UnsupportedReason::Volume)
         } else if error.kind() == io::ErrorKind::NotFound {
-            Error::conflict(path, expected_hash, None)
+            Error::conflict(path, expected_hash, Found::Gone)
         } else {
             Error::io(app, action, path, error)
         });
     }
 
-    // The swap succeeded, so `path` holds the new bytes and `temporary` holds
-    // whatever `path` held a moment ago.
-    let displaced = fs::read(&temporary).map_err(|error| {
-        Error::io(app, action, path, error)
-            .with_context("temporaryPath", temporary.display().to_string())
-    })?;
-    let found_hash = content_hash(&displaced);
-    if found_hash == expected_hash {
+    // From here `path` holds the new bytes, and `temporary` holds whatever came
+    // off the path in the last exchange. That file is never deleted unless it is
+    // the version the caller read or the caller's own bytes.
+    let new_hash = content_hash(bytes);
+    let displaced = Displaced {
+        app,
+        parent,
+        name: &name,
+        temporary: &temporary,
+        path,
+        new_hash: &new_hash,
+    };
+
+    let first_hash = match fs::read(&temporary) {
+        Ok(first) => content_hash(&first),
+        Err(error) => return Err(displaced.unreadable(error)),
+    };
+    if first_hash == expected_hash {
         let _ = fs::remove_file(&temporary);
         return sync_directory(app, action, parent, path);
     }
 
     // Someone else wrote inside the window. Their bytes win: this write was built
     // on a version that no longer exists.
+    if let Some(before_put_back) = &seams.before_put_back {
+        before_put_back(PutBack::First, path);
+    }
     if let Err(error) = swap_paths(&temporary, path) {
-        let preserved = parent.join(format!(
-            ".{name}.{}-conflict-{}.bak",
-            app.file_tag,
+        return Err(displaced.not_put_back(error, &first_hash));
+    }
+    let second_hash = match fs::read(&temporary) {
+        Ok(second) => content_hash(&second),
+        Err(error) => return Err(displaced.unreadable(error)),
+    };
+    if second_hash == new_hash {
+        // The ordinary conflict: our own bytes came back off.
+        let _ = fs::remove_file(&temporary);
+        sync_directory(app, action, parent, path)?;
+        return Err(Error::conflict(
+            path,
+            expected_hash,
+            Found::Version(&first_hash),
+        ));
+    }
+
+    // A second save landed while the first was put back. It is the newer one, so
+    // it goes back at the path, and this is the last exchange whatever arrives.
+    if let Some(before_put_back) = &seams.before_put_back {
+        before_put_back(PutBack::Second, path);
+    }
+    if let Err(error) = swap_paths(&temporary, path) {
+        let recovered = displaced.keep();
+        let (holds, found) = displaced.read_path_again();
+        let found = match (&found, holds) {
+            (Some(hash), _) => Found::Version(hash),
+            (None, PathHolds::Missing) => Found::Gone,
+            (None, _) => Found::Unreadable,
+        };
+        return Err(Error::conflict(path, expected_hash, found)
+            .with_recovered(&recovered, Some(&second_hash))
+            .with_path_holds(holds)
+            .with_context("systemError", error.to_string()));
+    }
+    // What came off this time is the first save, or a third one that landed
+    // during this exchange. Either way it is somebody's save, and it is kept.
+    // It is read only for its hash. Unread, it is kept all the same, and the
+    // answer is still the conflict: the path is known to hold the second save.
+    let last_hash = fs::read(&temporary).ok().map(|last| content_hash(&last));
+    let recovered = displaced.keep();
+    Err(
+        Error::conflict(path, expected_hash, Found::Version(&second_hash))
+            .with_recovered(&recovered, last_hash.as_deref()),
+    )
+}
+
+/// The file a replace has off the path, at its temporary name, and what it
+/// takes to keep it and say so.
+struct Displaced<'a> {
+    app: &'a AppNames,
+    parent: &'a Path,
+    name: &'a str,
+    temporary: &'a Path,
+    path: &'a Path,
+    new_hash: &'a str,
+}
+
+impl Displaced<'_> {
+    /// Keeps the displaced file beside the original, under a name that says what
+    /// it is, and returns where its bytes actually are: the temporary name, when
+    /// it could not be renamed.
+    fn keep(&self) -> PathBuf {
+        let recovered = self.parent.join(format!(
+            ".{}.{}-recovered-{}.bak",
+            self.name,
+            self.app.file_tag,
             Uuid::new_v4()
         ));
-        let _ = fs::rename(&temporary, &preserved);
-        let _ = sync_directory(app, action, parent, path);
-        return Err(Error::io(app, "Restoring the displaced file", path, error)
-            .with_context("preservedPath", preserved.display().to_string()));
+        let kept = match fs::rename(self.temporary, &recovered) {
+            Ok(()) => recovered,
+            Err(_) => self.temporary.to_owned(),
+        };
+        // Best effort: the failure being reported is the one that matters.
+        let _ = sync_directory(self.app, "Keeping a recovered file", self.parent, self.path);
+        kept
     }
-    let _ = fs::remove_file(&temporary);
-    sync_directory(app, action, parent, path)?;
-    Err(Error::conflict(path, expected_hash, Some(&found_hash)))
+
+    /// What is at the path now, and its hash where it could be read.
+    fn read_path_again(&self) -> (PathHolds, Option<String>) {
+        match fs::read(self.path) {
+            Ok(bytes) => {
+                let hash = content_hash(&bytes);
+                let holds = if hash == self.new_hash {
+                    PathHolds::Caller
+                } else {
+                    PathHolds::Other
+                };
+                (holds, Some(hash))
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => (PathHolds::Missing, None),
+            Err(_) => (PathHolds::Unknown, None),
+        }
+    }
+
+    /// The displaced file could not be read, so nobody can say whose it is. It is
+    /// kept, unidentified.
+    fn unreadable(&self, error: io::Error) -> Error {
+        let recovered = self.keep();
+        Error::io(self.app, "Reading the displaced file", self.path, error)
+            .with_recovered(&recovered, None)
+            .with_path_holds(self.read_path_again().0)
+    }
+
+    /// The exchange that would have put the first save back failed. It is kept.
+    fn not_put_back(&self, error: io::Error, hash: &str) -> Error {
+        let recovered = self.keep();
+        Error::io(self.app, "Restoring the displaced file", self.path, error)
+            .with_recovered(&recovered, Some(hash))
+            .with_path_holds(self.read_path_again().0)
+    }
 }
 
 /// The folder a temporary file goes in, and the name it is built from.

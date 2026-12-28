@@ -54,9 +54,11 @@ describe("what the app promises about the bytes", () => {
     // The one save that leaves something behind says where it left it.
     expect(
       failureGuarantee(
-        failure({ preservedPath: "/projects/app/.ticket.md.conflict.bak" }),
+        failure({
+          recoveredPath: "/projects/app/.ticket.md.longclaw-recovered-1.bak",
+        }),
       ),
-    ).toContain("/projects/app/.ticket.md.conflict.bak");
+    ).toContain("/projects/app/.ticket.md.longclaw-recovered-1.bak");
     // An unrecoverable failure promises nothing rather than guessing.
     expect(
       failureGuarantee({ ...failure(), recoverable: false }),
