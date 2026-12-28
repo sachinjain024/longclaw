@@ -259,6 +259,12 @@ pub fn replace_seams_for_worker() -> ReplaceSeams {
 /// A file another program holds open in a way that forbids renaming it is not
 /// replaced. That is an ordinary failure, which leaves the file as it was.
 ///
+/// One failure there leaves the path with no file: the new file did not go
+/// on, for a reason other than a save having landed, and the file that had
+/// come off could not be moved back either. The call is then that failure and
+/// not a conflict, with `pathHolds` saying `missing` and `recoveredPath`
+/// saying where the file that was at the path is.
+///
 /// # One limit
 ///
 /// A program that already had the file open can keep writing to it after it was
@@ -381,10 +387,15 @@ pub fn atomic_replace_with_seams(
     };
     let first = match first_exchange {
         Ok(Landed::Whole { off }) => off,
-        Ok(Landed::Interrupted { off }) => {
+        Ok(Landed::Interrupted {
+            off,
+            not_moved_back,
+        }) => {
             // The new bytes did not go in, and are this replace's own.
             discard(&temporary);
-            return Err(displaced.interrupted(None, off, &|hash| hash == expected_hash));
+            return Err(
+                displaced.interrupted(None, off, not_moved_back, &|hash| hash == expected_hash)
+            );
         }
         Err(error) => {
             discard(&temporary);
@@ -422,10 +433,16 @@ pub fn atomic_replace_with_seams(
     }
     let second = match exchange(WhichExchange::PutBack(PutBack::First), first) {
         Ok(Landed::Whole { off }) => off,
-        Ok(Landed::Interrupted { off }) => {
-            return Err(
-                displaced.interrupted(Some((first, &first_hash)), off, &|hash| hash == new_hash)
-            );
+        Ok(Landed::Interrupted {
+            off,
+            not_moved_back,
+        }) => {
+            return Err(displaced.interrupted(
+                Some((first, &first_hash)),
+                off,
+                not_moved_back,
+                &|hash| hash == new_hash,
+            ));
         }
         Err(error) => return Err(displaced.not_put_back(first, error, &first_hash)),
     };
@@ -451,10 +468,18 @@ pub fn atomic_replace_with_seams(
     }
     let last = match exchange(WhichExchange::PutBack(PutBack::Second), second) {
         Ok(Landed::Whole { off }) => off,
-        Ok(Landed::Interrupted { off }) => {
+        Ok(Landed::Interrupted {
+            off,
+            not_moved_back,
+        }) => {
             // Whatever came off in the last exchange is kept, and so is the
             // second save, which did not go back.
-            return Err(displaced.interrupted(Some((second, &second_hash)), off, &|_| false));
+            return Err(displaced.interrupted(
+                Some((second, &second_hash)),
+                off,
+                not_moved_back,
+                &|_| false,
+            ));
         }
         Err(error) => {
             let recovered = displaced.keep(second);
@@ -500,7 +525,13 @@ fn discard(file: &Path) {
 #[cfg(windows)]
 fn discard(file: &Path) {
     if fs::remove_file(file).is_err() {
-        if let Ok(metadata) = fs::metadata(file) {
+        // Asked of the name itself: for a link, clearing the attribute would
+        // clear it on the file the link points at, and that file is not this
+        // replace's.
+        if let Ok(metadata) = fs::symlink_metadata(file) {
+            if metadata.file_type().is_symlink() {
+                return;
+            }
             let mut permissions = metadata.permissions();
             #[allow(clippy::permissions_set_readonly_false)]
             permissions.set_readonly(false);
@@ -589,10 +620,17 @@ impl Displaced<'_> {
     /// So this is where a replace can keep two files. The error's
     /// `recoveredPath` is the one that came off the path last, and
     /// `alsoRecoveredPath` is the one that was going back.
+    ///
+    /// **With no file at the path, nothing landed there.** The next file did
+    /// not go on and the one that came off could not be moved back, so it was
+    /// this replace that left the path empty, and no other program's change.
+    /// That is not a conflict. It is the failure `not_moved_back`, reported as
+    /// the one to put a file back is, with the same files kept.
     fn interrupted(
         &self,
         going_back: Option<(&Path, &str)>,
         came_off: &Path,
+        not_moved_back: io::Error,
         ours: &dyn Fn(&str) -> bool,
     ) -> Error {
         let (holds, found) = self.read_path_again();
@@ -605,8 +643,17 @@ impl Displaced<'_> {
             Some(self.keep(came_off))
         };
         let going_back = going_back.map(|(off, hash)| (self.keep(off), hash));
-        let error = Error::conflict(self.path, self.expected_hash, found_there(holds, &found))
-            .with_path_holds(holds);
+        let error = if holds == PathHolds::Missing {
+            Error::io(
+                self.app,
+                "Restoring the displaced file",
+                self.path,
+                not_moved_back,
+            )
+        } else {
+            Error::conflict(self.path, self.expected_hash, found_there(holds, &found))
+        }
+        .with_path_holds(holds);
         match (kept, going_back) {
             (Some(kept), Some((back, hash))) => error
                 .with_recovered(&kept, came_off_hash.as_deref())

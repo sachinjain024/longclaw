@@ -952,6 +952,46 @@ mod recovery {
             assert_eq!(fs::read(recovered).unwrap(), b"second save");
         }
 
+        /// An exchange of two steps that fails after the first, and cannot
+        /// undo it: the folder turns read-only once the file is off the path,
+        /// so the new file does not go on and the old one does not go back.
+        /// Nothing landed there, so this is the failure and not a conflict,
+        /// and the version the caller read is where the error says it is.
+        #[test]
+        fn a_path_left_empty_by_an_exchange_that_could_not_finish_is_a_failure_and_not_a_conflict()
+        {
+            let _turn = serially();
+            if !exchange_works_here() || !permissions_bind_here() {
+                return;
+            }
+            let (_temp, path) = folder_with_a_list();
+
+            let error = replace_then_unlock(
+                &path,
+                ReplaceSeams {
+                    inside_exchange: Some(Arc::new(|_, target| {
+                        set_mode(target.parent().unwrap(), 0o555);
+                    })),
+                    ..ReplaceSeams::default()
+                },
+            );
+
+            assert_eq!(error.code, ErrorCode::PermissionDenied, "{error:?}");
+            assert_eq!(error.context["cause"], "readOnly");
+            assert!(error.context.contains_key("systemError"));
+            assert_eq!(error.context["pathHolds"], "missing");
+            assert!(!error.context.contains_key("foundHash"));
+            assert!(!path.exists());
+            assert_eq!(error.context["recoveredHash"], content_hash(b"read"));
+            // It could not be renamed either, so it is at its temporary name.
+            let recovered = PathBuf::from(&error.context["recoveredPath"]);
+            let name = recovered.file_name().unwrap().to_str().unwrap().to_owned();
+            assert!(name.starts_with(".list.txt.notes-"), "{name}");
+            assert!(name.ends_with(".tmp"), "{name}");
+            assert_eq!(fs::read(recovered).unwrap(), b"read");
+            assert_eq!(writes_in_flight(), 0);
+        }
+
         #[test]
         fn a_replace_in_a_read_only_folder_names_the_file_and_leaves_it_as_it_was() {
             let _turn = serially();
@@ -1567,6 +1607,60 @@ mod on_windows {
             held.lock().unwrap().clear();
         }
 
+        /// An exchange that fails after its first rename, and cannot undo it:
+        /// once the file is off the path, another program holds both files
+        /// beside it so that neither can be renamed. The new file does not go
+        /// on and the old one does not go back. Nothing landed there, so this
+        /// is the failure and not a conflict, and the version the caller read
+        /// is where the error says it is.
+        #[test]
+        fn a_path_left_empty_by_an_exchange_that_could_not_finish_is_a_failure_and_not_a_conflict()
+        {
+            let _turn = serially();
+            let (_temp, path) = folder_with_a_list();
+            let held = Held::default();
+            let holding = Arc::clone(&held);
+
+            let error = replace_with(
+                &path,
+                ReplaceSeams {
+                    inside_exchange: Some(Arc::new(move |_, target| {
+                        let folder = target.parent().unwrap();
+                        for name in names_in(folder) {
+                            let pinned = OpenOptions::new()
+                                .read(true)
+                                .share_mode(FILE_SHARE_READ)
+                                .open(folder.join(name))
+                                .unwrap();
+                            holding.lock().unwrap().push(pinned);
+                        }
+                    })),
+                    ..ReplaceSeams::default()
+                },
+            )
+            .unwrap_err();
+
+            assert_ne!(error.code, ErrorCode::Conflict, "{error:?}");
+            assert_ne!(error.code, ErrorCode::Unsupported, "{error:?}");
+            assert!(error.context.contains_key("systemError"), "{error:?}");
+            assert_eq!(error.context["pathHolds"], "missing");
+            assert!(!error.context.contains_key("foundHash"));
+            assert!(!path.exists());
+            assert_eq!(error.context["recoveredHash"], content_hash(b"read"));
+            // It could not be renamed either, so it is at its temporary name.
+            let recovered = PathBuf::from(&error.context["recoveredPath"]);
+            let name = recovered.file_name().unwrap().to_str().unwrap().to_owned();
+            assert!(name.starts_with(".list.txt.notes-"), "{name}");
+            assert!(name.ends_with(".tmp"), "{name}");
+            assert_eq!(fs::read(recovered).unwrap(), b"read");
+            report(&format!(
+                "an exchange that could not finish or be undone said: {}",
+                error.context["systemError"]
+            ));
+            held.lock().unwrap().clear();
+            assert_eq!(writes_in_flight(), 0);
+        }
+
         /// A file another program holds so that it cannot be renamed is not
         /// replaced: the failure names the file, which is left as it was with
         /// nothing beside it.
@@ -1606,6 +1700,44 @@ mod on_windows {
                 ..ReplaceSeams::default()
             }
         }
+    }
+
+    /// A file whose path is past the system's short limit of 260 characters is
+    /// replaced like any other, and so is the conflict on it: the renames take
+    /// the path the way the rest of the replace does.
+    #[test]
+    fn a_file_at_a_path_past_the_systems_short_limit_is_replaced() {
+        let _turn = serially();
+        let temp = tempfile::tempdir().unwrap();
+        let mut folder = temp.path().to_owned();
+        for depth in 0..3 {
+            folder.push(format!("lists-{depth}-{}", "a".repeat(90)));
+        }
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("list.txt");
+        assert!(path.as_os_str().len() > 260, "{}", path.display());
+        fs::write(&path, b"read").unwrap();
+
+        replace_with(&path, ReplaceSeams::default()).unwrap();
+
+        assert_eq!(fs::read(&path).unwrap(), b"mine");
+        assert_eq!(names_in(&folder), ["list.txt"]);
+
+        fs::write(&path, b"read").unwrap();
+        let error = replace_with(
+            &path,
+            ReplaceSeams {
+                before_swap: Some(Arc::new(|target| save(target, b"first save"))),
+                ..ReplaceSeams::default()
+            },
+        )
+        .unwrap_err();
+
+        assert_eq!(error.code, ErrorCode::Conflict, "{error:?}");
+        assert_eq!(error.context["foundHash"], content_hash(b"first save"));
+        assert_eq!(fs::read(&path).unwrap(), b"first save");
+        assert_eq!(names_in(&folder), ["list.txt"]);
+        assert_eq!(writes_in_flight(), 0);
     }
 
     /// A read-only file is replaced or it is refused, as the system decides.
@@ -1742,11 +1874,14 @@ mod on_windows {
     /// is this one, in `recovery::inside_an_exchange`. This asks what no hook
     /// can: what the real calls do when another program is really there.
     ///
-    /// `replace` is given the folder and the path, and `landed_and_kept` is
-    /// asked about the outcome of a round in which a save landed and is still
-    /// at the path, so that each way of replacing can check what it reported.
+    /// `beside_a_failure` is what the folder holds after a replace that failed
+    /// with nothing landed. `replace` is given the folder and the path, and
+    /// `landed_and_kept` is asked about the outcome of a round in which a save
+    /// landed and is still at the path, so that each way of replacing can
+    /// check what it reported.
     fn race<Outcome>(
         rounds: usize,
+        beside_a_failure: &[&str],
         replace: impl Fn(&Path, &Path) -> Result<(), Outcome>,
         landed_and_kept: impl Fn(usize, &[u8], Result<(), Outcome>, &Path),
     ) -> Tally {
@@ -1802,7 +1937,12 @@ mod on_windows {
                 // writing.
                 assert_eq!(fs::read(&path).unwrap(), b"mine", "round {round}");
             } else {
+                // A failure with nobody else writing has to have changed
+                // nothing: the file is as it was, and the folder holds what a
+                // failure leaves and no more.
                 tally.failed_with_nothing_landed += 1;
+                assert_eq!(fs::read(&path).unwrap(), b"read", "round {round}");
+                assert_eq!(names_in(&folder), beside_a_failure, "round {round}");
             }
             fs::remove_dir_all(&folder).unwrap();
         }
@@ -1829,7 +1969,8 @@ mod on_windows {
     /// saves landed and the system's call replaced none of them with success
     /// reported: the reason given for not using it would then be out of date.
     /// A round that failed with nothing landed counts for neither, since
-    /// another program on the machine can hold a file open for a moment.
+    /// another program on the machine can hold a file open for a moment. It
+    /// has to have left the file as it was.
     #[test]
     fn a_save_that_lands_between_the_two_steps_is_lost_by_the_systems_replace_and_kept_by_ours() {
         const ROUNDS: usize = 2000;
@@ -1837,6 +1978,9 @@ mod on_windows {
 
         let found = race(
             ROUNDS,
+            // The new file is one this test made, and the system's replace
+            // leaves it where it was.
+            &["list.txt", "new.txt"],
             |folder, path| {
                 let new = folder.join("new.txt");
                 fs::write(&new, b"mine").unwrap();
@@ -1869,6 +2013,7 @@ mod on_windows {
 
         let found = race(
             ROUNDS,
+            &["list.txt"],
             |_, path| replace_with(path, ReplaceSeams::default()),
             |round, theirs, outcome, path| {
                 let error = outcome.expect_err("a replace that met another save is a conflict");

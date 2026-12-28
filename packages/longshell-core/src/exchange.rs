@@ -320,17 +320,21 @@ pub(crate) fn refused_by_the_volume() -> io::Error {
 }
 
 /// What an exchange made for a replace left.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug)]
 pub(crate) enum Landed<'a> {
     /// The path holds the file that was going in, and `off` holds the file
     /// that came off it.
     Whole { off: &'a Path },
     /// The file that came off the path is at `off`, the file that was going in
-    /// is still at its own name, and the path holds neither: another program
-    /// put a file there between the two steps, or the path is empty and the
-    /// file could not be moved back. Only an exchange of two steps can end
-    /// this way.
-    Interrupted { off: &'a Path },
+    /// is still at its own name, and the path does not hold either. Another
+    /// program put a file there between the two steps, or the path is empty
+    /// and the file could not be moved back: `not_moved_back` is why the move
+    /// back failed, which is "a file is there" in the first case. Only an
+    /// exchange of two steps can end this way.
+    Interrupted {
+        off: &'a Path,
+        not_moved_back: io::Error,
+    },
 }
 
 /// Puts `incoming` at `path` and keeps hold of the file that came off it, for
@@ -415,15 +419,14 @@ fn after_the_new_file_did_not_go_in<'a>(
 ) -> io::Result<Landed<'a>> {
     match move_without_replacing(spare, path) {
         Ok(()) => Err(error),
-        Err(_) => Ok(Landed::Interrupted { off: spare }),
+        Err(not_moved_back) => Ok(Landed::Interrupted {
+            off: spare,
+            not_moved_back,
+        }),
     }
 }
 
 /// Renames `from` to `to`, and fails if anything is at `to`.
-///
-/// A path is passed to the system as it is, so one longer than the system's
-/// short limit of 260 characters is refused unless it carries the prefix that
-/// lifts the limit, or the machine has the limit lifted.
 #[cfg(target_os = "windows")]
 fn move_without_replacing(from: &Path, to: &Path) -> io::Result<()> {
     windows::move_file(from, to)
@@ -456,12 +459,35 @@ mod windows {
         fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
     }
 
-    /// A path as the system takes it: UTF-16, ended by a NUL.
+    /// A path as the system takes it: UTF-16, ended by a NUL, and carrying
+    /// the prefix that lifts the system's short limit of 260 characters.
+    ///
+    /// The standard library adds that prefix to every path it hands the
+    /// system. A path handed over here without it would be refused where the
+    /// write of the temporary file beside it had just succeeded.
     fn wide(path: &Path) -> io::Result<Vec<u16>> {
-        let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
-        if wide.contains(&0) {
+        const SEPARATOR: u16 = b'\\' as u16;
+        let verbatim: Vec<u16> = r"\\?\".encode_utf16().collect();
+        let device: Vec<u16> = r"\\.\".encode_utf16().collect();
+        let network: Vec<u16> = r"\\?\UNC\".encode_utf16().collect();
+
+        // Made absolute first, because the prefix turns off the system's own
+        // reading of `.`, `..` and a path that starts from the current folder.
+        let absolute: Vec<u16> = std::path::absolute(path)?
+            .as_os_str()
+            .encode_wide()
+            .collect();
+        if absolute.contains(&0) {
             return Err(io::Error::from(io::ErrorKind::InvalidInput));
         }
+        let mut wide = if absolute.starts_with(&verbatim) || absolute.starts_with(&device) {
+            absolute
+        } else if absolute.starts_with(&[SEPARATOR, SEPARATOR]) {
+            // `\\server\share\file` is `\\?\UNC\server\share\file`.
+            [network.as_slice(), &absolute[2..]].concat()
+        } else {
+            [verbatim.as_slice(), &absolute].concat()
+        };
         wide.push(0);
         Ok(wide)
     }
