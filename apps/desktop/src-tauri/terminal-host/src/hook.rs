@@ -79,6 +79,13 @@
 //! already does. What each agent sends on a hangup and on each way of
 //! quitting is checked on a real install (11.5), not here.
 //!
+//! **Grok's `SessionEnd` is never taken as an end** (LC-299b 1). Grok
+//! 1.0.116 gives the reason `shutdown` for `/exit`, Ctrl+D, Ctrl+C twice, a
+//! closed terminal and a logout alike (11.5), so no reason tells the hangup a
+//! reboot should resume from a quit. The trade is the one above: a Grok that
+//! was quit keeps its record until the terminal is closed or another session
+//! starts there, and a reboot before then resumes it.
+//!
 //! **A payload over [`MAX_INPUT`] is still read** (11.1). A tool event
 //! carries the tool's input and its output, and a large file read or a long
 //! command's output makes it megabytes. The command keeps the first
@@ -247,6 +254,8 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
         (Agent::Antigravity, "PreInvocation") => AgentEvent::Working,
         (Agent::Antigravity, "Stop") => AgentEvent::Done,
         (Agent::Antigravity, _) => return None,
+        // Grok gives a hangup and a quit the same reason (LC-299b 1).
+        (Agent::Grok, "SessionEnd") => return None,
         // A session ended by a hangup is one a resume may want (10.3).
         (_, "SessionEnd") if text("reason") == Some("other") => return None,
         (_, "SessionEnd") => AgentEvent::SessionEnd,
@@ -610,13 +619,19 @@ mod tests {
                 );
             }
         }
-        assert_eq!(
-            parse(
-                Agent::Grok,
-                &json!({ "hookEventName": "SessionEnd", "reason": "other" })
-            ),
-            None
-        );
+    }
+
+    /// Grok says `shutdown` for a hangup and for every way of quitting, so
+    /// none of its ends is taken as one (LC-299b 1).
+    #[test]
+    fn groks_session_end_is_never_an_end() {
+        for reason in [None, Some("shutdown"), Some("other"), Some("exit")] {
+            let mut payload = json!({ "sessionId": "g", "hookEventName": "SessionEnd" });
+            if let Some(reason) = reason {
+                payload["reason"] = json!(reason);
+            }
+            assert_eq!(parse(Agent::Grok, &payload), None, "{reason:?}");
+        }
     }
 
     /// A tool event's output can be megabytes. Cut at MAX_INPUT, its name,

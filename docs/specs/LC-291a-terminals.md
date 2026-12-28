@@ -771,6 +771,11 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
   `exit`, which sends no session end, already does. Checklist 11.5 checks on
   a real install what each agent sends on a hangup and on `/exit`, Ctrl+D
   and Ctrl+C.
+- **Grok's `SessionEnd` retires nothing** (LC-299b 1). 11.5 found that Grok
+  1.0.116 gives the reason `shutdown` for every quit and for a logout alike,
+  so its record stays, whatever the reason, until the terminal is closed or
+  another session starts there. A Grok that was quit is therefore resumed by a
+  later reboot, as a Codex `exit` is.
 - **An unreadable records file is never saved over** (10.2). Only a missing
   `agents.json` is "no records yet". One that exists but cannot be read is
   moved aside to `agents.invalid.json`, as one that does not parse is, or to
