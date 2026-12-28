@@ -780,7 +780,8 @@ mod a_save_that_could_not_put_a_file_back {
         });
         let error = &refused.error;
 
-        assert_ne!(error.code, ErrorCode::Conflict, "{}", error.message);
+        // The code the read gave, for a file nobody may read. Not a conflict.
+        assert_eq!(error.code, ErrorCode::PermissionDenied, "{}", error.message);
         assert!(
             !error.message.contains("was kept at"),
             "the failure's own sentence names the file, so the message must not: {}",
