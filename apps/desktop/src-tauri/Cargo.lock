@@ -1944,9 +1944,9 @@ dependencies = [
  "chrono",
  "dispatch2",
  "flate2",
- "hex",
  "libc",
  "longclaw-terminal-host",
+ "longshell-core",
  "notify",
  "objc2",
  "objc2-app-kit",
@@ -1958,7 +1958,6 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml",
- "sha2 0.11.0",
  "tar",
  "tauri",
  "tauri-build",
@@ -1979,6 +1978,17 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "longshell-core"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "libc",
+ "serde",
+ "sha2 0.11.0",
+ "uuid",
 ]
 
 [[package]]

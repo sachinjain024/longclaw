@@ -58,7 +58,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 
-import { filesUnder, readSource, report } from "./guard.mjs";
+import { filesUnder, packageFiles, readSource, report } from "./guard.mjs";
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -82,6 +82,23 @@ function failUnlessSameSet(actual, expected, label) {
     );
   }
 }
+
+/** The ways shipped TypeScript could reach the network. */
+const FRONTEND_NETWORK = [
+  [/\bfetch\s*\(/, "fetch"],
+  [/\bXMLHttpRequest\b/, "XMLHttpRequest"],
+  [/\bWebSocket\b/, "WebSocket"],
+  [/\bsendBeacon\b/, "sendBeacon"],
+  [/\bEventSource\b/, "EventSource"],
+];
+
+/**
+ * A client that calls out. `tauri::http::` is excepted, and only it: those are
+ * the request and response types of a URI scheme the window calls *into*
+ * (LC-206's attachment scheme). Any other `http::` — the crate a client is
+ * built on — still counts.
+ */
+const RUST_HTTP_CLIENT = /(?<!tauri::)\bhttp::|reqwest::|ureq::/;
 
 /** Record a finding for every `[pattern, label]` any of `files` matches. */
 function failOnMatch(files, patterns) {
@@ -156,13 +173,17 @@ function shippedPart(text) {
   return at < 0 ? text : text.slice(0, at);
 }
 
+/** Any name the update path goes by. */
+const UPDATE_PATH =
+  /\btauri_plugin_updater\b|\bupdate_plugin\b|\bUpdatePath\b|\bbundle_replace\b/;
+
 /** What the source scan says about the terminal host, over `{ path, text }`. */
 function hostFindings(sources) {
   const findings = [];
   for (const { path, text } of sources) {
     const name = path.split("/").pop();
     const shipped = shippedPart(text);
-    if (/(?<!tauri::)\bhttp::|reqwest::|ureq::/.test(text))
+    if (RUST_HTTP_CLIENT.test(text))
       findings.push(
         `${path} uses a Rust HTTP client — the terminal host makes no requests (ADR 0014)`,
       );
@@ -172,11 +193,7 @@ function hostFindings(sources) {
       findings.push(
         `${path} names osakit — every privileged script is one of ${PRIVILEGED_FILE}'s (ADR 0018)`,
       );
-    if (
-      /\btauri_plugin_updater\b|\bupdate_plugin\b|\bUpdatePath\b|\bbundle_replace\b/.test(
-        text,
-      )
-    )
+    if (UPDATE_PATH.test(text))
       findings.push(
         `${path} names the update path — the terminal host may not reach it (ADR 0014)`,
       );
@@ -184,6 +201,46 @@ function hostFindings(sources) {
       findings.push(
         `${path} launches a process — only ${[...HOST_PROCESS_FILES.keys()].join(" and ")} may, in the terminal host`,
       );
+  }
+  return findings;
+}
+
+/** The packages' source without their tests, which are not compiled in. */
+function shippedPackageFiles() {
+  return packageFiles(/\.(rs|[cm]?[jt]sx?)$/).filter(
+    (path) =>
+      !/\.test\.[^.]+$/.test(path) && !/\/packages\/[^/]+\/tests\//.test(path),
+  );
+}
+
+/**
+ * What the source scan says about the Longshell packages, over `{ path, text }`
+ * (LC-319p).
+ *
+ * They are compiled into the app, and code that moves there leaves the folders
+ * every other rule reads. So they are held to all of the same lines, with no
+ * file exempt: no package has a request, a process, a privileged script or an
+ * update path of its own yet, and the one that brings the first is the one that
+ * names it here. A `privileged.rs` in a package is not the app's.
+ */
+function packageFindings(sources) {
+  const findings = [];
+  for (const { path, text } of sources) {
+    const say = (what) => findings.push(`${path} ${what}`);
+    if (path.endsWith(".rs")) {
+      if (RUST_HTTP_CLIENT.test(text)) say("uses a Rust HTTP client");
+      if (/\bCommand::new\s*\(/.test(shippedPart(text)))
+        say("launches a process");
+      if (/\bosakit::/.test(text))
+        say(
+          `names osakit — every privileged script is one of ${PRIVILEGED_FILE}'s (ADR 0018)`,
+        );
+      if (UPDATE_PATH.test(text))
+        say("names the update path — no package has one yet (ADR 0014)");
+    } else {
+      for (const [pattern, label] of FRONTEND_NETWORK)
+        if (pattern.test(text)) say(`uses ${label}`);
+    }
   }
   return findings;
 }
@@ -540,6 +597,49 @@ if (SELF_TEST) {
     },
   ];
 
+  const inPackage = (path, text) => [
+    { path: `../../packages/demo/${path}`, text },
+  ];
+  const packageCases = [
+    {
+      what: "a package that only writes files, and spawns in its tests",
+      sources: inPackage("src/lib.rs", `fs::rename(from, to);\n${tests}`),
+      red: false,
+    },
+    {
+      what: "an HTTP client in a package",
+      sources: inPackage("src/lib.rs", "reqwest::get(url)"),
+      red: true,
+    },
+    {
+      what: "a process launched from a package",
+      sources: inPackage("src/lib.rs", 'Command::new("/bin/sh")'),
+      red: true,
+    },
+    {
+      what: "osakit in a package file named like the privileged module",
+      sources: inPackage("src/privileged.rs", "osakit::Script::new"),
+      red: true,
+    },
+    {
+      what: "the update path named from a package",
+      sources: inPackage("src/lib.rs", "use tauri_plugin_updater::Update;"),
+      red: true,
+    },
+    {
+      what: "a request from a package's TypeScript",
+      sources: inPackage("src/index.ts", "fetch(url)"),
+      red: true,
+    },
+  ];
+  // The rule is only as good as the walk that feeds it.
+  if (shippedPackageFiles().length === 0) {
+    console.error(
+      "release-audit --self-test: the scan of packages/ reads no file",
+    );
+    process.exit(1);
+  }
+
   const wrong = cases
     .filter(
       (probe) => networkArrivalFindings(probe.rows).length > 0 !== probe.red,
@@ -558,6 +658,11 @@ if (SELF_TEST) {
       hostCases.filter(
         (probe) => hostFindings(probe.sources).length > 0 !== probe.red,
       ),
+    )
+    .concat(
+      packageCases.filter(
+        (probe) => packageFindings(probe.sources).length > 0 !== probe.red,
+      ),
     );
   if (wrong.length > 0) {
     console.error(
@@ -572,7 +677,7 @@ if (SELF_TEST) {
     process.exit(1);
   }
   console.log(
-    `release-audit --self-test: the allowlist accepts ${cases.filter((probe) => !probe.red).length} narrow graphs and rejects ${cases.filter((probe) => probe.red).length} broad ones; the frozen set accepts ${frozenCases.filter((probe) => !probe.red).length} and rejects ${frozenCases.filter((probe) => probe.red).length}; the privileged rule accepts ${privilegedCases.filter((probe) => !probe.red).length} and rejects ${privilegedCases.filter((probe) => probe.red).length}; the host rule accepts ${hostCases.filter((probe) => !probe.red).length} and rejects ${hostCases.filter((probe) => probe.red).length}`,
+    `release-audit --self-test: the allowlist accepts ${cases.filter((probe) => !probe.red).length} narrow graphs and rejects ${cases.filter((probe) => probe.red).length} broad ones; the frozen set accepts ${frozenCases.filter((probe) => !probe.red).length} and rejects ${frozenCases.filter((probe) => probe.red).length}; the privileged rule accepts ${privilegedCases.filter((probe) => !probe.red).length} and rejects ${privilegedCases.filter((probe) => probe.red).length}; the host rule accepts ${hostCases.filter((probe) => !probe.red).length} and rejects ${hostCases.filter((probe) => probe.red).length}; the package rule accepts ${packageCases.filter((probe) => !probe.red).length} and rejects ${packageCases.filter((probe) => probe.red).length}`,
   );
   process.exit(0);
 }
@@ -1067,13 +1172,7 @@ const shippedFrontendFiles = filesUnder(join(appRoot, "src"), /\.tsx?$/).filter(
 );
 const shippedRustFiles = filesUnder(join(appRoot, "src-tauri/src"), /\.rs$/);
 
-failOnMatch(shippedFrontendFiles, [
-  [/\bfetch\s*\(/, "fetch"],
-  [/\bXMLHttpRequest\b/, "XMLHttpRequest"],
-  [/\bWebSocket\b/, "WebSocket"],
-  [/\bsendBeacon\b/, "sendBeacon"],
-  [/\bEventSource\b/, "EventSource"],
-]);
+failOnMatch(shippedFrontendFiles, FRONTEND_NETWORK);
 
 /**
  * The one file that may name an HTTP client (LC-257s, ADR 0015).
@@ -1089,17 +1188,16 @@ const HTTP_CLIENT_FILE = "github_client.rs";
 
 failOnMatch(
   shippedRustFiles.filter((file) => !file.endsWith(`/${HTTP_CLIENT_FILE}`)),
-  // `tauri::http::` is excepted, and only it: those are the request and
-  // response types of a URI scheme the window calls *into* (LC-206's
-  // attachment scheme), not a client that calls out. Any other `http::` —
-  // the crate a client is built on — still fails here.
-  [[/(?<!tauri::)\bhttp::|reqwest::|ureq::/, "Rust HTTP client"]],
+  [[RUST_HTTP_CLIENT, "Rust HTTP client"]],
 );
 failOnMatch(shippedRustFiles, [[/\bCommand::new\s*\(/, "process launch"]]);
 privilegedFindings(shippedRustFiles.map(readSource)).forEach(fail);
 
 const shippedHostFiles = filesUnder(join(appRoot, HOST_ROOT), /\.rs$/);
 hostFindings(shippedHostFiles.map(readSource)).forEach(fail);
+
+const packageSources = shippedPackageFiles();
+packageFindings(packageSources.map(readSource)).forEach(fail);
 
 /**
  * The update path is reached from three files and no others, and the bundle
@@ -1142,7 +1240,8 @@ report({
   checked:
     shippedFrontendFiles.length +
     shippedRustFiles.length +
-    shippedHostFiles.length,
+    shippedHostFiles.length +
+    packageSources.length,
   remedy:
     "release boundary violation(s) — the v0 boundary is docs/acceptance/release-candidate.md:",
   clean:

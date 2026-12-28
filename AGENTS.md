@@ -236,6 +236,7 @@ npm run verify                        # the whole gate: tokens, structural guard
 npm run dev                           # launch the app
 
 npm run test:rust                     # cargo test alone
+npm run test:packages                 # the Longshell packages' own tests alone
 npm run test:frontend                 # vitest alone
 npm run test:watcher                  # the native watcher round trip alone
 npm run citations:check               # the design docs' line citations
@@ -380,6 +381,13 @@ wording, re-point whatever cited it and then `citations:update`. Do not run
 green. A seventh document is audited first and pinned second: the lock freezes
 whatever it is handed, so pinning an unaudited one holds its mistakes still and
 calls them clean.
+
+**`packages/` is the Longshell packages, and nothing in them may name LongClaw,
+a ticket or a project** (LC-319p). LongClaw points at them by path and keeps its
+own lockfile; they have theirs. The app supplies its names, `core/storage.rs` and
+`core/error.rs` turn a package's generic errors into LongClaw's, and
+`package-name-guard` reads names, strings, imports and comments alike. Their
+tests also run on Windows and Linux, in CI only.
 
 **A `<button>` or a checkbox needs an explicit `tabIndex`, and `npm run check`
 enforces it.** WebKit follows the macOS _Keyboard navigation_ setting, which is
