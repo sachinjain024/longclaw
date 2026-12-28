@@ -18,7 +18,9 @@
  *                                                          goes unreported)
  */
 
-import { relative } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
 
 import { packageFiles, packagesRoot, readSource, report } from "./guard.mjs";
 
@@ -29,8 +31,12 @@ const FORBIDDEN = [
   // LongClaw's CSS prefix, and a key in its tracker.
   [/--lc-|\bLC-\d/, "LongClaw"],
   [/ticket/i, "a ticket"],
-  // Not "projection", which is a word about geometry.
-  [/project(?!ion|or|ile)/i, "a project"],
+  // Not "projection", "projector" or "projectile", which are words of their
+  // own. Case decides where a word ends, so `projectOrder` is still a project.
+  [
+    /[pP]roject(?!(?:ion|or|ile)s?(?![a-z]))|PROJECT(?!(?:ION|OR|ILE)S?(?![A-Z]))/,
+    "a project",
+  ],
 ];
 
 /** Every name found in `{ path, text }`, whose `path` starts at `packages/`. */
@@ -50,11 +56,48 @@ function nameFindings(sources) {
   return findings;
 }
 
+/**
+ * What the walk gets wrong over a planted packages folder. Cargo compiles a
+ * module called `dist` or `target` like any other, so a folder is a build's
+ * because of where it is and not only what it is called.
+ */
+function walkMistakes() {
+  const source = [
+    "demo/src/lib.rs",
+    "demo/src/dist/mod.rs",
+    "demo/src/target/mod.rs",
+  ];
+  const built = [
+    "target/debug/out.rs",
+    "demo/target/debug/out.rs",
+    "demo/node_modules/other/index.js",
+    "demo/dist/index.js",
+  ];
+  const root = mkdtempSync(join(tmpdir(), "package-name-guard-"));
+  try {
+    for (const path of [...source, ...built]) {
+      mkdirSync(join(root, dirname(path)), { recursive: true });
+      writeFileSync(join(root, path), "");
+    }
+    const found = packageFiles(/./, root).map((file) => relative(root, file));
+    return {
+      missed: source.filter((path) => !found.includes(path)),
+      read: built.filter((path) => found.includes(path)),
+    };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
 function selfTest() {
   const at = "packages/demo/src/lib.rs";
   const cases = [
     ["an identifier", at, "fn save(ticket_key: &str) {}", true],
     ["a type name", at, "struct ProjectRoot;", true],
+    // The exempt words end where the next word of a name begins.
+    ["a name that runs on like an exempt word", at, "projectOrder", true],
+    ["the same in a type", at, "struct ProjectOrigin;", true],
+    ["a constant", at, "const PROJECT_ORDER: u8 = 0;", true],
     ["a string", at, 'let app = "LongClaw";', true],
     ["a Rust import", at, "use longclaw_desktop_lib::core;", true],
     [
@@ -77,6 +120,12 @@ function selfTest() {
       '/// The projection of a frame.\nconst APP: &str = "Notes";',
       false,
     ],
+    [
+      "names that hold an exempt word",
+      at,
+      "projectionMatrix Projectors projectile PROJECTION_DEPTH",
+      false,
+    ],
   ];
   const wrong = cases.filter(
     ([, path, text, red]) => nameFindings([{ path, text }]).length > 0 !== red,
@@ -88,6 +137,11 @@ function selfTest() {
     );
     process.exit(1);
   }
+  const { missed, read } = walkMistakes();
+  for (const path of missed)
+    wrong.push([`${path}, which is source and was not read`, "", "", true]);
+  for (const path of read)
+    wrong.push([`${path}, which is a build's and was read`, "", "", false]);
   if (wrong.length > 0) {
     console.error(
       "package-name-guard --self-test: the inversion did not hold\n" +
@@ -102,7 +156,7 @@ function selfTest() {
   }
   const red = cases.filter((probe) => probe[3]).length;
   console.log(
-    `package-name-guard --self-test: rejects ${red} planted names and accepts ${cases.length - red} generic file`,
+    `package-name-guard --self-test: rejects ${red} planted names and accepts ${cases.length - red} generic ones, and the walk reads source folders named like a build's`,
   );
 }
 

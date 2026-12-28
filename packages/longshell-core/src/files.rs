@@ -136,9 +136,13 @@ pub fn replace_seams_for_worker() -> ReplaceSeams {
 /// If the restoring swap itself fails, the displaced bytes are kept beside the
 /// file and the error's `preservedPath` says where.
 ///
-/// Where two files cannot be exchanged, the call is refused with nothing written
-/// ([`Error::is_exchange_refusal`]). It never falls back to an unchecked
-/// overwrite.
+/// Where the system or the volume says two files cannot be exchanged, the call is
+/// refused and the file is left as it was ([`Error::is_exchange_refusal`]).
+///
+/// **A FAT32 volume on macOS is not refused yet.** It reports the exchange as done
+/// and renames instead, so the new bytes replace whatever was there, another
+/// program's change included, and the call then fails with [`ErrorCode::Io`]. Ask
+/// [`volume_declares_swap`](crate::volume_declares_swap) first where that matters.
 pub fn atomic_replace(
     app: &AppNames,
     action: &str,
