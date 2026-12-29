@@ -175,7 +175,11 @@ pub fn open<R: Runtime>(app: &App<R>, label: &str, folder: &Path) -> tauri::Resu
         });
         match built {
             Ok(window) => {
-                if launch.saved == Saved::Restored {
+                // With a record, the frame was decided from a title bar that
+                // was measured, on a display that is there or one that is
+                // gone. With none, the title bar is a guess, and the window
+                // is left at the content size the app configured.
+                if launch.saved != Saved::None {
                     fit_to_decided(&window, &launch, tag);
                 }
                 // What the window was built at is what the exit write saves
@@ -212,8 +216,8 @@ pub fn open<R: Runtime>(app: &App<R>, label: &str, folder: &Path) -> tauri::Resu
     Ok(restored)
 }
 
-/// Brings a window that was built smaller or larger than its saved frame to
-/// that frame's size, while it is still hidden.
+/// Brings a window that was built smaller or larger than the frame decided
+/// from its record to that frame's size, while it is still hidden.
 ///
 /// Windows builds a window at a content size without counting the app's menu
 /// bar, which was part of what was measured when the frame was saved. The

@@ -43,6 +43,10 @@
 //! [`ZOOM_LADDER`], from 50% to 200%. The command answers with the level now
 //! in force.
 //!
+//! **Zoom is for one window in an app**, as the restore is. One level is
+//! held for the app, and a pressed menu item is sent to every window, so two
+//! windows that both zoom would not stay at one level.
+//!
 //! **The app stores the level**, wherever it keeps what it remembers, and
 //! hands it back at the next launch with the `restore_zoom` command. A level
 //! that is not on the ladder is not applied, and the answer is `null`.

@@ -331,6 +331,20 @@ test("a window saved on a display that is gone opens on one that is there", asyn
   const told = await restored(app.session);
   assert.equal(told.saved, "displayGone");
   assert.equal(told.display, left.saved.display.name);
+  // On Windows the saved title bar holds the app's menu bar, and a window
+  // is sized there without counting one. The window is the configured
+  // content with what was measured around it, and is not short by the menu
+  // bar. The other systems build what they are asked for.
+  if (process.platform === "win32") {
+    const decided = {
+      width: 800 + (left.saved.side_borders ?? 0),
+      height: 600 + left.saved.title_bar,
+    };
+    assert.ok(
+      sameSize(frame, decided),
+      `the window is ${say(frame)} and should be ${decided.width} by ${decided.height}`,
+    );
+  }
   // All of it is on the display that is there, and none of it where the
   // other display was.
   assert.ok(
@@ -655,6 +669,11 @@ test("a stored level that is not on the ladder is not applied", async (t) => {
   assert.equal(await shownLevel(app.session), 100);
   const width = await drawnAt(app.session, 100, actual);
   assert.equal(await app.session.text("#zoom"), "The page is drawn at 100%.");
+  // The app dropped the level it could not use: what is stored now is the
+  // level the page is at.
+  await until("the app to store actual size in its place", () => {
+    return storedLevel(dataFolder) === "100";
+  });
   t.diagnostic(
     `on ${process.platform}, with 105 stored the page opened at actual size, ${width} CSS pixels wide`,
   );

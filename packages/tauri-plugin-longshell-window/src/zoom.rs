@@ -14,6 +14,12 @@
 //! and sets no menu. A press of one is passed to the window as an event,
 //! [`ZOOM_EVENT`], that carries the intent, so a menu item and a key pressed
 //! in the page are one path from a request to a stored level.
+//!
+//! **Zoom is for one window in an app**, as the restore is. One level is
+//! held for the app, and a step is applied to the webview that asked. In an
+//! app where two windows zoom, each step moves the one level on, and the two
+//! pages are drawn at different levels. A pressed menu item is sent to every
+//! window, so there only one window should answer it.
 
 use std::sync::Mutex;
 
@@ -80,7 +86,8 @@ pub fn scale_factor(level: u16) -> f64 {
     f64::from(level) / 100.0
 }
 
-/// The level in force, for the one window the plugin looks after.
+/// The level in force, for the one window the plugin looks after. There is
+/// one for the app, not one for each window.
 pub struct Zoom {
     level: Mutex<u16>,
 }
@@ -238,6 +245,9 @@ pub fn menu_intent(id: &str) -> Option<ZoomIntent> {
 /// Passes a pressed zoom menu item on to the window as [`ZOOM_EVENT`]. Call
 /// it from the app's own menu event handler. It answers whether the item was
 /// one of the three, and does nothing for any other.
+///
+/// The event goes to every window the app has. Zoom is for one window, so
+/// one window should listen for it.
 pub fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: &MenuEvent) -> bool {
     match menu_intent(event.id().as_ref()) {
         Some(intent) => {

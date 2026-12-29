@@ -111,22 +111,32 @@ function zoom(intent) {
   return zooming;
 }
 
-/** Puts back the level stored at the last launch, if there is one. */
-async function restoreZoom() {
-  try {
-    const stored = await invoke("read_zoom");
-    // The plugin answers null for a level that is not on its ladder, and
-    // the page is then at actual size.
-    const level =
-      stored === null
-        ? null
-        : await invoke("plugin:longshell-window|restore_zoom", {
-            level: stored,
-          });
-    showZoom(level ?? ACTUAL_SIZE);
-  } catch (error) {
-    zoomLine.textContent = sentence(error);
-  }
+/**
+ * Puts back the level stored at the last launch, if there is one. It goes
+ * first in the same line as the steps, so a step asked for while it is
+ * still being put back is taken from it and is not written over by it.
+ */
+function restoreZoom() {
+  zooming = zooming.then(async () => {
+    try {
+      const stored = await invoke("read_zoom");
+      if (stored === null) {
+        showZoom(ACTUAL_SIZE);
+        return;
+      }
+      const level = await invoke("plugin:longshell-window|restore_zoom", {
+        level: stored,
+      });
+      // The plugin answers null for a level that is not on its ladder and
+      // applies nothing, so the page is at actual size. The app drops what
+      // it stored, by storing the level the page is at.
+      if (level === null) await invoke("save_zoom", { level: ACTUAL_SIZE });
+      showZoom(level ?? ACTUAL_SIZE);
+    } catch (error) {
+      zoomLine.textContent = sentence(error);
+    }
+  });
+  return zooming;
 }
 
 document.querySelector("#zoom-in").addEventListener("click", () => zoom("in"));
