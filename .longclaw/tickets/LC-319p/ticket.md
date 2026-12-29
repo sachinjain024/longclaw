@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-29T11:22:08.621Z
+updated_at: 2026-12-29T14:01:18.172Z
 ---
 
 ## The idea
@@ -113,6 +113,7 @@ All carry the `longshell` label.
 - [ ] 7.1 #257 Consider: the Demo app job builds Tauri from nothing on three runners for every pull request, whatever it touches, and lints and builds it more than once; it took about 4.5 minutes on Linux and 7.5 on Windows, and macOS runners were short. No job in the workflow has a Cargo cache or a paths rule, so decide for the whole workflow whether to add either (.github/workflows/ci.yml:70) <!-- longclaw:item=ck_365da3a5 -->
 - [ ] 7.2 #257 Optional: the demo's reload check can read the page that is about to be replaced. The WebDriver server's refresh answers before the new page has loaded, the old page's field already holds the typed words, and the status read next can still be "Saved.", so the test can fail when nothing is wrong. Wait for the status "This is the saved note." first, which only the new page shows, and then assert the field's value. Read from the code, not reproduced (packages/demo/tests/webdriver/window.test.mjs:91) <!-- longclaw:item=ck_5d386a22 -->
 - [ ] 7.3 #257 Nit: the command list in AGENTS.md names test:packages and the other test commands and not test:demo, which is only in the paragraph about the demo app further down (AGENTS.md:239, AGENTS.md:395) <!-- longclaw:item=ck_dfddb4b7 -->
+- [ ] 8.1 #259 Consider: on Windows with two displays at different scales, a window left on the second display can come back on the first. Each display's frame in pixels is divided by that display's own scale, and Windows lays its displays out in pixels, so the frames in points of a 100% display and a 150% display beside it overlap and one saved position names a place on both (packages/tauri-plugin-longshell-window/src/state.rs:346, src/launch.rs:167). Traced from source, not observed: CI has one display. One display, or displays at one scale, are not affected. A fix would compare the display the window is on after the build with the one decided, and move it by pixels when they differ <!-- longclaw:item=ck_cfbda386 -->
 
 ## Ticket References
 
@@ -2346,4 +2347,19 @@ Step 1.2b, what the review added.
 - **The border a frame may reach past is never more than 16 points**, whatever the record says. The record is a file, and a damaged one must not open a window mostly off its display.
 - **A second `open` is an error and builds nothing.** One window in an app is restored. Neither that error nor the exit write as reached from the app's exit event has a test: both need a Tauri app in a test.
 - **A record that cannot be turned into JSON is reported as `Io`.** It was `Internal` in LongClaw, and the foundation has no such code.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b3331de8
+kind: update
+occurred_at: 2026-12-29T14:01:18.172Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_cfbda386.added
+    to: "8.1 #259 Consider: on Windows with two displays at different scales, a window left on the second display can come back on the first. Each display's frame in pixels is divided by that display's own scale, and Windows lays its displays out in pixels, so the frames in points of a 100% display and a 150% display beside it overlap and one saved position names a place on both (packages/tauri-plugin-longshell-window/src/state.rs:346, src/launch.rs:167). Traced from source, not observed: CI has one display. One display, or displays at one scale, are not affected. A fix would compare the display the window is on after the build with the one decided, and move it by pixels when they differ"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
