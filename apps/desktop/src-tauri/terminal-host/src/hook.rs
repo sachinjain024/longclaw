@@ -61,8 +61,10 @@
 //! `elicitation_response`, `agent_completed`, `quota_auto_resume_fired`,
 //! `quota_auto_resume_disabled` and `plugin_notification`. A type not known
 //! here is ignored; a payload with no type at all (a Claude Code from before
-//! the field) still rings. Grok documents no subtypes. Source: the
-//! `Notification` matcher table of `code.claude.com/docs/en/hooks`.
+//! the field) still rings. Source: the `Notification` matcher table of
+//! `code.claude.com/docs/en/hooks`. Grok's follow the same rule (LC-299b 3):
+//! it documents `permission_prompt`, which waits, and `idle_prompt` and
+//! `task_complete`, which do not.
 //!
 //! **A session that ended for no reason of its own is not retired** (10.3).
 //! Claude Code and Gemini CLI give `SessionEnd` a `reason`: `clear`,
@@ -86,6 +88,17 @@
 //! was quit keeps its record until the terminal is closed or another session
 //! starts there, and a reboot before then resumes it.
 //!
+//! **Grok names each event twice** (LC-299b 3). Its hooks guide
+//! (`~/.grok/docs/user-guide/10-hooks.md`, Grok 1.0.122) gives
+//! `hook_event_name` Claude Code's name (`Stop`) and `hookEventName` its own
+//! (`stop`, `post_tool_use`). Either name is taken from either key, since no
+//! captured payload has settled it.
+//!
+//! **A Grok subagent's events are not the session's** (LC-299b 3). They carry
+//! a `subagentType`, and a session of their own that a resume must not take
+//! for the terminal's. Only a notification that waits on the person counts,
+//! and it leaves the recorded session as it is.
+//!
 //! **A Grok event through Claude Code's hook is dropped** (LC-299b 3). Grok
 //! runs the hooks in `~/.claude/settings.json` as well as its own, so each of
 //! its events also reaches `--agent claude`, and its payload carries Claude
@@ -96,8 +109,8 @@
 //! its own: Claude Code's reference (`code.claude.com/docs/en/hooks`) has
 //! neither at the top level of any hook's input. Inside a tool's input or
 //! output they are only that tool's data. A payload cut at [`MAX_INPUT`]
-//! before those keys is told by its session, which is then the one Grok gives
-//! every hook in `GROK_SESSION_ID`.
+//! before those keys is told by `GROK_SESSION_ID`, which Grok gives every
+//! hook: its session is that one, or was cut away too.
 //!
 //! **A payload over [`MAX_INPUT`] is still read** (11.1). A tool event
 //! carries the tool's input and its output, and a large file read or a long
@@ -244,6 +257,29 @@ pub struct Hook {
     pub cwd: Option<PathBuf>,
 }
 
+/// Grok's own name for an event it shares with Claude Code, as Claude Code's;
+/// any other name as it is.
+fn claudes_name(name: &str) -> &str {
+    match name {
+        "session_start" => "SessionStart",
+        "session_end" => "SessionEnd",
+        "user_prompt_submit" => "UserPromptSubmit",
+        "post_tool_use" => "PostToolUse",
+        "post_tool_use_failure" => "PostToolUseFailure",
+        "notification" => "Notification",
+        "stop" => "Stop",
+        other => other,
+    }
+}
+
+/// Whether Grok's `payload` comes from a subagent's session, not the
+/// terminal's.
+fn from_grok_subagent(payload: &Value) -> bool {
+    ["subagentType", "agent_type"]
+        .iter()
+        .any(|key| payload.get(key).is_some_and(|kind| !kind.is_null()))
+}
+
 /// The hook `payload` from `agent`, or `None` for an event the host has no
 /// use for (a tool about to run, a compaction, a notification that is not a
 /// request).
@@ -265,12 +301,20 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
     {
         return None;
     }
-    let (session_key, event_key) = match agent {
-        Agent::Grok => ("sessionId", "hookEventName"),
-        Agent::Antigravity => ("conversationId", "hookEventName"),
-        _ => ("session_id", "hook_event_name"),
+    let (session_id, name) = match agent {
+        Agent::Grok => (
+            text("sessionId").or_else(|| text("session_id")),
+            text("hook_event_name")
+                .or_else(|| text("hookEventName"))
+                .map(claudes_name),
+        ),
+        Agent::Antigravity => (text("conversationId"), text("hookEventName")),
+        _ => (text("session_id"), text("hook_event_name")),
     };
-    let event = match (agent, text(event_key)?) {
+    let subagent = agent == Agent::Grok && from_grok_subagent(payload);
+    let event = match (agent, name?) {
+        // A subagent's turn is not the session's (LC-299b 3).
+        (Agent::Grok, name) if subagent && name != "Notification" => return None,
         (_, "SessionStart") => AgentEvent::SessionStart,
         (Agent::Antigravity, "PreInvocation") => AgentEvent::Working,
         (Agent::Antigravity, "Stop") => AgentEvent::Done,
@@ -299,23 +343,25 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
         (Agent::Claude | Agent::Codex | Agent::Grok, "UserPromptSubmit") => AgentEvent::Working,
         (Agent::Claude | Agent::Codex | Agent::Grok, "Stop") => AgentEvent::Done,
         // Only a notification that waits on the person (10.3).
-        (Agent::Claude, "Notification") => match text("notification_type") {
-            None
-            | Some(
-                "permission_prompt"
-                | "elicitation_dialog"
-                | "elicitation_url_dialog"
-                | "agent_needs_input"
-                | "quota_auto_resume_stale",
-            ) => AgentEvent::NeedsYou,
-            Some(_) => return None,
-        },
-        (Agent::Codex | Agent::Grok, "Notification") => AgentEvent::NeedsYou,
+        (Agent::Claude | Agent::Grok, "Notification") => {
+            match text("notification_type").or_else(|| text("notificationType")) {
+                None
+                | Some(
+                    "permission_prompt"
+                    | "elicitation_dialog"
+                    | "elicitation_url_dialog"
+                    | "agent_needs_input"
+                    | "quota_auto_resume_stale",
+                ) => AgentEvent::NeedsYou,
+                Some(_) => return None,
+            }
+        }
+        (Agent::Codex, "Notification") => AgentEvent::NeedsYou,
         _ => return None,
     };
     Some(Hook {
         event,
-        session_id: text(session_key).map(str::to_owned),
+        session_id: session_id.filter(|_| !subagent).map(str::to_owned),
         cwd: text("cwd").map(PathBuf::from),
     })
 }
@@ -394,18 +440,20 @@ pub fn run(
         Some(argument) => Some(argument.into_bytes()),
         None => stdin.take().and_then(|read| read()),
     };
-    let Some(hook) = payload
-        .and_then(|bytes| read_payload(&bytes))
-        .and_then(|payload| parse(agent, &payload))
-    else {
+    let Some(payload) = payload.and_then(|bytes| read_payload(&bytes)) else {
         return Outcome::Ignored;
     };
-    let mut hook = hook;
+    let Some(mut hook) = parse(agent, &payload) else {
+        return Outcome::Ignored;
+    };
     // Grok also puts the session in its environment.
     let grok_session = present("GROK_SESSION_ID");
-    if hook.session_id.is_none() && agent == Agent::Grok {
+    if hook.session_id.is_none() && agent == Agent::Grok && !from_grok_subagent(&payload) {
         hook.session_id = grok_session;
-    } else if agent == Agent::Claude && grok_session.is_some() && hook.session_id == grok_session {
+    } else if agent == Agent::Claude
+        && grok_session.is_some()
+        && (hook.session_id.is_none() || hook.session_id == grok_session)
+    {
         // Grok's own event, cut before the keys that say so (LC-299b 3).
         return Outcome::Ignored;
     }
@@ -500,24 +548,46 @@ mod tests {
         );
         assert_eq!(subagent("Stop").unwrap().event, AgentEvent::Done);
 
-        // Grok's payload is camelCase, and snake_case means nothing to it.
-        assert_eq!(
-            parse(
-                Agent::Grok,
-                &json!({ "sessionId": "g", "cwd": "/p", "hookEventName": "Notification" })
+        // Grok names an event twice, as Claude Code does in the snake_case
+        // key and its own way in the camelCase one, and either will do.
+        for (claudes, own, event) in [
+            (
+                "SessionStart",
+                "session_start",
+                Some(AgentEvent::SessionStart),
             ),
-            hook(AgentEvent::NeedsYou, Some("g"), Some("/p"))
-        );
-        assert_eq!(
-            parse(Agent::Grok, &json!({ "hook_event_name": "Stop" })),
-            None
-        );
-        let grok = |name: &str| {
-            parse(Agent::Grok, &json!({ "hookEventName": name })).map(|hook| hook.event)
-        };
-        assert_eq!(grok("PostToolUse"), Some(AgentEvent::Working));
-        assert_eq!(grok("PostToolUseFailure"), Some(AgentEvent::Working));
-        assert_eq!(grok("PreToolUse"), None);
+            (
+                "UserPromptSubmit",
+                "user_prompt_submit",
+                Some(AgentEvent::Working),
+            ),
+            ("PostToolUse", "post_tool_use", Some(AgentEvent::Working)),
+            (
+                "PostToolUseFailure",
+                "post_tool_use_failure",
+                Some(AgentEvent::Working),
+            ),
+            ("Notification", "notification", Some(AgentEvent::NeedsYou)),
+            ("Stop", "stop", Some(AgentEvent::Done)),
+            ("SessionEnd", "session_end", None),
+            ("PreToolUse", "pre_tool_use", None),
+        ] {
+            for names in [
+                json!({ "hookEventName": own, "hook_event_name": claudes }),
+                json!({ "hookEventName": own }),
+                json!({ "hookEventName": claudes }),
+                json!({ "hook_event_name": claudes }),
+            ] {
+                let mut payload = names.clone();
+                payload["sessionId"] = json!("g");
+                payload["cwd"] = json!("/p");
+                assert_eq!(
+                    parse(Agent::Grok, &payload),
+                    event.and_then(|event| hook(event, Some("g"), Some("/p"))),
+                    "{names}"
+                );
+            }
+        }
 
         // Gemini CLI's turn is BeforeAgent and AfterAgent, and only a
         // permission request needs you.
@@ -605,15 +675,66 @@ mod tests {
         }
         // A Claude Code from before the field.
         assert_eq!(notification(None), Some(AgentEvent::NeedsYou));
-        // Grok documents no subtypes: every one needs you.
-        assert_eq!(
-            parse(
-                Agent::Grok,
-                &json!({ "hookEventName": "Notification", "notification_type": "idle_prompt" })
-            )
-            .map(|hook| hook.event),
-            Some(AgentEvent::NeedsYou)
-        );
+        // Grok's: a finished turn's idle_prompt does not ring (LC-299b 3).
+        for (kind, event) in [
+            ("permission_prompt", Some(AgentEvent::NeedsYou)),
+            ("idle_prompt", None),
+            ("task_complete", None),
+        ] {
+            for key in ["notificationType", "notification_type"] {
+                let mut payload =
+                    json!({ "hookEventName": "notification", "hook_event_name": "Notification" });
+                payload[key] = json!(kind);
+                assert_eq!(
+                    parse(Agent::Grok, &payload).map(|hook| hook.event),
+                    event,
+                    "{key}: {kind}"
+                );
+            }
+        }
+    }
+
+    /// A Grok subagent has a session of its own, which must not become the
+    /// one a resume names (LC-299b 3).
+    #[test]
+    fn a_grok_subagents_events_are_not_the_sessions() {
+        let payload = |own: &str, claudes: &str| {
+            json!({
+                "hookEventName": own, "hook_event_name": claudes,
+                "sessionId": "child", "session_id": "child", "subagentType": "explore",
+            })
+        };
+        for (own, claudes) in [
+            ("user_prompt_submit", "UserPromptSubmit"),
+            ("post_tool_use", "PostToolUse"),
+            ("post_tool_use_failure", "PostToolUseFailure"),
+            ("stop", "Stop"),
+        ] {
+            assert_eq!(parse(Agent::Grok, &payload(own, claudes)), None, "{own}");
+        }
+
+        // Its permission prompt waits on the person, whatever session asked.
+        let mut prompt = payload("notification", "Notification");
+        prompt["notificationType"] = json!("permission_prompt");
+        let (socket, served) = stub();
+        let env = |name: &str| match name {
+            "LONGCLAW_TERMINAL_ID" => Some("t1".to_owned()),
+            "LONGCLAW_TERMINAL_SOCKET" => Some(socket.display().to_string()),
+            "GROK_SESSION_ID" => Some("child".to_owned()),
+            _ => None,
+        };
+        let outcome = run(&words(&["--agent", "grok"]), env, || {
+            Some(prompt.to_string().into_bytes())
+        });
+        assert_eq!(outcome, Outcome::Noted);
+        assert!(matches!(
+            &served.join().unwrap()[..],
+            [Request::AgentEvent {
+                event: AgentEvent::NeedsYou,
+                session_id: None,
+                ..
+            }]
+        ));
     }
 
     /// A session ended for no reason of its own — a hangup at logout — keeps
@@ -651,11 +772,15 @@ mod tests {
     #[test]
     fn groks_session_end_is_never_an_end() {
         for reason in [None, Some("shutdown"), Some("other"), Some("exit")] {
-            let mut payload = json!({ "sessionId": "g", "hookEventName": "SessionEnd" });
-            if let Some(reason) = reason {
-                payload["reason"] = json!(reason);
+            for name in ["session_end", "SessionEnd"] {
+                let mut payload = json!({
+                    "sessionId": "g", "hookEventName": name, "hook_event_name": "SessionEnd",
+                });
+                if let Some(reason) = reason {
+                    payload["reason"] = json!(reason);
+                }
+                assert_eq!(parse(Agent::Grok, &payload), None, "{name} {reason:?}");
             }
-            assert_eq!(parse(Agent::Grok, &payload), None, "{reason:?}");
         }
     }
 
@@ -687,28 +812,38 @@ mod tests {
         }
     }
 
-    /// Cut before its camelCase keys, Grok's payload is told by its session.
+    /// Cut before its camelCase keys, Grok's payload is told by its session,
+    /// or by having none.
     #[test]
     fn an_oversized_grok_payload_through_claudes_hook_is_ignored() {
-        let payload = format!(
-            r#"{{ "session_id": "g", "hook_event_name": "PostToolUse", "tool_response": "{}", "sessionId": "g" }}"#,
-            "x".repeat(MAX_INPUT as usize)
+        let big = "x".repeat(MAX_INPUT as usize);
+        let named = format!(
+            r#"{{ "session_id": "g", "hook_event_name": "PostToolUse", "tool_response": "{big}", "sessionId": "g" }}"#
         );
-        let outcome = |grok_session: &str| {
+        let unnamed = format!(
+            r#"{{ "hook_event_name": "PostToolUse", "tool_response": "{big}", "session_id": "g" }}"#
+        );
+        let outcome = |payload: &str, grok_session: Option<&str>| {
             run(
                 &words(&["--agent", "claude"]),
                 |name| match name {
                     "LONGCLAW_TERMINAL_ID" => Some("t1".to_owned()),
                     "LONGCLAW_TERMINAL_SOCKET" => Some("/nonexistent/longclaw.sock".to_owned()),
-                    "GROK_SESSION_ID" => Some(grok_session.to_owned()),
+                    "GROK_SESSION_ID" => grok_session.map(str::to_owned),
                     _ => None,
                 },
                 || read_input(payload.as_bytes()).ok(),
             )
         };
-        assert_eq!(outcome("g"), Outcome::Ignored);
-        // A Claude Code started from inside Grok has a session of its own.
-        assert!(matches!(outcome("other"), Outcome::Undelivered(_)));
+        assert_eq!(outcome(&named, Some("g")), Outcome::Ignored);
+        assert_eq!(outcome(&unnamed, Some("g")), Outcome::Ignored);
+        // A Claude Code started from inside Grok has a session of its own,
+        // and one outside it may have its session cut away.
+        assert!(matches!(
+            outcome(&named, Some("other")),
+            Outcome::Undelivered(_)
+        ));
+        assert!(matches!(outcome(&unnamed, None), Outcome::Undelivered(_)));
     }
 
     /// A tool event's output can be megabytes. Cut at MAX_INPUT, its name,

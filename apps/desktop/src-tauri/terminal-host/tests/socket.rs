@@ -1214,10 +1214,10 @@ fn groks_session_end_keeps_its_record_until_the_terminal_is_closed() {
     let host = Host::start();
     let mut client = host.client();
     let id = client.create();
-    let start = json!({ "sessionId": "g-1", "cwd": "/w", "hookEventName": "SessionStart" });
+    let start = json!({ "sessionId": "g-1", "cwd": "/w", "hookEventName": "session_start", "hook_event_name": "SessionStart" });
     assert_eq!(hook(&host, &id, "grok", start), Outcome::Noted);
 
-    let end = json!({ "sessionId": "g-1", "hookEventName": "SessionEnd", "reason": "shutdown" });
+    let end = json!({ "sessionId": "g-1", "hookEventName": "session_end", "hook_event_name": "SessionEnd", "reason": "shutdown" });
     assert_eq!(hook(&host, &id, "grok", end), Outcome::Ignored);
     assert_eq!(
         Records::open(&host.dir)
@@ -1255,19 +1255,41 @@ fn a_grok_event_through_claudes_hook_never_touches_a_record() {
             typing.type_line(&id, runs);
             listed_when(&host, &id, |info| info.command.as_deref() == Some(front));
             let mut status = None;
-            for (name, after) in [
-                ("SessionStart", None),
-                ("UserPromptSubmit", Some(AgentStatus::Working)),
-                ("Notification", Some(AgentStatus::NeedsYou)),
-                ("Stop", Some(AgentStatus::Done)),
-                ("SessionEnd", Some(AgentStatus::Done)),
+            // As Grok's hooks guide documents them, both names included.
+            for (own, name, extra, after) in [
+                ("session_start", "SessionStart", None, None),
+                (
+                    "user_prompt_submit",
+                    "UserPromptSubmit",
+                    None,
+                    Some(AgentStatus::Working),
+                ),
+                (
+                    "notification",
+                    "Notification",
+                    Some(("notificationType", "permission_prompt")),
+                    Some(AgentStatus::NeedsYou),
+                ),
+                (
+                    "post_tool_use",
+                    "PostToolUse",
+                    None,
+                    Some(AgentStatus::Working),
+                ),
+                ("stop", "Stop", None, Some(AgentStatus::Done)),
+                (
+                    "session_end",
+                    "SessionEnd",
+                    Some(("reason", "shutdown")),
+                    Some(AgentStatus::Done),
+                ),
             ] {
                 let mut event = json!({
-                    "hookEventName": name, "hook_event_name": name,
+                    "hookEventName": own, "hook_event_name": name,
                     "sessionId": "g-1", "session_id": "g-1", "cwd": "/w",
                 });
-                if name == "SessionEnd" {
-                    event["reason"] = json!("shutdown");
+                if let Some((key, value)) = extra {
+                    event[key] = json!(value);
                 }
                 for agent in order {
                     let before = recorded(&id);
