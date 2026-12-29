@@ -400,8 +400,31 @@ test("a minimized window is not saved as a move, and the window comes back where
   const saved = readFileSync(join(dataFolder, "window-state.json"), "utf8");
 
   // Windows parks a minimized window far off every display and reports that
-  // as a move. Twice the time the app waits before it writes goes by.
+  // as a move. The driver's minimize answers nothing, so the window is asked:
+  // either its frame is no longer where it was placed, or its page is hidden.
   await app.session.minimize();
+  let last;
+  const minimized = await until(
+    "a sign that the window is minimized",
+    async () => {
+      last = await app.session.frame();
+      if (!sameFrame(last, placed)) return "its frame is no longer there";
+      const hidden = await app.session.run("return document.hidden");
+      return hidden === true ? "its page is hidden" : undefined;
+    },
+    { within: 5_000 },
+  ).catch(() => undefined);
+  if (!minimized) {
+    await quit(app);
+    const none = `on ${process.platform}, the window gave no sign of being minimized: it stayed ${say(last)} with its page showing`;
+    // Windows is the system this test is for, and it must not pass there
+    // without the window having been minimized.
+    assert.notEqual(process.platform, "win32", none);
+    t.skip(none);
+    return;
+  }
+  const parked = last;
+  // Twice the time the app waits before it writes goes by.
   await new Promise((done) => setTimeout(done, 1_500));
 
   assert.equal(
@@ -427,7 +450,8 @@ test("a minimized window is not saved as a move, and the window comes back where
   });
   assert.equal((await restored(app.session)).saved, "restored");
   t.diagnostic(
-    `on ${process.platform}, a window left ${say(placed)} and then minimized came back ${say(back)}`,
+    `on ${process.platform}, a window left ${say(placed)} was minimized (${minimized}: it read ${say(parked)}), ` +
+      `the record did not change, and it came back ${say(back)}`,
   );
   await quit(app);
 });

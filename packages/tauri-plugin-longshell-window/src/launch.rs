@@ -197,10 +197,12 @@ pub fn open<R: Runtime>(app: &App<R>, label: &str, folder: &Path) -> tauri::Resu
     // The entry as it is, visible, with no position, so Tauri queues no move.
     // Its frame is not one this module decided, so nothing is kept until it
     // moves.
+    // Built first: if it cannot be, nothing is kept that would tell a later
+    // call a window had been opened.
+    WebviewWindowBuilder::from_config(app, &config)?.build()?;
     app.manage(Recording::start(label, store, None, Some(reader)));
     let restored = Restored::nothing();
     app.manage(restored.clone());
-    WebviewWindowBuilder::from_config(app, &config)?.build()?;
     Ok(restored)
 }
 

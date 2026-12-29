@@ -228,8 +228,8 @@ impl Restored {
 /// Where the window opens, from the saved record, the displays connected now,
 /// and the app's rules.
 ///
-/// A matched display always gets the window back wholly inside its usable
-/// area, so the only fallback to the main display is no record or a display
+/// A matched display always gets the window back inside its usable area, or
+/// on Windows within a border of it, so the only fallback to the main display is no record or a display
 /// that is gone. With no display at all, which Tauri should never report,
 /// nothing is decided: `None` tells the caller to open the window at its
 /// configured size with no position.
@@ -240,6 +240,8 @@ impl Restored {
 /// outer frame that starts a few points before it. A saved frame may reach
 /// that far past the left, right and bottom edges of the usable area, or a
 /// window left against an edge would come back a border's width inside it.
+/// It is never further than [`MOST_BORDER_OUTSIDE`], whatever the record
+/// says its borders are.
 pub fn launch_frame(
     saved: Option<&WindowRecord>,
     displays: &[Display],
@@ -247,6 +249,12 @@ pub fn launch_frame(
 ) -> Option<Launch> {
     launch_frame_where(saved, displays, rules, cfg!(target_os = "windows"))
 }
+
+/// The furthest, in points, a restored frame may reach past an edge of the
+/// usable area for a border that is not drawn. A border on Windows is 8
+/// points or less. The record is a file, and a damaged one must not open a
+/// window mostly off its display.
+pub const MOST_BORDER_OUTSIDE: f64 = 16.0;
 
 /// [`launch_frame`], told whether the side borders in an outer frame are
 /// invisible ones that may lie outside the usable area.
@@ -278,7 +286,7 @@ fn launch_frame_where(
         // The measured borders are one on each side, and the bottom one is as
         // deep. The top of a window has none.
         let outside = if invisible_borders {
-            side_borders / 2.0
+            (side_borders / 2.0).min(MOST_BORDER_OUTSIDE)
         } else {
             0.0
         };
@@ -1545,8 +1553,33 @@ mod tests {
             frame: frame(-40.0, -30.0, 900.0, 648.0),
             ..against.clone()
         };
-        let pulled = launch_frame_where(Some(&far), &[desktop], &RULES, true).unwrap();
+        let pulled =
+            launch_frame_where(Some(&far), std::slice::from_ref(&desktop), &RULES, true).unwrap();
         assert_eq!(pulled.frame, frame(-8.0, 0.0, 900.0, 648.0));
+    }
+
+    /// The record is a file. One that claims borders hundreds of points wide
+    /// does not open the window mostly off its display.
+    #[test]
+    fn a_record_with_borders_too_wide_to_be_true_stays_within_a_border_of_the_display() {
+        let desktop = Display {
+            name: "DISPLAY1".to_owned(),
+            frame: frame(0.0, 0.0, 1920.0, 1080.0),
+            work_area: frame(0.0, 0.0, 1920.0, 1040.0),
+            main: true,
+        };
+        let damaged = WindowRecord {
+            side_borders: 800.0,
+            ..record(frame(-400.0, 700.0, 1700.0, 740.0), false, &desktop)
+        };
+
+        let launch = launch_frame_where(Some(&damaged), &[desktop], &RULES, true).unwrap();
+
+        assert_eq!(launch.frame.x, -MOST_BORDER_OUTSIDE);
+        assert_eq!(
+            launch.frame.y + launch.frame.height,
+            1040.0 + MOST_BORDER_OUTSIDE
+        );
     }
 
     /// With no display reported there is no record to take; the event is

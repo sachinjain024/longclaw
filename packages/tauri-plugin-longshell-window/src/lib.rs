@@ -55,7 +55,7 @@ pub use launch::{open, Placing, Shown};
 pub use state::{
     display_from_physical, launch_frame, record_for, Display, Frame, Launch, Observed, Recorder,
     Restored, Rules, Saved, SavedDisplay, Size, WindowRecord, WindowStateStore, DEBOUNCE,
-    FIRST_LAUNCH_TITLE_BAR, RECORD_VERSION,
+    FIRST_LAUNCH_TITLE_BAR, MOST_BORDER_OUTSIDE, RECORD_VERSION,
 };
 
 /// What the launch restored, or nothing if no window has been opened yet.
