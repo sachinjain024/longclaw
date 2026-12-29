@@ -389,6 +389,16 @@ own lockfile; they have theirs. The app supplies its names, `core/storage.rs` an
 `package-name-guard` reads names, strings, imports and comments alike. Their
 tests also run on Windows and Linux, in CI only.
 
+**`packages/demo` is the demo app, and it is the one window the tests open on
+all three systems** (LC-319p 1.2a). It is an app, so it has its own lockfile and
+is not in the packages' workspace. Its test build (`--features webdriver`) has a
+WebDriver server inside it; `npm run test:demo` builds that and drives the
+window, and is not part of `verify`. Its lockfile was seeded from LongClaw's:
+a fresh resolve on 2026-12-29 took a `tauri-macros` that `tauri` 2.11 does not
+compile with. A build cannot hold two copies of `longshell-core`: the crate
+claims a `links` name, Cargo refuses a second, and `tests/one_foundation.rs`
+shows it for LongClaw.
+
 **A `<button>` or a checkbox needs an explicit `tabIndex`, and `npm run check`
 enforces it.** WebKit follows the macOS _Keyboard navigation_ setting, which is
 off by default, and with it off Tab skips both entirely — which is why plan 07

@@ -82,8 +82,12 @@ export function filesUnder(dir, match, skip = []) {
 /** The Longshell packages, which live outside this app (LC-319p). */
 export const packagesRoot = resolve(here, "../../../packages");
 
-/** The folders a build or an install leaves behind. */
-const BUILT = ["target", "node_modules", "dist"];
+/**
+ * The folders a build or an install leaves behind. `gen` is where Tauri's
+ * build writes the schemas an app's config files name, which are Tauri's words
+ * and not the package's.
+ */
+const BUILT = ["target", "node_modules", "dist", "gen"];
 
 /**
  * Every file of the packages' own whose name matches `match`.

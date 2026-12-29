@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-29T00:05:18.576Z
+updated_at: 2026-12-29T07:37:23.484Z
 ---
 
 ## The idea
@@ -84,7 +84,7 @@ All carry the `longshell` label.
 - [x] 1.1d Conditional replace on Windows, by the replace that keeps a backup, and the docs of what durability each system gives. Done when, on the Windows runner: the same as 1.1c, with Windows in place of Linux, and the docs state the durability of all three systems <!-- longclaw:item=ck_55e817ac -->
 - [x] Decide, for the maintainer, from step 1.1d: whether to build the Windows conditional replace from two renames that do not replace (MoveFileExW with no flags), or leave Windows refusing. The evidence is the race test in PR #253: ReplaceFileW replaced every save that landed between its two steps and reported success, and two renames that do not replace kept every one. Building it has three costs: the path holds no file for a moment inside every exchange, a replace can end with two recovered files where the spec says at most one, and the new file does not take on the old one's access control list, attributes or alternate streams. Commit 02a8949c (reachable after the merge as part of refs/pull/253/head) holds a full replace on ReplaceFileW whose only failure was that race <!-- longclaw:item=ck_2b72a072 -->
 - [x] 1.1e Conditional replace on Windows, by two renames that do not replace (the maintainer's decision from 1.1d, with its three costs accepted). Done when, on the Windows runner: every row of the recovery table and the missing case pass, a save that lands between the two renames is kept and not replaced, a volume that cannot do it is refused with unsupported and volume (a mounted one, or the hook if the runner can mount none), Windows is off the package's list, a refusal leaves the file unchanged and no temporary file, and the spec and the durability docs state the three accepted costs <!-- longclaw:item=ck_1bf3e032 -->
-- [ ] 1.2a Demo app: a small Tauri app in packages/ on the foundation, driven through WebDriver in CI on macOS, Windows and Linux. Done when: a test on each system launches it and reads its window, and the demo app and LongClaw both fail their build if the foundation resolves twice <!-- longclaw:item=ck_3ba1c480 -->
+- [x] 1.2a Demo app: a small Tauri app in packages/ on the foundation, driven through WebDriver in CI on macOS, Windows and Linux. Done when: a test on each system launches it and reads its window, and the demo app and LongClaw both fail their build if the foundation resolves twice <!-- longclaw:item=ck_3ba1c480 -->
 - [ ] 1.2b Window plugin: restore size, place, display and maximized state; LongClaw runs on it. Done when: on all three systems the demo app's window comes back after a relaunch with its size, place, display and maximized state, a saved frame whose display is gone is moved onto one that is there, and with the system's answer faked as refusing to place a window, the size is restored, there is no error and the result says the position was not; an existing LongClaw window-state file still brings its window back; and the PR lists where every moved test went <!-- longclaw:item=ck_580f39c2 -->
 - [ ] 1.2c Zoom, in the window plugin: the ladder of levels and the menu items; LongClaw keeps storing the level. Done when: the demo app zooms on all three systems, LongClaw's zoom tests and probe:header pass, and the PR lists where every moved test went <!-- longclaw:item=ck_3a5a1e07 -->
 - [ ] 1.3a Token build: base --ls- tokens merged with an app's own file, with gaps, overrides and contrast failures as build errors; LongClaw's --lc- names become aliases in every block that sets the base token. Done when: a test for each shows that a missing value in the merged set, a base token redefined without being marked as an override, a contrast failure inside either file, and one that appears only once the two are merged, all fail the build, and that a marked override passes; npm run matrix is unchanged, including the nested theme swatches and project dots; and the PR lists where every moved test went <!-- longclaw:item=ck_f63bfb61 -->
@@ -2207,4 +2207,29 @@ changes:
     to: "6.2 #254 Nit: a kept file with no recoveredHash is called another change (apps/desktop/src-tauri/src/core/storage.rs:741-743), and the test's comment at storage.rs:1819-1820 says it is still what came off the path after another save; after a save that landed inside the first exchange it can be the version this save was built on (packages/longshell-core/src/files.rs:396-404, came_off_hash unread at files.rs:643). Use \"The bytes this save displaced were kept at ...\", which is true in every case, or correct the comment"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6d397d84
+kind: update
+occurred_at: 2026-12-29T07:37:23.484Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3ba1c480.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Step 1.2a: the demo app, and what was decided while building it.
+
+- **Where it is.** `packages/demo`. It is an app, so it has its own lockfile and is not in the packages' workspace. It has one window with a note in it, saved through `longshell-core`.
+- **How it is driven on macOS.** By the way Tauri documents: a WebDriver server inside the app, from `tauri-plugin-wdio-webdriver`, the server half of the WebdriverIO service. macOS has no driver for its webview, so nothing outside the app can do it. The same server is used on Windows and Linux, so one test runs on all three and no driver is installed.
+- **Only the test build has the server.** It is behind the `webdriver` Cargo feature, with its permission. A test reads the dependency list both ways.
+- **The client is plain Node, with nothing from npm.** The tests speak the WebDriver protocol over HTTP. The WebdriverIO runner was tried first: it adds about 300 packages, and `npm audit` reported 33 open advisories in them (27 on its newest line). The server answers standard WebDriver, so a later step can change the client without touching the app.
+- **Resolves twice** means Cargo would put two `longshell-core` packages in one build, for example when two plugins ask for different versions. The crate now claims a `links` name, and Cargo allows one package per build to hold one. So every app on the foundation fails at the first step of any build, with no check of its own to keep. Tests show the refusal for the foundation, the demo app and LongClaw, each from its own manifest and lockfile, and each with the passing case beside it.
+- **The demo's lockfile was seeded from LongClaw's.** A fresh resolve on 2026-12-29 took `tauri-macros` 2.8.1, which `tauri` 2.11.5 and 2.11.6 do not compile with. LongClaw's own lockfile holds 2.6.3 and is not affected.
 <!-- /longclaw:event -->

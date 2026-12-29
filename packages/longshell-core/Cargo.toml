@@ -7,6 +7,12 @@ license.workspace = true
 authors.workspace = true
 # Not until the first Longshell release.
 publish = false
+# Cargo allows one package in a build to hold a `links` name, so a build that
+# would hold two copies of this crate stops before it compiles anything. Two
+# copies would each keep their own count of writes in flight. The name is not a
+# native library's: nothing is linked, and `build.rs` is there because Cargo
+# asks for one beside this key.
+links = "longshell-core"
 
 [dependencies]
 hex = "0.4"

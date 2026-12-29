@@ -1,0 +1,4 @@
+# What Tauri's build writes beside the app: the schemas its config files name.
+gen/
+# What a WebDriver run leaves behind.
+logs/

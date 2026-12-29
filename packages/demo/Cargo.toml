@@ -1,0 +1,37 @@
+# The demo app: a small window that is built on the Longshell packages. It is
+# what the automated tests drive, and a starting point to copy.
+#
+# It is an app and not one of the packages, so it has its own lockfile, as any
+# app that uses them does.
+[package]
+name = "longshell-demo"
+description = "A small desktop app that shows the Longshell packages at work"
+# The same version as the packages, which are released together.
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+authors = ["The Longshell authors"]
+publish = false
+
+[workspace]
+
+[lib]
+name = "longshell_demo"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[features]
+# The test build. It adds a WebDriver server inside the app, which the tests
+# in `tests/webdriver` drive, and lets the tests say where the app keeps its
+# data. A build without this feature has neither.
+webdriver = ["dep:tauri-plugin-wdio-webdriver"]
+
+[dependencies]
+longshell-core = { path = "../longshell-core" }
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = [] }
+tauri-plugin-wdio-webdriver = { version = "1", optional = true }
+
+[dev-dependencies]
+tempfile = "3"

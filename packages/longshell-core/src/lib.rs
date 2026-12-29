@@ -15,6 +15,15 @@
 //! the replace costs three things there that it does not elsewhere, and
 //! [`atomic_replace`] says what they are.
 //!
+//! # One copy in a build
+//!
+//! [`writes_in_flight`] counts the writes of this copy of the crate. A build
+//! that held two copies, because two of its dependencies asked for different
+//! versions, would have two counts, and an app that asked one whether it was
+//! safe to quit would not hear of a write the other was doing. So the crate
+//! claims a `links` name in its `Cargo.toml`, which Cargo lets one package in
+//! a build hold, and Cargo refuses such a build before it compiles anything.
+//!
 //! # Durability
 //!
 //! What is on the disk once a write has returned, if the power then fails.
