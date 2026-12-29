@@ -1318,6 +1318,41 @@ fn a_grok_event_through_claudes_hook_never_touches_a_record() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// Grok sends no `Stop` for a turn that was interrupted or ended at a declined
+/// permission, so its `idle_prompt` says the turn is over; after a `Stop` it
+/// changes nothing (LC-299b 3).
+#[test]
+fn groks_idle_prompt_ends_a_turn_that_sent_no_stop() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    let event = |own: &str, name: &str, kind: Option<&str>| {
+        let mut event = json!({
+            "hookEventName": own, "hook_event_name": name, "sessionId": "g-1", "cwd": "/w",
+        });
+        if let Some(kind) = kind {
+            event["notificationType"] = json!(kind);
+        }
+        assert_eq!(hook(&host, &id, "grok", event), Outcome::Noted);
+        Records::open(&host.dir).get(&id).cloned().unwrap()
+    };
+    let submit = || event("user_prompt_submit", "UserPromptSubmit", None);
+    let idle = || event("notification", "Notification", Some("idle_prompt"));
+
+    assert_eq!(submit().status, Some(AgentStatus::Working));
+    assert_eq!(idle().status, Some(AgentStatus::Done), "interrupted");
+
+    submit();
+    let asked = event("notification", "Notification", Some("permission_prompt"));
+    assert_eq!(asked.status, Some(AgentStatus::NeedsYou));
+    assert_eq!(idle().status, Some(AgentStatus::Done), "declined");
+
+    submit();
+    let done = event("stop", "Stop", None);
+    assert_eq!(done.status, Some(AgentStatus::Done));
+    assert_eq!(idle(), done, "already done");
+}
+
 #[test]
 fn closing_a_terminal_or_a_new_shell_under_its_id_retires_its_record() {
     let host = Host::start();

@@ -21,7 +21,7 @@
 //! |--------------|-------------|------------------------------|----------------------------------------------------------|-------------------|-----------|
 //! | claude       | snake_case  | `SessionStart`, `SessionEnd` | `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure` | `Stop`            | `Notification` |
 //! | codex        | snake_case  | the same                     | `UserPromptSubmit`, `PostToolUse`                        | the same          | `PermissionRequest` (or `Notification`) |
-//! | grok         | camelCase   | `SessionStart` only          | the same as claude                                       | the same          | `Notification` |
+//! | grok         | camelCase   | `SessionStart` only          | the same as claude                                       | the same, or `Notification` of type `idle_prompt` | `Notification` |
 //! | gemini       | snake_case  | `SessionStart`, `SessionEnd` | `BeforeAgent`, `AfterTool`                               | `AfterAgent`      | `Notification` of type `ToolPermission` |
 //! | antigravity  | camelCase   | `SessionStart` only          | `PreInvocation`                                          | `Stop`            | none |
 //!
@@ -66,6 +66,12 @@
 //! it documents `permission_prompt`, which waits, and `idle_prompt` and
 //! `task_complete`, which do not.
 //!
+//! **Grok's `idle_prompt` means done** (LC-299b 3). Grok sends no `Stop` for a
+//! turn that was interrupted, failed, or ended at a declined permission, so
+//! its last status would stay until the next prompt. `idle_prompt` comes about
+//! a minute after any of its turns ends, and not if another prompt came first.
+//! After a `Stop` it changes nothing. Claude Code's is still ignored.
+//!
 //! **A session that ended for no reason of its own is not retired** (10.3).
 //! Claude Code and Gemini CLI give `SessionEnd` a `reason`: `clear`,
 //! `resume`, `logout` (of the agent's account), `prompt_input_exit` (quit at
@@ -89,7 +95,7 @@
 //! starts there, and a reboot before then resumes it.
 //!
 //! **Grok names each event twice** (LC-299b 3). Its hooks guide
-//! (`~/.grok/docs/user-guide/10-hooks.md`, Grok 1.0.122) gives
+//! (`~/.grok/docs/user-guide/10-hooks.md`, Grok 1.0.116) gives
 //! `hook_event_name` Claude Code's name (`Stop`) and `hookEventName` its own
 //! (`stop`, `post_tool_use`). Either name is taken from either key, since no
 //! captured payload has settled it.
@@ -353,6 +359,8 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
                     | "agent_needs_input"
                     | "quota_auto_resume_stale",
                 ) => AgentEvent::NeedsYou,
+                // Its turn ended, with or without a `Stop` (LC-299b 3).
+                Some("idle_prompt") if agent == Agent::Grok && !subagent => AgentEvent::Done,
                 Some(_) => return None,
             }
         }
@@ -675,10 +683,11 @@ mod tests {
         }
         // A Claude Code from before the field.
         assert_eq!(notification(None), Some(AgentEvent::NeedsYou));
-        // Grok's: a finished turn's idle_prompt does not ring (LC-299b 3).
+        // Grok's: idle_prompt says the turn ended, and does not ring
+        // (LC-299b 3).
         for (kind, event) in [
             ("permission_prompt", Some(AgentEvent::NeedsYou)),
-            ("idle_prompt", None),
+            ("idle_prompt", Some(AgentEvent::Done)),
             ("task_complete", None),
         ] {
             for key in ["notificationType", "notification_type"] {
@@ -713,8 +722,12 @@ mod tests {
             assert_eq!(parse(Agent::Grok, &payload(own, claudes)), None, "{own}");
         }
 
-        // Its permission prompt waits on the person, whatever session asked.
+        // Nor is its idle_prompt the end of the main turn.
         let mut prompt = payload("notification", "Notification");
+        prompt["notificationType"] = json!("idle_prompt");
+        assert_eq!(parse(Agent::Grok, &prompt), None);
+
+        // Its permission prompt waits on the person, whatever session asked.
         prompt["notificationType"] = json!("permission_prompt");
         let (socket, served) = stub();
         let env = |name: &str| match name {

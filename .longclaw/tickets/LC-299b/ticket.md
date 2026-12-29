@@ -132,3 +132,17 @@ changes:
 
 Items 3, 6 and 7 done on branch LC-299b-3-grok-duplicate-events. The host believes Grok: longclaw terminal agent-event --agent claude now ignores a payload with a top-level hookEventName or sessionId, which Claude Code's hooks reference has on no hook input, and one whose session is the hook's GROK_SESSION_ID, for a payload cut at 1 MiB before those keys. The gap was a foreground the host could not name: with grok itself in front it already refused the copy. A host socket test sends start, status and shutdown events with both key styles through both hooks, in both orders, and fails without the fix. Not checked with a real Grok session or a macOS logout.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9ce4c62b
+kind: comment
+occurred_at: 2026-12-29T10:49:28.566Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Review of #258 widened item 3. Grok's hooks guide (1.0.116) puts Claude Code's event name (Stop) in hook_event_name and its own (stop) in hookEventName, so LongClaw's Grok hook had ignored every documented event; it now takes either spelling from either key. Grok's permission_prompt means needs you, task_complete is ignored, and idle_prompt means done, because an interrupted, failed or declined turn sends no Stop. A Grok subagent's events are ignored, so its session never becomes the one a resume names; only its permission prompt counts. All of this rests on Grok's documentation: no captured payload was found, and it is not checked in a real Grok session.
+<!-- /longclaw:event -->

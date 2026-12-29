@@ -654,14 +654,16 @@ Support/io.longclaw.desktop/terminal-host`. `terminals` lists each
     Code's is. A hook's `timeout` is in milliseconds. Sessions belong to a
     project, so the resume runs in the saved working folder, which the host
     already does.
-  - **Grok's events** are named twice (its hooks guide, Grok 1.0.122): Claude
+  - **Grok's events** are named twice (its hooks guide, Grok 1.0.116): Claude
     Code's name in `hook_event_name` (`SessionStart`, `Stop`) and its own in
     `hookEventName` (`session_start`, `stop`). The payload is camelCase
     (`sessionId`, `hookEventName`, `cwd`, `workspaceRoot`), with Claude Code's
     snake_case keys beside them (11.5), and the session id is also in
     `GROK_SESSION_ID`. A hook's `timeout` is in seconds.
     `Notification` has a `notificationType`: `permission_prompt` means _needs
-    you_; `idle_prompt` and `task_complete` wait on nothing and are ignored.
+    you_, and `task_complete` is ignored. `idle_prompt` means _done_: a turn
+    that was interrupted, failed, or ended at a declined permission sends no
+    `Stop`, and this comes about a minute after it.
     A subagent's events carry a `subagentType` and a session of their own.
   - **So an adapter maps field names as well as event names.** The
     `agent-event` command reads the fields its `--agent` names, not one fixed
