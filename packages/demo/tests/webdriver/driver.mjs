@@ -103,6 +103,11 @@ class Session {
     return this.call("POST", "/window/maximize", {});
   }
 
+  /** Minimizes the window, as its minimize button does. */
+  minimize() {
+    return this.call("POST", "/window/minimize", {});
+  }
+
   /** What a script run in the page returns. */
   run(script) {
     return this.call("POST", "/execute/sync", { script, args: [] });

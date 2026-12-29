@@ -233,10 +233,28 @@ impl Restored {
 /// that is gone. With no display at all, which Tauri should never report,
 /// nothing is decided: `None` tells the caller to open the window at its
 /// configured size with no position.
+///
+/// **On Windows a window's outer frame is wider than what is drawn.** The
+/// borders a window is resized by are invisible there and are part of the
+/// frame, so a window drawn flush against the left edge of a display has an
+/// outer frame that starts a few points before it. A saved frame may reach
+/// that far past the left, right and bottom edges of the usable area, or a
+/// window left against an edge would come back a border's width inside it.
 pub fn launch_frame(
     saved: Option<&WindowRecord>,
     displays: &[Display],
     rules: &Rules,
+) -> Option<Launch> {
+    launch_frame_where(saved, displays, rules, cfg!(target_os = "windows"))
+}
+
+/// [`launch_frame`], told whether the side borders in an outer frame are
+/// invisible ones that may lie outside the usable area.
+fn launch_frame_where(
+    saved: Option<&WindowRecord>,
+    displays: &[Display],
+    rules: &Rules,
+    invisible_borders: bool,
 ) -> Option<Launch> {
     let title_bar = saved
         .map(|record| record.title_bar.max(0.0))
@@ -257,8 +275,21 @@ pub fn launch_frame(
             y: record.frame.y + (display.frame.y - record.display.y),
             ..record.frame
         };
+        // The measured borders are one on each side, and the bottom one is as
+        // deep. The top of a window has none.
+        let outside = if invisible_borders {
+            side_borders / 2.0
+        } else {
+            0.0
+        };
+        let may_reach = Frame {
+            x: display.work_area.x - outside,
+            y: display.work_area.y,
+            width: display.work_area.width + outside * 2.0,
+            height: display.work_area.height + outside,
+        };
         Some(Launch {
-            frame: fit(frame, &display.work_area, minimum_frame),
+            frame: fit(frame, &may_reach, minimum_frame),
             title_bar,
             side_borders,
             maximized: record.maximized,
@@ -422,6 +453,9 @@ pub struct Observed {
     pub side_borders: f64,
     pub maximized: bool,
     pub full_screen: bool,
+    /// Minimized. Some systems keep a minimized window's frame, and Windows
+    /// reports a small one parked far off every display.
+    pub minimized: bool,
 }
 
 /// When the record is written. It holds the record in memory, updated by
@@ -443,6 +477,9 @@ pub struct Observed {
 ///   of them would be saved as the frame to return to. A real move less than
 ///   [`DEBOUNCE`] before maximizing is lost with them, and leaving the
 ///   maximized state records the frame the system returns to.
+/// - **While minimized nothing is recorded** and nothing else changes. The
+///   frame a minimized window reports is not one a person left it at, and
+///   saved, it would bring the window back as a sliver in a corner.
 /// - **At exit** the record is written if the file is behind it
 ///   ([`Recorder::unwritten`]), never read from the window, which may be gone.
 pub struct Recorder {
@@ -480,6 +517,9 @@ impl Recorder {
 
     /// A move or a resize, at `now`.
     pub fn observe(&mut self, seen: Observed, displays: &[Display], now: Instant) {
+        if seen.minimized {
+            return;
+        }
         let maximized = seen.maximized || seen.full_screen;
         match (self.maximized, maximized) {
             (false, true) => {
@@ -523,6 +563,11 @@ impl Recorder {
     /// back as the frame to return to. Read as maximized here, it is recorded
     /// as maximizing is. Anything else changes nothing.
     pub fn settle(&mut self, seen: Observed, displays: &[Display], now: Instant) {
+        if seen.minimized {
+            // A move recorded just before the window was minimized is still
+            // the frame to keep. Nothing is read from the window now.
+            return;
+        }
         if !self.maximized && (seen.maximized || seen.full_screen) {
             self.observe(seen, displays, now);
         }
@@ -618,6 +663,9 @@ impl WindowStateStore {
     /// never a panic.
     pub fn write(&self, record: WindowRecord) -> Result<()> {
         let mut held = self.record.lock();
+        // The foundation has no code for a fault of the program's own, so
+        // this one, which a record of numbers and a name cannot cause, is
+        // reported as the write that did not happen.
         let bytes = serde_json::to_vec_pretty(&record).map_err(|error| {
             Error::new(
                 ErrorCode::Io,
@@ -1119,6 +1167,19 @@ mod tests {
             side_borders: 0.0,
             maximized: false,
             full_screen: false,
+            minimized: false,
+        }
+    }
+
+    /// What Windows reports of a minimized window: a sliver, parked far off
+    /// every display, with no content.
+    fn minimized() -> Observed {
+        Observed {
+            outer: frame(-32000.0, -32000.0, 160.0, 28.0),
+            title_bar: 28.0,
+            side_borders: 160.0,
+            minimized: true,
+            ..plain(frame(0.0, 0.0, 0.0, 0.0))
         }
     }
 
@@ -1390,6 +1451,102 @@ mod tests {
             recorder.unwritten().map(|record| record.frame),
             Some(frame(300.0, 90.0, 1100.0, 760.0))
         );
+    }
+
+    /// A minimized window's frame is not where it was left. On Windows it is
+    /// a sliver far off every display, and that must never be saved: not
+    /// after the debounce, and not at exit.
+    #[test]
+    fn a_minimized_window_s_frame_is_never_recorded() {
+        let t0 = Instant::now();
+        let before = frame(120.0, 80.0, 1100.0, 760.0);
+        let mut recorder = launched_at(before, false);
+
+        recorder.observe(minimized(), &[laptop()], t0);
+
+        assert_eq!(recorder.due(), None);
+        assert_eq!(write_due(&mut recorder, t0 + DEBOUNCE * 2), None);
+        assert_eq!(recorder.unwritten(), None);
+
+        // Brought back, it reports the frame it had, and nothing is written.
+        recorder.observe(plain(before), &[laptop()], t0 + MS * 900);
+        assert_eq!(write_due(&mut recorder, t0 + MS * 900 + DEBOUNCE), None);
+    }
+
+    /// A window moved and minimized inside the debounce: the move is still
+    /// written, and the read made as the write comes due, which finds the
+    /// window minimized, does not replace it.
+    #[test]
+    fn a_move_just_before_minimizing_is_kept_and_the_minimized_frame_is_not() {
+        let t0 = Instant::now();
+        let mut recorder = launched_at(frame(120.0, 80.0, 1100.0, 760.0), false);
+        let moved = frame(300.0, 90.0, 1100.0, 760.0);
+
+        recorder.observe(plain(moved), &[laptop()], t0);
+        recorder.observe(minimized(), &[laptop()], t0 + MS * 100);
+        recorder.settle(minimized(), &[laptop()], t0 + DEBOUNCE);
+
+        let written = write_due(&mut recorder, t0 + DEBOUNCE).unwrap();
+        assert_eq!(written.frame, moved);
+        assert!(!written.maximized);
+        assert_eq!(recorder.unwritten(), None);
+    }
+
+    /// A maximized window that is minimized stays saved as maximized, with
+    /// the frame to return to.
+    #[test]
+    fn minimizing_a_zoomed_window_keeps_it_saved_as_zoomed() {
+        let t0 = Instant::now();
+        let before = frame(120.0, 80.0, 1100.0, 760.0);
+        let mut recorder = launched_at(before, true);
+
+        recorder.observe(minimized(), &[laptop()], t0);
+        recorder.observe(zoomed(laptop().work_area), &[laptop()], t0 + MS * 900);
+
+        assert_eq!(recorder.due(), None);
+        assert_eq!(recorder.unwritten(), None);
+    }
+
+    // --- borders that are part of the frame and are not drawn ---
+
+    /// A window drawn flush against the left and bottom edges on Windows: its
+    /// outer frame starts 8 points before the left edge and ends 8 below the
+    /// bottom. It comes back there, and not a border's width inside.
+    #[test]
+    fn a_window_left_against_an_edge_comes_back_against_it_where_borders_are_invisible() {
+        let desktop = Display {
+            name: "DISPLAY1".to_owned(),
+            frame: frame(0.0, 0.0, 1920.0, 1080.0),
+            work_area: frame(0.0, 0.0, 1920.0, 1040.0),
+            main: true,
+        };
+        let against = WindowRecord {
+            side_borders: 16.0,
+            ..record(frame(-8.0, 400.0, 900.0, 648.0), false, &desktop)
+        };
+
+        let on_windows =
+            launch_frame_where(Some(&against), std::slice::from_ref(&desktop), &RULES, true)
+                .unwrap();
+        let elsewhere = launch_frame_where(
+            Some(&against),
+            std::slice::from_ref(&desktop),
+            &RULES,
+            false,
+        )
+        .unwrap();
+
+        assert_eq!(on_windows.frame, against.frame);
+        // Where borders are drawn, the same numbers are a window partly off
+        // the display, and it is moved inside.
+        assert_eq!(elsewhere.frame, frame(0.0, 392.0, 900.0, 648.0));
+        // The top has no border, and a frame may not reach past more than one.
+        let far = WindowRecord {
+            frame: frame(-40.0, -30.0, 900.0, 648.0),
+            ..against.clone()
+        };
+        let pulled = launch_frame_where(Some(&far), &[desktop], &RULES, true).unwrap();
+        assert_eq!(pulled.frame, frame(-8.0, 0.0, 900.0, 648.0));
     }
 
     /// With no display reported there is no record to take; the event is

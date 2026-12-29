@@ -387,3 +387,47 @@ test("where the system refuses to place a window, the size comes back and the ap
   );
   await quit(app);
 });
+
+test("a minimized window is not saved as a move, and the window comes back where it was", async (t) => {
+  const dataFolder = newFolder();
+  let app = await open(dataFolder);
+  await app.session.setFrame({ x: 72, y: 96, width: 540, height: 420 });
+  const placed = await settledFrame(app.session);
+  await until("the app to save where the window is", () => {
+    const now = record(dataFolder);
+    return now && sameFrame(now.frame, placed) ? now : undefined;
+  });
+  const saved = readFileSync(join(dataFolder, "window-state.json"), "utf8");
+
+  // Windows parks a minimized window far off every display and reports that
+  // as a move. Twice the time the app waits before it writes goes by.
+  await app.session.minimize();
+  await new Promise((done) => setTimeout(done, 1_500));
+
+  assert.equal(
+    readFileSync(join(dataFolder, "window-state.json"), "utf8"),
+    saved,
+    "minimizing the window changed what was saved",
+  );
+
+  await quit(app);
+  app = await open(dataFolder);
+  const back = await until(
+    "the window to come back where it was",
+    async () => {
+      const now = await app.session.frame();
+      return sameFrame(now, placed) ? now : undefined;
+    },
+    { within: 10_000 },
+  ).catch(async (error) => {
+    const now = await app.session.frame();
+    assert.fail(
+      `the window was left ${say(placed)}, minimized, and came back ${say(now)} (${error.message})`,
+    );
+  });
+  assert.equal((await restored(app.session)).saved, "restored");
+  t.diagnostic(
+    `on ${process.platform}, a window left ${say(placed)} and then minimized came back ${say(back)}`,
+  );
+  await quit(app);
+});

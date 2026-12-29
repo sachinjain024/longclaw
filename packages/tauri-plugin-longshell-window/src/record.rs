@@ -166,6 +166,7 @@ fn observe<R: Runtime>(window: &WebviewWindow<R>) -> Option<Observed> {
         side_borders: outer.width - inner.width,
         maximized: window.is_maximized().unwrap_or(false),
         full_screen: window.is_fullscreen().unwrap_or(false),
+        minimized: window.is_minimized().unwrap_or(false),
     })
 }
 
@@ -253,6 +254,7 @@ mod tests {
             side_borders: 0.0,
             maximized: false,
             full_screen: false,
+            minimized: false,
         }
     }
 
@@ -340,5 +342,35 @@ mod tests {
         let saved = WindowStateStore::load(APP, &app_data).record().unwrap();
         assert!(saved.maximized);
         assert_eq!(saved.frame, before);
+    }
+
+    /// Windows moves a minimized window far off every display and says so
+    /// with a move. Neither that move, nor the read the worker makes when a
+    /// write comes due, nor the exit write may save where it was parked.
+    #[test]
+    fn a_window_parked_by_minimizing_is_not_written_by_the_worker_or_at_exit() {
+        let temp = tempfile::tempdir().unwrap();
+        let app_data = temp.path().join("app-support");
+        let before = frame(120.0, 80.0, 1100.0, 760.0);
+        let launched = record(before);
+        let store = WindowStateStore::load(APP, &app_data);
+        store.write(launched.clone()).unwrap();
+        let parked = || Observed {
+            title_bar: 28.0,
+            side_borders: 160.0,
+            minimized: true,
+            ..moved_to(frame(-32000.0, -32000.0, 160.0, 28.0))
+        };
+        let reader: Reader = Box::new(move || Some((parked(), vec![laptop()])));
+        let recording = Recording::start("main", store, Some(launched.clone()), Some(reader));
+
+        recording.observe(parked(), &[laptop()]);
+        std::thread::sleep(DEBOUNCE + Duration::from_millis(500));
+        recording.write(|recorder| recorder.unwritten());
+
+        assert_eq!(
+            WindowStateStore::load(APP, &app_data).record(),
+            Some(launched)
+        );
     }
 }

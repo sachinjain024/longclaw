@@ -76,6 +76,13 @@ pub struct Shown {
     pub is_maximized: Option<bool>,
     /// Whether `shown` is `expected`. Where the window was not placed, only
     /// the size is compared.
+    ///
+    /// This is exact on macOS, where the show waits behind the move and the
+    /// maximize. Elsewhere it can be `false` for a window that is where it
+    /// should be: Linux may still be moving or maximizing the window when it
+    /// is shown, and on Windows a maximized window's outer frame is larger
+    /// than the usable area by its invisible borders. Read `is_maximized`
+    /// for a maximized launch there.
     pub matches: bool,
 }
 
@@ -91,9 +98,19 @@ pub struct Settings {
 }
 
 /// Loads the record kept in `folder`, decides the frame and builds the window
-/// labelled `label` at it. Returns an error only when the window cannot be
-/// built even at its configured size.
+/// labelled `label` at it. Returns an error when the window cannot be built
+/// even at its configured size.
+///
+/// **One window in an app is restored.** There is one record, and the
+/// `restored` command answers for one window. A second call is an error and
+/// builds nothing, whatever its label: the app builds its other windows
+/// itself.
 pub fn open<R: Runtime>(app: &App<R>, label: &str, folder: &Path) -> tauri::Result<Restored> {
+    if app.try_state::<Arc<Recording>>().is_some() {
+        return Err(tauri::Error::Io(std::io::Error::other(
+            "the window plugin restores one window, and it has already opened one",
+        )));
+    }
     let settings = app
         .try_state::<Arc<Settings>>()
         .map(|settings| settings.inner().clone())
