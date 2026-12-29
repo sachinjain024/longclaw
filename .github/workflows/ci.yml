@@ -95,7 +95,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xvfb openbox
 
+      # Both builds, since each compiles code the other leaves out.
       - name: Lint the demo app
+        run: cargo clippy --locked --manifest-path packages/demo/Cargo.toml --all-targets -- -D warnings
+
+      - name: Lint the demo app's test build
         run: cargo clippy --locked --manifest-path packages/demo/Cargo.toml --all-targets --features webdriver -- -D warnings
 
       - name: Test the demo app

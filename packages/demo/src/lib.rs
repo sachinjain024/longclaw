@@ -6,6 +6,13 @@
 
 mod note;
 
+// The WebDriver server lets any program on the machine drive the window, so
+// it may not be in a build that is given to people.
+#[cfg(all(feature = "webdriver", not(debug_assertions)))]
+compile_error!(
+    "the `webdriver` feature is for test builds: build without `--release`, or without the feature"
+);
+
 use std::path::PathBuf;
 
 use longshell_core::{Error, ErrorCode, Result};

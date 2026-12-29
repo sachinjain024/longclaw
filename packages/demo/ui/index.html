@@ -13,7 +13,9 @@
       <form id="note-form">
         <label for="note">Note</label>
         <textarea id="note" rows="6"></textarea>
-        <button type="submit" id="save">Save</button>
+        <!-- WebKit on macOS leaves a button out of the Tab order unless it is
+             given a place in it. -->
+        <button type="submit" id="save" tabindex="0">Save</button>
       </form>
       <p id="status" role="status"></p>
     </main>

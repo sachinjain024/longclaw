@@ -392,8 +392,10 @@ tests also run on Windows and Linux, in CI only.
 **`packages/demo` is the demo app, and it is the one window the tests open on
 all three systems** (LC-319p 1.2a). It is an app, so it has its own lockfile and
 is not in the packages' workspace. Its test build (`--features webdriver`) has a
-WebDriver server inside it; `npm run test:demo` builds that and drives the
-window, and is not part of `verify`. Its lockfile was seeded from LongClaw's:
+WebDriver server inside it; `npm run test:demo` lints both builds, builds that
+one and drives the window, and is not part of `verify`. `format:check` covers
+its Rust and, through Prettier, its HTML, CSS, JavaScript and JSON; no linter
+reads its JavaScript, and `tab-order-guard` does not read its HTML. Its lockfile was seeded from LongClaw's:
 a fresh resolve on 2026-12-29 took a `tauri-macros` that `tauri` 2.11 does not
 compile with. A build cannot hold two copies of `longshell-core`: the crate
 claims a `links` name, Cargo refuses a second, and `tests/one_foundation.rs`

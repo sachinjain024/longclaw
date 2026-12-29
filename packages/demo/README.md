@@ -43,7 +43,13 @@ systems. It also lets the tests choose the folder the app keeps its data in.
 
 The server lets any program on the machine drive the window. Build with this
 feature for tests only. A build without it has no server, and
-`tests/dependencies.rs` checks that.
+`tests/dependencies.rs` checks that. A release build with it does not compile.
+
+## Keep the lockfile
+
+If you copy this app, copy `Cargo.lock` with it and build with `--locked`. On
+2026-12-29 a build without the lockfile took `tauri-macros` 2.8.1, and `tauri`
+2.11 did not compile with it.
 
 ## One copy of the foundation
 
