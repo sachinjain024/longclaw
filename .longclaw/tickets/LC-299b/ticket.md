@@ -146,3 +146,17 @@ actor:
 
 Review of #258 widened item 3. Grok's hooks guide (1.0.116) puts Claude Code's event name (Stop) in hook_event_name and its own (stop) in hookEventName, so LongClaw's Grok hook had ignored every documented event; it now takes either spelling from either key. Grok's permission_prompt means needs you, task_complete is ignored, and idle_prompt means done, because an interrupted, failed or declined turn sends no Stop. A Grok subagent's events are ignored, so its session never becomes the one a resume names; only its permission prompt counts. All of this rests on Grok's documentation: no captured payload was found, and it is not checked in a real Grok session.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_133046b0
+kind: comment
+occurred_at: 2026-12-29T10:59:37.112Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Corrects the last entry on Grok's idle_prompt, after review round 3 of #258. It now means done only while the terminal's record names the same Grok session and says working, so a late one cannot replace a newer session or clear a permission prompt a background subagent has open. The host cannot tell that prompt from the main session's declined one, so a declined permission keeps needs you until the next event. The hook asks the host for its list before it reports, so the socket protocol is unchanged.
+<!-- /longclaw:event -->

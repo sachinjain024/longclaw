@@ -13,7 +13,8 @@
 //! treats some exit codes as a refusal. So the command prints nothing on
 //! standard output, exits 0 whatever happens, and waits on the host for at
 //! most [`PATIENCE`]. Only a usage mistake — a bad `--agent`, which is the
-//! installer's to fix — says anything, on standard error.
+//! installer's to fix — says anything, on standard error. Grok's
+//! `idle_prompt` asks the host a question first, and may wait that long twice.
 //!
 //! The event map (spec § Status), each agent's names into it:
 //!
@@ -66,11 +67,19 @@
 //! it documents `permission_prompt`, which waits, and `idle_prompt` and
 //! `task_complete`, which do not.
 //!
-//! **Grok's `idle_prompt` means done** (LC-299b 3). Grok sends no `Stop` for a
-//! turn that was interrupted, failed, or ended at a declined permission, so
-//! its last status would stay until the next prompt. `idle_prompt` comes about
-//! a minute after any of its turns ends, and not if another prompt came first.
-//! After a `Stop` it changes nothing. Claude Code's is still ignored.
+//! **Grok's `idle_prompt` ends a turn still said to be working** (LC-299b 3).
+//! Grok sends no `Stop` for a turn that was interrupted or failed, so it would
+//! say working until the next prompt. `idle_prompt` comes about a minute after
+//! any of its turns ends. That is late enough for another session to have
+//! started, or for a background subagent to be waiting on a permission, so it
+//! means done only while the terminal's record is Grok's, names the same
+//! session and says working. The command asks the host for its list first
+//! ([`still_working`]), which every host that takes `agentEvent` answers, so
+//! nothing on the socket changes. A needs you is left alone: the host cannot
+//! tell a subagent's open prompt from the main session's declined one, so a
+//! declined permission keeps its bell until the next event — again a bell that
+//! stays too long, never one that goes too soon. Claude Code's `idle_prompt`
+//! is still ignored.
 //!
 //! **A session that ended for no reason of its own is not retired** (10.3).
 //! Claude Code and Gemini CLI give `SessionEnd` a `reason`: `clear`,
@@ -142,7 +151,9 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use crate::protocol::{read_frame, write_frame, Agent, AgentEvent, Message, Request, TerminalId};
+use crate::protocol::{
+    read_frame, write_frame, Agent, AgentEvent, AgentStatus, Message, Request, TerminalId,
+};
 
 /// The longest the command waits on the host, to connect, write and hear
 /// back. A host slower than this loses the event, and the status catches up
@@ -261,6 +272,9 @@ pub struct Hook {
     pub event: AgentEvent,
     pub session_id: Option<String>,
     pub cwd: Option<PathBuf>,
+    /// Only for a turn of this session that is still working: Grok's
+    /// `idle_prompt` (LC-299b 3).
+    pub if_working: bool,
 }
 
 /// Grok's own name for an event it shares with Claude Code, as Claude Code's;
@@ -297,6 +311,7 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
             event: AgentEvent::Done,
             session_id: text("thread-id").map(str::to_owned),
             cwd: text("cwd").map(PathBuf::from),
+            if_working: false,
         });
     }
     // Grok runs Claude Code's hooks beside its own (LC-299b 3).
@@ -318,6 +333,7 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
         _ => (text("session_id"), text("hook_event_name")),
     };
     let subagent = agent == Agent::Grok && from_grok_subagent(payload);
+    let mut if_working = false;
     let event = match (agent, name?) {
         // A subagent's turn is not the session's (LC-299b 3).
         (Agent::Grok, name) if subagent && name != "Notification" => return None,
@@ -360,7 +376,10 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
                     | "quota_auto_resume_stale",
                 ) => AgentEvent::NeedsYou,
                 // Its turn ended, with or without a `Stop` (LC-299b 3).
-                Some("idle_prompt") if agent == Agent::Grok && !subagent => AgentEvent::Done,
+                Some("idle_prompt") if agent == Agent::Grok && !subagent => {
+                    if_working = true;
+                    AgentEvent::Done
+                }
                 Some(_) => return None,
             }
         }
@@ -371,6 +390,7 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
         event,
         session_id: session_id.filter(|_| !subagent).map(str::to_owned),
         cwd: text("cwd").map(PathBuf::from),
+        if_working,
     })
 }
 
@@ -454,9 +474,14 @@ pub fn run(
     let Some(mut hook) = parse(agent, &payload) else {
         return Outcome::Ignored;
     };
-    // Grok also puts the session in its environment.
+    // Grok also puts the session in its environment. An `idle_prompt` must say
+    // its own: that one may be the session that came after it.
     let grok_session = present("GROK_SESSION_ID");
-    if hook.session_id.is_none() && agent == Agent::Grok && !from_grok_subagent(&payload) {
+    if hook.session_id.is_none()
+        && agent == Agent::Grok
+        && !from_grok_subagent(&payload)
+        && !hook.if_working
+    {
         hook.session_id = grok_session;
     } else if agent == Agent::Claude
         && grok_session.is_some()
@@ -465,19 +490,45 @@ pub fn run(
         // Grok's own event, cut before the keys that say so (LC-299b 3).
         return Outcome::Ignored;
     }
-    match deliver(Path::new(&socket), TerminalId(terminal), agent, hook) {
+    let (socket, id) = (Path::new(&socket), TerminalId(terminal));
+    if hook.if_working {
+        match still_working(socket, &id, agent, hook.session_id.as_deref()) {
+            Ok(true) => {}
+            Ok(false) => return Outcome::Ignored,
+            Err(error) => return Outcome::Undelivered(error.to_string()),
+        }
+    }
+    match deliver(socket, id, agent, hook) {
         Ok(()) => Outcome::Noted,
         Err(error) => Outcome::Undelivered(error.to_string()),
     }
 }
 
+/// Whether the host at `socket` has `agent` working on terminal `id` in
+/// `session`.
+fn still_working(
+    socket: &Path,
+    id: &TerminalId,
+    agent: Agent,
+    session: Option<&str>,
+) -> io::Result<bool> {
+    match exchange(socket, &Request::List)? {
+        Message::Terminals { terminals, .. } => Ok(terminals
+            .into_iter()
+            .find(|terminal| terminal.id == *id)
+            .and_then(|terminal| terminal.agent)
+            .is_some_and(|state| {
+                state.agent == agent
+                    && state.status == Some(AgentStatus::Working)
+                    && session.is_some()
+                    && state.session_id.as_deref() == session
+            })),
+        other => Err(unexpected(other)),
+    }
+}
+
 /// Write the event to the host at `socket` and wait for it to be noted.
 pub fn deliver(socket: &Path, id: TerminalId, agent: Agent, hook: Hook) -> io::Result<()> {
-    // A Unix socket connects at once or is refused, so only the exchange
-    // needs a time limit.
-    let mut stream = UnixStream::connect(socket)?;
-    stream.set_read_timeout(Some(PATIENCE))?;
-    stream.set_write_timeout(Some(PATIENCE))?;
     let request = Request::AgentEvent {
         id,
         agent,
@@ -485,14 +536,32 @@ pub fn deliver(socket: &Path, id: TerminalId, agent: Agent, hook: Hook) -> io::R
         session_id: hook.session_id,
         cwd: hook.cwd,
     };
-    write_frame(&mut stream, &request, b"")?;
+    match exchange(socket, &request)? {
+        Message::AgentNoted { .. } => Ok(()),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Send the host at `socket` one request, and read its answer.
+fn exchange(socket: &Path, request: &Request) -> io::Result<Message> {
+    // A Unix socket connects at once or is refused, so only the exchange
+    // needs a time limit.
+    let mut stream = UnixStream::connect(socket)?;
+    stream.set_read_timeout(Some(PATIENCE))?;
+    stream.set_write_timeout(Some(PATIENCE))?;
+    write_frame(&mut stream, request, b"")?;
     let frame = read_frame(&mut stream)?
         .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "the host hung up"))?;
-    match frame.decode::<Message>() {
-        Ok(Message::AgentNoted { .. }) => Ok(()),
-        Ok(Message::Error(error)) => Err(io::Error::other(error.message)),
-        Ok(other) => Err(io::Error::other(format!("the host said {other:?}"))),
-        Err(error) => Err(io::Error::new(io::ErrorKind::InvalidData, error)),
+    frame
+        .decode()
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
+/// An answer that is not the one asked for: a refusal, or something else.
+fn unexpected(answer: Message) -> io::Error {
+    match answer {
+        Message::Error(error) => io::Error::other(error.message),
+        other => io::Error::other(format!("the host said {other:?}")),
     }
 }
 
@@ -509,6 +578,7 @@ mod tests {
             event,
             session_id: session.map(str::to_owned),
             cwd: cwd.map(PathBuf::from),
+            if_working: false,
         })
     }
 

@@ -1318,39 +1318,89 @@ fn a_grok_event_through_claudes_hook_never_touches_a_record() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Grok sends no `Stop` for a turn that was interrupted or ended at a declined
-/// permission, so its `idle_prompt` says the turn is over; after a `Stop` it
-/// changes nothing (LC-299b 3).
+/// Grok sends no `Stop` for an interrupted turn, so its `idle_prompt` ends one
+/// still working. It comes a minute late, so it must not touch a session that
+/// came after, or a prompt a background subagent has open (LC-299b 3).
 #[test]
-fn groks_idle_prompt_ends_a_turn_that_sent_no_stop() {
+fn groks_idle_prompt_only_ends_its_own_sessions_working_turn() {
     let host = Host::start();
     let mut client = host.client();
     let id = client.create();
-    let event = |own: &str, name: &str, kind: Option<&str>| {
-        let mut event = json!({
-            "hookEventName": own, "hook_event_name": name, "sessionId": "g-1", "cwd": "/w",
-        });
-        if let Some(kind) = kind {
-            event["notificationType"] = json!(kind);
-        }
-        assert_eq!(hook(&host, &id, "grok", event), Outcome::Noted);
+    let mut typing = host.client();
+    typing.attach(&id);
+    typing.type_line(&id, "sleep 30");
+    listed_when(&host, &id, |info| {
+        info.command.as_deref() == Some("sleep 30")
+    });
+    let send = |payload: serde_json::Value| {
+        hook(&host, &id, "grok", payload);
         Records::open(&host.dir).get(&id).cloned().unwrap()
     };
-    let submit = || event("user_prompt_submit", "UserPromptSubmit", None);
-    let idle = || event("notification", "Notification", Some("idle_prompt"));
+    let start = |session: &str| {
+        send(json!({
+            "hookEventName": "session_start", "hook_event_name": "SessionStart",
+            "sessionId": session, "cwd": "/w",
+        }))
+    };
+    let submit = |session: &str| {
+        send(json!({
+            "hookEventName": "user_prompt_submit", "hook_event_name": "UserPromptSubmit",
+            "sessionId": session, "cwd": "/w",
+        }))
+    };
+    let stop = |session: &str| {
+        send(json!({
+            "hookEventName": "stop", "hook_event_name": "Stop",
+            "sessionId": session, "cwd": "/w",
+        }))
+    };
+    let notification = |session: &str, kind: &str| {
+        json!({
+            "hookEventName": "notification", "hook_event_name": "Notification",
+            "sessionId": session, "cwd": "/w", "notificationType": kind,
+        })
+    };
+    let idle = |session: &str| send(notification(session, "idle_prompt"));
 
-    assert_eq!(submit().status, Some(AgentStatus::Working));
-    assert_eq!(idle().status, Some(AgentStatus::Done), "interrupted");
+    start("g-1");
+    assert_eq!(submit("g-1").status, Some(AgentStatus::Working));
+    assert_eq!(idle("g-1").status, Some(AgentStatus::Done), "interrupted");
 
-    submit();
-    let asked = event("notification", "Notification", Some("permission_prompt"));
+    submit("g-1");
+    let done = stop("g-1");
+    assert_eq!(idle("g-1"), done, "already done");
+
+    // A background subagent asks after the main turn ended.
+    let mut asked = notification("child", "permission_prompt");
+    asked["subagentType"] = json!("explore");
+    let asked = send(asked);
     assert_eq!(asked.status, Some(AgentStatus::NeedsYou));
-    assert_eq!(idle().status, Some(AgentStatus::Done), "declined");
+    assert_eq!(asked.session_id.as_deref(), Some("g-1"));
+    assert_eq!(idle("g-1"), asked, "a subagent's prompt is open");
 
-    submit();
-    let done = event("stop", "Stop", None);
-    assert_eq!(done.status, Some(AgentStatus::Done));
-    assert_eq!(idle(), done, "already done");
+    // Another session starts within the minute.
+    stop("g-1");
+    start("g-2");
+    let working = submit("g-2");
+    assert_eq!(working.session_id.as_deref(), Some("g-2"));
+    assert_eq!(idle("g-1"), working, "another session is working");
+
+    // One that does not say its session is not taken for the current one.
+    let mut unnamed = notification("", "idle_prompt");
+    unnamed.as_object_mut().unwrap().remove("sessionId");
+    let socket = host.socket.display().to_string();
+    let outcome = hook::run(
+        &["--agent".to_owned(), "grok".to_owned()],
+        |name| match name {
+            "LONGCLAW_TERMINAL_ID" => Some(id.0.clone()),
+            "LONGCLAW_TERMINAL_SOCKET" => Some(socket.clone()),
+            "GROK_SESSION_ID" => Some("g-2".to_owned()),
+            _ => None,
+        },
+        || Some(unnamed.to_string().into_bytes()),
+    );
+    assert_eq!(outcome, Outcome::Ignored);
+    assert_eq!(Records::open(&host.dir).get(&id), Some(&working));
 }
 
 #[test]

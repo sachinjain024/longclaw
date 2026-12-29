@@ -661,9 +661,12 @@ Support/io.longclaw.desktop/terminal-host`. `terminals` lists each
     snake_case keys beside them (11.5), and the session id is also in
     `GROK_SESSION_ID`. A hook's `timeout` is in seconds.
     `Notification` has a `notificationType`: `permission_prompt` means _needs
-    you_, and `task_complete` is ignored. `idle_prompt` means _done_: a turn
-    that was interrupted, failed, or ended at a declined permission sends no
-    `Stop`, and this comes about a minute after it.
+    you_, and `task_complete` is ignored. `idle_prompt` comes about a
+    minute after any turn ends, and ends one that sent no `Stop` because it was
+    interrupted or failed (LC-299b 3): it means _done_ only while the record
+    names the same session and says _working_. It leaves _needs you_ alone,
+    since a background subagent may be the one asking, so a declined permission
+    keeps its bell until the next event.
     A subagent's events carry a `subagentType` and a session of their own.
   - **So an adapter maps field names as well as event names.** The
     `agent-event` command reads the fields its `--agent` names, not one fixed
