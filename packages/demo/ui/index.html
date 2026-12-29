@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Longshell Demo</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Longshell Demo</h1>
+      <p>A small app built on Longshell. It keeps one note.</p>
+      <form id="note-form">
+        <label for="note">Note</label>
+        <textarea id="note" rows="6"></textarea>
+        <!-- WebKit on macOS leaves a button out of the Tab order unless it is
+             given a place in it. -->
+        <button type="submit" id="save" tabindex="0">Save</button>
+      </form>
+      <p id="status" role="status"></p>
+    </main>
+    <script src="main.js"></script>
+  </body>
+</html>

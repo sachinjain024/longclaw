@@ -66,12 +66,14 @@ function walkMistakes() {
     "demo/src/lib.rs",
     "demo/src/dist/mod.rs",
     "demo/src/target/mod.rs",
+    "demo/src/gen/mod.rs",
   ];
   const built = [
     "target/debug/out.rs",
     "demo/target/debug/out.rs",
     "demo/node_modules/other/index.js",
     "demo/dist/index.js",
+    "demo/gen/schemas/capabilities.json",
   ];
   const root = mkdtempSync(join(tmpdir(), "package-name-guard-"));
   try {

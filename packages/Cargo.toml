@@ -3,6 +3,9 @@
 [workspace]
 resolver = "2"
 members = ["longshell-core"]
+# The demo app is an app that uses the packages. It has its own lockfile, as
+# any such app does.
+exclude = ["demo"]
 
 [workspace.package]
 version = "0.1.0"

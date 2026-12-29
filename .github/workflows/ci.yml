@@ -62,6 +62,64 @@ jobs:
       - name: Test the packages
         run: cargo test --locked --manifest-path packages/Cargo.toml --workspace
 
+  demo:
+    # The demo app (LC-319p 1.2a) is what the tests drive as a person would,
+    # and LongClaw does not run on Windows or Linux, so this is where a window
+    # is opened on each of the three. The test build has a WebDriver server
+    # inside it, so no driver is installed here. Linux has no screen on a
+    # runner and gets a virtual one, with a window manager.
+    name: Demo app (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Install what a Tauri app needs to build and open a window on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xvfb openbox
+
+      # Both builds, since each compiles code the other leaves out.
+      - name: Lint the demo app
+        run: cargo clippy --locked --manifest-path packages/demo/Cargo.toml --all-targets -- -D warnings
+
+      - name: Lint the demo app's test build
+        run: cargo clippy --locked --manifest-path packages/demo/Cargo.toml --all-targets --features webdriver -- -D warnings
+
+      - name: Test the demo app
+        run: cargo test --locked --manifest-path packages/demo/Cargo.toml
+
+      - name: Build the test build
+        run: cargo build --locked --manifest-path packages/demo/Cargo.toml --features webdriver
+
+      - name: Drive the window through WebDriver
+        if: runner.os != 'Linux'
+        run: node --test tests/webdriver/window.test.mjs
+        working-directory: packages/demo
+
+      # A virtual screen starts with no window manager, and without one the
+      # window's frame read as 0 by 0 here.
+      - name: Drive the window through WebDriver, on a virtual screen
+        if: runner.os == 'Linux'
+        run: xvfb-run -a sh -c 'openbox & node --test tests/webdriver/window.test.mjs'
+        working-directory: packages/demo
+
   theme-matrix:
     # The V0-37 visual regression matrix: every theme preset × appearance over
     # the core screens, checking rendered contrast and actor distinction from

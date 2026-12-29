@@ -1,0 +1,68 @@
+# Longshell Demo
+
+A small desktop app built on the Longshell packages. It is three things:
+
+- a place to see each package at work,
+- a starting point to copy,
+- the app the automated tests open on macOS, Windows and Linux.
+
+Today it has one window with a note in it. The note is saved through
+`longshell-core`, so the file on disk is always the old note or the new one,
+and never half of either. Each plugin adds its part here as it arrives.
+
+## Run it
+
+You need Rust, and what Tauri needs on your system:
+<https://v2.tauri.app/start/prerequisites/>.
+
+```sh
+cargo run
+```
+
+## Test it
+
+```sh
+cargo test                               # the note, and what the build holds
+cargo build --features webdriver         # the test build
+node --test tests/webdriver/window.test.mjs   # opens the window and drives it
+```
+
+The last one needs Node 22 or newer and nothing from npm. On Linux without a
+screen, run it on a virtual one that has a window manager. Without one the
+window's frame reads as 0 by 0:
+
+```sh
+xvfb-run -a sh -c 'openbox & node --test tests/webdriver/window.test.mjs'
+```
+
+## The test build
+
+`--features webdriver` adds a WebDriver server inside the app. The tests talk
+to it, so there is no driver to install, and the same tests run on all three
+systems. It also lets the tests choose the folder the app keeps its data in.
+
+The server lets any program on the machine drive the window. Build with this
+feature for tests only. A build without it has no server, and
+`tests/dependencies.rs` checks that. A release build with it does not compile.
+
+## Keep the lockfile
+
+If you copy this app, copy `Cargo.lock` with it and build with `--locked`. On
+2026-12-29 a build without the lockfile took `tauri-macros` 2.8.1, and `tauri`
+2.11 did not compile with it.
+
+## One copy of the foundation
+
+An app must hold one copy of `longshell-core`. Two copies would each count
+their own writes, and the app could quit in the middle of one. Cargo stops such
+a build before it compiles anything, and `tests/dependencies.rs` shows it.
+
+If you see this error:
+
+```text
+package `longshell-core` links to the native library `longshell-core`, but it
+conflicts with a previous package which links to `longshell-core` as well
+```
+
+two of your dependencies ask for different versions of Longshell. All Longshell
+packages share one version, so use the same version of each.
