@@ -59,6 +59,19 @@ describe("what the app promises about the bytes", () => {
         }),
       ),
     ).toContain("/projects/app/.ticket.md.longclaw-recovered-1.bak");
+    // A save that kept two files names both, or one of them is found by nobody.
+    expect(
+      failureGuarantee(
+        failure({
+          recoveredPath: "/projects/app/.ticket.md.longclaw-1.tmp",
+          alsoRecoveredPath: "/projects/app/.ticket.md.longclaw-2.tmp",
+        }),
+      ),
+    ).toBe(
+      "The bytes this save displaced were kept at " +
+        "/projects/app/.ticket.md.longclaw-1.tmp and " +
+        "/projects/app/.ticket.md.longclaw-2.tmp.",
+    );
     // An unrecoverable failure promises nothing rather than guessing.
     expect(
       failureGuarantee({ ...failure(), recoverable: false }),

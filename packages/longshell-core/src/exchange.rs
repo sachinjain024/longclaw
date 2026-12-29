@@ -1,42 +1,26 @@
-//! Exchanging two paths in one step, which is what lets a replace see what it
-//! displaced.
+//! Putting a file at a path and keeping hold of the one that came off it,
+//! which is what lets a replace see what it displaced.
 
 use std::io;
 use std::path::Path;
 
-/// Whether this build has code that exchanges two paths atomically.
+/// Whether this build has code that puts a file at a path and keeps the one
+/// that came off it.
 ///
 /// macOS gives us `renamex_np(RENAME_SWAP)`, and Linux gives us
-/// `renameat2(RENAME_EXCHANGE)`. Windows has no such call, and what it has in
-/// its place does not do ([`RefusalStanding::SystemReplaceLosesASave`]). Where
-/// there is none the caller refuses the write rather than pretend. This is
-/// what the compiler can know.
-/// [`REPLACE_REFUSED_ON`] is what a person reads, and a test keeps the two in
-/// step for the systems the packages are built for.
-pub(crate) const SWAP_IMPLEMENTED: bool = cfg!(any(target_os = "macos", target_os = "linux"));
-
-/// Why a system is on [`REPLACE_REFUSED_ON`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RefusalStanding {
-    /// The system has no call that exchanges two paths, and the call it has
-    /// for replacing a file while keeping the one displaced was tried and does
-    /// not keep the guarantee.
-    ///
-    /// On Windows that call is `ReplaceFileW`, which keeps the displaced file
-    /// as a backup. It takes two steps: the file at the path is renamed to the
-    /// backup name, then the new file is renamed to the path. For the moment
-    /// between them the path holds no file, and a file another program puts
-    /// there in that moment is replaced by the second step, which reports
-    /// success. That is another program's save deleted with nothing to check
-    /// and nothing left to report, which is the one thing a conditional replace
-    /// exists to prevent.
-    ///
-    /// This is a finding, and a test holds the evidence: on Windows it races
-    /// the system's call and says how many saves landed between its two steps
-    /// and how many of those the call replaced. The system leaves the list
-    /// when a replace is built that keeps such a save, and proven.
-    SystemReplaceLosesASave,
-}
+/// `renameat2(RENAME_EXCHANGE)`: each exchanges two paths in one step. Windows
+/// has no exchange. There the file at the path is renamed away and the new
+/// one renamed in, by two renames that each fail where the name is taken
+/// ([`exchange_for_replace`] says why those and not the system's own call).
+/// Where there is none of these the caller refuses the write rather than
+/// pretend. This is what the compiler can know. [`REPLACE_REFUSED_ON`] is what
+/// a person reads, and a test keeps the two in step for the systems the
+/// packages are built for.
+pub(crate) const SWAP_IMPLEMENTED: bool = cfg!(any(
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "windows"
+));
 
 /// A system on which [`atomic_replace`](crate::atomic_replace) always refuses,
 /// with `unsupported` and `platform`, before it writes anything.
@@ -44,7 +28,11 @@ pub enum RefusalStanding {
 pub struct RefusingSystem {
     /// The system, as [`std::env::consts::OS`] spells it.
     pub os: &'static str,
-    pub standing: RefusalStanding,
+    /// What was found there, and the test that shows it. A system is not put
+    /// on the list because nobody has built its replace, or because a test
+    /// fails: it is put there with a finding that no replace built for it can
+    /// keep the guarantee.
+    pub evidence: &'static str,
 }
 
 /// The one list of systems that refuse a conditional replace.
@@ -55,12 +43,11 @@ pub struct RefusingSystem {
 /// working exchange, and never to clear a failing test.
 ///
 /// It covers the systems the packages are built for: macOS, Linux and Windows.
-/// On any other system nobody has written an exchange, and the replace refuses
-/// there with `platform` too, though the list does not name it.
-pub const REPLACE_REFUSED_ON: &[RefusingSystem] = &[RefusingSystem {
-    os: "windows",
-    standing: RefusalStanding::SystemReplaceLosesASave,
-}];
+/// None of the three is on it now. Windows was, while the only replace tried
+/// for it was the system's own call, which loses a save. On any other system
+/// nobody has written an exchange, and the replace refuses there with
+/// `platform` too, though the list does not name it.
+pub const REPLACE_REFUSED_ON: &[RefusingSystem] = &[];
 
 /// Whether `os`, spelled as [`std::env::consts::OS`] spells it, is on
 /// [`REPLACE_REFUSED_ON`].
@@ -78,8 +65,10 @@ pub(crate) fn replace_is_refused_here() -> bool {
 /// returns, each path holds what the other held.
 ///
 /// Fails with an error [`is_unsupported`] recognizes on a system with no way to
-/// do it. On a volume with no way to do it, ask [`volume_declares_swap`] first:
-/// on macOS the call's own answer cannot be trusted there.
+/// do it, and Windows is one: it has no call that exchanges two paths, which
+/// is why a replace there is made of two renames and not of this. On
+/// a volume with no way to do it, ask [`volume_declares_swap`] first: on macOS
+/// the call's own answer cannot be trusted there.
 #[cfg(target_os = "macos")]
 pub fn swap_paths(left: &Path, right: &Path) -> io::Result<()> {
     use std::ffi::CString;
@@ -206,7 +195,21 @@ pub fn volume_declares_swap(_path: &Path) -> Option<bool> {
     None
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+/// Windows has no call that says either: every volume there answers `None`,
+/// and the answer of the replace itself is the one to go by.
+///
+/// **That answer does not depend on the volume in the way an exchange does.**
+/// The replace there is two renames within one folder, each of which fails
+/// where the new name is taken. Every filesystem Windows writes to has that
+/// rename, and a volume that will not do one fails it and leaves both files
+/// where they were. The tests give a replace to every volume the machine can
+/// attach and read the files back.
+#[cfg(target_os = "windows")]
+pub fn volume_declares_swap(_path: &Path) -> Option<bool> {
+    None
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
 pub fn volume_declares_swap(_path: &Path) -> Option<bool> {
     None
 }
@@ -237,7 +240,21 @@ pub fn is_unsupported(error: &io::Error) -> bool {
     )
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+/// On Windows, a filesystem with no way to do what it was asked answers "not
+/// supported" or "incorrect function", and a system with no such call answers
+/// "not implemented". [`swap_paths`] always fails there, with the last kind.
+#[cfg(target_os = "windows")]
+pub fn is_unsupported(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::Unsupported
+        || matches!(
+            error.raw_os_error(),
+            Some(windows::ERROR_INVALID_FUNCTION)
+                | Some(windows::ERROR_NOT_SUPPORTED)
+                | Some(windows::ERROR_CALL_NOT_IMPLEMENTED)
+        )
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
 pub fn is_unsupported(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::Unsupported
 }
@@ -254,9 +271,16 @@ pub(crate) fn is_the_systems_refusal(error: &io::Error) -> bool {
     error.raw_os_error() == Some(libc::ENOSYS)
 }
 
+/// On Windows it is the answer of a system that has no such call. Every
+/// Windows this is built for has it, so nothing is expected to give it.
+#[cfg(target_os = "windows")]
+pub(crate) fn is_the_systems_refusal(error: &io::Error) -> bool {
+    error.raw_os_error() == Some(windows::ERROR_CALL_NOT_IMPLEMENTED)
+}
+
 /// A system with no exchange built refuses before it tries one, so no error
 /// from an exchange is the system's here.
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
 pub(crate) fn is_the_systems_refusal(_error: &io::Error) -> bool {
     false
 }
@@ -268,7 +292,12 @@ pub(crate) fn refused_by_the_system() -> io::Error {
     io::Error::from_raw_os_error(libc::ENOSYS)
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(target_os = "windows")]
+pub(crate) fn refused_by_the_system() -> io::Error {
+    io::Error::from_raw_os_error(windows::ERROR_CALL_NOT_IMPLEMENTED)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
 pub(crate) fn refused_by_the_system() -> io::Error {
     io::Error::from(io::ErrorKind::Unsupported)
 }
@@ -280,9 +309,202 @@ pub(crate) fn refused_by_the_volume() -> io::Error {
     io::Error::from_raw_os_error(libc::EINVAL)
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(target_os = "windows")]
+pub(crate) fn refused_by_the_volume() -> io::Error {
+    io::Error::from_raw_os_error(windows::ERROR_NOT_SUPPORTED)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
 pub(crate) fn refused_by_the_volume() -> io::Error {
     io::Error::from(io::ErrorKind::Unsupported)
+}
+
+/// What an exchange made for a replace left.
+#[derive(Debug)]
+pub(crate) enum Landed<'a> {
+    /// The path holds the file that was going in, and `off` holds the file
+    /// that came off it.
+    Whole { off: &'a Path },
+    /// The file that came off the path is at `off`, the file that was going in
+    /// is still at its own name, and the path does not hold either. Another
+    /// program put a file there between the two steps, or the path is empty
+    /// and the file could not be moved back: `not_moved_back` is why the move
+    /// back failed, which is "a file is there" in the first case. Only an
+    /// exchange of two steps can end this way.
+    Interrupted {
+        off: &'a Path,
+        not_moved_back: io::Error,
+    },
+}
+
+/// Puts `incoming` at `path` and keeps hold of the file that came off it, for
+/// [`atomic_replace`](crate::atomic_replace).
+///
+/// Where the system exchanges two paths, that is one step, and the displaced
+/// file ends at the name `incoming` had. On Windows it is two steps: the file
+/// at the path is renamed to `spare`, a name beside the path that nothing
+/// holds, and `incoming` is renamed to the path. Either way [`Landed`] says
+/// where the displaced file is.
+///
+/// **Each of the two renames fails where the new name is taken, and that is
+/// the whole of why they are used.** Between them the path holds no file, and
+/// another program can put one there. The second rename then fails and that
+/// file stays, which is [`Landed::Interrupted`]. Windows's own call for
+/// replacing a file while keeping the one displaced, `ReplaceFileW`, takes the
+/// same two steps and its second one replaces such a file and reports success:
+/// another program's save deleted with nothing left to report. The tests race
+/// both on Windows and say what became of every save that landed.
+///
+/// An error means nothing moved: every file is at the name it had.
+///
+/// `between` is a test's hook, run between the two steps. Given one, the
+/// exchange is made in two steps on every system, because no system's single
+/// step has a moment to put another program's save in.
+pub(crate) fn exchange_for_replace<'a>(
+    incoming: &'a Path,
+    path: &Path,
+    spare: &'a Path,
+    between: Option<&dyn Fn()>,
+) -> io::Result<Landed<'a>> {
+    match between {
+        Some(between) => exchange_in_two_steps(incoming, path, spare, between),
+        None => exchange_as_the_system_does(incoming, path, spare),
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn exchange_as_the_system_does<'a>(
+    incoming: &'a Path,
+    path: &Path,
+    _spare: &'a Path,
+) -> io::Result<Landed<'a>> {
+    swap_paths(incoming, path)?;
+    Ok(Landed::Whole { off: incoming })
+}
+
+#[cfg(target_os = "windows")]
+fn exchange_as_the_system_does<'a>(
+    incoming: &'a Path,
+    path: &Path,
+    spare: &'a Path,
+) -> io::Result<Landed<'a>> {
+    exchange_in_two_steps(incoming, path, spare, &|| {})
+}
+
+/// The file at the path moves to the spare name, and the incoming file moves
+/// to the path if nothing is there. `between` runs between the two.
+fn exchange_in_two_steps<'a>(
+    incoming: &'a Path,
+    path: &Path,
+    spare: &'a Path,
+    between: &dyn Fn(),
+) -> io::Result<Landed<'a>> {
+    // Not `fs::rename`, which would replace a file at the spare name.
+    move_without_replacing(path, spare)?;
+    between();
+    match move_without_replacing(incoming, path) {
+        Ok(()) => Ok(Landed::Whole { off: spare }),
+        Err(error) => after_the_new_file_did_not_go_in(path, spare, error),
+    }
+}
+
+/// The displaced file is at the spare name and the new file did not go in. If
+/// the path is still empty the displaced file goes back, and nothing has
+/// changed. If another program's file is there now it is never replaced, and
+/// the caller is told what it holds.
+fn after_the_new_file_did_not_go_in<'a>(
+    path: &Path,
+    spare: &'a Path,
+    error: io::Error,
+) -> io::Result<Landed<'a>> {
+    match move_without_replacing(spare, path) {
+        Ok(()) => Err(error),
+        Err(not_moved_back) => Ok(Landed::Interrupted {
+            off: spare,
+            not_moved_back,
+        }),
+    }
+}
+
+/// Renames `from` to `to`, and fails if anything is at `to`.
+#[cfg(target_os = "windows")]
+fn move_without_replacing(from: &Path, to: &Path) -> io::Result<()> {
+    windows::move_file(from, to)
+}
+
+/// Off Windows only the test's two steps come here, and a link that fails
+/// where the name is taken, then the removal of the old name, is enough for
+/// them.
+#[cfg(not(target_os = "windows"))]
+fn move_without_replacing(from: &Path, to: &Path) -> io::Result<()> {
+    std::fs::hard_link(from, to)?;
+    std::fs::remove_file(from)
+}
+
+/// The one call into Windows this crate makes itself, and the answers of the
+/// system's that it reads. Declared here because they are all it needs of the
+/// system's interface.
+#[cfg(target_os = "windows")]
+mod windows {
+    use std::io;
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Path;
+
+    pub(super) const ERROR_INVALID_FUNCTION: i32 = 1;
+    pub(super) const ERROR_NOT_SUPPORTED: i32 = 50;
+    pub(super) const ERROR_CALL_NOT_IMPLEMENTED: i32 = 120;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
+    }
+
+    /// A path as the system takes it: UTF-16, ended by a NUL, and carrying
+    /// the prefix that lifts the system's short limit of 260 characters.
+    ///
+    /// The standard library adds that prefix to every path it hands the
+    /// system. A path handed over here without it would be refused where the
+    /// write of the temporary file beside it had just succeeded.
+    fn wide(path: &Path) -> io::Result<Vec<u16>> {
+        const SEPARATOR: u16 = b'\\' as u16;
+        let verbatim: Vec<u16> = r"\\?\".encode_utf16().collect();
+        let device: Vec<u16> = r"\\.\".encode_utf16().collect();
+        let network: Vec<u16> = r"\\?\UNC\".encode_utf16().collect();
+
+        // Made absolute first, because the prefix turns off the system's own
+        // reading of `.`, `..` and a path that starts from the current folder.
+        let absolute: Vec<u16> = std::path::absolute(path)?
+            .as_os_str()
+            .encode_wide()
+            .collect();
+        if absolute.contains(&0) {
+            return Err(io::Error::from(io::ErrorKind::InvalidInput));
+        }
+        let mut wide = if absolute.starts_with(&verbatim) || absolute.starts_with(&device) {
+            absolute
+        } else if absolute.starts_with(&[SEPARATOR, SEPARATOR]) {
+            // `\\server\share\file` is `\\?\UNC\server\share\file`.
+            [network.as_slice(), &absolute[2..]].concat()
+        } else {
+            [verbatim.as_slice(), &absolute].concat()
+        };
+        wide.push(0);
+        Ok(wide)
+    }
+
+    /// With no flags the system fails the rename where the new name is taken.
+    pub(super) fn move_file(from: &Path, to: &Path) -> io::Result<()> {
+        let from = wide(from)?;
+        let to = wide(to)?;
+        // SAFETY: both pointers are valid, NUL-terminated, and live for the
+        // call.
+        let outcome = unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 0) };
+        if outcome != 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
 }
 
 #[cfg(test)]
@@ -307,6 +529,18 @@ mod tests {
         let error = refused_by_the_volume();
         assert!(is_unsupported(&error));
         assert!(!is_the_systems_refusal(&error));
+    }
+
+    /// On Windows the stand-in for a system with no such call is read as the
+    /// system's refusal, and as "cannot work here" by anyone else who asks.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_missing_system_call_is_the_systems_refusal_and_not_the_volumes() {
+        let error = refused_by_the_system();
+        assert!(is_the_systems_refusal(&error));
+        assert!(is_unsupported(&error));
+        let never = swap_paths(Path::new("left"), Path::new("right")).unwrap_err();
+        assert!(is_unsupported(&never));
     }
 
     /// A system with no call to exchange with is not a disk that cannot

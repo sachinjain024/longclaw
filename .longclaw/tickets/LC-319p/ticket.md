@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-28T11:48:44.345Z
+updated_at: 2026-12-29T00:05:18.576Z
 ---
 
 ## The idea
@@ -82,7 +82,8 @@ All carry the `longshell` label.
 - [x] 1.1b Write safety: the unsupported error, the package's one list of systems that refuse a conditional replace, a replace refused on a volume that cannot exchange files, and recovered files, with the conflict message naming them (the spec's corrections 1 and 2; closes LC-283u). Done when: on macOS every row of the recovery table and the missing case pass, and a real FAT32 image is refused with unsupported and volume; the platform refusal, forced through the hook, passes on all three systems; each refusal leaves the file byte for byte unchanged and no temporary file; the tests read that list, which names Linux and Windows only as not built yet, until 1.1c and 1.1d settle each; and the banner test reads the first save from the path it names <!-- longclaw:item=ck_d7e44ec4 -->
 - [x] 1.1c Conditional replace on Linux, by exchange rename. Done when, on the Linux runner: every row of the recovery table and the missing case pass, a volume that cannot exchange is refused with unsupported and volume (a mounted one, or the hook if the runner can mount none), and Linux is off the package's list. If the exchange cannot keep the guarantee, Linux stays on the list instead: the PR gives the evidence, and the native test shows unsupported and platform. Either way a refusal leaves the file unchanged and no temporary file <!-- longclaw:item=ck_203816eb -->
 - [x] 1.1d Conditional replace on Windows, by the replace that keeps a backup, and the docs of what durability each system gives. Done when, on the Windows runner: the same as 1.1c, with Windows in place of Linux, and the docs state the durability of all three systems <!-- longclaw:item=ck_55e817ac -->
-- [ ] Decide, for the maintainer, from step 1.1d: whether to build the Windows conditional replace from two renames that do not replace (MoveFileExW with no flags), or leave Windows refusing. The evidence is the race test in PR #253: ReplaceFileW replaced every save that landed between its two steps and reported success, and two renames that do not replace kept every one. Building it has three costs: the path holds no file for a moment inside every exchange, a replace can end with two recovered files where the spec says at most one, and the new file does not take on the old one's access control list, attributes or alternate streams. Commit 02a8949c (reachable after the merge as part of refs/pull/253/head) holds a full replace on ReplaceFileW whose only failure was that race <!-- longclaw:item=ck_2b72a072 -->
+- [x] Decide, for the maintainer, from step 1.1d: whether to build the Windows conditional replace from two renames that do not replace (MoveFileExW with no flags), or leave Windows refusing. The evidence is the race test in PR #253: ReplaceFileW replaced every save that landed between its two steps and reported success, and two renames that do not replace kept every one. Building it has three costs: the path holds no file for a moment inside every exchange, a replace can end with two recovered files where the spec says at most one, and the new file does not take on the old one's access control list, attributes or alternate streams. Commit 02a8949c (reachable after the merge as part of refs/pull/253/head) holds a full replace on ReplaceFileW whose only failure was that race <!-- longclaw:item=ck_2b72a072 -->
+- [x] 1.1e Conditional replace on Windows, by two renames that do not replace (the maintainer's decision from 1.1d, with its three costs accepted). Done when, on the Windows runner: every row of the recovery table and the missing case pass, a save that lands between the two renames is kept and not replaced, a volume that cannot do it is refused with unsupported and volume (a mounted one, or the hook if the runner can mount none), Windows is off the package's list, a refusal leaves the file unchanged and no temporary file, and the spec and the durability docs state the three accepted costs <!-- longclaw:item=ck_1bf3e032 -->
 - [ ] 1.2a Demo app: a small Tauri app in packages/ on the foundation, driven through WebDriver in CI on macOS, Windows and Linux. Done when: a test on each system launches it and reads its window, and the demo app and LongClaw both fail their build if the foundation resolves twice <!-- longclaw:item=ck_3ba1c480 -->
 - [ ] 1.2b Window plugin: restore size, place, display and maximized state; LongClaw runs on it. Done when: on all three systems the demo app's window comes back after a relaunch with its size, place, display and maximized state, a saved frame whose display is gone is moved onto one that is there, and with the system's answer faked as refusing to place a window, the size is restored, there is no error and the result says the position was not; an existing LongClaw window-state file still brings its window back; and the PR lists where every moved test went <!-- longclaw:item=ck_580f39c2 -->
 - [ ] 1.2c Zoom, in the window plugin: the ladder of levels and the menu items; LongClaw keeps storing the level. Done when: the demo app zooms on all three systems, LongClaw's zoom tests and probe:header pass, and the PR lists where every moved test went <!-- longclaw:item=ck_3a5a1e07 -->
@@ -107,6 +108,8 @@ All carry the `longshell` label.
 - [ ] 4.3 #251 Nit: a doc comment line added in review round 3 is over 100 characters where the rest of the comment wraps at 80; rustfmt does not wrap comments, so the gate does not catch it (packages/longshell-core/src/files.rs:174) <!-- longclaw:item=ck_94c0fbc4 -->
 - [ ] 5.1 #252 Optional: the mounted-volume test passes and only prints a line when no kind mounts or none refuses, so a runner image without mkfs.exfat or passwordless sudo loses the mounted proof with a green job; have CI set a variable that makes it fail when nothing refused (packages/longshell-core/tests/files.rs, the refused.is_empty() branch at the end of on_linux::a_mounted_volume_answers_the_exchange_honestly_and_one_that_cannot_is_refused) <!-- longclaw:item=ck_97d1e4bc -->
 - [ ] 5.2 #252 Consider: a plain cargo test on any Linux machine with passwordless sudo runs mkfs, sudo mount, sudo chown and sudo umount; the variable from 5.1 could make that opt-in outside CI (packages/longshell-core/tests/files.rs, on_linux::Mounted::mount and its Drop) <!-- longclaw:item=ck_16f4f9b7 -->
+- [ ] 6.1 #254 Nit: the unit test a_refused_save_calls_a_kept_file_another_change_only_when_it_is_one (apps/desktop/src-tauri/src/core/storage.rs:1784-1841) reaches every sentence through the "file was removed" branch of refused_save, because its error has no foundHash and no pathHolds; the package returns a kept file that is the caller's own only with pathHolds: unknown (packages/longshell-core/src/files.rs:644-662), which takes the branch that reads the ticket (storage.rs:719-727). Add pathHolds: unknown and a real ticket file to one row, to pin the branch the real case takes <!-- longclaw:item=ck_93d21823 -->
+- [ ] 6.2 #254 Nit: a kept file with no recoveredHash is called another change (apps/desktop/src-tauri/src/core/storage.rs:741-743), and the test's comment at storage.rs:1819-1820 says it is still what came off the path after another save; after a save that landed inside the first exchange it can be the version this save was built on (packages/longshell-core/src/files.rs:396-404, came_off_hash unread at files.rs:643). Use "The bytes this save displaced were kept at ...", which is true in every case, or correct the comment <!-- longclaw:item=ck_175e5fc2 -->
 
 ## Ticket References
 
@@ -2095,6 +2098,113 @@ changes:
   - field: checklist.ck_2b72a072.moved
     from: "33"
     to: "9"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_06e7d756
+kind: update
+occurred_at: 2026-12-28T12:29:08.665Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1bf3e032.added
+    to: "1.1e Conditional replace on Windows, by two renames that do not replace (the maintainer's decision from 1.1d, with its three costs accepted). Done when, on the Windows runner: every row of the recovery table and the missing case pass, a save that lands between the two renames is kept and not replaced, a volume that cannot do it is refused with unsupported and volume (a mounted one, or the hook if the runner can mount none), Windows is off the package's list, a refusal leaves the file unchanged and no temporary file, and the spec and the durability docs state the three accepted costs"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c24bef27
+kind: update
+occurred_at: 2026-12-28T12:29:08.759Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1bf3e032.moved
+    from: "34"
+    to: "10"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_84867479
+kind: update
+occurred_at: 2026-12-28T12:29:08.788Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_2b72a072.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5ccccd72
+kind: comment
+occurred_at: 2026-12-28T12:29:08.815Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+The maintainer chose on 2026-12-28 to build the Windows conditional replace from two renames that do not replace, with the three costs listed in the decision item accepted. Step 1.1e builds it.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_13f17792
+kind: update
+occurred_at: 2026-12-28T12:42:05.712Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1bf3e032.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_18944cea
+kind: update
+occurred_at: 2026-12-29T00:05:18.549Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_93d21823.added
+    to: "6.1 #254 Nit: the unit test a_refused_save_calls_a_kept_file_another_change_only_when_it_is_one (apps/desktop/src-tauri/src/core/storage.rs:1784-1841) reaches every sentence through the \"file was removed\" branch of refused_save, because its error has no foundHash and no pathHolds; the package returns a kept file that is the caller's own only with pathHolds: unknown (packages/longshell-core/src/files.rs:644-662), which takes the branch that reads the ticket (storage.rs:719-727). Add pathHolds: unknown and a real ticket file to one row, to pin the branch the real case takes"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_27eec828
+kind: update
+occurred_at: 2026-12-29T00:05:18.576Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_175e5fc2.added
+    to: "6.2 #254 Nit: a kept file with no recoveredHash is called another change (apps/desktop/src-tauri/src/core/storage.rs:741-743), and the test's comment at storage.rs:1819-1820 says it is still what came off the path after another save; after a save that landed inside the first exchange it can be the version this save was built on (packages/longshell-core/src/files.rs:396-404, came_off_hash unread at files.rs:643). Use \"The bytes this save displaced were kept at ...\", which is true in every case, or correct the comment"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

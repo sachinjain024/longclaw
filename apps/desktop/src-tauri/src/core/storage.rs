@@ -619,7 +619,8 @@ fn attachment_state(ticket_path: &Path, ticket: &Ticket) -> (Vec<String>, Vec<Or
 // `update::restart_guard` refuses a version change against.
 pub use longshell_core::{
     clear_replace_seams, content_hash, install_replace_seams, replace_seams_for_worker,
-    writes_in_flight, BeforePutBack, BeforeSwap, ForcedRefusal, PutBack, ReplaceSeams,
+    writes_in_flight, BeforePutBack, BeforeSwap, ForcedRefusal, InsideExchange, PutBack,
+    ReplaceSeams, WhichExchange,
 };
 pub(crate) use longshell_core::{is_unsupported, swap_paths, volume_declares_swap};
 
@@ -669,18 +670,24 @@ pub fn atomic_replace_with_seams(
         expected_hash,
         seams,
     )
-    .map_err(|error| refused_save(path, expected_hash, error))
+    .map_err(|error| refused_save(path, expected_hash, &content_hash(bytes), error))
 }
 
 /// Turns the package's refusal, which knows a path and two hashes, into the one
 /// a person saving a ticket reads.
-fn refused_save(path: &Path, expected_hash: &str, error: longshell_core::Error) -> AppError {
+fn refused_save(
+    path: &Path,
+    expected_hash: &str,
+    saved_hash: &str,
+    error: longshell_core::Error,
+) -> AppError {
     if error.code == longshell_core::ErrorCode::Unsupported {
         return swap_unsupported_error(path);
     }
     if error.code != longshell_core::ErrorCode::Conflict {
         // A failure part way through keeps what it displaced, and its context
-        // says where (`recoveredPath`), which the failure's own sentence reads.
+        // says where (`recoveredPath`, and `alsoRecoveredPath` when it kept
+        // two files), which the failure's own sentence reads.
         return error.into();
     }
     // With no hash the package found nothing to hash at the path. It was gone,
@@ -694,6 +701,13 @@ fn refused_save(path: &Path, expected_hash: &str, error: longshell_core::Error) 
             .is_none_or(|holds| holds == "missing");
     let recovered = error.context.get("recoveredPath").cloned();
     let recovered_hash = error.context.get("recoveredHash").cloned();
+    // A second kept file, which only a replace made of two steps can leave, as
+    // one on Windows is: a save landed while the path held no file, and another
+    // save was on its way back to the path at the time. (A replace that left
+    // the path empty and could not undo it can keep two as well. That one is a
+    // failure and not a conflict, and was returned above.)
+    let also_recovered = error.context.get("alsoRecoveredPath").cloned();
+    let also_recovered_hash = error.context.get("alsoRecoveredHash").cloned();
     let refused = if gone {
         AppError::new(
             ErrorCode::Conflict,
@@ -720,16 +734,52 @@ fn refused_save(path: &Path, expected_hash: &str, error: longshell_core::Error) 
     // message is what the conflict banner and the toast show: a file nobody is
     // told about is a file nobody finds.
     let mut refused = refused.with_context("recoveredPath", recovered.clone());
+    // Not always somebody else's change. When a save landed between the two
+    // steps and the package could not read the path afterwards, it kept the
+    // file that came off whatever it was: the version this save was built on,
+    // or this save's own bytes.
+    let another_change = recovered_hash
+        .as_deref()
+        .is_none_or(|hash| hash != expected_hash && hash != saved_hash);
     if let Some(hash) = recovered_hash {
         refused = refused.with_context("recoveredHash", hash);
     }
+    if let Some(also) = &also_recovered {
+        refused = refused.with_context("alsoRecoveredPath", also.clone());
+    }
+    if let Some(hash) = also_recovered_hash {
+        refused = refused.with_context("alsoRecoveredHash", hash);
+    }
     if refused.code == ErrorCode::Conflict {
         refused.message = format!(
-            "{} Another change that landed while you were saving was kept at {recovered}.",
-            refused.message
+            "{} {}",
+            refused.message,
+            kept_sentence(&recovered, also_recovered.as_deref(), another_change)
         );
     }
     refused
+}
+
+/// The sentence that names what a refused save kept beside the ticket.
+///
+/// `another_change` is whether the first file is known not to be the version
+/// the save was built on or the save's own bytes. Where it is one of those,
+/// calling it another change would be untrue, so the sentence is the one a
+/// failed save already uses, which says only whose save moved the bytes.
+fn kept_sentence(recovered: &str, also_recovered: Option<&str>, another_change: bool) -> String {
+    match (also_recovered, another_change) {
+        (Some(also), true) => format!(
+            "Two other changes that landed while you were saving were kept at \
+             {recovered} and {also}."
+        ),
+        (None, true) => {
+            format!("Another change that landed while you were saving was kept at {recovered}.")
+        }
+        (Some(also), false) => {
+            format!("The bytes this save displaced were kept at {recovered} and {also}.")
+        }
+        (None, false) => format!("The bytes this save displaced were kept at {recovered}."),
+    }
 }
 
 fn swap_unsupported_error(path: &Path) -> AppError {
@@ -1724,6 +1774,71 @@ mod tests {
         // `ticketKey` is filled by `Engine::commit`, which is the only layer
         // that knows it — see `with_context_if_absent`.
         assert!(!write.path.exists());
+    }
+
+    /// A refused save names the file it kept, and calls it another change
+    /// only when it is one. The file the package keeps can be the version the
+    /// save was built on, or the save's own bytes, when a save landed between
+    /// the two steps of an exchange and the path could not be read afterwards.
+    #[test]
+    fn a_refused_save_calls_a_kept_file_another_change_only_when_it_is_one() {
+        let path = std::path::Path::new("/projects/app/.longclaw/tickets/LC-2/ticket.md");
+        let refused = |recovered_hash: Option<&str>, also: bool| {
+            let mut error = longshell_core::Error::new(
+                longshell_core::ErrorCode::Conflict,
+                "ticket.md was removed while it was being saved.",
+                true,
+            )
+            .with_context("recoveredPath", "/kept/one");
+            if let Some(hash) = recovered_hash {
+                error = error.with_context("recoveredHash", hash);
+            }
+            if also {
+                error = error
+                    .with_context("alsoRecoveredPath", "/kept/two")
+                    .with_context("alsoRecoveredHash", "a-save");
+            }
+            super::refused_save(path, "read", "mine", error).message
+        };
+        let fact = "This ticket's file was removed while you were saving. Your version was \
+                    not written over whatever replaced it.";
+
+        assert_eq!(
+            refused(Some("a-save"), false),
+            format!(
+                "{fact} Another change that landed while you were saving was kept at /kept/one."
+            )
+        );
+        assert_eq!(
+            refused(Some("a-save"), true),
+            format!(
+                "{fact} Two other changes that landed while you were saving were kept at \
+                 /kept/one and /kept/two."
+            )
+        );
+        // A file nobody could read is kept unidentified, and is still what
+        // came off the path after another save.
+        assert_eq!(
+            refused(None, false),
+            format!(
+                "{fact} Another change that landed while you were saving was kept at /kept/one."
+            )
+        );
+        // The version the save was built on, and the save's own bytes.
+        for ours in ["read", "mine"] {
+            assert_eq!(
+                refused(Some(ours), false),
+                format!("{fact} The bytes this save displaced were kept at /kept/one."),
+                "{ours}"
+            );
+            assert_eq!(
+                refused(Some(ours), true),
+                format!(
+                    "{fact} The bytes this save displaced were kept at /kept/one and /kept/two."
+                ),
+                "{ours}"
+            );
+        }
     }
 
     /// The package writes the sentences and the temporary files, and LongClaw
