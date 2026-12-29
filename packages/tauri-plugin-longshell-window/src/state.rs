@@ -1,67 +1,45 @@
-//! Where the window comes back after a relaunch (LC-279b).
+//! Where a window comes back after a relaunch.
 //!
-//! None of it touches Tauri. [`launch_frame`] decides the frame and whether to
-//! zoom from what was saved and the displays connected now (the spec's D4),
-//! and [`record_for`] turns the frame a window reports into the record that is
-//! saved (D3). [`Recorder`] decides when that record is written (D5), over a
-//! clock its caller passes in. [`WindowStateStore`] keeps the record in
-//! `window-state.json`. Building the window at the frame is the wiring in
-//! `window_launch` (LC-279b 1.2), and feeding the recorder its events and
-//! writing what it hands back is `window_record`'s (1.3).
+//! None of it touches Tauri. [`launch_frame`] decides the frame, and whether
+//! to maximize, from what was saved and the displays connected now.
+//! [`record_for`] turns the frame a window reports into the record that is
+//! saved. [`Recorder`] decides when that record is written, over a clock its
+//! caller passes in. [`WindowStateStore`] keeps the record in
+//! `window-state.json`. Building the window at the frame is `launch`'s work,
+//! and feeding the recorder its events and writing what it hands back is
+//! `record`'s.
 //!
-//! **Why a second file, and why Rust reads it.** ADR 0012 says Rust keeps the
-//! preferences document and does not read it. The window frame cannot follow
-//! that rule: it must be applied in `setup`, before the window is shown and
-//! before the webview has loaded, so the webview never sees it. Putting a
-//! Rust-read field in the webview's document would break ADR 0012's "Rust does
-//! not read the document". So it gets its own file, which Rust owns and reads.
-//! ADR 0012's reason for a file (durable and testable) applies unchanged.
+//! **Why a file, and why Rust reads it.** The frame must be applied before the
+//! window is shown and before its webview has loaded, so the webview never
+//! sees it and cannot be the one to keep it.
 //!
 //! Every number here is in **logical points**, so a display whose scale
 //! changes does not double or halve the window. `frame` is always the window's
-//! **outer** frame, title bar included, which is what tao's `Moved` event and
-//! `outer_size` report; the builder is given the content size, which is the
-//! frame's height less the title bar. Keeping the two apart is what stops a
+//! **outer** frame, title bar and borders included, which is what a move
+//! reports. A window is built from its content size, which is the frame less
+//! the title bar and the borders. Keeping the two apart is what stops a
 //! relaunch from growing or shrinking the window by a title bar each time.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use longshell_core::{atomic_write, AppNames, Error, ErrorCode, Result};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
-use crate::core::storage::atomic_write;
-use crate::core::{AppError, AppResult, ErrorCode};
-
-/// What a failed write says the human was doing (V0-29). Nothing shows it
-/// today, since D5's writes are silent, but `atomic_write` takes the sentence
-/// from its caller and a ticket's would be wrong.
+/// What a failed write says the person was doing.
 const WINDOW_STATE_ACTION: &str = "Saving where the window is";
 
 /// The only shape of record this build reads. Any other is a first launch.
 pub const RECORD_VERSION: u32 = 1;
 
-/// The `main` window's content size in `tauri.conf.json`, which a first launch
-/// centres before zooming (D4.1).
-pub const CONFIGURED_CONTENT: Size = Size {
-    width: 1180.0,
-    height: 780.0,
-};
-
-/// The `main` window's content minimum in `tauri.conf.json`
-/// (`minWidth`/`minHeight`). The caller passes it to [`launch_frame`].
-pub const MINIMUM_CONTENT: Size = Size {
-    width: 760.0,
-    height: 620.0,
-};
-
 /// Outer height minus content height, used only when nothing has been
-/// measured yet (D3). It is 0, not a title bar's 28 points: Tauri builds every
-/// `Visible` title bar with a full-size content view (`tauri-runtime-wry`'s
-/// `title_bar_style`, `with_fullsize_content_view(true)`), so the content is
-/// the whole frame and the builder's `inner_size` is the frame's size. The
-/// packaged matrix's `window_shown` line measured 0 (LC-279b 1.2).
+/// measured yet. It is 0 because that is what macOS measures: Tauri builds a
+/// visible title bar there with a full-size content view, so the content is
+/// the whole frame. On a system whose title bar is outside the content, a
+/// first launch is the configured content size and the first move measures
+/// the rest.
 pub const FIRST_LAUNCH_TITLE_BAR: f64 = 0.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -106,9 +84,9 @@ pub struct Display {
     pub name: String,
     /// The whole display, in the arrangement's coordinates.
     pub frame: Frame,
-    /// The usable part: inside the menu bar and the Dock (`Monitor::work_area`).
+    /// The usable part: inside a menu bar, a dock or a taskbar.
     pub work_area: Frame,
-    /// The one with the menu bar (`primary_monitor`).
+    /// The system's primary display.
     pub main: bool,
 }
 
@@ -122,92 +100,221 @@ pub struct SavedDisplay {
     pub height: f64,
 }
 
-/// `window-state.json` (D3).
+/// `window-state.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WindowRecord {
     pub version: u32,
-    /// The un-zoomed outer frame.
+    /// The outer frame the window has when it is not maximized.
     pub frame: Frame,
     /// Outer height minus content height, measured when the record was taken.
     pub title_bar: f64,
-    /// Zoomed, or in full screen, which comes back zoomed (story 4).
-    pub zoomed: bool,
+    /// Outer width minus content width, measured the same way. It is 0 on
+    /// macOS, and a record that holds 0 is written without it, so the file a
+    /// Mac writes is the file it always wrote.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub side_borders: f64,
+    /// Maximized, or in full screen, which comes back maximized. The file has
+    /// always called this `zoomed`, which is the macOS word for it.
+    #[serde(rename = "zoomed")]
+    pub maximized: bool,
     pub display: SavedDisplay,
 }
 
-/// What the window is built at.
+fn is_zero(value: &f64) -> bool {
+    *value == 0.0
+}
+
+/// What the app decides about its own window.
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rules {
+    /// The content size a first launch opens at.
+    pub configured: Size,
+    /// The smallest content size the window may have.
+    pub minimum: Size,
+    /// Whether a first launch opens maximized. A window whose saved display
+    /// is gone opens as a first launch does.
+    pub first_launch_maximized: bool,
+}
+
+/// What a launch found of the saved record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Saved {
+    /// Nothing was saved, or what was saved could not be read.
+    None,
+    /// The record was saved on a display that is connected now.
+    Restored,
+    /// The record was saved on a display that is gone, so the window opens on
+    /// one that is there.
+    DisplayGone,
+}
+
+/// What the window is built at.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Launch {
-    /// The outer frame, title bar included, before any zoom.
+    /// The outer frame, title bar included, before it is maximized.
     pub frame: Frame,
     pub title_bar: f64,
-    pub zoomed: bool,
-    /// The usable area of the display it opens on: the frame a zoom fills,
-    /// which is what a zoomed launch must be showing (D6).
+    pub side_borders: f64,
+    pub maximized: bool,
+    /// The usable area of the display it opens on: the frame a maximized
+    /// window fills.
     pub area: Frame,
+    /// The name of the display it opens on.
+    pub display: String,
+    pub saved: Saved,
 }
 
 impl Launch {
-    /// The builder's `position`: the frame's top-left, since Tauri moves the
-    /// built window there with `set_outer_position` (D3).
+    /// The position to build at: the frame's top-left.
     pub fn position(&self) -> (f64, f64) {
         (self.frame.x, self.frame.y)
     }
 
-    /// The builder's `inner_size`: the content, which is the frame less the
-    /// title bar (D3).
+    /// The content size to build at: the frame less the title bar and the
+    /// borders.
     pub fn inner_size(&self) -> Size {
         Size {
-            width: self.frame.width,
+            width: self.frame.width - self.side_borders,
             height: self.frame.height - self.title_bar,
         }
     }
 }
 
-/// Where the window opens (D4), from the saved record, the displays connected
-/// now, and the content minimum.
+/// What a launch restored, for the app to read.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Restored {
+    /// What the launch found of the saved record.
+    pub saved: Saved,
+    /// The saved size was given back to the window.
+    pub size: bool,
+    /// The saved position was given back to the window. It is `false` with a
+    /// size that was restored when the system does not let an app place its
+    /// own window: the size is restored and the system chooses the place.
+    pub position: bool,
+    /// The window opened maximized.
+    pub maximized: bool,
+    /// The display the window was opened on, where one was chosen.
+    pub display: Option<String>,
+}
+
+impl Restored {
+    /// What building a window at `launch` restores. `placed` is whether the
+    /// system lets an app place its window.
+    pub fn from_launch(launch: &Launch, placed: bool) -> Self {
+        let restored = launch.saved == Saved::Restored;
+        Self {
+            saved: launch.saved,
+            size: restored,
+            position: restored && placed,
+            maximized: launch.maximized,
+            display: placed.then(|| launch.display.clone()),
+        }
+    }
+
+    /// A window opened at the app's configured size, where the system put it.
+    pub fn nothing() -> Self {
+        Self {
+            saved: Saved::None,
+            size: false,
+            position: false,
+            maximized: false,
+            display: None,
+        }
+    }
+}
+
+/// Where the window opens, from the saved record, the displays connected now,
+/// and the app's rules.
 ///
-/// A matched display always gets the window back wholly inside its usable
-/// area, so the only fallback to the main display is no record or a display
-/// that is gone. With no display at all, which Tauri should never report,
-/// nothing is decided: `None` sends the wiring down D6's default path, the
-/// configured size with no position (9.24).
+/// A matched display always gets the window back inside its usable area, or
+/// on Windows within a border of it, so the only fallback to the main display
+/// is no record or a display that is gone. With no display at all, which
+/// Tauri should never report, nothing is decided: `None` tells the caller to
+/// open the window at its configured size with no position.
+///
+/// **On Windows a window's outer frame is wider than what is drawn.** The
+/// borders a window is resized by are invisible there and are part of the
+/// frame, so a window drawn flush against the left edge of a display has an
+/// outer frame that starts a few points before it. A saved frame may reach
+/// that far past the left, right and bottom edges of the usable area, or a
+/// window left against an edge would come back a border's width inside it.
+/// It is never further than [`MOST_BORDER_OUTSIDE`], whatever the record
+/// says its borders are.
 pub fn launch_frame(
     saved: Option<&WindowRecord>,
     displays: &[Display],
-    minimum: Size,
+    rules: &Rules,
+) -> Option<Launch> {
+    launch_frame_where(saved, displays, rules, cfg!(target_os = "windows"))
+}
+
+/// The furthest, in points, a restored frame may reach past an edge of the
+/// usable area for a border that is not drawn. A border on Windows is 8
+/// points or less. The record is a file, and a damaged one must not open a
+/// window mostly off its display.
+pub const MOST_BORDER_OUTSIDE: f64 = 16.0;
+
+/// [`launch_frame`], told whether the side borders in an outer frame are
+/// invisible ones that may lie outside the usable area.
+fn launch_frame_where(
+    saved: Option<&WindowRecord>,
+    displays: &[Display],
+    rules: &Rules,
+    invisible_borders: bool,
 ) -> Option<Launch> {
     let title_bar = saved
         .map(|record| record.title_bar.max(0.0))
         .unwrap_or(FIRST_LAUNCH_TITLE_BAR);
+    let side_borders = saved
+        .map(|record| record.side_borders.max(0.0))
+        .unwrap_or(0.0);
     let minimum_frame = Size {
-        width: minimum.width,
-        height: minimum.height + title_bar,
+        width: rules.minimum.width + side_borders,
+        height: rules.minimum.height + title_bar,
     };
 
     let restored = saved.and_then(|record| {
         let display = saved_display(&record.display, displays)?;
-        // D4.3.1: a display moved in the arrangement carries the window.
+        // A display moved in the arrangement carries the window with it.
         let frame = Frame {
             x: record.frame.x + (display.frame.x - record.display.x),
             y: record.frame.y + (display.frame.y - record.display.y),
             ..record.frame
         };
+        // The measured borders are one on each side, and the bottom one is as
+        // deep. The top of a window has none.
+        let outside = if invisible_borders {
+            (side_borders / 2.0).min(MOST_BORDER_OUTSIDE)
+        } else {
+            0.0
+        };
+        let may_reach = Frame {
+            x: display.work_area.x - outside,
+            y: display.work_area.y,
+            width: display.work_area.width + outside * 2.0,
+            height: display.work_area.height + outside,
+        };
         Some(Launch {
-            frame: fit(frame, &display.work_area, minimum_frame),
+            frame: fit(frame, &may_reach, minimum_frame),
             title_bar,
-            zoomed: record.zoomed,
+            side_borders,
+            maximized: record.maximized,
             area: display.work_area,
+            display: display.name.clone(),
+            saved: Saved::Restored,
         })
     });
     if restored.is_some() {
         return restored;
     }
 
-    // D4.1 and D4.2: the main display, the configured size centred, then zoomed.
+    // No record, or its display is gone: the main display, the configured
+    // size centred.
     let configured = Size {
-        width: CONFIGURED_CONTENT.width,
-        height: CONFIGURED_CONTENT.height + title_bar,
+        width: rules.configured.width + side_borders,
+        height: rules.configured.height + title_bar,
     };
     let main = displays.iter().find(|d| d.main).or(displays.first())?;
     let area = &main.work_area;
@@ -220,15 +327,22 @@ pub fn launch_frame(
     Some(Launch {
         frame: fit(centred, area, minimum_frame),
         title_bar,
-        zoomed: true,
+        side_borders,
+        maximized: rules.first_launch_maximized,
         area: *area,
+        display: main.name.clone(),
+        saved: if saved.is_some() {
+            Saved::DisplayGone
+        } else {
+            Saved::None
+        },
     })
 }
 
 /// A display as Tauri reports a monitor: its whole frame and its usable area as
-/// `(x, y, width, height)` in physical pixels at the monitor's own scale. Tao
-/// makes both by scaling AppKit's points by that factor, so dividing by it
-/// gives back the points the arrangement is laid out in.
+/// `(x, y, width, height)` in physical pixels at the monitor's own scale.
+/// Dividing by that scale gives back the points the arrangement is laid out
+/// in.
 pub fn display_from_physical(
     name: String,
     scale: f64,
@@ -255,12 +369,13 @@ pub fn display_from_physical(
     }
 }
 
-/// The record for a window whose outer frame is `outer` (D3), saved against
-/// the display that holds most of it. `None` only with no display at all.
+/// The record for a window whose outer frame is `outer`, saved against the
+/// display that holds most of it. `None` only with no display at all.
 pub fn record_for(
     outer: Frame,
     title_bar: f64,
-    zoomed: bool,
+    side_borders: f64,
+    maximized: bool,
     displays: &[Display],
 ) -> Option<WindowRecord> {
     let display = holding_display(&outer, displays)?;
@@ -268,7 +383,8 @@ pub fn record_for(
         version: RECORD_VERSION,
         frame: outer,
         title_bar,
-        zoomed,
+        side_borders,
+        maximized,
         display: SavedDisplay {
             name: display.name.clone(),
             x: display.frame.x,
@@ -280,8 +396,8 @@ pub fn record_for(
 }
 
 /// The saved display among those connected: by name, and between same-named
-/// ones the one whose origin is nearest the saved origin (D3). The first wins
-/// a tie.
+/// ones the one whose origin is nearest the saved origin. The first wins a
+/// tie.
 fn saved_display<'a>(saved: &SavedDisplay, displays: &'a [Display]) -> Option<&'a Display> {
     let distance = |display: &Display| {
         let dx = display.frame.x - saved.x;
@@ -297,8 +413,8 @@ fn saved_display<'a>(saved: &SavedDisplay, displays: &'a [Display]) -> Option<&'
         })
 }
 
-/// The display whose frame overlaps `frame` by the most area (D3). A tie goes
-/// to the display holding the frame's top-left corner, and failing that to the
+/// The display whose frame overlaps `frame` by the most area. A tie goes to
+/// the display holding the frame's top-left corner, and failing that to the
 /// first in the set.
 fn holding_display<'a>(frame: &Frame, displays: &'a [Display]) -> Option<&'a Display> {
     let largest = displays
@@ -315,10 +431,10 @@ fn holding_display<'a>(frame: &Frame, displays: &'a [Display]) -> Option<&'a Dis
         .copied()
 }
 
-/// D4.3.2 and D4.3.3: no larger than the usable area and no smaller than the
-/// minimum frame, then moved so every edge, the title bar included, is inside
-/// it. Where the area is smaller than the minimum, the minimum wins and the
-/// frame sits at the area's top-left.
+/// No larger than the usable area and no smaller than the minimum frame, then
+/// moved so every edge, the title bar included, is inside it. Where the area
+/// is smaller than the minimum, the minimum wins and the frame sits at the
+/// area's top-left.
 fn fit(frame: Frame, area: &Frame, minimum: Size) -> Frame {
     let width = frame.width.min(area.width).max(minimum.width);
     let height = frame.height.min(area.height).max(minimum.height);
@@ -330,65 +446,75 @@ fn fit(frame: Frame, area: &Frame, minimum: Size) -> Frame {
     }
 }
 
-/// D5: a move or resize is written this long after the last one, so a drag
-/// writes once and a crash loses at most this much.
+/// A move or resize is written this long after the last one, so a drag writes
+/// once and a crash loses at most this much.
 pub const DEBOUNCE: Duration = Duration::from_millis(500);
 
 /// What the window reports at a move or a resize, in logical points.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Observed {
-    /// The outer frame, title bar included (D3).
+    /// The outer frame, title bar included.
     pub outer: Frame,
     /// Outer height minus content height, as measured at this event.
     pub title_bar: f64,
-    /// AppKit's `isZoomed`.
-    pub zoomed: bool,
+    /// Outer width minus content width, as measured at this event.
+    pub side_borders: f64,
+    pub maximized: bool,
     pub full_screen: bool,
+    /// Minimized. Some systems keep a minimized window's frame, and Windows
+    /// reports a small one parked far off every display.
+    pub minimized: bool,
 }
 
-/// When the record is written (D5). It holds the record in memory, updated by
+/// When the record is written. It holds the record in memory, updated by
 /// every event it records, and hands back the record to write when one is
 /// due; its caller writes it and says so with [`Recorder::written`]. The clock
 /// is the caller's, so the debounce is tested without sleeping.
 ///
 /// - **A move or a resize** of a plain window is due [`DEBOUNCE`] after the
 ///   last one.
-/// - **Zoom, un-zoom and entering full screen** are due at once. Full screen
-///   is saved as zoomed (story 4), and both keep the un-zoomed frame.
-/// - **While zoomed or in full screen nothing is recorded**, so neither the
-///   frame the green button returns to nor the title bar (9.22: a full-screen
-///   window has none) is ever taken from a zoomed window.
-/// - **A zoom keeps the frame the window had settled at**, the one a debounce
-///   last went quiet on. AppKit animates a zoom through frames it does not yet
-///   call zoomed; taken as moves, the last of them would be saved as the frame
-///   to return to. A real move less than [`DEBOUNCE`] before a zoom is lost
-///   with them, and the next un-zoom records the frame AppKit returns to.
+/// - **Maximizing, leaving it and entering full screen** are due at once. Full
+///   screen is saved as maximized, and both keep the frame the window had
+///   before.
+/// - **While maximized or in full screen nothing is recorded**, so neither the
+///   frame the window returns to nor the title bar (a full-screen window has
+///   none) is ever taken from a maximized window.
+/// - **Maximizing keeps the frame the window had settled at**, the one a
+///   debounce last went quiet on. A system may animate to the maximized frame
+///   through frames it does not yet call maximized; taken as moves, the last
+///   of them would be saved as the frame to return to. A real move less than
+///   [`DEBOUNCE`] before maximizing is lost with them, and leaving the
+///   maximized state records the frame the system returns to.
+/// - **While minimized nothing is recorded** and nothing else changes. The
+///   frame a minimized window reports is not one a person left it at, and
+///   saved, it would bring the window back as a sliver in a corner.
 /// - **At exit** the record is written if the file is behind it
 ///   ([`Recorder::unwritten`]), never read from the window, which may be gone.
 pub struct Recorder {
     /// The record as of the last event recorded.
     latest: Option<WindowRecord>,
-    /// The record as of the last time it went quiet: what a zoom keeps.
+    /// The record as of the last time it went quiet: what maximizing keeps.
     settled: Option<WindowRecord>,
     /// What the file holds, as far as this process knows.
     written: Option<WindowRecord>,
-    /// Zoomed or in full screen at the last event.
-    zoomed: bool,
+    /// Maximized or in full screen at the last event.
+    maximized: bool,
     /// When the next write is due.
     due: Option<Instant>,
-    /// The due write is a zoom's or an un-zoom's, which later frames do not
-    /// push back.
+    /// The due write is for maximizing or leaving it, which later frames do
+    /// not push back.
     at_once: bool,
 }
 
 impl Recorder {
-    /// `launched` is the record of the frame the window was built at, zoomed
-    /// if the launch zooms it, and `on_disk` the one the launch read.
+    /// `launched` is the record of the frame the window was built at,
+    /// maximized if the launch maximizes it, and `on_disk` the one the launch
+    /// read.
     pub fn new(launched: Option<WindowRecord>, on_disk: Option<WindowRecord>) -> Self {
         Self {
-            // The window is built un-zoomed and zoomed after (D6), so a zoomed
-            // launch's zoom arrives as a zoom, keeping the launched frame.
-            zoomed: false,
+            // The window is built plain and maximized after, so the launch's
+            // own maximize arrives as one, keeping the launched frame.
+            maximized: false,
             settled: launched.clone(),
             latest: launched,
             written: on_disk,
@@ -399,12 +525,15 @@ impl Recorder {
 
     /// A move or a resize, at `now`.
     pub fn observe(&mut self, seen: Observed, displays: &[Display], now: Instant) {
-        let zoomed = seen.zoomed || seen.full_screen;
-        match (self.zoomed, zoomed) {
+        if seen.minimized {
+            return;
+        }
+        let maximized = seen.maximized || seen.full_screen;
+        match (self.maximized, maximized) {
             (false, true) => {
                 if let Some(settled) = &self.settled {
                     let record = WindowRecord {
-                        zoomed: true,
+                        maximized: true,
                         ..settled.clone()
                     };
                     self.settled = Some(record.clone());
@@ -413,19 +542,43 @@ impl Recorder {
                 }
             }
             (true, true) => {}
-            (was_zoomed, false) => {
-                let Some(record) = record_for(seen.outer, seen.title_bar, false, displays) else {
+            (was_maximized, false) => {
+                let Some(record) = record_for(
+                    seen.outer,
+                    seen.title_bar,
+                    seen.side_borders,
+                    false,
+                    displays,
+                ) else {
                     return;
                 };
                 self.latest = Some(record);
-                if was_zoomed {
+                if was_maximized {
                     self.schedule(now, true);
                 } else {
                     self.schedule(now + DEBOUNCE, false);
                 }
             }
         }
-        self.zoomed = zoomed;
+        self.maximized = maximized;
+    }
+
+    /// The window as it is read once more when a debounced write comes due.
+    ///
+    /// Some systems say a window is maximized only after the resize that
+    /// maximizing caused, and send no event when they do. That resize was
+    /// recorded as a plain one, and written so, the maximized frame would come
+    /// back as the frame to return to. Read as maximized here, it is recorded
+    /// as maximizing is. Anything else changes nothing.
+    pub fn settle(&mut self, seen: Observed, displays: &[Display], now: Instant) {
+        if seen.minimized {
+            // A move recorded just before the window was minimized is still
+            // the frame to keep. Nothing is read from the window now.
+            return;
+        }
+        if !self.maximized && (seen.maximized || seen.full_screen) {
+            self.observe(seen, displays, now);
+        }
     }
 
     /// When the next write is due, if one is.
@@ -460,7 +613,8 @@ impl Recorder {
     }
 
     fn schedule(&mut self, at: Instant, at_once: bool) {
-        // A zoom's write still waiting runs first and takes the latest record.
+        // A maximize's write still waiting runs first and takes the latest
+        // record.
         if self.at_once && self.due.is_some() {
             return;
         }
@@ -469,20 +623,20 @@ impl Recorder {
     }
 }
 
-/// The one record, kept in `window-state.json` in the app data folder.
+/// The one record, kept in `window-state.json` in the folder the app names.
 pub struct WindowStateStore {
+    names: AppNames,
     path: PathBuf,
     record: Mutex<Option<WindowRecord>>,
 }
 
 impl WindowStateStore {
-    /// Reads the file, and **never fails**, as `PreferencesStore::load` does:
-    /// the worst a lost record costs is a first launch's frame. A file that
-    /// does not parse, or is a version this build does not read, is moved
-    /// aside rather than read or overwritten.
-    pub fn load(app_data_dir: &Path) -> Self {
-        let path = app_data_dir.join("window-state.json");
-        let _ = fs::create_dir_all(app_data_dir);
+    /// Reads the file, and **never fails**: the worst a lost record costs is a
+    /// first launch's frame. A file that does not parse, or is a version this
+    /// build does not read, is moved aside rather than read or overwritten.
+    pub fn load(names: AppNames, folder: &Path) -> Self {
+        let path = folder.join("window-state.json");
+        let _ = fs::create_dir_all(folder);
         let record = match fs::read(&path) {
             Ok(bytes) => match serde_json::from_slice::<WindowRecord>(&bytes) {
                 Ok(record) if record.version == RECORD_VERSION => Some(record),
@@ -496,30 +650,38 @@ impl WindowStateStore {
             Err(_) => None,
         };
         Self {
+            names,
             path,
             record: Mutex::new(record),
         }
     }
 
-    /// The record as last loaded or written: what the exit write saves (D5).
+    /// What the app calls itself, for a message about this file.
+    pub fn names(&self) -> &AppNames {
+        &self.names
+    }
+
+    /// The record as last loaded or written.
     pub fn record(&self) -> Option<WindowRecord> {
         self.record.lock().clone()
     }
 
-    /// Writes the record. The lock is held across the file write, as
-    /// `PreferencesStore::write` holds it, so memory and the file never hold
-    /// two different records. A failure is returned, never a panic; D5's
-    /// callers drop it.
-    pub fn write(&self, record: WindowRecord) -> AppResult<()> {
+    /// Writes the record. The lock is held across the file write, so memory
+    /// and the file never hold two different records. A failure is returned,
+    /// never a panic.
+    pub fn write(&self, record: WindowRecord) -> Result<()> {
         let mut held = self.record.lock();
+        // The foundation has no code for a fault of the program's own, so
+        // this one, which a record of numbers and a name cannot cause, is
+        // reported as the write that did not happen.
         let bytes = serde_json::to_vec_pretty(&record).map_err(|error| {
-            AppError::new(
-                ErrorCode::Internal,
+            Error::new(
+                ErrorCode::Io,
                 format!("The window's place could not be serialized: {error}"),
                 false,
             )
         })?;
-        atomic_write(WINDOW_STATE_ACTION, &self.path, &bytes)?;
+        atomic_write(&self.names, WINDOW_STATE_ACTION, &self.path, &bytes)?;
         *held = Some(record);
         Ok(())
     }
@@ -531,7 +693,32 @@ mod tests {
 
     use super::*;
 
+    // Many names here say "zoom", which is what macOS calls maximizing a
+    // window. They are the names these tests have always had.
+
     const TB: f64 = 28.0;
+
+    const APP: AppNames = AppNames {
+        display: "Notes",
+        file_tag: "notes",
+    };
+
+    const CONFIGURED_CONTENT: Size = Size {
+        width: 1180.0,
+        height: 780.0,
+    };
+
+    const MINIMUM_CONTENT: Size = Size {
+        width: 760.0,
+        height: 620.0,
+    };
+
+    /// An app that opens maximized the first time.
+    const RULES: Rules = Rules {
+        configured: CONFIGURED_CONTENT,
+        minimum: MINIMUM_CONTENT,
+        first_launch_maximized: true,
+    };
 
     fn frame(x: f64, y: f64, width: f64, height: f64) -> Frame {
         Frame {
@@ -562,7 +749,8 @@ mod tests {
             version: RECORD_VERSION,
             frame: outer,
             title_bar: TB,
-            zoomed,
+            side_borders: 0.0,
+            maximized: zoomed,
             display: SavedDisplay {
                 name: on.name.clone(),
                 x: on.frame.x,
@@ -574,7 +762,7 @@ mod tests {
     }
 
     fn launch(saved: Option<&WindowRecord>, displays: &[Display]) -> Launch {
-        launch_frame(saved, displays, MINIMUM_CONTENT).expect("a display is connected")
+        launch_frame(saved, displays, &RULES).expect("a display is connected")
     }
 
     fn inside(outer: &Frame, area: &Frame) -> bool {
@@ -584,25 +772,7 @@ mod tests {
             && outer.bottom() <= area.bottom()
     }
 
-    // The constants are copies of `tauri.conf.json`'s `main` window; this
-    // fails if the two part.
-    #[test]
-    fn the_configured_and_minimum_sizes_are_the_main_windows_in_tauri_conf() {
-        let conf: serde_json::Value =
-            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-        let main = conf["app"]["windows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|window| window["label"] == "main")
-            .unwrap();
-        assert_eq!(main["width"].as_f64(), Some(CONFIGURED_CONTENT.width));
-        assert_eq!(main["height"].as_f64(), Some(CONFIGURED_CONTENT.height));
-        assert_eq!(main["minWidth"].as_f64(), Some(MINIMUM_CONTENT.width));
-        assert_eq!(main["minHeight"].as_f64(), Some(MINIMUM_CONTENT.height));
-    }
-
-    // --- launch_frame, the spec's table ---
+    // --- launch_frame ---
 
     #[test]
     fn no_record_fills_the_main_display_from_the_configured_size_centred() {
@@ -611,7 +781,7 @@ mod tests {
 
         let launch = launch(None, &displays);
 
-        assert!(launch.zoomed);
+        assert!(launch.maximized);
         assert_eq!(launch.title_bar, FIRST_LAUNCH_TITLE_BAR);
         // 1180 × (780 + 0), centred in the laptop's 1512 × 957 usable area.
         assert_eq!(launch.frame, frame(166.0, 25.0 + 88.5, 1180.0, 780.0));
@@ -630,7 +800,7 @@ mod tests {
 
         let launch = launch(None, std::slice::from_ref(&small));
 
-        assert!(launch.zoomed);
+        assert!(launch.maximized);
         assert_eq!(launch.frame, frame(50.0, 25.0, 1180.0, 705.0));
         assert!(inside(&launch.frame, &small.work_area));
     }
@@ -642,7 +812,7 @@ mod tests {
 
         let launch = launch(Some(&saved), &[laptop()]);
 
-        assert!(launch.zoomed);
+        assert!(launch.maximized);
         assert!(inside(&launch.frame, &laptop().work_area));
         assert_eq!(launch.inner_size(), CONFIGURED_CONTENT);
     }
@@ -658,8 +828,11 @@ mod tests {
             Launch {
                 frame: frame(120.0, 80.0, 1100.0, 760.0),
                 title_bar: TB,
-                zoomed: false,
+                side_borders: 0.0,
+                maximized: false,
                 area: laptop().work_area,
+                display: laptop().name,
+                saved: Saved::Restored,
             }
         );
     }
@@ -682,7 +855,7 @@ mod tests {
         // 300 points on the laptop, 900 on the external.
         let spanning = frame(1212.0, 100.0, 1200.0, 800.0);
 
-        let saved = record_for(spanning, TB, false, &displays).unwrap();
+        let saved = record_for(spanning, TB, 0.0, false, &displays).unwrap();
         assert_eq!(saved.display.name, external.name);
 
         let launch = launch(Some(&saved), &displays);
@@ -696,7 +869,7 @@ mod tests {
         let displays = [external, laptop()];
         let even = frame(912.0, 100.0, 1200.0, 800.0);
 
-        let saved = record_for(even, TB, false, &displays).unwrap();
+        let saved = record_for(even, TB, 0.0, false, &displays).unwrap();
 
         assert_eq!(saved.display.name, laptop().name);
     }
@@ -721,7 +894,7 @@ mod tests {
         let launch = launch(Some(&saved), &[laptop(), after.clone()]);
 
         assert_eq!(launch.frame, after.work_area);
-        assert!(!launch.zoomed);
+        assert!(!launch.maximized);
     }
 
     #[test]
@@ -798,23 +971,23 @@ mod tests {
 
         let launch = launch(Some(&saved), &[laptop()]);
 
-        assert!(launch.zoomed);
+        assert!(launch.maximized);
         assert_eq!(launch.frame, frame(120.0, 80.0, 1100.0, 760.0));
     }
 
-    /// Full screen is recorded as `zoomed: true` (story 4), so there is no
+    /// Full screen is recorded as maximized, so there is no
     /// full-screen flag to restore: it comes back zoomed, not in a Space.
     #[test]
     fn a_record_saved_from_full_screen_comes_back_zoomed() {
         let full_screen = laptop().frame;
         let un_zoomed = frame(120.0, 80.0, 1100.0, 760.0);
-        let saved = record_for(un_zoomed, TB, true, &[laptop()]).unwrap();
+        let saved = record_for(un_zoomed, TB, 0.0, true, &[laptop()]).unwrap();
         assert_eq!(saved.frame, un_zoomed);
         assert_ne!(saved.frame, full_screen);
 
         let launch = launch(Some(&saved), &[laptop()]);
 
-        assert!(launch.zoomed);
+        assert!(launch.maximized);
         assert_eq!(launch.frame, un_zoomed);
     }
 
@@ -832,7 +1005,7 @@ mod tests {
         assert_eq!(launch.frame, frame(120.0, 80.0, 1100.0, 760.0));
     }
 
-    /// D3's round trip: record → `launch_frame` → the builder's `position` and
+    /// The round trip: record → `launch_frame` → the builder's `position` and
     /// `inner_size` → the outer frame a window built so reports (content plus
     /// `title_bar`) → a record → the store → a load. Done twice, nothing drifts
     /// by a title bar.
@@ -842,13 +1015,13 @@ mod tests {
         let app_data = temp.path().join("app-support");
         let displays = [laptop()];
         let first = record(frame(120.0, 80.0, 1100.0, 760.0), false, &laptop());
-        WindowStateStore::load(&app_data)
+        WindowStateStore::load(APP, &app_data)
             .write(first.clone())
             .unwrap();
 
         let mut launches = Vec::new();
         for _ in 0..2 {
-            let store = WindowStateStore::load(&app_data);
+            let store = WindowStateStore::load(APP, &app_data);
             let saved = store.record().unwrap();
             assert_eq!(saved, first);
 
@@ -858,26 +1031,26 @@ mod tests {
             let reported = frame(x, y, content.width, content.height + TB);
 
             store
-                .write(record_for(reported, TB, false, &displays).unwrap())
+                .write(record_for(reported, TB, 0.0, false, &displays).unwrap())
                 .unwrap();
             launches.push(launch);
         }
 
         assert_eq!(launches[0], launches[1]);
         assert_eq!(
-            WindowStateStore::load(&app_data).record(),
+            WindowStateStore::load(APP, &app_data).record(),
             Some(first.clone())
         );
     }
 
-    /// 9.24: with no display there is no frame to decide, so the wiring takes
-    /// D6's default path (no position) rather than a frame at the origin.
+    /// With no display there is no frame to decide, so the window is opened
+    /// with no position rather than at a frame at the origin.
     #[test]
     fn with_no_display_connected_nothing_is_decided() {
         let saved = record(frame(120.0, 80.0, 1100.0, 760.0), true, &laptop());
 
-        assert_eq!(launch_frame(None, &[], MINIMUM_CONTENT), None);
-        assert_eq!(launch_frame(Some(&saved), &[], MINIMUM_CONTENT), None);
+        assert_eq!(launch_frame(None, &[], &RULES), None);
+        assert_eq!(launch_frame(Some(&saved), &[], &RULES), None);
     }
 
     #[test]
@@ -907,7 +1080,7 @@ mod tests {
         assert_eq!(read.work_area, frame(1512.0, -375.0, 2560.0, 1415.0));
     }
 
-    // --- the store, as `preferences.rs` is tested ---
+    // --- the store ---
 
     #[test]
     fn a_record_written_by_one_process_is_read_by_the_next() {
@@ -915,18 +1088,18 @@ mod tests {
         let app_data = temp.path().join("app-support");
         let saved = record(frame(120.0, 80.0, 1100.0, 760.0), true, &laptop());
 
-        WindowStateStore::load(&app_data)
+        WindowStateStore::load(APP, &app_data)
             .write(saved.clone())
             .unwrap();
 
-        assert_eq!(WindowStateStore::load(&app_data).record(), Some(saved));
+        assert_eq!(WindowStateStore::load(APP, &app_data).record(), Some(saved));
     }
 
     #[test]
     fn a_first_launch_reads_no_record_rather_than_failing() {
         let temp = tempfile::tempdir().unwrap();
 
-        let store = WindowStateStore::load(&temp.path().join("app-support"));
+        let store = WindowStateStore::load(APP, &temp.path().join("app-support"));
 
         assert_eq!(store.record(), None);
     }
@@ -938,14 +1111,14 @@ mod tests {
         fs::create_dir_all(&app_data).unwrap();
         fs::write(app_data.join("window-state.json"), b"{ frame: wide, ").unwrap();
 
-        let store = WindowStateStore::load(&app_data);
+        let store = WindowStateStore::load(APP, &app_data);
         assert_eq!(store.record(), None);
         let saved = record(frame(120.0, 80.0, 1100.0, 760.0), false, &laptop());
         store.write(saved.clone()).unwrap();
 
         let kept = fs::read_to_string(app_data.join("window-state.invalid.json")).unwrap();
         assert_eq!(kept, "{ frame: wide, ");
-        assert_eq!(WindowStateStore::load(&app_data).record(), Some(saved));
+        assert_eq!(WindowStateStore::load(APP, &app_data).record(), Some(saved));
     }
 
     #[test]
@@ -961,7 +1134,7 @@ mod tests {
         )
         .unwrap();
 
-        let store = WindowStateStore::load(&app_data);
+        let store = WindowStateStore::load(APP, &app_data);
 
         assert_eq!(store.record(), None);
         assert!(app_data.join("window-state.invalid.json").exists());
@@ -974,7 +1147,7 @@ mod tests {
 
         let temp = tempfile::tempdir().unwrap();
         let app_data = temp.path().join("app-support");
-        let store = WindowStateStore::load(&app_data);
+        let store = WindowStateStore::load(APP, &app_data);
         let saved = record(frame(120.0, 80.0, 1100.0, 760.0), false, &laptop());
 
         fs::set_permissions(&app_data, fs::Permissions::from_mode(0o555)).unwrap();
@@ -982,11 +1155,15 @@ mod tests {
         fs::set_permissions(&app_data, fs::Permissions::from_mode(0o755)).unwrap();
 
         let error = result.unwrap_err();
-        assert!(!error.message.contains("ticket"));
+        assert!(
+            error.message.starts_with(WINDOW_STATE_ACTION),
+            "{}",
+            error.message
+        );
         assert_eq!(store.record(), None);
     }
 
-    // --- D5: when the record is written, over a fake clock ---
+    // --- when the record is written, over a fake clock ---
 
     const MS: Duration = Duration::from_millis(1);
 
@@ -995,14 +1172,28 @@ mod tests {
         Observed {
             outer,
             title_bar: TB,
-            zoomed: false,
+            side_borders: 0.0,
+            maximized: false,
             full_screen: false,
+            minimized: false,
+        }
+    }
+
+    /// What Windows reports of a minimized window: a sliver, parked far off
+    /// every display, with no content.
+    fn minimized() -> Observed {
+        Observed {
+            outer: frame(-32000.0, -32000.0, 160.0, 28.0),
+            title_bar: 28.0,
+            side_borders: 160.0,
+            minimized: true,
+            ..plain(frame(0.0, 0.0, 0.0, 0.0))
         }
     }
 
     fn zoomed(outer: Frame) -> Observed {
         Observed {
-            zoomed: true,
+            maximized: true,
             ..plain(outer)
         }
     }
@@ -1020,7 +1211,7 @@ mod tests {
         let saved = record(launched, zoomed, &laptop());
         let mut recorder = Recorder::new(Some(saved.clone()), Some(saved));
         if zoomed {
-            // The launch's own zoom (D6), which the file already holds.
+            // The launch's own zoom, which the file already holds.
             let now = Instant::now();
             recorder.observe(self::zoomed(laptop().work_area), &[laptop()], now);
             assert_eq!(recorder.take_due(now), None);
@@ -1055,7 +1246,7 @@ mod tests {
         assert_eq!(write_due(&mut recorder, last + MS * 499), None);
         let written = write_due(&mut recorder, last + DEBOUNCE).unwrap();
         assert_eq!(written.frame, frame(210.0, 80.0, 1100.0, 760.0));
-        assert!(!written.zoomed);
+        assert!(!written.maximized);
         assert_eq!(recorder.due(), None);
         assert_eq!(write_due(&mut recorder, last + DEBOUNCE * 4), None);
     }
@@ -1098,7 +1289,7 @@ mod tests {
 
         assert_eq!(recorder.due(), Some(t0));
         let written = write_due(&mut recorder, t0).unwrap();
-        assert!(written.zoomed);
+        assert!(written.maximized);
         assert_eq!(written.frame, before);
 
         // Moves and resizes while zoomed are not recorded at all.
@@ -1112,7 +1303,7 @@ mod tests {
         assert_eq!(recorder.unwritten(), None);
     }
 
-    /// The zoom animates through frames AppKit does not call zoomed; the frame
+    /// The zoom animates through frames macOS does not call zoomed; the frame
     /// kept is the one the window had settled at before them.
     #[test]
     fn the_zoom_animation_s_frames_are_not_kept_as_the_un_zoomed_frame() {
@@ -1129,7 +1320,7 @@ mod tests {
         recorder.observe(zoomed(laptop().work_area), &[laptop()], t0 + MS * 32);
 
         let written = write_due(&mut recorder, t0 + MS * 32).unwrap();
-        assert!(written.zoomed);
+        assert!(written.maximized);
         assert_eq!(written.frame, before);
     }
 
@@ -1143,7 +1334,7 @@ mod tests {
 
         assert_eq!(recorder.due(), Some(t0));
         let written = write_due(&mut recorder, t0).unwrap();
-        assert!(!written.zoomed);
+        assert!(!written.maximized);
         assert_eq!(written.frame, before);
     }
 
@@ -1164,11 +1355,11 @@ mod tests {
         assert_eq!(recorder.due(), Some(t0));
         let written = write_due(&mut recorder, t0 + MS * 16).unwrap();
         assert_eq!(written.frame, frame(120.0, 80.0, 1100.0, 760.0));
-        assert!(!written.zoomed);
+        assert!(!written.maximized);
     }
 
-    /// Full screen is saved as zoomed (story 4), at once, and its frame and
-    /// title bar, which is the whole display with no title bar (9.22), are
+    /// Full screen is saved as zoomed, at once, and its frame and
+    /// title bar, which is the whole display with no title bar, are
     /// never recorded.
     #[test]
     fn full_screen_is_written_at_once_as_zoomed_and_never_measured() {
@@ -1180,7 +1371,7 @@ mod tests {
         recorder.observe(full_screen(laptop().frame), &[laptop()], t0 + MS * 700);
 
         let written = write_due(&mut recorder, t0 + MS * 700).unwrap();
-        assert!(written.zoomed);
+        assert!(written.maximized);
         assert_eq!(written.frame, before);
         assert_eq!(written.title_bar, TB);
         assert_eq!(recorder.due(), None);
@@ -1198,11 +1389,11 @@ mod tests {
         recorder.observe(plain(before), &[laptop()], t0 + MS * 900);
 
         let written = write_due(&mut recorder, t0 + MS * 900).unwrap();
-        assert!(!written.zoomed);
+        assert!(!written.maximized);
         assert_eq!(written.frame, before);
     }
 
-    /// The exit write (D5): from the record in memory, only if the file is
+    /// The exit write: from the record in memory, only if the file is
     /// behind it, so a quit inside the debounce still saves the last move.
     #[test]
     fn a_quit_inside_the_debounce_writes_the_last_move() {
@@ -1239,11 +1430,17 @@ mod tests {
     #[test]
     fn a_first_launch_quit_untouched_writes_its_launch_frame() {
         let launch = launch(None, &[laptop()]);
-        let launched = record_for(launch.frame, launch.title_bar, launch.zoomed, &[laptop()]);
+        let launched = record_for(
+            launch.frame,
+            launch.title_bar,
+            launch.side_borders,
+            launch.maximized,
+            &[laptop()],
+        );
         let recorder = Recorder::new(launched.clone(), None);
 
         assert_eq!(recorder.unwritten(), launched);
-        assert!(recorder.unwritten().unwrap().zoomed);
+        assert!(recorder.unwritten().unwrap().maximized);
     }
 
     /// A failed write is dropped, not retried in a loop, and the exit write
@@ -1261,6 +1458,127 @@ mod tests {
         assert_eq!(
             recorder.unwritten().map(|record| record.frame),
             Some(frame(300.0, 90.0, 1100.0, 760.0))
+        );
+    }
+
+    /// A minimized window's frame is not where it was left. On Windows it is
+    /// a sliver far off every display, and that must never be saved: not
+    /// after the debounce, and not at exit.
+    #[test]
+    fn a_minimized_window_s_frame_is_never_recorded() {
+        let t0 = Instant::now();
+        let before = frame(120.0, 80.0, 1100.0, 760.0);
+        let mut recorder = launched_at(before, false);
+
+        recorder.observe(minimized(), &[laptop()], t0);
+
+        assert_eq!(recorder.due(), None);
+        assert_eq!(write_due(&mut recorder, t0 + DEBOUNCE * 2), None);
+        assert_eq!(recorder.unwritten(), None);
+
+        // Brought back, it reports the frame it had, and nothing is written.
+        recorder.observe(plain(before), &[laptop()], t0 + MS * 900);
+        assert_eq!(write_due(&mut recorder, t0 + MS * 900 + DEBOUNCE), None);
+    }
+
+    /// A window moved and minimized inside the debounce: the move is still
+    /// written, and the read made as the write comes due, which finds the
+    /// window minimized, does not replace it.
+    #[test]
+    fn a_move_just_before_minimizing_is_kept_and_the_minimized_frame_is_not() {
+        let t0 = Instant::now();
+        let mut recorder = launched_at(frame(120.0, 80.0, 1100.0, 760.0), false);
+        let moved = frame(300.0, 90.0, 1100.0, 760.0);
+
+        recorder.observe(plain(moved), &[laptop()], t0);
+        recorder.observe(minimized(), &[laptop()], t0 + MS * 100);
+        recorder.settle(minimized(), &[laptop()], t0 + DEBOUNCE);
+
+        let written = write_due(&mut recorder, t0 + DEBOUNCE).unwrap();
+        assert_eq!(written.frame, moved);
+        assert!(!written.maximized);
+        assert_eq!(recorder.unwritten(), None);
+    }
+
+    /// A maximized window that is minimized stays saved as maximized, with
+    /// the frame to return to.
+    #[test]
+    fn minimizing_a_zoomed_window_keeps_it_saved_as_zoomed() {
+        let t0 = Instant::now();
+        let before = frame(120.0, 80.0, 1100.0, 760.0);
+        let mut recorder = launched_at(before, true);
+
+        recorder.observe(minimized(), &[laptop()], t0);
+        recorder.observe(zoomed(laptop().work_area), &[laptop()], t0 + MS * 900);
+
+        assert_eq!(recorder.due(), None);
+        assert_eq!(recorder.unwritten(), None);
+    }
+
+    // --- borders that are part of the frame and are not drawn ---
+
+    /// A window drawn flush against the left and bottom edges on Windows: its
+    /// outer frame starts 8 points before the left edge and ends 8 below the
+    /// bottom. It comes back there, and not a border's width inside.
+    #[test]
+    fn a_window_left_against_an_edge_comes_back_against_it_where_borders_are_invisible() {
+        let desktop = Display {
+            name: "DISPLAY1".to_owned(),
+            frame: frame(0.0, 0.0, 1920.0, 1080.0),
+            work_area: frame(0.0, 0.0, 1920.0, 1040.0),
+            main: true,
+        };
+        let against = WindowRecord {
+            side_borders: 16.0,
+            ..record(frame(-8.0, 400.0, 900.0, 648.0), false, &desktop)
+        };
+
+        let on_windows =
+            launch_frame_where(Some(&against), std::slice::from_ref(&desktop), &RULES, true)
+                .unwrap();
+        let elsewhere = launch_frame_where(
+            Some(&against),
+            std::slice::from_ref(&desktop),
+            &RULES,
+            false,
+        )
+        .unwrap();
+
+        assert_eq!(on_windows.frame, against.frame);
+        // Where borders are drawn, the same numbers are a window partly off
+        // the display, and it is moved inside.
+        assert_eq!(elsewhere.frame, frame(0.0, 392.0, 900.0, 648.0));
+        // The top has no border, and a frame may not reach past more than one.
+        let far = WindowRecord {
+            frame: frame(-40.0, -30.0, 900.0, 648.0),
+            ..against.clone()
+        };
+        let pulled =
+            launch_frame_where(Some(&far), std::slice::from_ref(&desktop), &RULES, true).unwrap();
+        assert_eq!(pulled.frame, frame(-8.0, 0.0, 900.0, 648.0));
+    }
+
+    /// The record is a file. One that claims borders hundreds of points wide
+    /// does not open the window mostly off its display.
+    #[test]
+    fn a_record_with_borders_too_wide_to_be_true_stays_within_a_border_of_the_display() {
+        let desktop = Display {
+            name: "DISPLAY1".to_owned(),
+            frame: frame(0.0, 0.0, 1920.0, 1080.0),
+            work_area: frame(0.0, 0.0, 1920.0, 1040.0),
+            main: true,
+        };
+        let damaged = WindowRecord {
+            side_borders: 800.0,
+            ..record(frame(-400.0, 700.0, 1700.0, 740.0), false, &desktop)
+        };
+
+        let launch = launch_frame_where(Some(&damaged), &[desktop], &RULES, true).unwrap();
+
+        assert_eq!(launch.frame.x, -MOST_BORDER_OUTSIDE);
+        assert_eq!(
+            launch.frame.y + launch.frame.height,
+            1040.0 + MOST_BORDER_OUTSIDE
         );
     }
 

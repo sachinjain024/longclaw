@@ -67,6 +67,9 @@ pub fn resolve(package: &Package, foundations: Foundations) -> Output {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     Command::new(cargo)
         .args(["tree", "--edges", "normal,build", "--prefix", "none"])
+        // The list is read as text. A run that asks Cargo for colour, as a
+        // CI job does, would get the mark of a repeated package in colour.
+        .args(["--color", "never"])
         .arg("--manifest-path")
         .arg(build.join("Cargo.toml"))
         // A target folder or a profile set for the run that started this test

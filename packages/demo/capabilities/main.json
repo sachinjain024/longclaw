@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The window may call the app's own two commands, which read and save the note. It has no access to files, the shell or the network.",
+  "description": "The window may call the app's own two commands, which read and save the note, and one command of the window plugin, which says what the launch restored of the window's saved size and place. It has no access to files, the shell or the network.",
   "windows": ["main"],
-  "permissions": []
+  "permissions": ["longshell-window:allow-restored"]
 }

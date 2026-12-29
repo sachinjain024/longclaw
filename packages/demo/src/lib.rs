@@ -1,8 +1,9 @@
 //! The demo app: one window with a note in it.
 //!
 //! The note is saved through `longshell-core`, so the file on disk is always
-//! the old note or the new one. Each Longshell plugin adds its part here as it
-//! arrives.
+//! the old note or the new one. The window comes back where it was left,
+//! through `tauri-plugin-longshell-window`. Each Longshell plugin adds its
+//! part here as it arrives.
 
 mod note;
 
@@ -17,6 +18,7 @@ use std::path::PathBuf;
 
 use longshell_core::{Error, ErrorCode, Result};
 use tauri::Manager;
+use tauri_plugin_longshell_window::Placing;
 
 pub use note::{Note, APP};
 
@@ -46,6 +48,21 @@ fn data_folder_for_tests() -> Option<PathBuf> {
     None
 }
 
+/// A test build can be told that the system refuses to place a window, so the
+/// tests can show what the app gets on a system that does.
+#[cfg(feature = "webdriver")]
+fn placing() -> Placing {
+    match std::env::var("LONGSHELL_DEMO_PLACING").as_deref() {
+        Ok("refused") => Placing::Refused,
+        _ => Placing::AsTheSystemAnswers,
+    }
+}
+
+#[cfg(not(feature = "webdriver"))]
+fn placing() -> Placing {
+    Placing::AsTheSystemAnswers
+}
+
 fn data_folder(app: &tauri::App) -> Result<PathBuf> {
     if let Some(folder) = data_folder_for_tests() {
         return Ok(folder);
@@ -64,7 +81,11 @@ fn data_folder(app: &tauri::App) -> Result<PathBuf> {
 
 /// Opens the window and runs until it is closed.
 pub fn run() {
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().plugin(
+        tauri_plugin_longshell_window::Builder::new(APP)
+            .placing(placing())
+            .build(),
+    );
 
     // The WebDriver server the tests drive. Only a test build has it.
     #[cfg(feature = "webdriver")]
@@ -75,7 +96,11 @@ pub fn run() {
             #[cfg(feature = "webdriver")]
             app.add_capability(include_str!("../webdriver-capability.json"))?;
 
-            app.manage(DataFolder(data_folder(app)?));
+            let folder = data_folder(app)?;
+            app.manage(DataFolder(folder.clone()));
+            // The window is `"create": false` in `tauri.conf.json`: the plugin
+            // builds it, last, at the frame it was left at.
+            tauri_plugin_longshell_window::open(app, "main", &folder)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![read_note, save_note])

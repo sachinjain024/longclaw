@@ -397,9 +397,16 @@ one and drives the window, and is not part of `verify`. `format:check` covers
 its Rust and, through Prettier, its HTML, CSS, JavaScript and JSON; no linter
 reads its JavaScript, and `tab-order-guard` does not read its HTML. Its lockfile
 was seeded from LongClaw's: a fresh resolve on 2026-12-29 took a `tauri-macros`
-that `tauri` 2.11 does not compile with. A build cannot hold two copies of
-`longshell-core`: the crate claims a `links` name, Cargo refuses a second, and
-`tests/one_foundation.rs` shows it for LongClaw.
+that `tauri` 2.11 does not compile with. **`packages/tauri-plugin-longshell-window`
+is the window plugin** (LC-319p 1.2b): it brings a window back where it was
+left, and LongClaw's `main` is built by it (`src-tauri/src/window.rs`). A Tauri
+plugin needs what a Tauri app needs to build, which the `Packages` job's Linux
+runner does not have, so the plugin is a member of the demo's workspace and not
+of the packages': `cargo test --manifest-path packages/demo/Cargo.toml` runs
+its tests with the demo's, and `test:packages` and `lint:packages` name it.
+The demo's WebDriver test moves, maximizes and relaunches the window. A build
+cannot hold two copies of `longshell-core`: the crate claims a `links` name,
+Cargo refuses a second, and `tests/one_foundation.rs` shows it for LongClaw.
 
 **A `<button>` or a checkbox needs an explicit `tabIndex`, and `npm run check`
 enforces it.** WebKit follows the macOS _Keyboard navigation_ setting, which is

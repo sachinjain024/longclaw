@@ -1904,6 +1904,7 @@ dependencies = [
  "serde",
  "tauri",
  "tauri-build",
+ "tauri-plugin-longshell-window",
  "tauri-plugin-wdio-webdriver",
  "tempfile",
 ]
@@ -3429,6 +3430,20 @@ dependencies = [
  "serde_json",
  "tauri-utils",
  "walkdir",
+]
+
+[[package]]
+name = "tauri-plugin-longshell-window"
+version = "0.1.0"
+dependencies = [
+ "dispatch2",
+ "longshell-core",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+ "tempfile",
 ]
 
 [[package]]

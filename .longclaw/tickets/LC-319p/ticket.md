@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-29T10:25:53.821Z
+updated_at: 2026-12-29T14:01:18.172Z
 ---
 
 ## The idea
@@ -85,7 +85,7 @@ All carry the `longshell` label.
 - [x] Decide, for the maintainer, from step 1.1d: whether to build the Windows conditional replace from two renames that do not replace (MoveFileExW with no flags), or leave Windows refusing. The evidence is the race test in PR #253: ReplaceFileW replaced every save that landed between its two steps and reported success, and two renames that do not replace kept every one. Building it has three costs: the path holds no file for a moment inside every exchange, a replace can end with two recovered files where the spec says at most one, and the new file does not take on the old one's access control list, attributes or alternate streams. Commit 02a8949c (reachable after the merge as part of refs/pull/253/head) holds a full replace on ReplaceFileW whose only failure was that race <!-- longclaw:item=ck_2b72a072 -->
 - [x] 1.1e Conditional replace on Windows, by two renames that do not replace (the maintainer's decision from 1.1d, with its three costs accepted). Done when, on the Windows runner: every row of the recovery table and the missing case pass, a save that lands between the two renames is kept and not replaced, a volume that cannot do it is refused with unsupported and volume (a mounted one, or the hook if the runner can mount none), Windows is off the package's list, a refusal leaves the file unchanged and no temporary file, and the spec and the durability docs state the three accepted costs <!-- longclaw:item=ck_1bf3e032 -->
 - [x] 1.2a Demo app: a small Tauri app in packages/ on the foundation, driven through WebDriver in CI on macOS, Windows and Linux. Done when: a test on each system launches it and reads its window, and the demo app and LongClaw both fail their build if the foundation resolves twice <!-- longclaw:item=ck_3ba1c480 -->
-- [ ] 1.2b Window plugin: restore size, place, display and maximized state; LongClaw runs on it. Done when: on all three systems the demo app's window comes back after a relaunch with its size, place, display and maximized state, a saved frame whose display is gone is moved onto one that is there, and with the system's answer faked as refusing to place a window, the size is restored, there is no error and the result says the position was not; an existing LongClaw window-state file still brings its window back; and the PR lists where every moved test went <!-- longclaw:item=ck_580f39c2 -->
+- [x] 1.2b Window plugin: restore size, place, display and maximized state; LongClaw runs on it. Done when: on all three systems the demo app's window comes back after a relaunch with its size, place, display and maximized state, a saved frame whose display is gone is moved onto one that is there, and with the system's answer faked as refusing to place a window, the size is restored, there is no error and the result says the position was not; an existing LongClaw window-state file still brings its window back; and the PR lists where every moved test went <!-- longclaw:item=ck_580f39c2 -->
 - [ ] 1.2c Zoom, in the window plugin: the ladder of levels and the menu items; LongClaw keeps storing the level. Done when: the demo app zooms on all three systems, LongClaw's zoom tests and probe:header pass, and the PR lists where every moved test went <!-- longclaw:item=ck_3a5a1e07 -->
 - [ ] 1.3a Token build: base --ls- tokens merged with an app's own file, with gaps, overrides and contrast failures as build errors; LongClaw's --lc- names become aliases in every block that sets the base token. Done when: a test for each shows that a missing value in the merged set, a base token redefined without being marked as an override, a contrast failure inside either file, and one that appears only once the two are merged, all fail the build, and that a marked override passes; npm run matrix is unchanged, including the nested theme swatches and project dots; and the PR lists where every moved test went <!-- longclaw:item=ck_f63bfb61 -->
 - [ ] 1.3b Theme package: presets, light, dark and system, and the picker with its styles; LongClaw runs on it. Done when: the demo app switches theme on all three systems, npm run matrix and a11y:audit pass, and the PR lists where every moved test went <!-- longclaw:item=ck_24e5dbf5 -->
@@ -113,6 +113,7 @@ All carry the `longshell` label.
 - [ ] 7.1 #257 Consider: the Demo app job builds Tauri from nothing on three runners for every pull request, whatever it touches, and lints and builds it more than once; it took about 4.5 minutes on Linux and 7.5 on Windows, and macOS runners were short. No job in the workflow has a Cargo cache or a paths rule, so decide for the whole workflow whether to add either (.github/workflows/ci.yml:70) <!-- longclaw:item=ck_365da3a5 -->
 - [ ] 7.2 #257 Optional: the demo's reload check can read the page that is about to be replaced. The WebDriver server's refresh answers before the new page has loaded, the old page's field already holds the typed words, and the status read next can still be "Saved.", so the test can fail when nothing is wrong. Wait for the status "This is the saved note." first, which only the new page shows, and then assert the field's value. Read from the code, not reproduced (packages/demo/tests/webdriver/window.test.mjs:91) <!-- longclaw:item=ck_5d386a22 -->
 - [ ] 7.3 #257 Nit: the command list in AGENTS.md names test:packages and the other test commands and not test:demo, which is only in the paragraph about the demo app further down (AGENTS.md:239, AGENTS.md:395) <!-- longclaw:item=ck_dfddb4b7 -->
+- [ ] 8.1 #259 Consider: on Windows with two displays at different scales, a window left on the second display can come back on the first. Each display's frame in pixels is divided by that display's own scale, and Windows lays its displays out in pixels, so the frames in points of a 100% display and a 150% display beside it overlap and one saved position names a place on both (packages/tauri-plugin-longshell-window/src/state.rs:346, src/launch.rs:167). Traced from source, not observed: CI has one display. One display, or displays at one scale, are not affected. A fix would compare the display the window is on after the build with the one decided, and move it by pixels when they differ <!-- longclaw:item=ck_cfbda386 -->
 
 ## Ticket References
 
@@ -2278,6 +2279,87 @@ actor:
 changes:
   - field: checklist.ck_dfddb4b7.added
     to: "7.3 #257 Nit: the command list in AGENTS.md names test:packages and the other test commands and not test:demo, which is only in the paragraph about the demo app further down (AGENTS.md:239, AGENTS.md:395)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ddc8debb
+kind: update
+occurred_at: 2026-12-29T11:22:08.621Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_580f39c2.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Step 1.2b: the window plugin, and what was decided while building it.
+
+- **Where it is.** `packages/tauri-plugin-longshell-window`. LongClaw's three window modules moved there, and `src-tauri/src/window.rs` is what is left: LongClaw's names, that a first launch fills the display, and the `window_shown` diagnostic line.
+- **It is built and tested in the demo's workspace, not the packages'.** A Tauri plugin needs what a Tauri app needs to build, and the Packages job's Linux runner does not have it. As a default member of the demo's workspace, its tests run in the Demo app job on all three systems with no workflow change. `test:packages` and `lint:packages` name it, so `verify` still runs the moved tests.
+- **How an app uses it.** The window is `"create": false`, the app registers `Builder::new(names).build()`, and calls `open(app, label, folder)` from `setup`. The first launch's size and the minimum come from the window's entry in `tauri.conf.json`. Opening maximized the first time is the app's choice: LongClaw says yes, the demo does not.
+- **The record is the same file in the same format.** One field is new, `side_borders` (outer width less content width), which Windows and Linux need and macOS measures as 0. A record that holds 0 is written without it, so the file a Mac writes is byte for byte the file 0.5.0 wrote. The flag is still `zoomed` in the file.
+- **A display that is gone** keeps the current rule: the window opens on the main display as a first launch does.
+- **A system that refuses to place a window.** The plugin does not ask for a position there, restores the size, and returns no error. `Restored` says `size: true, position: false`. Wayland is such a system, told from the session's variables. `Placing::Refused` fakes the answer for tests, and the demo's test build takes it from a variable.
+- **One command, `restored`.** The demo grants `longshell-window:allow-restored` and shows the answer. LongClaw does not call it and grants nothing, so its permission list is unchanged. No command moved in this step.
+- **The release audit's permission list is now a rule with a self-test.** It rejects an unlisted permission, a plugin's default set, and any permission of Tauri's own updater plugin, and `release:audit` runs the self-test first.
+- **No npm package yet.** `@longshell/window` would hold one typed call that LongClaw does not use. It starts with the first call LongClaw makes.
+- **One change for Linux.** Before a debounced write, the worker reads the window once more. GTK says a window is maximized after the resize that maximizing caused, and sends no event when it does, so the maximized frame would have been saved as the frame to return to.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5d3142ad
+kind: comment
+occurred_at: 2026-12-29T11:41:58.965Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Step 1.2b, two notes after the first CI run.
+
+- **A correction to the note above.** It says GTK reports a window as maximized after the resize that maximizing caused. That was read from the windowing library's source and was not observed. The Linux job passes with the extra read in place, which does not show that it was needed.
+- **The resolve test now asks Cargo for no colour.** A CI job asks Cargo for colour, and the mark of a repeated package then came in colour. Once the window plugin also depended on the foundation, the demo's test counted the foundation twice on Linux and Windows. The helper in `packages/longshell-core/tests/support` is shared by the foundation, the demo and LongClaw, and the failure was reproduced locally with `CARGO_TERM_COLOR=always` before the fix.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b983088e
+kind: comment
+occurred_at: 2026-12-29T13:25:41.014Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Step 1.2b, what the review added.
+
+- **Nothing is recorded while the window is minimized.** Windows parks a minimized window far off every display and reports that as a move, and it would have been saved as where the window was left. The recorder takes nothing from a window that says it is minimized: not at the event, not at the read made as a write comes due, not at exit. A move made just before minimizing is still saved. The WebDriver test asks the window for a sign that it is minimized, fails on Windows without one, and is skipped with the reason on another system.
+- **On Windows a saved frame may reach one border past the left, right and bottom edges of the usable area.** The outer frame there includes the invisible borders a window is resized by, so a window left against an edge would otherwise come back a border's width inside it. **This is not observed.** No test leaves a window against an edge on Windows. That the border is half the recorded `side_borders`, that the bottom border is as deep, and that the top has none are read from the windowing library, not measured. The rule is tested on every system through a parameter.
+- **The border a frame may reach past is never more than 16 points**, whatever the record says. The record is a file, and a damaged one must not open a window mostly off its display.
+- **A second `open` is an error and builds nothing.** One window in an app is restored. Neither that error nor the exit write as reached from the app's exit event has a test: both need a Tauri app in a test.
+- **A record that cannot be turned into JSON is reported as `Io`.** It was `Internal` in LongClaw, and the foundation has no such code.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b3331de8
+kind: update
+occurred_at: 2026-12-29T14:01:18.172Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_cfbda386.added
+    to: "8.1 #259 Consider: on Windows with two displays at different scales, a window left on the second display can come back on the first. Each display's frame in pixels is divided by that display's own scale, and Windows lays its displays out in pixels, so the frames in points of a 100% display and a 150% display beside it overlap and one saved position names a place on both (packages/tauri-plugin-longshell-window/src/state.rs:346, src/launch.rs:167). Traced from source, not observed: CI has one display. One display, or displays at one scale, are not affected. A fix would compare the display the window is on after the build with the one decided, and move it by pixels when they differ"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

@@ -1,0 +1,8 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = """
+Lets a window read what the launch restored of its saved size and place.
+It can change nothing.
+"""
+permissions = ["allow-restored"]
