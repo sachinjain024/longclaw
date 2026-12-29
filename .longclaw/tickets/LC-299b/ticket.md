@@ -9,7 +9,7 @@ labels:
   - platform
   - ready-for-agent
 created_at: 2026-12-19T21:13:49.037Z
-updated_at: 2026-12-29T10:28:25.835Z
+updated_at: 2026-12-29T11:07:47.112Z
 ---
 
 Fast follow-up to LC-291a (terminals). Its hand check 11.5, run on 2026-12-20 on a terminals-on bundle, captured every SessionEnd payload each agent's hook received, for every way of quitting and for a macOS logout. The reason=other guard in `terminal-host/src/hook.rs` (LC-291a 10.3) holds for Claude Code, but the run found five gaps in how the agents' hooks reach the terminal host: Grok loses its resume on a logout, Codex's hooks never reach the host, Grok's events arrive twice, Gemini CLI ends three times, and an idle Claude Code session cannot be resumed. They do not block the slices already merged behind the `terminals` flag, but 1 should be settled before the flag lifts (LC-291a 8.3).
@@ -43,6 +43,7 @@ Add a capture hook beside LongClaw's SessionEnd hook in the agent's config (`~/.
 - [ ] 5 An idle Claude Code session (no prompt yet) has no transcript under ~/.claude/projects, so after a logout claude --resume <id> finds no conversation and exits at once, while the terminal says 'The shell here stopped while LongClaw was closed, so Claude Code was resumed in a new one.' Its SessionEnd says other, so the guard keeps the record and every later relaunch fails the same way. Keep a record only once the session has a transcript (SessionStart carries transcript_path), or retire it when the resume exits at once <!-- longclaw:item=ck_988c80d8 -->
 - [x] 6 #255 Consider: with both hooks installed (item 3), a duplicate Claude-tagged start or status that arrives last can replace the Grok record, and a Claude-tagged shutdown can then delete it, so a logout still loses the session. Cover both delivery orders with payloads that carry both key styles, and make sure Grok's record survives; do it with item 3, before relying on logout recovery with both hooks installed (terminal-host/tests/socket.rs:1213, terminal-host/src/hook.rs:261, terminal-host/src/records.rs:273) <!-- longclaw:item=ck_d6deee49 -->
 - [x] 7 #255 Nit: the event table in the module docs still maps Grok's start and end events to 'the same' as Claude Code's. Mark Grok as SessionStart only, and spell out Gemini CLI's pair on the next row (terminal-host/src/hook.rs:24) <!-- longclaw:item=ck_980e9d14 -->
+- [ ] 8.1 #258 Optional: Grok's guide says a separate Stop fires when a session ends (reason channel_closed or shutdown); arriving late from an old session, it can replace the newer session's record, so a logout would resume the old one. Check /new in a real session, then ignore a Grok Stop with either reason (terminal-host/src/hook.rs:366) <!-- longclaw:item=ck_e0734ac7 -->
 
 ## Activity
 
@@ -159,4 +160,19 @@ actor:
 ### Claude Code commented
 
 Corrects the last entry on Grok's idle_prompt, after review round 3 of #258. It now means done only while the terminal's record names the same Grok session and says working, so a late one cannot replace a newer session or clear a permission prompt a background subagent has open. The host cannot tell that prompt from the main session's declined one, so a declined permission keeps needs you until the next event. The hook asks the host for its list before it reports, so the socket protocol is unchanged.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_352f4a73
+kind: update
+occurred_at: 2026-12-29T11:07:47.112Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_e0734ac7.added
+    to: "8.1 #258 Optional: Grok's guide says a separate Stop fires when a session ends (reason channel_closed or shutdown); arriving late from an old session, it can replace the newer session's record, so a logout would resume the old one. Check /new in a real session, then ignore a Grok Stop with either reason (terminal-host/src/hook.rs:366)"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
