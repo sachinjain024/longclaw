@@ -90,6 +90,9 @@ to use.
 
 ### References
 
+A reference is written in `derived` and nowhere else. A `{name}` in a colour
+or in any other token is an error that names the token.
+
 In `derived`, `{name}` stands for the token of that name, whichever file it is
 in. It is written as `var(…)` with that token's prefix, so a derived token
 follows the preset and appearance of the element it is used on.
@@ -104,6 +107,10 @@ pick it up.
 
 A path in the list that the base does not have, or that your file does not
 set, is an error too.
+
+What a base group or preset says of itself is marked the same way: `$exempt` on
+a base colour group is `color.<group>.$exempt`, and `default` on a base preset
+is `themes.<preset>.default`. A marked `default` makes that preset the default.
 
 ### Contrast
 

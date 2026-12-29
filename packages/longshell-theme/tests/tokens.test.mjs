@@ -276,6 +276,141 @@ test("an app file may not take the base's prefix, and must name one", () => {
   assert.equal(problemsOf({ base: baseFile(), app: none })[0].kind, "format");
 });
 
+test("the app may not change what a base group or preset says of itself, unless it is marked", () => {
+  const base = baseFile();
+  base.color.neutral.$exempt = [];
+  const app = appFile();
+  app.color.neutral = { $exempt: ["ink"] };
+  app.themes = { clay: { default: true } };
+
+  const problems = problemsOf({ base, app });
+
+  assert.deepEqual(
+    problems.map((problem) => [problem.kind, problem.path]),
+    [
+      ["override", "color.neutral.$exempt"],
+      ["override", "themes.clay.default"],
+    ],
+  );
+  assert.equal(
+    problems[1].message,
+    "themes.clay is the base's, and the app's file sets its default. To change it on purpose, add \"themes.clay.default\" to $meta.overrides in the app's file.",
+  );
+
+  app.$meta.overrides = ["color.neutral.$exempt", "themes.clay.default"];
+  assert.equal(buildTokens({ base, app }).defaultPreset, "clay");
+});
+
+test("a pair over a base group still covers every colour of it when the app lists some as exempt without a mark", () => {
+  const base = baseFile();
+  base.contrast = [{ of: { group: "neutral" }, on: "surface", min: 4.5 }];
+  base.color.neutral = {
+    $prefix: "",
+    surface: { light: "#FFFFFF", dark: "#16171E" },
+    ink: { light: "#DDDDDD", dark: "#E9EAF2" },
+  };
+  base.color.neutral.$exempt = ["surface"];
+  const app = appFile();
+  app.color.neutral = { $exempt: ["surface", "ink"] };
+
+  const kinds = problemsOf({ base, app }).map((problem) => problem.kind);
+
+  /* It stops on the mark, before the faint ink could go unseen. */
+  assert.deepEqual(kinds, ["override"]);
+  assert.deepEqual(
+    problemsOf({ base }).map((problem) => problem.kind),
+    ["contrast"],
+  );
+});
+
+/* ---------- references ---------- */
+
+test("a reference in a colour is refused, and the message says where it belongs", () => {
+  const app = appFile();
+  app.color.badge.chip = { light: "{accent}", dark: "{accent}" };
+  app.contrast.push({ of: "badge-mark", on: "badge-chip", min: 3 });
+
+  const problems = problemsOf({ base: baseFile(), app });
+
+  assert.deepEqual(
+    problems.map((problem) => [problem.kind, problem.message]),
+    [
+      [
+        "format",
+        "color.badge.chip refers to another token with {…}, and only a token in derived may. Move it to derived.",
+      ],
+    ],
+  );
+});
+
+test("so is one in a colour given once, in a preset, and in a token that is not a colour", () => {
+  const app = appFile();
+  app.color.badge.word = "{ink}";
+  app.size.badge = "{space-1}";
+  app.themes = {
+    moss: {
+      accent: { light: "{badge-fill}", dark: "#9CC796" },
+      "on-accent": { light: "#FFFFFF", dark: "#101116" },
+    },
+  };
+
+  const problems = problemsOf({ base: baseFile(), app });
+
+  assert.deepEqual(
+    problems.map((problem) => [problem.kind, problem.path]),
+    [
+      ["format", "size.badge"],
+      ["format", "color.badge.word"],
+      ["format", "themes.moss.accent"],
+    ],
+  );
+});
+
+test("a reference in a colour to a token neither file has is a problem with a name, not a crash", () => {
+  const app = appFile();
+  app.color.badge.chip = { light: "{nope}", dark: "#000000" };
+
+  const problems = problemsOf({ base: baseFile(), app });
+
+  assert.deepEqual(
+    problems.map((problem) => [problem.kind, problem.path]),
+    [["format", "color.badge.chip"]],
+  );
+});
+
+test("the same colour written in derived is checked in every preset", () => {
+  const app = appFile();
+  app.derived["badge-chip"] = "{accent}";
+  app.contrast.push({ of: "ink", on: "badge-chip", min: 4.5, only: "light" });
+
+  const problems = problemsOf({ base: baseFile(), app });
+
+  assert.deepEqual(
+    problems.map((problem) => [problem.kind, problem.check.preset]),
+    [
+      ["contrast", "indigo"],
+      ["contrast", "clay"],
+    ],
+  );
+});
+
+test("a contrast section that is not a list is a problem with a name, not a crash", () => {
+  const app = appFile();
+  app.contrast = { of: "badge-mark", on: "badge-fill", min: 3 };
+
+  const problems = problemsOf({ base: baseFile(), app });
+
+  assert.deepEqual(
+    problems.map((problem) => [problem.kind, problem.message]),
+    [
+      [
+        "format",
+        "The app's file's contrast must be a list of pairs, in square brackets.",
+      ],
+    ],
+  );
+});
+
 /* ---------- contrast ---------- */
 
 test("faint text inside the base file stops the build, with or without an app", () => {

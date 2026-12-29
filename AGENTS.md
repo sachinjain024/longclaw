@@ -386,8 +386,9 @@ calls them clean.
 a ticket or a project** (LC-319p). LongClaw points at them by path and keeps its
 own lockfile; they have theirs. The app supplies its names, `core/storage.rs` and
 `core/error.rs` turn a package's generic errors into LongClaw's, and
-`package-name-guard` reads names, strings, imports and comments alike. Their
-tests also run on Windows and Linux, in CI only.
+`package-name-guard` reads names, strings, imports and comments alike. The
+Rust packages' tests also run on Windows and Linux, in CI only; the theme
+package's run on macOS alone, inside `verify`, until a CI job runs them.
 
 **`packages/demo` is the demo app, and it is the one window the tests open on
 all three systems** (LC-319p 1.2a). It is an app, so it has its own lockfile and
@@ -419,8 +420,8 @@ under its `--lc-` name as well, **in every block that sets it**: an alias on the
 root alone gives a theme swatch or a rail dot the open project's accent. Read
 tokens through `readTokens()` in `tokens.mjs`, which is the merged set, and not
 from either file. The package is a `file:` dependency of the app, its tests are
-`npm run test:theme` (inside `test:packages`, so inside `verify`), Prettier
-formats it, and no linter reads it.
+`npm run test:theme` (inside `test:packages`, so inside `verify`, and so on
+macOS only), Prettier formats it, and no linter reads it.
 
 **A `<button>` or a checkbox needs an explicit `tabIndex`, and `npm run check`
 enforces it.** WebKit follows the macOS _Keyboard navigation_ setting, which is

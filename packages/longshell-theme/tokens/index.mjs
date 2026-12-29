@@ -121,7 +121,9 @@ export function mergeTokens(base, app) {
   for (const [section, value] of Object.entries(app)) {
     if (section === "$meta") continue;
     if (section === "contrast") {
-      merged.contrast = [...(base.contrast ?? []), ...clone(value)];
+      merged.contrast = [base.contrast, value].flatMap((pairs) =>
+        Array.isArray(pairs) ? clone(pairs) : [],
+      );
       continue;
     }
     merged[section] = mergeAt(merged[section], value, GROUPING[section] ?? 1);
@@ -296,6 +298,17 @@ export function buildTokens({ base = readBaseTokens(), app } = {}) {
       );
     }
   }
+  for (const [file, whose] of [
+    [base, "The base file's"],
+    [app, "The app's file's"],
+  ]) {
+    if (file?.contrast !== undefined && !Array.isArray(file.contrast))
+      problem(
+        "format",
+        `${whose} contrast must be a list of pairs, in square brackets.`,
+        { path: "contrast" },
+      );
+  }
   stop();
 
   /* Who has each token, and which of the app's replace a base token. */
@@ -315,7 +328,34 @@ export function buildTokens({ base = readBaseTokens(), app } = {}) {
         { path },
       );
   }
+  /* What a base group or preset says of itself is the base's too: which
+     colours a pair over the group leaves out, which preset is the default. */
+  const said = new Set();
+  for (const [section, groups] of [
+    ["color", app?.color],
+    ["themes", app?.themes],
+  ]) {
+    for (const [groupName, group] of Object.entries(groups ?? {})) {
+      if (!isObject(group) || !isObject(base[section]?.[groupName])) continue;
+      for (const [key, value] of Object.entries(group)) {
+        const about =
+          section === "color"
+            ? key.startsWith("$") && key !== "$prefix"
+            : key !== "note" && !isObject(value);
+        if (!about) continue;
+        const path = `${section}.${groupName}.${key}`;
+        said.add(path);
+        if (!marked.has(path))
+          problem(
+            "override",
+            `${section}.${groupName} is the base's, and the app's file sets its ${key}. To change it on purpose, add "${path}" to $meta.overrides in the app's file.`,
+            { path },
+          );
+      }
+    }
+  }
   for (const path of marked) {
+    if (said.has(path)) continue;
     if (!basePaths.has(path))
       problem(
         "override",
@@ -381,8 +421,31 @@ export function buildTokens({ base = readBaseTokens(), app } = {}) {
     }
   }
 
+  const referencesIn = (value) =>
+    typeof value === "string"
+      ? [...value.matchAll(REFERENCE)].map((match) => match[1])
+      : [];
+
   /* Gaps: a value that is not there. */
   const missing = (message, path) => problem("missing", message, { path });
+  /* A reference is followed in derived, and nowhere else: a token there is
+     set on every element with an appearance, and takes the scope of what it
+     refers to. A colour that referred to another would do neither. */
+  for (const entry of entries) {
+    if (entry.scope === "derived") continue;
+    for (const emit of entry.emits) {
+      if (emit.field === "font") continue;
+      const given = isObject(emit.value)
+        ? Object.values(emit.value)
+        : [emit.value];
+      if (given.some((value) => referencesIn(value).length > 0))
+        problem(
+          "format",
+          `${entry.path} refers to another token with {…}, and only a token in derived may. Move it to derived.`,
+          { path: entry.path },
+        );
+    }
+  }
   for (const entry of entries) {
     for (const emit of entry.emits) {
       if (entry.scope === "static" || entry.scope === "derived") {
@@ -414,12 +477,9 @@ export function buildTokens({ base = readBaseTokens(), app } = {}) {
         );
     }
   }
-  const referencesIn = (value) =>
-    typeof value === "string"
-      ? [...value.matchAll(REFERENCE)].map((match) => match[1])
-      : [];
   for (const entry of entries) {
     for (const emit of entry.emits) {
+      if (entry.scope !== "derived" && emit.field !== "font") continue;
       for (const reference of referencesIn(emit.value)) {
         if (!names.has(reference))
           missing(
@@ -566,7 +626,10 @@ export function buildTokens({ base = readBaseTokens(), app } = {}) {
 
   /* ---------- contrast, over the merged set ---------- */
 
+  /* The app's choice of default, which it has to mark on a base preset, comes
+     before the base's own. */
   const defaultPreset =
+    presets.find((preset) => app?.themes?.[preset]?.default === true) ??
     presets.find((preset) => tokens.themes[preset].default === true) ??
     presets[0];
   const checks = [];
