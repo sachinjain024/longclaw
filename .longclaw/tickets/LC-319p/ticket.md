@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-29T19:10:42.776Z
+updated_at: 2026-12-29T19:38:59.683Z
 ---
 
 ## The idea
@@ -115,6 +115,7 @@ All carry the `longshell` label.
 - [ ] 7.3 #257 Nit: the command list in AGENTS.md names test:packages and the other test commands and not test:demo, which is only in the paragraph about the demo app further down (AGENTS.md:239, AGENTS.md:395) <!-- longclaw:item=ck_dfddb4b7 -->
 - [ ] 8.1 #259 Consider: on Windows with two displays at different scales, a window left on the second display can come back on the first. Each display's frame in pixels is divided by that display's own scale, and Windows lays its displays out in pixels, so the frames in points of a 100% display and a 150% display beside it overlap and one saved position names a place on both (packages/tauri-plugin-longshell-window/src/state.rs:346, src/launch.rs:167). Traced from source, not observed: CI has one display. One display, or displays at one scale, are not affected. A fix would compare the display the window is on after the build with the one decided, and move it by pixels when they differ <!-- longclaw:item=ck_cfbda386 -->
 - [ ] 9.1 #260 Optional: the window plugin has no npm package. The spec says the npm package holds the typed calls and LongClaw's API module re-exports them (docs/specs/LC-319p-longshell.md:311), and the two zoom calls are the first LongClaw makes of the plugin; they are spelled by hand in apps/desktop/src/api.ts:759. Build @longshell/window with restored, zoom, restore_zoom and the zoom event, have api.ts re-export them, and then remove the five tests in apps/desktop/src-tauri/src/zoom.rs that read the webview's source for the plugin's names. Deferred from step 1.2c because the spec asks for a package's tests on all three systems (docs/specs/LC-319p-longshell.md:382), the Packages job runs only Cargo, and that step could not change CI. It fits with step 1.3b, which brings the first package with components and its build <!-- longclaw:item=ck_6edb84d0 -->
+- [ ] 9.2 #260 Nit: content_to_fit and content_as_asked are exported from the window plugin (packages/tauri-plugin-longshell-window/src/lib.rs:98), and the only code that calls them is fit_to_decided, which is compiled on Windows alone (src/launch.rs:247, src/launch.rs:253). They are rules of the launch, not something an app calls. If the public surface is trimmed before a release, make them pub(crate), with an allow(dead_code) for the systems that do not fit <!-- longclaw:item=ck_decfc9aa -->
 
 ## Ticket References
 
@@ -2471,4 +2472,19 @@ Step 1.2c, what the third review changed.
 - **On Windows the record kept for a window that never moves is the window as it was built.** It was the frame decided before the build, which on a first launch has a guessed title bar and no borders. Saved at exit, that guess would have been fitted at the next launch as if it had been measured, and the window would have come back smaller. On macOS and Linux the record is still the decided frame, as before.
 - **A new test closes a first launch untouched and opens it again**, on all three systems. It closes the window through the driver, which ends the app the way its close button does, so the app saves the window as it ends. The other tests end the app by killing it, which saves nothing.
 - **Only Windows gives a first launch the content the app configured.** The comments said the other systems build what they are asked for, which is true of the outer size from one launch to the next and not of the page: from a configured 800 by 600 the page is 800 by 575 on Linux, where the menu bar comes out of it, and 800 by 569 on macOS, where the configured size is the outer size. Nothing drifts on either. The comments now say this, and the behaviour there is unchanged.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1481c353
+kind: update
+occurred_at: 2026-12-29T19:38:59.683Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_decfc9aa.added
+    to: "9.2 #260 Nit: content_to_fit and content_as_asked are exported from the window plugin (packages/tauri-plugin-longshell-window/src/lib.rs:98), and the only code that calls them is fit_to_decided, which is compiled on Windows alone (src/launch.rs:247, src/launch.rs:253). They are rules of the launch, not something an app calls. If the public surface is trimmed before a release, make them pub(crate), with an allow(dead_code) for the systems that do not fit"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
