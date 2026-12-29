@@ -93,8 +93,13 @@ test("a note typed into the window is saved through the foundation", async (t) =
   });
 
   // The file is the note, whole, and the write left nothing else behind.
+  // The window's own record may be beside it: on Linux the menu bar resizes
+  // the window as it opens, and the app saves where the window then is.
   assert.equal(readFileSync(join(dataFolder, "note.txt"), "utf8"), words);
-  assert.deepEqual(readdirSync(dataFolder), ["note.txt"]);
+  assert.deepEqual(
+    readdirSync(dataFolder).filter((name) => name !== "window-state.json"),
+    ["note.txt"],
+  );
 
   // The window reads the note back from the file when it opens again.
   await session.reload();

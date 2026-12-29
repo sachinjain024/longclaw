@@ -91,9 +91,9 @@ use tauri::{AppHandle, Manager, RunEvent, Runtime, WindowEvent};
 
 pub use launch::{open, Placing, Shown};
 pub use state::{
-    display_from_physical, launch_frame, record_for, Display, Frame, Launch, Observed, Recorder,
-    Restored, Rules, Saved, SavedDisplay, Size, WindowRecord, WindowStateStore, DEBOUNCE,
-    FIRST_LAUNCH_TITLE_BAR, MOST_BORDER_OUTSIDE, RECORD_VERSION,
+    content_to_fit, display_from_physical, launch_frame, record_for, Display, Frame, Launch,
+    Observed, Recorder, Restored, Rules, Saved, SavedDisplay, Size, WindowRecord, WindowStateStore,
+    DEBOUNCE, FIRST_LAUNCH_TITLE_BAR, MOST_BORDER_OUTSIDE, RECORD_VERSION,
 };
 pub use zoom::{
     is_zoom_level, menu_intent, next_level, on_menu_event, scale_factor, zoom_menu_items, Zoom,

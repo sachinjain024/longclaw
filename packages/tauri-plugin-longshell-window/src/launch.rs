@@ -29,8 +29,11 @@ use serde::Serialize;
 use tauri::{App, Manager, Runtime, WebviewWindow, WebviewWindowBuilder};
 
 use crate::record::{self, Reader, Recording};
+#[cfg(windows)]
+use crate::state::content_to_fit;
 use crate::state::{
-    launch_frame, record_for, Display, Frame, Launch, Restored, Rules, Size, WindowStateStore,
+    launch_frame, record_for, Display, Frame, Launch, Restored, Rules, Saved, Size,
+    WindowStateStore,
 };
 
 /// How long the queued show has before the timer shows the window anyway.
@@ -172,6 +175,9 @@ pub fn open<R: Runtime>(app: &App<R>, label: &str, folder: &Path) -> tauri::Resu
         });
         match built {
             Ok(window) => {
+                if launch.saved == Saved::Restored {
+                    fit_to_decided(&window, &launch, tag);
+                }
                 // What the window was built at is what the exit write saves
                 // until it moves, so even a first launch quit untouched leaves
                 // a record.
@@ -205,6 +211,49 @@ pub fn open<R: Runtime>(app: &App<R>, label: &str, folder: &Path) -> tauri::Resu
     app.manage(restored.clone());
     Ok(restored)
 }
+
+/// Brings a window that was built smaller or larger than its saved frame to
+/// that frame's size, while it is still hidden.
+///
+/// Windows builds a window at a content size without counting the app's menu
+/// bar, which was part of what was measured when the frame was saved. The
+/// window comes out short by the menu bar's depth, and would lose that much
+/// at every launch. macOS and Linux build what they are asked for, and on
+/// Linux a hidden window cannot be read, so this is for Windows alone.
+#[cfg(windows)]
+fn fit_to_decided<R: Runtime>(window: &WebviewWindow<R>, launch: &Launch, tag: &str) {
+    let read = || {
+        let scale = window.scale_factor().ok()?;
+        let outer = window.outer_size().ok()?.to_logical::<f64>(scale);
+        let content = window.inner_size().ok()?.to_logical::<f64>(scale);
+        Some((
+            Size {
+                width: outer.width,
+                height: outer.height,
+            },
+            Size {
+                width: content.width,
+                height: content.height,
+            },
+        ))
+    };
+    let Some((outer, content)) = read() else {
+        return;
+    };
+    let decided = Size {
+        width: launch.frame.width,
+        height: launch.frame.height,
+    };
+    if let Some(content) = content_to_fit(decided, outer, content) {
+        let size = tauri::LogicalSize::new(content.width, content.height);
+        if let Err(error) = window.set_size(size) {
+            eprintln!("{tag}: the window could not be given its saved size: {error}");
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn fit_to_decided<R: Runtime>(_window: &WebviewWindow<R>, _launch: &Launch, _tag: &str) {}
 
 /// Whether a window built at a position is put there.
 fn system_places_windows(placing: Placing) -> bool {

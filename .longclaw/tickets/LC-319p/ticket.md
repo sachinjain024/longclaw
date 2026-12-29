@@ -2393,3 +2393,20 @@ Step 1.2c: zoom in the window plugin, and what was decided while building it.
 - **No test can press an item in a menu bar.** WebDriver cannot reach one. The demo's test build has a command, `choose_menu_item`, that finds the item in the app's menu by its id and hands the app's menu handler the event a press makes. So the tests show the items are in the menu and that the event reaches the page and zooms it. They do not show the system delivering a press.
 - **The keys beside the menu items are shown, not relied on.** The demo's page handles no keys. Whether Control with `=`, `-` or `0` reaches the menu on Windows and Linux was not observed. LongClaw's page takes the keys itself, as before.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_52faddb1
+kind: comment
+occurred_at: 2026-12-29T17:34:15.253Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Step 1.2c, two findings from the first CI run. Both come from the demo now having a menu bar on Windows and Linux.
+
+- **On Windows a restored window came back short by the depth of the menu bar**, 540 by 400 where it was left 540 by 420, and would have lost that much at every launch. The saved title bar is the outer height less the content height, so it holds the menu bar. The window is built at a content size, and Windows sizes it without counting a menu bar. The plugin now reads a restored window after it is built, while it is hidden, and sizes its content again if its outer size is not the saved one. This is for Windows alone: macOS and Linux build what they are asked for, so LongClaw's launch is unchanged. The rule is a pure function with tests on every system. The fix was compiled for Windows on a Mac and is shown only by the Windows job. Any app with a menu bar on Windows had this defect since 1.2b, which no test there could show because the demo had no menu.
+- **On Linux the menu bar resizes the window as it opens**, so the app saves the window's record at once, where before it saved none until the window moved. The demo's note test expected the note to be the only file in its folder. It now allows the window's record beside it and still fails on a temporary file.
+<!-- /longclaw:event -->

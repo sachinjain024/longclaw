@@ -369,6 +369,38 @@ pub fn display_from_physical(
     }
 }
 
+/// How far, in points, a built window's outer size may be from the decided
+/// one before its content is sized again.
+const SAME_SIZE: f64 = 0.5;
+
+/// The content size that gives a built window the outer size that was
+/// decided, or `None` if it already has it.
+///
+/// A window is built at a content size: the decided frame less the title bar
+/// and borders that were measured when the frame was saved. A system can
+/// build the window with less around its content than that. Windows does
+/// when the app has a menu bar, which is part of what was measured and is
+/// put on after the window is sized. `built_outer` and `built_content` are
+/// the window as it was built, and what lies between them is what the
+/// decided size has to hold.
+pub fn content_to_fit(decided: Size, built_outer: Size, built_content: Size) -> Option<Size> {
+    let off = (built_outer.width - decided.width)
+        .abs()
+        .max((built_outer.height - decided.height).abs());
+    if off.is_nan() || off <= SAME_SIZE {
+        return None;
+    }
+    let content = Size {
+        width: decided.width - (built_outer.width - built_content.width),
+        height: decided.height - (built_outer.height - built_content.height),
+    };
+    (content.width.is_finite()
+        && content.height.is_finite()
+        && content.width > 0.0
+        && content.height > 0.0)
+        .then_some(content)
+}
+
 /// The record for a window whose outer frame is `outer`, saved against the
 /// display that holds most of it. `None` only with no display at all.
 pub fn record_for(
@@ -1249,6 +1281,77 @@ mod tests {
         assert!(!written.maximized);
         assert_eq!(recorder.due(), None);
         assert_eq!(write_due(&mut recorder, last + DEBOUNCE * 4), None);
+    }
+
+    // --- A window built with less around its content than was measured ---
+
+    const fn size(width: f64, height: f64) -> Size {
+        Size { width, height }
+    }
+
+    /// A window built at the decided outer size is left as it is, so a
+    /// system that builds what it is asked for sees no second resize.
+    #[test]
+    fn a_window_built_at_the_decided_size_is_not_sized_again() {
+        let decided = size(540.0, 420.0);
+
+        assert_eq!(content_to_fit(decided, decided, size(540.0, 392.0)), None);
+        // Half a point is a whole pixel at 2x, and not a difference.
+        assert_eq!(
+            content_to_fit(decided, size(540.5, 419.5), size(540.0, 392.0)),
+            None
+        );
+    }
+
+    /// The saved title bar held a menu bar 20 points deep. The window was
+    /// built without counting it, 20 points short, and then given the menu
+    /// bar, which came out of its content.
+    #[test]
+    fn a_window_built_short_by_its_menu_bar_gets_the_content_that_fills_the_decided_size() {
+        let decided = size(540.0, 420.0);
+        let built_outer = size(540.0, 400.0);
+        let built_content = size(524.0, 341.0);
+
+        let content = content_to_fit(decided, built_outer, built_content).unwrap();
+
+        // What is around the content is unchanged: 16 across and 59 down.
+        assert_eq!(content, size(524.0, 361.0));
+        assert_eq!(content.width + 16.0, decided.width);
+        assert_eq!(content.height + 59.0, decided.height);
+    }
+
+    /// The same when the menu bar is put on after the window is read: the
+    /// window is brought to the decided size by what is around it then.
+    #[test]
+    fn a_window_built_short_is_sized_by_what_is_around_its_content_when_read() {
+        let content = content_to_fit(size(540.0, 420.0), size(540.0, 400.0), size(524.0, 361.0));
+
+        assert_eq!(content, Some(size(524.0, 381.0)));
+    }
+
+    #[test]
+    fn a_window_built_too_large_is_brought_back_as_well() {
+        let content = content_to_fit(size(540.0, 420.0), size(560.0, 420.0), size(560.0, 392.0));
+
+        assert_eq!(content, Some(size(540.0, 392.0)));
+    }
+
+    /// A reading that makes no sense sizes nothing: the window stays as it
+    /// was built.
+    #[test]
+    fn a_reading_that_leaves_no_room_for_content_sizes_nothing() {
+        assert_eq!(
+            content_to_fit(size(40.0, 30.0), size(540.0, 400.0), size(100.0, 100.0)),
+            None
+        );
+        assert_eq!(
+            content_to_fit(
+                size(540.0, 420.0),
+                size(f64::NAN, 400.0),
+                size(524.0, 341.0)
+            ),
+            None
+        );
     }
 
     #[test]
