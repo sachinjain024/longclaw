@@ -150,10 +150,13 @@ npm run verify
 `verify` is `check` plus the watcher integration round trip. `check` runs, in
 order and stopping at the first failure:
 
-1. **Tokens** (`tokens:check`) — regenerates `src/tokens/design-tokens.css` and
-   fails if the committed file differs, then the colour, token, stacking,
-   tile-contrast and token-source guards, the WCAG contrast check, and the
-   Claude Design re-emit.
+1. **Tokens** (`tokens:check`) — merges `src/tokens/design-tokens.json` with
+   Longshell's base tokens (`packages/longshell-theme/tokens/base.json`),
+   failing on a missing value, an unmarked override of a base token or a faint
+   contrast pair; regenerates `src/tokens/design-tokens.css` and fails if the
+   committed file differs; then the colour, token, stacking, tile-contrast and
+   token-source guards, the contrast and colour-vision report, and the Claude
+   Design re-emit.
 2. **Structural guards** — tab order, fields, state panels, trust line, row
    editor, create surface, glyph drift, design-doc citations, ticket keys, card
    height, the CLI demo, and the agent skills. Each is a `scripts/*-guard.mjs`

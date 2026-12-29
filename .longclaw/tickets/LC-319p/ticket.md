@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-29T19:38:59.683Z
+updated_at: 2026-12-29T22:32:41.114Z
 ---
 
 ## The idea
@@ -87,7 +87,7 @@ All carry the `longshell` label.
 - [x] 1.2a Demo app: a small Tauri app in packages/ on the foundation, driven through WebDriver in CI on macOS, Windows and Linux. Done when: a test on each system launches it and reads its window, and the demo app and LongClaw both fail their build if the foundation resolves twice <!-- longclaw:item=ck_3ba1c480 -->
 - [x] 1.2b Window plugin: restore size, place, display and maximized state; LongClaw runs on it. Done when: on all three systems the demo app's window comes back after a relaunch with its size, place, display and maximized state, a saved frame whose display is gone is moved onto one that is there, and with the system's answer faked as refusing to place a window, the size is restored, there is no error and the result says the position was not; an existing LongClaw window-state file still brings its window back; and the PR lists where every moved test went <!-- longclaw:item=ck_580f39c2 -->
 - [x] 1.2c Zoom, in the window plugin: the ladder of levels and the menu items; LongClaw keeps storing the level. Done when: the demo app zooms on all three systems, LongClaw's zoom tests and probe:header pass, and the PR lists where every moved test went <!-- longclaw:item=ck_3a5a1e07 -->
-- [ ] 1.3a Token build: base --ls- tokens merged with an app's own file, with gaps, overrides and contrast failures as build errors; LongClaw's --lc- names become aliases in every block that sets the base token. Done when: a test for each shows that a missing value in the merged set, a base token redefined without being marked as an override, a contrast failure inside either file, and one that appears only once the two are merged, all fail the build, and that a marked override passes; npm run matrix is unchanged, including the nested theme swatches and project dots; and the PR lists where every moved test went <!-- longclaw:item=ck_f63bfb61 -->
+- [x] 1.3a Token build: base --ls- tokens merged with an app's own file, with gaps, overrides and contrast failures as build errors; LongClaw's --lc- names become aliases in every block that sets the base token. Done when: a test for each shows that a missing value in the merged set, a base token redefined without being marked as an override, a contrast failure inside either file, and one that appears only once the two are merged, all fail the build, and that a marked override passes; npm run matrix is unchanged, including the nested theme swatches and project dots; and the PR lists where every moved test went <!-- longclaw:item=ck_f63bfb61 -->
 - [ ] 1.3b Theme package: presets, light, dark and system, and the picker with its styles; LongClaw runs on it. Done when: the demo app switches theme on all three systems, npm run matrix and a11y:audit pass, and the PR lists where every moved test went <!-- longclaw:item=ck_24e5dbf5 -->
 - [ ] 1.4a Administrator prompt: the privileged module moves into longshell-core behind a Cargo feature, and the bundle replacement and the command install both call it there (ADR 0018). Done when: the audit allows only the new file, its self-test rejects a second script executor in each place the spec lists, probe:update passes, LongClaw's tests show that the command install still works through the shared prompt, and the PR lists where every moved test went <!-- longclaw:item=ck_f21049f1 -->
 - [ ] 1.4b Restart hold in longshell-core, with one save of several writes, used by LongClaw's current updater (the spec's correction 4). Done when: every macOS row of the spec's save and restart table passes; the hold's own rows (a save after the hold, a save and the hold attempted at the same moment many times over, with never both and never half a save, and two writes of one marked save) pass in longshell-core on all three systems; and LongClaw's tests show that a ticket being saved refuses the restart, and that a ticket saved during the install is on disk after it <!-- longclaw:item=ck_f241b252 -->
@@ -116,6 +116,9 @@ All carry the `longshell` label.
 - [ ] 8.1 #259 Consider: on Windows with two displays at different scales, a window left on the second display can come back on the first. Each display's frame in pixels is divided by that display's own scale, and Windows lays its displays out in pixels, so the frames in points of a 100% display and a 150% display beside it overlap and one saved position names a place on both (packages/tauri-plugin-longshell-window/src/state.rs:346, src/launch.rs:167). Traced from source, not observed: CI has one display. One display, or displays at one scale, are not affected. A fix would compare the display the window is on after the build with the one decided, and move it by pixels when they differ <!-- longclaw:item=ck_cfbda386 -->
 - [ ] 9.1 #260 Optional: the window plugin has no npm package. The spec says the npm package holds the typed calls and LongClaw's API module re-exports them (docs/specs/LC-319p-longshell.md:311), and the two zoom calls are the first LongClaw makes of the plugin; they are spelled by hand in apps/desktop/src/api.ts:759. Build @longshell/window with restored, zoom, restore_zoom and the zoom event, have api.ts re-export them, and then remove the five tests in apps/desktop/src-tauri/src/zoom.rs that read the webview's source for the plugin's names. Deferred from step 1.2c because the spec asks for a package's tests on all three systems (docs/specs/LC-319p-longshell.md:382), the Packages job runs only Cargo, and that step could not change CI. It fits with step 1.3b, which brings the first package with components and its build <!-- longclaw:item=ck_6edb84d0 -->
 - [ ] 9.2 #260 Nit: content_to_fit and content_as_asked are exported from the window plugin (packages/tauri-plugin-longshell-window/src/lib.rs:98), and the only code that calls them is fit_to_decided, which is compiled on Windows alone (src/launch.rs:247, src/launch.rs:253). They are rules of the launch, not something an app calls. If the public surface is trimmed before a release, make them pub(crate), with an allow(dead_code) for the systems that do not fit <!-- longclaw:item=ck_decfc9aa -->
+- [ ] 9.3 #261 Optional: the theme package's tests run on macOS only. They are node --test inside test:packages, so they run in the Desktop quality gate and in no Packages job, while AGENTS.md:390 said the packages' tests also run on Windows and Linux. Running them on all three needs a job in .github/workflows/ci.yml, which step 1.3a could not add. Step 1.3b needs that job for the picker <!-- longclaw:item=ck_99280e8e -->
+- [ ] 9.4 #261 Nit: the token build drops an app value that is not a group, set where the base has nothing, with no message. A top-level number or list, a preset that is null and a colour group that is a string all build, and the token the developer wrote is not there (packages/longshell-theme/tokens/index.mjs:149, also :202, :230 and :261). The check from round 2 (notAGroup, index.mjs:387) names the value only where the base has a group. Make it the same format problem, with one test <!-- longclaw:item=ck_5a515bb6 -->
+- [ ] 9.5 #261 Nit: the token build tests $meta.presetAttribute against a pattern and not for being text, so true passes and the preset selectors become [true="indigo"], and null passes and falls back to data-ls-theme (packages/longshell-theme/tokens/index.mjs:323). Refuse a value that is not text beside the pattern, with one test <!-- longclaw:item=ck_8dadb626 -->
 
 ## Ticket References
 
@@ -2485,6 +2488,81 @@ actor:
 changes:
   - field: checklist.ck_decfc9aa.added
     to: "9.2 #260 Nit: content_to_fit and content_as_asked are exported from the window plugin (packages/tauri-plugin-longshell-window/src/lib.rs:98), and the only code that calls them is fit_to_decided, which is compiled on Windows alone (src/launch.rs:247, src/launch.rs:253). They are rules of the launch, not something an app calls. If the public surface is trimmed before a release, make them pub(crate), with an allow(dead_code) for the systems that do not fit"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6e604cf5
+kind: update
+occurred_at: 2026-12-29T20:47:31.487Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f63bfb61.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Step 1.3a: the token build, and what was decided while building it.
+
+- **Where it is.** `packages/longshell-theme` is `@longshell/theme`, the first npm package. Its build is `tokens/index.mjs` (`buildTokens`, `mergeTokens`, `renderCss`) and its base tokens are `tokens/base.json`, under `--ls-`. LongClaw depends on it as a `file:` dev dependency, so `apps/desktop/package-lock.json` gained a link entry and nothing else.
+- **The format is the one LongClaw's file already had,** with four additions: `derived` (a token worked out from others, written with `{name}` references), `contrast` (the pairs that must stay readable), `$meta.overrides` (the paths of the base tokens an app replaces on purpose) and `$prefix` on a colour group. An override is marked by its path in the file, such as `font.ui`, and a mark the base does not have, or the app does not use, also fails.
+- **What moved to the base, and what stayed.** Base: the three font stacks, type, space, radius, border, the shared sizes (row, control, chip, checkbox, glyph), motion, elevation, the neutral and feedback colours, the shares for the accent's variants, the five presets' accent, and the accent's soft, wash, ring, hover, active, border and rail variants with the focus ring. LongClaw's file keeps status, priority, label and avatar colours, the tile, the agent accent, the terminal, the card and panel sizes, the layers, the pulse, and the acknowledgement.
+- **The agent accent is set with the appearance, not with the preset.** It was repeated in each of the five presets and is now one token, as the spec says. One case differs: an element with `data-theme` and no `data-lc-theme` used to keep the agent accent it inherited, and now takes its own appearance's. The app never draws one, since the root, the swatches and the rail dots carry both attributes.
+- **The base's fonts are the system's own, and LongClaw overrides all three.** So the marked override is used by the real build, not only by a test.
+- **The aliases are LongClaw's, in `src/tokens/tokens.mjs`.** The build returns blocks whose lines say which file each token is from, and LongClaw adds `--lc-<name>: var(--ls-<name>)` after every base line, in the same block. The preset's accent keeps its old names: `accent` is `accent-human`, `on-accent` is `on-accent-human`.
+- **Contrast pairs are declared in the token files and checked by the build.** `a11y-check.mjs` no longer has a list of its own. It prints the build's results and still checks the human and agent accents under colour-vision deficiency, which the build knows nothing of. `accessibility.md` was regenerated: 205 rows became 147, because the agent's pairs were listed once per preset, and all 129 distinct colour pairs of the old report are in the new one with the same ratio.
+- **Everything that read `design-tokens.json` for a base value now reads the merged set** through `readTokens()`: the stacking, card-height and tile-contrast guards, the Claude Design emitter (its three files are unchanged) and the contrast report. The trust-line guard follows a font through `--ls-` names too.
+- **The package's tests run on macOS only for now.** They are `node --test`, inside `test:packages`, so `verify` runs them in the Desktop quality gate. The Packages jobs run Cargo alone, and running these on Windows and Linux needs a workflow change, which this step may not make. The build is plain file reading and arithmetic. Step 1.3b needs that job for the picker anyway.
+- **No linter reads the package's JavaScript.** Prettier formats it.
+- **`npm run matrix` is unchanged.** It has no stored baseline, so the renders of the run before the change were kept and compared.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_58ce0a51
+kind: update
+occurred_at: 2026-12-29T21:19:50.229Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_99280e8e.added
+    to: "9.3 #261 Optional: the theme package's tests run on macOS only. They are node --test inside test:packages, so they run in the Desktop quality gate and in no Packages job, while AGENTS.md:390 said the packages' tests also run on Windows and Linux. Running them on all three needs a job in .github/workflows/ci.yml, which step 1.3a could not add. Step 1.3b needs that job for the picker"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d4d0b87b
+kind: update
+occurred_at: 2026-12-29T22:32:41.043Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_5a515bb6.added
+    to: "9.4 #261 Nit: the token build drops an app value that is not a group, set where the base has nothing, with no message. A top-level number or list, a preset that is null and a colour group that is a string all build, and the token the developer wrote is not there (packages/longshell-theme/tokens/index.mjs:149, also :202, :230 and :261). The check from round 2 (notAGroup, index.mjs:387) names the value only where the base has a group. Make it the same format problem, with one test"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7547aa6e
+kind: update
+occurred_at: 2026-12-29T22:32:41.114Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_8dadb626.added
+    to: "9.5 #261 Nit: the token build tests $meta.presetAttribute against a pattern and not for being text, so true passes and the preset selectors become [true=\"indigo\"], and null passes and falls back to data-ls-theme (packages/longshell-theme/tokens/index.mjs:323). Refuse a value that is not text beside the pattern, with one test"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

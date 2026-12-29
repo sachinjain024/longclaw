@@ -386,8 +386,9 @@ calls them clean.
 a ticket or a project** (LC-319p). LongClaw points at them by path and keeps its
 own lockfile; they have theirs. The app supplies its names, `core/storage.rs` and
 `core/error.rs` turn a package's generic errors into LongClaw's, and
-`package-name-guard` reads names, strings, imports and comments alike. Their
-tests also run on Windows and Linux, in CI only.
+`package-name-guard` reads names, strings, imports and comments alike. The
+Rust packages' tests also run on Windows and Linux, in CI only; the theme
+package's run on macOS alone, inside `verify`, until a CI job runs them.
 
 **`packages/demo` is the demo app, and it is the one window the tests open on
 all three systems** (LC-319p 1.2a). It is an app, so it has its own lockfile and
@@ -407,6 +408,21 @@ its tests with the demo's, and `test:packages` and `lint:packages` name it.
 The demo's WebDriver test moves, maximizes and relaunches the window. A build
 cannot hold two copies of `longshell-core`: the crate claims a `links` name,
 Cargo refuses a second, and `tests/one_foundation.rs` shows it for LongClaw.
+
+**`packages/longshell-theme` is `@longshell/theme`, and the tokens are two files
+now** (LC-319p 1.3a). The base tokens are `tokens/base.json` there, under
+`--ls-`; `apps/desktop/src/tokens/design-tokens.json` is LongClaw's own file in
+the same format, under `--lc-`. The package's build merges them and fails on a
+missing value, on a base token set again without its path in `$meta.overrides`,
+and on a `contrast` pair that is too faint, so a new text colour gets a pair in
+the file that declares it. LongClaw's `tokens.mjs` then writes every base token
+under its `--lc-` name as well, **in every block that sets it**: an alias on the
+root alone gives a theme swatch or a rail dot the open project's accent. Read
+tokens through `readTokens()` in `tokens.mjs`, which is the merged set, and not
+from either file; only a reader of a token the base cannot hold, such as the
+terminal's, may read LongClaw's file. The package is a `file:` dependency of the app, its tests are
+`npm run test:theme` (inside `test:packages`, so inside `verify`, and so on
+macOS only), Prettier formats it, and no linter reads it.
 
 **A `<button>` or a checkbox needs an explicit `tabIndex`, and `npm run check`
 enforces it.** WebKit follows the macOS _Keyboard navigation_ setting, which is

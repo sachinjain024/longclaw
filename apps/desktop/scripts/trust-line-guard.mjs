@@ -73,9 +73,13 @@ if (lines !== CONTAINERS.length) {
   );
 }
 
-/** `--lc-*: value` for every custom property the token file declares. */
+/**
+ * `--lc-*: value` for every custom property the token file declares, and
+ * `--ls-*` with them: a base token's `--lc-` name is an alias of its `--ls-`
+ * one (LC-319p 1.3a), so the chain to a font stack runs through both.
+ */
 const declared = new Map(
-  [...tokens.matchAll(/(--lc-[\w-]+)\s*:\s*([^;]+);/g)].map(
+  [...tokens.matchAll(/(--l[cs]-[\w-]+)\s*:\s*([^;]+);/g)].map(
     ([, name, value]) => [name, value.trim()],
   ),
 );

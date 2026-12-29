@@ -258,7 +258,9 @@ describe("the terminal theme (LC-291a)", () => {
 
   it("names the palette the tokens declare, in xterm's order", () => {
     expect(TERMINAL_COLOURS).toEqual(
-      Object.keys(designTokens.color.terminal.colours),
+      Object.keys(designTokens.color["terminal-colours"]).filter(
+        (name) => name !== "note" && !name.startsWith("$"),
+      ),
     );
     expect(TERMINAL_COLOURS).toHaveLength(16);
   });
