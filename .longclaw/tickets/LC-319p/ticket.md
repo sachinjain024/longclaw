@@ -2310,3 +2310,20 @@ Step 1.2b: the window plugin, and what was decided while building it.
 - **No npm package yet.** `@longshell/window` would hold one typed call that LongClaw does not use. It starts with the first call LongClaw makes.
 - **One change for Linux.** Before a debounced write, the worker reads the window once more. GTK says a window is maximized after the resize that maximizing caused, and sends no event when it does, so the maximized frame would have been saved as the frame to return to.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5d3142ad
+kind: comment
+occurred_at: 2026-12-29T11:41:58.965Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Step 1.2b, two notes after the first CI run.
+
+- **A correction to the note above.** It says GTK reports a window as maximized after the resize that maximizing caused. That was read from the windowing library's source and was not observed. The Linux job passes with the extra read in place, which does not show that it was needed.
+- **The resolve test now asks Cargo for no colour.** A CI job asks Cargo for colour, and the mark of a repeated package then came in colour. Once the window plugin also depended on the foundation, the demo's test counted the foundation twice on Linux and Windows. The helper in `packages/longshell-core/tests/support` is shared by the foundation, the demo and LongClaw, and the failure was reproduced locally with `CARGO_TERM_COLOR=always` before the fix.
+<!-- /longclaw:event -->
