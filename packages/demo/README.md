@@ -28,7 +28,12 @@ node --test tests/webdriver/window.test.mjs   # opens the window and drives it
 ```
 
 The last one needs Node 22 or newer and nothing from npm. On Linux without a
-screen, put `xvfb-run -a` in front of it.
+screen, run it on a virtual one that has a window manager. Without one the
+window's frame reads as 0 by 0:
+
+```sh
+xvfb-run -a sh -c 'openbox & node --test tests/webdriver/window.test.mjs'
+```
 
 ## The test build
 

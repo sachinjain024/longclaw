@@ -34,7 +34,11 @@ test("the app launches and its window can be read", async (t) => {
     return (await session.title()) || undefined;
   });
   const windows = await session.windows();
-  const frame = await session.frame();
+  // A window is given its size a moment after it is opened.
+  const frame = await until("the window to have a size", async () => {
+    const now = await session.frame();
+    return now.width > 0 && now.height > 0 ? now : undefined;
+  });
   const heading = await until("the page to show its heading", async () => {
     return (await session.text("h1")) || undefined;
   });
@@ -45,7 +49,6 @@ test("the app launches and its window can be read", async (t) => {
   );
   assert.equal(title, "Longshell Demo");
   assert.equal(windows.length, 1);
-  assert.ok(frame.width > 0 && frame.height > 0, JSON.stringify(frame));
   assert.equal(heading, "Longshell Demo");
 });
 

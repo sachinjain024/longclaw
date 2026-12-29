@@ -169,7 +169,9 @@ export async function launch({ dataFolder }) {
         if (gone) throw new Error("the app exited before it could be driven");
         return (await call(origin, "GET", "/status")).ready === true;
       },
-      { within: 60_000 },
+      // A debug build on a shared runner with no graphics card is slow to
+      // open its first window.
+      { within: 120_000 },
     );
     const { sessionId } = await call(origin, "POST", "/session", {
       capabilities: { alwaysMatch: {} },
