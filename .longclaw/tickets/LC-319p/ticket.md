@@ -2433,3 +2433,19 @@ Step 1.2c, what the review changed.
 - **The Windows size fix also runs when the saved display is gone.** That frame is decided from the saved title bar too, which holds the menu bar. A first launch, with no record, is left at the content size the app configured. The demo's test for a display that is gone now checks the size on Windows.
 - **The demo drops a stored level that is not on the ladder**, by storing actual size in its place, and puts the stored level back in the same line as the steps, so a step asked for meanwhile is not written over.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4139f500
+kind: comment
+occurred_at: 2026-12-29T18:35:33.416Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Step 1.2c, what the second review changed.
+
+- **On Windows a first launch now opens with the content the app configured.** With a menu bar it opened 20 points short, because Windows takes the menu bar out of a window's content after sizing it. With no record the title bar is a guess, so the outer size is no test there: the plugin compares the built content with the configured content and sizes it again if they differ. The demo's first test reads the page's size on Windows. As with the fix for a restored window, this is for Windows alone and is shown only by the Windows job.
+<!-- /longclaw:event -->

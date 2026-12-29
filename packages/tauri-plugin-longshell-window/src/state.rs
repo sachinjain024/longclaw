@@ -401,6 +401,25 @@ pub fn content_to_fit(decided: Size, built_outer: Size, built_content: Size) -> 
         .then_some(content)
 }
 
+/// The content size to give a built window whose content is not the size
+/// that was asked for, or `None` if it is.
+///
+/// This is the rule for a first launch, where nothing was measured: the
+/// title bar is a guess, so the outer size cannot be the test, and what the
+/// app configured is the content. Windows takes the app's menu bar out of
+/// the content after the window is sized, and the content comes out short by
+/// the menu bar's depth.
+pub fn content_as_asked(asked: Size, built_content: Size) -> Option<Size> {
+    let off = (built_content.width - asked.width)
+        .abs()
+        .max((built_content.height - asked.height).abs());
+    if off.is_nan() || off <= SAME_SIZE {
+        return None;
+    }
+    (asked.width.is_finite() && asked.height.is_finite() && asked.width > 0.0 && asked.height > 0.0)
+        .then_some(asked)
+}
+
 /// The record for a window whose outer frame is `outer`, saved against the
 /// display that holds most of it. `None` only with no display at all.
 pub fn record_for(
@@ -1352,6 +1371,34 @@ mod tests {
             ),
             None
         );
+    }
+
+    /// A first launch asks for the configured content. One that got it is
+    /// left alone.
+    #[test]
+    fn a_first_window_with_the_content_asked_for_is_not_sized_again() {
+        let asked = size(800.0, 600.0);
+
+        assert_eq!(content_as_asked(asked, asked), None);
+        assert_eq!(content_as_asked(asked, size(800.5, 599.5)), None);
+    }
+
+    /// A menu bar 20 points deep came out of the content after the window
+    /// was sized.
+    #[test]
+    fn a_first_window_whose_content_is_short_by_its_menu_bar_is_given_what_was_asked() {
+        let asked = size(800.0, 600.0);
+
+        assert_eq!(content_as_asked(asked, size(800.0, 580.0)), Some(asked));
+    }
+
+    #[test]
+    fn a_first_window_read_as_nonsense_is_not_sized() {
+        assert_eq!(
+            content_as_asked(size(800.0, 600.0), size(800.0, f64::NAN)),
+            None
+        );
+        assert_eq!(content_as_asked(size(0.0, 600.0), size(800.0, 580.0)), None);
     }
 
     #[test]

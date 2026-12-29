@@ -19,7 +19,7 @@
 //! held for the app, and a step is applied to the webview that asked. In an
 //! app where two windows zoom, each step moves the one level on, and the two
 //! pages are drawn at different levels. A pressed menu item is sent to every
-//! window, so there only one window should answer it.
+//! window, so only one window should answer it.
 
 use std::sync::Mutex;
 

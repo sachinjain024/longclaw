@@ -199,6 +199,19 @@ test("a window left at a size and place comes back there, on its display", async
   // Nothing was saved, and the window says so.
   assert.equal((await restored(app.session)).saved, "none");
   const first = await settledFrame(app.session);
+  // A first launch opens with the content the app configured, 800 by 600.
+  // Windows takes the app's menu bar out of a window's content after it is
+  // sized, so there the page is measured: it must not be short by the menu
+  // bar. The other systems build what they are asked for.
+  const [pageWide, pageHigh] = await app.session.run(
+    "return [window.innerWidth, window.innerHeight]",
+  );
+  if (process.platform === "win32") {
+    assert.ok(
+      near(pageWide, 800) && near(pageHigh, 600),
+      `the page of a first launch is ${pageWide} by ${pageHigh} and should be 800 by 600`,
+    );
+  }
 
   // A person drags the window and resizes it. This place fits on any screen.
   await app.session.setFrame({ x: 72, y: 96, width: 540, height: 420 });
@@ -246,7 +259,7 @@ test("a window left at a size and place comes back there, on its display", async
     "It came back at the size and place it was left.",
   );
   t.diagnostic(
-    `on ${process.platform}, a first launch was ${say(first)}; the window was left ${say(placed)} ` +
+    `on ${process.platform}, a first launch was ${say(first)} with a page of ${pageWide} by ${pageHigh}; the window was left ${say(placed)} ` +
       `on the display "${saved.display.name}" and came back ${say(back)} on "${told.display}"`,
   );
 
