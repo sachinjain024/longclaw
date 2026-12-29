@@ -402,6 +402,7 @@ test("a minimized window is not saved as a move, and the window comes back where
   // Windows parks a minimized window far off every display and reports that
   // as a move. The driver's minimize answers nothing, so the window is asked:
   // either its frame is no longer where it was placed, or its page is hidden.
+  // On Windows only the frame counts: that frame is what must not be saved.
   await app.session.minimize();
   let last;
   const minimized = await until(
@@ -409,6 +410,7 @@ test("a minimized window is not saved as a move, and the window comes back where
     async () => {
       last = await app.session.frame();
       if (!sameFrame(last, placed)) return "its frame is no longer there";
+      if (process.platform === "win32") return undefined;
       const hidden = await app.session.run("return document.hidden");
       return hidden === true ? "its page is hidden" : undefined;
     },
@@ -416,7 +418,7 @@ test("a minimized window is not saved as a move, and the window comes back where
   ).catch(() => undefined);
   if (!minimized) {
     await quit(app);
-    const none = `on ${process.platform}, the window gave no sign of being minimized: it stayed ${say(last)} with its page showing`;
+    const none = `on ${process.platform}, the window gave no sign of being minimized: it stayed ${say(last)}`;
     // Windows is the system this test is for, and it must not pass there
     // without the window having been minimized.
     assert.notEqual(process.platform, "win32", none);

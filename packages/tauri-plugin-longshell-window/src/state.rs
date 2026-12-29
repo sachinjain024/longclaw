@@ -229,10 +229,10 @@ impl Restored {
 /// and the app's rules.
 ///
 /// A matched display always gets the window back inside its usable area, or
-/// on Windows within a border of it, so the only fallback to the main display is no record or a display
-/// that is gone. With no display at all, which Tauri should never report,
-/// nothing is decided: `None` tells the caller to open the window at its
-/// configured size with no position.
+/// on Windows within a border of it, so the only fallback to the main display
+/// is no record or a display that is gone. With no display at all, which
+/// Tauri should never report, nothing is decided: `None` tells the caller to
+/// open the window at its configured size with no position.
 ///
 /// **On Windows a window's outer frame is wider than what is drawn.** The
 /// borders a window is resized by are invisible there and are part of the
