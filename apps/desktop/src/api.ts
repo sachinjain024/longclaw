@@ -750,14 +750,18 @@ export async function writePreferences(
   await invoke("write_preferences", { document });
 }
 
-/** What the webview may ask of the zoom: never a level (`zoom.rs`, LC-258c). */
+/**
+ * What the webview may ask of the zoom: never a level (LC-258c). The ladder
+ * and the step are the window plugin's (`tauri-plugin-longshell-window`,
+ * LC-319p 1.2c), and so are the two commands and the event below.
+ */
 export type ZoomIntent = "in" | "out" | "reset";
 
-const ZOOM_EVENT_NAME = "longclaw://zoom";
+const ZOOM_EVENT_NAME = "longshell-window://zoom";
 
 /** One step of zoom, answered with the level now in force, as a percentage. */
 export async function zoomApp(intent: ZoomIntent): Promise<number> {
-  return invoke("zoom_app", { intent });
+  return invoke("plugin:longshell-window|zoom", { intent });
 }
 
 /**
@@ -765,7 +769,7 @@ export async function zoomApp(intent: ZoomIntent): Promise<number> {
  * have, and nothing was applied for it.
  */
 export async function restoreZoomLevel(level: number): Promise<number | null> {
-  return invoke("restore_zoom", { level });
+  return invoke("plugin:longshell-window|restore_zoom", { level });
 }
 
 /** What the View menu's zoom items ask for — the intent, as a chord names it. */

@@ -28,8 +28,9 @@ tauri-build = { version = "2", features = [] }
 [features]
 # The test build. It adds a WebDriver server inside the app, which the tests
 # in `tests/webdriver` drive, and lets the tests say where the app keeps its
-# data and that the system refuses to place a window. A build without this
-# feature has none of these, and a release build with it does not compile.
+# data, that the system refuses to place a window, and which item in the menu
+# bar to choose. A build without this feature has none of these, and a release
+# build with it does not compile.
 webdriver = ["dep:tauri-plugin-wdio-webdriver"]
 
 [dependencies]

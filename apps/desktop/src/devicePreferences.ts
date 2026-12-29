@@ -46,7 +46,7 @@ import {
 } from "./webviewPreferences";
 
 /**
- * Actual size: `ZOOM_ACTUAL_SIZE` in `zoom.rs`, and what an absent `zoom` means.
+ * Actual size: the window plugin's `ZOOM_ACTUAL_SIZE`, and what an absent `zoom` means.
  * The one rung the frontend has to know, because it decides whether a level is
  * worth writing down; every other rung is Rust's alone.
  */
@@ -153,7 +153,7 @@ type DevicePreferences = {
    *
    * **Checked twice, by the side that knows each half.** Here: that it is a
    * whole percentage at all. Rust: that it is a rung of this build's ladder
-   * (`zoom.rs`), which is the only list of levels there is — a level it does
+   * (the window plugin's), which is the only list of levels there is — a level it does
    * not recognise is refused at restore and dropped from here (`zoom.ts`).
    */
   zoom?: number;

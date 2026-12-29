@@ -2,7 +2,8 @@
 
 [default]
 description = """
-Lets a window read what the launch restored of its saved size and place.
-It can change nothing.
+Lets a window read what the launch restored of its saved size and place,
+zoom its own page one level in or out or back to actual size, and put back
+a zoom level the app stored. It can change nothing else.
 """
-permissions = ["allow-restored"]
+permissions = ["allow-restored", "allow-zoom", "allow-restore-zoom"]

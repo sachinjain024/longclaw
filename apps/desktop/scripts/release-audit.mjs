@@ -88,13 +88,17 @@ function failUnlessSameSet(actual, expected, label) {
  *
  * A Longshell plugin's commands do not run under `core:default` (LC-319p, ADR
  * 0014 as amended), so the PR that first calls one adds that command's own
- * permission here, by name, and nothing else. The window plugin (1.2b) has one
- * command, `restored`, which LongClaw does not call, so it adds none.
+ * permission here, by name, and nothing else. The window plugin's `restored`
+ * (1.2b) is a command LongClaw does not call, so it is not here. Its two zoom
+ * commands (1.2c) are the ones LongClaw's own `zoom_app` and `restore_zoom`
+ * became.
  */
 const ALLOWED_PERMISSIONS = [
   "core:default",
   "core:event:default",
   "dialog:allow-open",
+  "longshell-window:allow-zoom",
+  "longshell-window:allow-restore-zoom",
 ];
 
 /**

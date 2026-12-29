@@ -1,5 +1,5 @@
-// The window shows the saved note and saves a new one, and says what the
-// launch gave back of where it was left.
+// The window shows the saved note and saves a new one, says what the launch
+// gave back of where it was left, and zooms its page.
 //
 // Every string a person reads is in COPY, so the words can be read in one
 // place.
@@ -18,6 +18,9 @@ const COPY = {
   windowDisplayGone:
     "The display it was left on is not connected, so it opened on this one.",
   windowUnknown: "What was restored could not be read.",
+  // The size the page is drawn at, under "Zoom". The buttons' words are in
+  // index.html, and the menu items' words are the window plugin's.
+  zoomLevel: (level) => `The page is drawn at ${level}%.`,
 };
 
 /** The sentence for what the window plugin says the launch restored. */
@@ -30,6 +33,7 @@ function restoredSentence(restored) {
 }
 
 const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
 
 const form = document.querySelector("#note-form");
 const note = document.querySelector("#note");
@@ -73,5 +77,69 @@ async function showRestored() {
   }
 }
 
+// --- Zoom ---
+//
+// The page names an intent: "in", "out" or "reset". The window plugin
+// decides the level and draws the page at it, and its answer is the level to
+// store. Storing it is the app's job.
+
+/** Actual size: the level of a page nothing has zoomed. */
+const ACTUAL_SIZE = 100;
+
+const zoomLine = document.querySelector("#zoom");
+
+function showZoom(level) {
+  // The level as a number, for a test to read beside the sentence.
+  zoomLine.dataset.level = String(level);
+  zoomLine.textContent = COPY.zoomLevel(level);
+}
+
+// One step at a time, so that the level stored last is the level the page
+// is drawn at.
+let zooming = Promise.resolve();
+
+function zoom(intent) {
+  zooming = zooming.then(async () => {
+    try {
+      const level = await invoke("plugin:longshell-window|zoom", { intent });
+      await invoke("save_zoom", { level });
+      showZoom(level);
+    } catch (error) {
+      zoomLine.textContent = sentence(error);
+    }
+  });
+  return zooming;
+}
+
+/** Puts back the level stored at the last launch, if there is one. */
+async function restoreZoom() {
+  try {
+    const stored = await invoke("read_zoom");
+    // The plugin answers null for a level that is not on its ladder, and
+    // the page is then at actual size.
+    const level =
+      stored === null
+        ? null
+        : await invoke("plugin:longshell-window|restore_zoom", {
+            level: stored,
+          });
+    showZoom(level ?? ACTUAL_SIZE);
+  } catch (error) {
+    zoomLine.textContent = sentence(error);
+  }
+}
+
+document.querySelector("#zoom-in").addEventListener("click", () => zoom("in"));
+document
+  .querySelector("#zoom-out")
+  .addEventListener("click", () => zoom("out"));
+document
+  .querySelector("#zoom-reset")
+  .addEventListener("click", () => zoom("reset"));
+
+// A zoom item in the menu sends the same intent a button does.
+listen("longshell-window://zoom", ({ payload }) => zoom(payload));
+
 load();
 showRestored();
+restoreZoom();

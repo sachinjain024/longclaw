@@ -2,10 +2,12 @@
 //!
 //! The note is saved through `longshell-core`, so the file on disk is always
 //! the old note or the new one. The window comes back where it was left,
-//! through `tauri-plugin-longshell-window`. Each Longshell plugin adds its
-//! part here as it arrives.
+//! through `tauri-plugin-longshell-window`, which also zooms its page. The
+//! level is stored beside the note. Each Longshell plugin adds its part here
+//! as it arrives.
 
 mod note;
+mod zoom;
 
 // The WebDriver server lets any program on the machine drive the window, so
 // it may not be in a build that is given to people.
@@ -21,6 +23,7 @@ use tauri::Manager;
 use tauri_plugin_longshell_window::Placing;
 
 pub use note::{Note, APP};
+pub use zoom::StoredZoom;
 
 /// Where the app keeps its data.
 struct DataFolder(PathBuf);
@@ -35,6 +38,42 @@ fn read_note(folder: tauri::State<DataFolder>) -> Result<String> {
 #[tauri::command]
 fn save_note(folder: tauri::State<DataFolder>, text: String) -> Result<()> {
     Note::in_folder(&folder.0).save(&text)
+}
+
+/// The zoom level stored at the last launch, or nothing if none was.
+#[tauri::command]
+fn read_zoom(folder: tauri::State<DataFolder>) -> Result<Option<u16>> {
+    StoredZoom::in_folder(&folder.0).read()
+}
+
+/// Stores the zoom level the window plugin answered with.
+#[tauri::command]
+fn save_zoom(folder: tauri::State<DataFolder>, level: u16) -> Result<()> {
+    StoredZoom::in_folder(&folder.0).save(level)
+}
+
+/// Stands in for a person choosing an item in the menu bar, which no test
+/// can reach: finds the item in the app's menu, and hands the app's menu
+/// event handler the event a press of it makes. Answers with the item's
+/// words, or nothing if the menu holds no such item. Only a test build has
+/// it.
+#[cfg(feature = "webdriver")]
+#[tauri::command]
+fn choose_menu_item(app: tauri::AppHandle, id: String) -> Option<String> {
+    let words = zoom::menu_item_words(&app, &id)?;
+    on_menu_event(
+        &app,
+        tauri::menu::MenuEvent {
+            id: tauri::menu::MenuId::new(id),
+        },
+    );
+    Some(words)
+}
+
+/// What the app does with a menu event: a zoom item is the window plugin's,
+/// and the demo has no items of its own.
+fn on_menu_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
+    tauri_plugin_longshell_window::on_menu_event(app, &event);
 }
 
 /// The folder the tests asked for, in a test build that was given one.
@@ -79,6 +118,16 @@ fn data_folder(app: &tauri::App) -> Result<PathBuf> {
     })
 }
 
+#[cfg(not(feature = "webdriver"))]
+fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![read_note, save_note, read_zoom, save_zoom]
+}
+
+#[cfg(feature = "webdriver")]
+fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![read_note, save_note, read_zoom, save_zoom, choose_menu_item]
+}
+
 /// Opens the window and runs until it is closed.
 pub fn run() {
     let builder = tauri::Builder::default().plugin(
@@ -98,12 +147,15 @@ pub fn run() {
 
             let folder = data_folder(app)?;
             app.manage(DataFolder(folder.clone()));
+            // The plugin makes the zoom items and the app places them.
+            app.set_menu(zoom::menu(app.handle())?)?;
             // The window is `"create": false` in `tauri.conf.json`: the plugin
             // builds it, last, at the frame it was left at.
             tauri_plugin_longshell_window::open(app, "main", &folder)?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![read_note, save_note])
+        .on_menu_event(on_menu_event)
+        .invoke_handler(handler())
         .run(tauri::generate_context!())
         .expect("the demo app could not start");
 }

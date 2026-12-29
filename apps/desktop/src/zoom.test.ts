@@ -2,7 +2,7 @@
 /**
  * The chords, the menu and the relaunch (LC-258c). The seam is the two
  * commands and the one event that cross IPC — the level itself is Rust's
- * (`zoom.rs`), so a fake backend that walks a ladder is the whole fixture.
+ * (the window plugin's), so a fake backend that walks a ladder is the whole fixture.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

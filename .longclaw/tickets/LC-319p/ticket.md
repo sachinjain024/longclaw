@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-29T14:01:18.172Z
+updated_at: 2026-12-29T17:08:37.596Z
 ---
 
 ## The idea
@@ -86,7 +86,7 @@ All carry the `longshell` label.
 - [x] 1.1e Conditional replace on Windows, by two renames that do not replace (the maintainer's decision from 1.1d, with its three costs accepted). Done when, on the Windows runner: every row of the recovery table and the missing case pass, a save that lands between the two renames is kept and not replaced, a volume that cannot do it is refused with unsupported and volume (a mounted one, or the hook if the runner can mount none), Windows is off the package's list, a refusal leaves the file unchanged and no temporary file, and the spec and the durability docs state the three accepted costs <!-- longclaw:item=ck_1bf3e032 -->
 - [x] 1.2a Demo app: a small Tauri app in packages/ on the foundation, driven through WebDriver in CI on macOS, Windows and Linux. Done when: a test on each system launches it and reads its window, and the demo app and LongClaw both fail their build if the foundation resolves twice <!-- longclaw:item=ck_3ba1c480 -->
 - [x] 1.2b Window plugin: restore size, place, display and maximized state; LongClaw runs on it. Done when: on all three systems the demo app's window comes back after a relaunch with its size, place, display and maximized state, a saved frame whose display is gone is moved onto one that is there, and with the system's answer faked as refusing to place a window, the size is restored, there is no error and the result says the position was not; an existing LongClaw window-state file still brings its window back; and the PR lists where every moved test went <!-- longclaw:item=ck_580f39c2 -->
-- [ ] 1.2c Zoom, in the window plugin: the ladder of levels and the menu items; LongClaw keeps storing the level. Done when: the demo app zooms on all three systems, LongClaw's zoom tests and probe:header pass, and the PR lists where every moved test went <!-- longclaw:item=ck_3a5a1e07 -->
+- [x] 1.2c Zoom, in the window plugin: the ladder of levels and the menu items; LongClaw keeps storing the level. Done when: the demo app zooms on all three systems, LongClaw's zoom tests and probe:header pass, and the PR lists where every moved test went <!-- longclaw:item=ck_3a5a1e07 -->
 - [ ] 1.3a Token build: base --ls- tokens merged with an app's own file, with gaps, overrides and contrast failures as build errors; LongClaw's --lc- names become aliases in every block that sets the base token. Done when: a test for each shows that a missing value in the merged set, a base token redefined without being marked as an override, a contrast failure inside either file, and one that appears only once the two are merged, all fail the build, and that a marked override passes; npm run matrix is unchanged, including the nested theme swatches and project dots; and the PR lists where every moved test went <!-- longclaw:item=ck_f63bfb61 -->
 - [ ] 1.3b Theme package: presets, light, dark and system, and the picker with its styles; LongClaw runs on it. Done when: the demo app switches theme on all three systems, npm run matrix and a11y:audit pass, and the PR lists where every moved test went <!-- longclaw:item=ck_24e5dbf5 -->
 - [ ] 1.4a Administrator prompt: the privileged module moves into longshell-core behind a Cargo feature, and the bundle replacement and the command install both call it there (ADR 0018). Done when: the audit allows only the new file, its self-test rejects a second script executor in each place the spec lists, probe:update passes, LongClaw's tests show that the command install still works through the shared prompt, and the PR lists where every moved test went <!-- longclaw:item=ck_f21049f1 -->
@@ -2362,4 +2362,34 @@ changes:
     to: "8.1 #259 Consider: on Windows with two displays at different scales, a window left on the second display can come back on the first. Each display's frame in pixels is divided by that display's own scale, and Windows lays its displays out in pixels, so the frames in points of a 100% display and a 150% display beside it overlap and one saved position names a place on both (packages/tauri-plugin-longshell-window/src/state.rs:346, src/launch.rs:167). Traced from source, not observed: CI has one display. One display, or displays at one scale, are not affected. A fix would compare the display the window is on after the build with the one decided, and move it by pixels when they differ"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_17b0b7f7
+kind: update
+occurred_at: 2026-12-29T17:08:37.596Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3a5a1e07.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Step 1.2c: zoom in the window plugin, and what was decided while building it.
+
+- **Where it is.** `packages/tauri-plugin-longshell-window/src/zoom.rs`: the ladder of eleven levels from 50% to 200%, the step, the restore, two commands (`zoom` and `restore_zoom`), three menu items and one event. The ladder and its rules are LongClaw's, unchanged.
+- **LongClaw keeps storing the level.** It is still a device preference, written and read by the webview. `zoom.ts`, `devicePreferences.ts` and their tests are unchanged apart from comments. Only the names in `api.ts` changed: `zoom_app` is now `plugin:longshell-window|zoom`, `restore_zoom` is `plugin:longshell-window|restore_zoom`, and the event `longclaw://zoom` is `longshell-window://zoom`.
+- **The plugin makes the menu items and sets no menu.** `zoom_menu_items` gives the app _Actual Size_, _Zoom In_ and _Zoom Out_ with the same words and keys as before. The app puts them in its own menu and passes its menu events to the plugin's `on_menu_event`, which sends the window the intent. The plugin registers no menu listener of its own. LongClaw still puts the items at the top of View, on macOS only. The items' ids now start with `longshell-window-`, so they cannot match an app's own item.
+- **LongClaw grants the two commands by name.** `longshell-window:allow-zoom` and `longshell-window:allow-restore-zoom` are in the capability and in the release audit's exact list. `restored` is still not granted. The capability's description says what the two do.
+- **A webview that refuses to zoom** is reported with the foundation's `io` code. LongClaw's command used `internal`, which the foundation does not have. The webview ignores the failure and stays at the size it was, as before, so nothing a person sees has changed.
+- **No npm package yet, which departs from the 1.2b note.** That note said `@longshell/window` would start with the first call LongClaw makes, and these two are the first. The typed calls stay in LongClaw's `api.ts` under the plugin's names. A package needs its own build, its own tests on three systems and a way for LongClaw to depend on it by path, and the tests would need a CI job, which this step may not add. Step 1.3b brings the first package with components and needs all of that anyway. A reviewer may want this decided differently.
+- **Five new LongClaw tests replace what the compiler no longer checks.** The command names, the event name, the level that means actual size and the ladder the frontend tests walk are now spelled in two places, a package and LongClaw's webview. The tests in `src-tauri/src/zoom.rs` read the webview's source and the capability and compare them with the plugin's own values.
+- **The demo zooms by buttons and by its menu.** Its page has _Zoom out_, _Actual size_ and _Zoom in_, and says what level it is drawn at. It stores the level in `zoom.txt`, through the foundation, and puts it back at the next launch. It puts the plugin's items in a View menu on all three systems. Tauri's usual menu has a View menu only on macOS, so the demo adds one elsewhere.
+- **How the tests know the page zoomed.** They count the CSS pixels across the page, which is the window's width divided by the level. At 125% an 800 point window is 640 wide. The level stored is read from the file.
+- **No test can press an item in a menu bar.** WebDriver cannot reach one. The demo's test build has a command, `choose_menu_item`, that finds the item in the app's menu by its id and hands the app's menu handler the event a press makes. So the tests show the items are in the menu and that the event reaches the page and zooms it. They do not show the system delivering a press.
+- **The keys beside the menu items are shown, not relied on.** The demo's page handles no keys. Whether Control with `=`, `-` or `0` reaches the menu on Windows and Linux was not observed. LongClaw's page takes the keys itself, as before.
 <!-- /longclaw:event -->
