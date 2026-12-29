@@ -1,5 +1,5 @@
 //! Brings a window back where it was left: its size, its place, the display
-//! it was on, and whether it was maximized.
+//! it was on, and whether it was maximized. It also zooms the window's page.
 //!
 //! The window is built at its saved frame before it is shown, so nothing
 //! jumps. Where it is goes into `window-state.json`, in the folder the app
@@ -36,14 +36,56 @@
 //! [`open`] returns a [`Restored`], which says what was given back, and the
 //! window can read the same thing with the `restored` command.
 //!
+//! # Zoom
+//!
+//! The window asks to zoom in, out or back to actual size with the `zoom`
+//! command, and the plugin moves one level along a fixed ladder,
+//! [`ZOOM_LADDER`], from 50% to 200%. The command answers with the level now
+//! in force.
+//!
+//! **Zoom is for one window in an app**, as the restore is. One level is
+//! held for the app, and a pressed menu item is sent to every window, so two
+//! windows that both zoom would not stay at one level.
+//!
+//! **The app stores the level**, wherever it keeps what it remembers, and
+//! hands it back at the next launch with the `restore_zoom` command. A level
+//! that is not on the ladder is not applied, and the answer is `null`.
+//!
+//! [`zoom_menu_items`] makes `Actual Size`, `Zoom In` and `Zoom Out` for the
+//! app to put in its own menu. The plugin never sets a menu. The app passes
+//! its menu events to [`on_menu_event`], which sends the window
+//! [`ZOOM_EVENT`] with `"in"`, `"out"` or `"reset"`, and the window calls
+//! `zoom` with it:
+//!
+//! ```ignore
+//! let zoom = tauri_plugin_longshell_window::zoom_menu_items(app.handle())?;
+//! let view = Submenu::with_items(
+//!     app.handle(),
+//!     "View",
+//!     true,
+//!     &[&zoom.actual_size, &zoom.zoom_in, &zoom.zoom_out],
+//! )?;
+//! // ... add `view` to the app's menu, and in the builder:
+//! // .on_menu_event(|app, event| {
+//! //     tauri_plugin_longshell_window::on_menu_event(app, &event);
+//! // })
+//! ```
+//!
 //! # Permissions
 //!
-//! `longshell-window:allow-restored` lets a window call `restored`. The
-//! default set holds it and nothing else.
+//! One for each command, and a window can call only the ones it is granted:
+//!
+//! - `longshell-window:allow-restored` for `restored`,
+//! - `longshell-window:allow-zoom` for `zoom`,
+//! - `longshell-window:allow-restore-zoom` for `restore_zoom`.
+//!
+//! The default set holds all three. To hear [`ZOOM_EVENT`] a window also
+//! needs Tauri's own `core:event:allow-listen`.
 
 mod launch;
 mod record;
 mod state;
+mod zoom;
 
 use std::sync::Arc;
 
@@ -53,9 +95,14 @@ use tauri::{AppHandle, Manager, RunEvent, Runtime, WindowEvent};
 
 pub use launch::{open, Placing, Shown};
 pub use state::{
-    display_from_physical, launch_frame, record_for, Display, Frame, Launch, Observed, Recorder,
-    Restored, Rules, Saved, SavedDisplay, Size, WindowRecord, WindowStateStore, DEBOUNCE,
-    FIRST_LAUNCH_TITLE_BAR, MOST_BORDER_OUTSIDE, RECORD_VERSION,
+    content_as_asked, content_to_fit, display_from_physical, launch_frame, record_for, Display,
+    Frame, Launch, Observed, Recorder, Restored, Rules, Saved, SavedDisplay, Size, WindowRecord,
+    WindowStateStore, DEBOUNCE, FIRST_LAUNCH_TITLE_BAR, MOST_BORDER_OUTSIDE, RECORD_VERSION,
+};
+pub use zoom::{
+    is_zoom_level, menu_intent, next_level, on_menu_event, scale_factor, zoom_menu_items, Zoom,
+    ZoomIntent, ZoomMenuItems, ACTUAL_SIZE_ID, ZOOM_ACTUAL_SIZE, ZOOM_EVENT, ZOOM_IN_ID,
+    ZOOM_LADDER, ZOOM_OUT_ID,
 };
 
 /// What the launch restored, or nothing if no window has been opened yet.
@@ -108,9 +155,14 @@ impl Builder {
     pub fn build<R: Runtime>(self) -> TauriPlugin<R> {
         let settings = Arc::new(self.settings);
         tauri::plugin::Builder::new("longshell-window")
-            .invoke_handler(tauri::generate_handler![restored])
+            .invoke_handler(tauri::generate_handler![
+                restored,
+                zoom::zoom,
+                zoom::restore_zoom
+            ])
             .setup(move |app, _api| {
                 app.manage(settings);
+                app.manage(Zoom::default());
                 Ok(())
             })
             .on_event(|app, event| match event {

@@ -1,7 +1,8 @@
 // The demo app, driven as a person would use it: it opens a window, a note
 // typed into that window is saved, and a window left somewhere and opened
 // again comes back with its size, its place, its display and whether it was
-// maximized.
+// maximized. Its page zooms, by its buttons and by the items in the menu, and
+// the level comes back too.
 //
 // Build the test build first: cargo build --features webdriver
 // Then, from the demo's folder: node --test tests/webdriver/window.test.mjs
@@ -92,15 +93,23 @@ test("a note typed into the window is saved through the foundation", async (t) =
   });
 
   // The file is the note, whole, and the write left nothing else behind.
+  // The window's own record may be beside it: on Linux the menu bar resizes
+  // the window as it opens, and the app saves where the window then is.
   assert.equal(readFileSync(join(dataFolder, "note.txt"), "utf8"), words);
-  assert.deepEqual(readdirSync(dataFolder), ["note.txt"]);
+  assert.deepEqual(
+    readdirSync(dataFolder).filter((name) => name !== "window-state.json"),
+    ["note.txt"],
+  );
 
-  // The window reads the note back from the file when it opens again.
+  // The window reads the note back from the file when it opens again. The
+  // wait is on the status, which the new page writes last and the old page
+  // never showed. The field is no sign: the old page holds the words too,
+  // and a reloaded field can hold them before the file has been read.
   await session.reload();
-  await until("the reloaded window to show the note", async () => {
-    return (await session.value("#note")) === words;
+  await until("the reloaded window to say this is the saved note", async () => {
+    return (await status()) === "This is the saved note.";
   });
-  assert.equal(await status(), "This is the saved note.");
+  assert.equal(await session.value("#note"), words);
   t.diagnostic(
     `on ${process.platform}, the note was saved to ${join(dataFolder, "note.txt")} and read back after a reload`,
   );
@@ -193,6 +202,22 @@ test("a window left at a size and place comes back there, on its display", async
   // Nothing was saved, and the window says so.
   assert.equal((await restored(app.session)).saved, "none");
   const first = await settledFrame(app.session);
+  // The app configures a content size of 800 by 600. Windows takes the
+  // app's menu bar out of a window's content after it is sized, and the
+  // plugin sizes the content again there, so on Windows the page is
+  // measured: it must not be short by the menu bar. The other two are not
+  // fitted, and their page is shorter than 600: by the menu bar on Linux,
+  // and by the title bar on macOS, where the configured size is the
+  // window's outer size. The size is printed for all three.
+  const [pageWide, pageHigh] = await app.session.run(
+    "return [window.innerWidth, window.innerHeight]",
+  );
+  if (process.platform === "win32") {
+    assert.ok(
+      near(pageWide, 800) && near(pageHigh, 600),
+      `the page of a first launch is ${pageWide} by ${pageHigh} and should be 800 by 600`,
+    );
+  }
 
   // A person drags the window and resizes it. This place fits on any screen.
   await app.session.setFrame({ x: 72, y: 96, width: 540, height: 420 });
@@ -240,11 +265,50 @@ test("a window left at a size and place comes back there, on its display", async
     "It came back at the size and place it was left.",
   );
   t.diagnostic(
-    `on ${process.platform}, a first launch was ${say(first)}; the window was left ${say(placed)} ` +
+    `on ${process.platform}, a first launch was ${say(first)} with a page of ${pageWide} by ${pageHigh}; the window was left ${say(placed)} ` +
       `on the display "${saved.display.name}" and came back ${say(back)} on "${told.display}"`,
   );
 
   left = { dataFolder, placed, saved, app };
+});
+
+test("a first launch closed untouched comes back the same size", async (t) => {
+  const dataFolder = newFolder();
+  let app = await open(dataFolder);
+  const first = await settledFrame(app.session);
+
+  // Nobody moves or resizes the window. It is closed as its close button
+  // closes it, which ends the app, and the app saves the window as it ends.
+  // The answer to the close may be lost as the app ends.
+  await app.session.close().catch(() => undefined);
+  await until("the app to end when its window is closed", () => app.ended(), {
+    within: 10_000,
+  });
+  running.delete(app);
+  const saved = record(dataFolder);
+  assert.ok(saved, "closing the window left no record of it");
+
+  app = await open(dataFolder);
+  const back = await until(
+    "the window to come back the size it was",
+    async () => {
+      const now = await app.session.frame();
+      return sameSize(now, first) ? now : undefined;
+    },
+    { within: 10_000 },
+  ).catch(async (error) => {
+    const now = await app.session.frame();
+    assert.fail(
+      `a first launch was ${say(first)}, was closed untouched, and came back ${say(now)} ` +
+        `from the record ${JSON.stringify(saved)} (${error.message})`,
+    );
+  });
+  assert.equal((await restored(app.session)).saved, "restored");
+  t.diagnostic(
+    `on ${process.platform}, a first launch was ${say(first)}; closed untouched, it left the record ` +
+      `${JSON.stringify(saved.frame)} with a title bar of ${saved.title_bar}, and came back ${say(back)}`,
+  );
+  await quit(app);
 });
 
 test("a window left maximized comes back maximized, with the frame to return to kept", async (t) => {
@@ -325,6 +389,20 @@ test("a window saved on a display that is gone opens on one that is there", asyn
   const told = await restored(app.session);
   assert.equal(told.saved, "displayGone");
   assert.equal(told.display, left.saved.display.name);
+  // On Windows the saved title bar holds the app's menu bar, and a window
+  // is sized there without counting one. The window is the configured
+  // content with what was measured around it, and is not short by the menu
+  // bar. Only Windows is fitted, so only Windows is measured.
+  if (process.platform === "win32") {
+    const decided = {
+      width: 800 + (left.saved.side_borders ?? 0),
+      height: 600 + left.saved.title_bar,
+    };
+    assert.ok(
+      sameSize(frame, decided),
+      `the window is ${say(frame)} and should be ${decided.width} by ${decided.height}`,
+    );
+  }
   // All of it is on the display that is there, and none of it where the
   // other display was.
   assert.ok(
@@ -454,6 +532,253 @@ test("a minimized window is not saved as a move, and the window comes back where
   t.diagnostic(
     `on ${process.platform}, a window left ${say(placed)} was minimized (${minimized}: it read ${say(parked)}), ` +
       `the record did not change, and it came back ${say(back)}`,
+  );
+  await quit(app);
+});
+
+// --- Zoom ---
+//
+// The page is zoomed as a person would zoom it, by its buttons, and what
+// they would see is measured: a page drawn larger has fewer CSS pixels across
+// the same window. The level is the app's to store, and it is read from the
+// file the app keeps it in.
+
+/** The levels the window plugin steps through, smallest first. */
+const LADDER = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200];
+
+/** The level the page says it is drawn at. */
+async function shownLevel(session) {
+  return Number(await session.attribute("#zoom", "data-level"));
+}
+
+/** Waits until the page says it is drawn at `level`. */
+function level(session, wanted) {
+  return until(`the page to say it is drawn at ${wanted}%`, async () => {
+    return (await shownLevel(session)) === wanted;
+  });
+}
+
+/** How many CSS pixels wide the page is. */
+function pageWidth(session) {
+  return session.run("return window.innerWidth");
+}
+
+/**
+ * Waits until the page is as wide as a window `actual` wide at actual size
+ * is at `wanted` percent, and gives that width. Within one part in 50: the
+ * levels are at least one part in 10 apart.
+ */
+async function drawnAt(session, wanted, actual) {
+  const expected = (actual * 100) / wanted;
+  let now;
+  return until(
+    `the page to be drawn at ${wanted}%`,
+    async () => {
+      now = await pageWidth(session);
+      return Math.abs(now - expected) <= expected / 50 ? now : undefined;
+    },
+    { within: 10_000 },
+  ).catch((error) => {
+    assert.fail(
+      `at ${wanted}% the page should be about ${Math.round(expected)} CSS pixels wide ` +
+        `(${actual} at actual size) and is ${now} (${error.message})`,
+    );
+  });
+}
+
+function storedLevel(dataFolder) {
+  try {
+    return readFileSync(join(dataFolder, "zoom.txt"), "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+/** Opens the app and waits until its page says what it is drawn at. */
+async function openZoomed(dataFolder) {
+  const app = await open(dataFolder);
+  await until("the page to say what it is drawn at", async () => {
+    return (await app.session.attribute("#zoom", "data-level")) !== null;
+  });
+  return app;
+}
+
+/**
+ * Chooses an item in the app's menu bar, which WebDriver cannot reach: the
+ * test build finds the item in the menu and hands the app the event a press
+ * of it makes. Gives the item's words, or null if the menu has no such item.
+ */
+async function chooseMenuItem(session, id) {
+  await session.run(
+    `delete document.body.dataset.chosen;
+     window.__TAURI__.core.invoke("choose_menu_item", { id: ${JSON.stringify(id)} }).then(
+       (words) => (document.body.dataset.chosen = JSON.stringify({ words })),
+       (error) => (document.body.dataset.chosen = JSON.stringify({ error: String(error?.message ?? error) })),
+     );
+     return true;`,
+  );
+  const chosen = await until("the app to answer for the menu item", () =>
+    session.attribute("body", "data-chosen"),
+  );
+  const { words, error } = JSON.parse(chosen);
+  assert.equal(error, undefined, `choosing ${id} failed`);
+  return words;
+}
+
+test("the page zooms one level at a time, stops at both ends, and the level is stored", async (t) => {
+  const dataFolder = newFolder();
+  const app = await openZoomed(dataFolder);
+  const { session } = app;
+
+  // Nothing was stored, so the page is at actual size, and nothing is written.
+  assert.equal(await shownLevel(session), 100);
+  assert.equal(storedLevel(dataFolder), undefined);
+  const actual = await pageWidth(session);
+  assert.ok(actual > 0, `the page is ${actual} CSS pixels wide`);
+  const frame = await settledFrame(session);
+
+  // In, one level at a time, to the top of the ladder.
+  const widths = { 100: actual };
+  for (const next of LADDER.filter((rung) => rung > 100)) {
+    await session.click("#zoom-in");
+    await level(session, next);
+    widths[next] = await drawnAt(session, next, actual);
+    assert.equal(storedLevel(dataFolder), String(next));
+  }
+  assert.equal(await session.text("#zoom"), "The page is drawn at 200%.");
+
+  // The top is a wall: another step changes nothing.
+  await session.click("#zoom-in");
+  await session.click("#zoom-in");
+  // The step after the two that do nothing shows that they were taken.
+  await session.click("#zoom-out");
+  await level(session, 175);
+  await drawnAt(session, 175, actual);
+
+  // Back to actual size in one step, from anywhere.
+  await session.click("#zoom-reset");
+  await level(session, 100);
+  await drawnAt(session, 100, actual);
+  assert.equal(storedLevel(dataFolder), "100");
+
+  // Out, one level at a time, to the bottom, and no further.
+  for (const next of LADDER.filter((rung) => rung < 100).reverse()) {
+    await session.click("#zoom-out");
+    await level(session, next);
+    widths[next] = await drawnAt(session, next, actual);
+    assert.equal(storedLevel(dataFolder), String(next));
+  }
+  await session.click("#zoom-out");
+  await session.click("#zoom-out");
+  await session.click("#zoom-in");
+  await level(session, 67);
+  await drawnAt(session, 67, actual);
+
+  // Zoom changes the page, not the window, which is where it was.
+  const after = await settledFrame(session);
+  assert.ok(
+    sameFrame(after, frame),
+    `the window was ${say(frame)} and is ${say(after)}`,
+  );
+  t.diagnostic(
+    `on ${process.platform}, the page was ${actual} CSS pixels wide at actual size, and at each level: ` +
+      LADDER.map((rung) => `${rung}% ${widths[rung]}`).join(", "),
+  );
+  await quit(app);
+});
+
+test("a stored zoom level comes back when the app is opened again", async (t) => {
+  const dataFolder = newFolder();
+  let app = await openZoomed(dataFolder);
+  const actual = await pageWidth(app.session);
+
+  await app.session.click("#zoom-in");
+  await app.session.click("#zoom-in");
+  await level(app.session, 125);
+  await drawnAt(app.session, 125, actual);
+  assert.equal(storedLevel(dataFolder), "125");
+
+  await quit(app);
+  app = await openZoomed(dataFolder);
+
+  await level(app.session, 125);
+  const back = await drawnAt(app.session, 125, actual);
+  // The level in force is the one that came back: a step goes on from it.
+  await app.session.click("#zoom-in");
+  await level(app.session, 150);
+  await drawnAt(app.session, 150, actual);
+  t.diagnostic(
+    `on ${process.platform}, a page left at 125% (${actual} CSS pixels wide at actual size) ` +
+      `came back ${back} wide, and the next step in went to 150%`,
+  );
+  await quit(app);
+});
+
+test("a stored level that is not on the ladder is not applied", async (t) => {
+  const dataFolder = newFolder();
+  let app = await openZoomed(dataFolder);
+  const actual = await pageWidth(app.session);
+  await quit(app);
+
+  // A file edited by hand, or written by a build with another ladder.
+  writeFileSync(join(dataFolder, "zoom.txt"), "105");
+  app = await openZoomed(dataFolder);
+
+  assert.equal(await shownLevel(app.session), 100);
+  const width = await drawnAt(app.session, 100, actual);
+  assert.equal(await app.session.text("#zoom"), "The page is drawn at 100%.");
+  // The app dropped the level it could not use: what is stored now is the
+  // level the page is at.
+  await until("the app to store actual size in its place", () => {
+    return storedLevel(dataFolder) === "100";
+  });
+  t.diagnostic(
+    `on ${process.platform}, with 105 stored the page opened at actual size, ${width} CSS pixels wide`,
+  );
+  await quit(app);
+});
+
+test("the zoom items are in the app's menu, and choosing one zooms the page", async (t) => {
+  const dataFolder = newFolder();
+  const app = await openZoomed(dataFolder);
+  const { session } = app;
+  const actual = await pageWidth(session);
+
+  // The plugin's three items are in the menu the app set, under its words.
+  assert.equal(
+    await chooseMenuItem(session, "longshell-window-zoom-in"),
+    "Zoom In",
+  );
+  await level(session, 110);
+  const larger = await drawnAt(session, 110, actual);
+  assert.equal(storedLevel(dataFolder), "110");
+
+  assert.equal(
+    await chooseMenuItem(session, "longshell-window-zoom-out"),
+    "Zoom Out",
+  );
+  await level(session, 100);
+  assert.equal(
+    await chooseMenuItem(session, "longshell-window-zoom-out"),
+    "Zoom Out",
+  );
+  await level(session, 90);
+  const smaller = await drawnAt(session, 90, actual);
+
+  assert.equal(
+    await chooseMenuItem(session, "longshell-window-actual-size"),
+    "Actual Size",
+  );
+  await level(session, 100);
+  await drawnAt(session, 100, actual);
+  assert.equal(storedLevel(dataFolder), "100");
+
+  // An item that is not in the menu is not found, and nothing zooms.
+  assert.equal(await chooseMenuItem(session, "not-in-the-menu"), null);
+  assert.equal(await shownLevel(session), 100);
+  t.diagnostic(
+    `on ${process.platform}, the menu holds Zoom In, Zoom Out and Actual Size; from ${actual} CSS pixels wide, ` +
+      `Zoom In drew the page ${larger} wide and Zoom Out, twice, ${smaller} wide`,
   );
   await quit(app);
 });

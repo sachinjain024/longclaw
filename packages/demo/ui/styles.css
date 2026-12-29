@@ -26,3 +26,9 @@ button {
   font: inherit;
   padding: 0.25rem 1rem;
 }
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

@@ -16,6 +16,12 @@ window says under _This window_ what the launch gave back. On a system that
 does not let an app place its window, such as Wayland, the size comes back and
 the system chooses the place.
 
+The page zooms, from 50% to 200%, by the buttons under _Zoom_ and by _Actual
+Size_, _Zoom In_ and _Zoom Out_ in the View menu. The plugin decides the
+levels, draws the page at them and makes the menu items. The demo puts the
+items in its menu, and stores the level in `zoom.txt` beside the note, so the
+page comes back at the size you left it.
+
 ## Run it
 
 You need Rust, and what Tauri needs on your system:
@@ -28,7 +34,7 @@ cargo run
 ## Test it
 
 ```sh
-cargo test                               # the note, what the build holds, and the window plugin
+cargo test                               # the note, the zoom level, what the build holds, and the window plugin
 cargo build --features webdriver         # the test build
 node --test tests/webdriver/window.test.mjs   # opens the window and drives it
 ```
@@ -46,7 +52,8 @@ xvfb-run -a sh -c 'openbox & node --test tests/webdriver/window.test.mjs'
 `--features webdriver` adds a WebDriver server inside the app. The tests talk
 to it, so there is no driver to install, and the same tests run on all three
 systems. It also lets the tests choose the folder the app keeps its data in,
-and tell the app that the system refuses to place a window.
+tell the app that the system refuses to place a window, and choose an item in
+the menu bar, which WebDriver cannot reach.
 
 The server lets any program on the machine drive the window. Build with this
 feature for tests only. A build without it has no server, and

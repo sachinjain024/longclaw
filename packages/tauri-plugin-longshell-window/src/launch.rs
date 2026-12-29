@@ -29,6 +29,8 @@ use serde::Serialize;
 use tauri::{App, Manager, Runtime, WebviewWindow, WebviewWindowBuilder};
 
 use crate::record::{self, Reader, Recording};
+#[cfg(windows)]
+use crate::state::{content_as_asked, content_to_fit, Saved};
 use crate::state::{
     launch_frame, record_for, Display, Frame, Launch, Restored, Rules, Size, WindowStateStore,
 };
@@ -172,16 +174,11 @@ pub fn open<R: Runtime>(app: &App<R>, label: &str, folder: &Path) -> tauri::Resu
         });
         match built {
             Ok(window) => {
+                fit_to_decided(&window, &launch, tag);
                 // What the window was built at is what the exit write saves
                 // until it moves, so even a first launch quit untouched leaves
                 // a record.
-                let launched = record_for(
-                    launch.frame,
-                    launch.title_bar,
-                    launch.side_borders,
-                    launch.maximized,
-                    &displays,
-                );
+                let launched = record_as_built(&window, &launch, &displays);
                 app.manage(Recording::start(label, store, launched, Some(reader)));
                 let restored = Restored::from_launch(&launch, placed);
                 app.manage(restored.clone());
@@ -205,6 +202,112 @@ pub fn open<R: Runtime>(app: &App<R>, label: &str, folder: &Path) -> tauri::Resu
     app.manage(restored.clone());
     Ok(restored)
 }
+
+/// Brings a window that was not built at the size decided for it to that
+/// size, while it is still hidden.
+///
+/// Windows sizes a window without counting the app's menu bar, and then
+/// takes the menu bar out of the content. Two rules put that right:
+///
+/// - **With a record**, on a display that is there or one that is gone, the
+///   frame was decided from a title bar that was measured, menu bar
+///   included. The window comes out short by the menu bar's depth, and would
+///   lose that much at every launch. Its outer size is brought to the frame's.
+/// - **With no record**, the title bar is a guess, so the outer size is no
+///   test. What the app configured is the content, and the content is
+///   brought to that.
+///
+/// This is for Windows alone, where a hidden window can be read. macOS and
+/// Linux are not fitted. Both build the outer size they are asked for from
+/// one launch to the next, so nothing drifts there. But a first launch has
+/// less content than the app configured on both: on Linux a menu bar comes
+/// out of it, and on macOS the configured size is the window's outer size,
+/// title bar included.
+#[cfg(windows)]
+fn fit_to_decided<R: Runtime>(window: &WebviewWindow<R>, launch: &Launch, tag: &str) {
+    let read = || {
+        let scale = window.scale_factor().ok()?;
+        let outer = window.outer_size().ok()?.to_logical::<f64>(scale);
+        let content = window.inner_size().ok()?.to_logical::<f64>(scale);
+        Some((
+            Size {
+                width: outer.width,
+                height: outer.height,
+            },
+            Size {
+                width: content.width,
+                height: content.height,
+            },
+        ))
+    };
+    let Some((outer, content)) = read() else {
+        return;
+    };
+    let wanted = if launch.saved == Saved::None {
+        content_as_asked(launch.inner_size(), content)
+    } else {
+        let decided = Size {
+            width: launch.frame.width,
+            height: launch.frame.height,
+        };
+        content_to_fit(decided, outer, content)
+    };
+    if let Some(content) = wanted {
+        let size = tauri::LogicalSize::new(content.width, content.height);
+        if let Err(error) = window.set_size(size) {
+            eprintln!("{tag}: the window could not be given the size decided for it: {error}");
+        }
+    }
+}
+
+/// The record of the window as it was built, for the exit write to save if
+/// the window never moves.
+///
+/// On Windows it is the window as read, still hidden and not yet maximized.
+/// A first launch has a guessed title bar and no borders, and a record of
+/// that guess would be fitted at the next launch as if it had been measured,
+/// which would shrink the window. Elsewhere, and where the window cannot be
+/// read, it is the frame that was decided.
+#[cfg(windows)]
+fn record_as_built<R: Runtime>(
+    window: &WebviewWindow<R>,
+    launch: &Launch,
+    displays: &[Display],
+) -> Option<crate::state::WindowRecord> {
+    match record::read(window) {
+        Some((seen, _)) => record_for(
+            seen.outer,
+            seen.title_bar,
+            seen.side_borders,
+            launch.maximized,
+            displays,
+        ),
+        None => record_as_decided(launch, displays),
+    }
+}
+
+#[cfg(not(windows))]
+fn record_as_built<R: Runtime>(
+    _window: &WebviewWindow<R>,
+    launch: &Launch,
+    displays: &[Display],
+) -> Option<crate::state::WindowRecord> {
+    record_as_decided(launch, displays)
+}
+
+/// The record of the frame that was decided.
+fn record_as_decided(launch: &Launch, displays: &[Display]) -> Option<crate::state::WindowRecord> {
+    record_for(
+        launch.frame,
+        launch.title_bar,
+        launch.side_borders,
+        launch.maximized,
+        displays,
+    )
+}
+
+#[cfg(not(windows))]
+fn fit_to_decided<R: Runtime>(_window: &WebviewWindow<R>, _launch: &Launch, _tag: &str) {}
 
 /// Whether a window built at a position is put there.
 fn system_places_windows(placing: Placing) -> bool {

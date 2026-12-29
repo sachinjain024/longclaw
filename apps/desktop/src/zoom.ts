@@ -5,7 +5,8 @@
  * it — `a11y:audit`'s A5 row tests 200%, and `styles.css` has a query below the
  * window's minimum width that only zoom reaches. This is the way in.
  *
- * **The webview names an intent and Rust decides the level** (`zoom.rs`). The
+ * **The webview names an intent and Rust decides the level** — the window
+ * plugin, `tauri-plugin-longshell-window` (LC-319p 1.2c). The
  * ladder lives there — the frontend knows only that 100 is actual size — so nothing here can ask for a size the
  * layout has not been looked at, and the level that comes back is the one to
  * remember. The View menu sends the same intents as an event, so a menu click

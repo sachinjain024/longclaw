@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-29T14:01:18.172Z
+updated_at: 2026-12-29T19:38:59.683Z
 ---
 
 ## The idea
@@ -86,7 +86,7 @@ All carry the `longshell` label.
 - [x] 1.1e Conditional replace on Windows, by two renames that do not replace (the maintainer's decision from 1.1d, with its three costs accepted). Done when, on the Windows runner: every row of the recovery table and the missing case pass, a save that lands between the two renames is kept and not replaced, a volume that cannot do it is refused with unsupported and volume (a mounted one, or the hook if the runner can mount none), Windows is off the package's list, a refusal leaves the file unchanged and no temporary file, and the spec and the durability docs state the three accepted costs <!-- longclaw:item=ck_1bf3e032 -->
 - [x] 1.2a Demo app: a small Tauri app in packages/ on the foundation, driven through WebDriver in CI on macOS, Windows and Linux. Done when: a test on each system launches it and reads its window, and the demo app and LongClaw both fail their build if the foundation resolves twice <!-- longclaw:item=ck_3ba1c480 -->
 - [x] 1.2b Window plugin: restore size, place, display and maximized state; LongClaw runs on it. Done when: on all three systems the demo app's window comes back after a relaunch with its size, place, display and maximized state, a saved frame whose display is gone is moved onto one that is there, and with the system's answer faked as refusing to place a window, the size is restored, there is no error and the result says the position was not; an existing LongClaw window-state file still brings its window back; and the PR lists where every moved test went <!-- longclaw:item=ck_580f39c2 -->
-- [ ] 1.2c Zoom, in the window plugin: the ladder of levels and the menu items; LongClaw keeps storing the level. Done when: the demo app zooms on all three systems, LongClaw's zoom tests and probe:header pass, and the PR lists where every moved test went <!-- longclaw:item=ck_3a5a1e07 -->
+- [x] 1.2c Zoom, in the window plugin: the ladder of levels and the menu items; LongClaw keeps storing the level. Done when: the demo app zooms on all three systems, LongClaw's zoom tests and probe:header pass, and the PR lists where every moved test went <!-- longclaw:item=ck_3a5a1e07 -->
 - [ ] 1.3a Token build: base --ls- tokens merged with an app's own file, with gaps, overrides and contrast failures as build errors; LongClaw's --lc- names become aliases in every block that sets the base token. Done when: a test for each shows that a missing value in the merged set, a base token redefined without being marked as an override, a contrast failure inside either file, and one that appears only once the two are merged, all fail the build, and that a marked override passes; npm run matrix is unchanged, including the nested theme swatches and project dots; and the PR lists where every moved test went <!-- longclaw:item=ck_f63bfb61 -->
 - [ ] 1.3b Theme package: presets, light, dark and system, and the picker with its styles; LongClaw runs on it. Done when: the demo app switches theme on all three systems, npm run matrix and a11y:audit pass, and the PR lists where every moved test went <!-- longclaw:item=ck_24e5dbf5 -->
 - [ ] 1.4a Administrator prompt: the privileged module moves into longshell-core behind a Cargo feature, and the bundle replacement and the command install both call it there (ADR 0018). Done when: the audit allows only the new file, its self-test rejects a second script executor in each place the spec lists, probe:update passes, LongClaw's tests show that the command install still works through the shared prompt, and the PR lists where every moved test went <!-- longclaw:item=ck_f21049f1 -->
@@ -111,9 +111,11 @@ All carry the `longshell` label.
 - [ ] 6.1 #254 Nit: the unit test a_refused_save_calls_a_kept_file_another_change_only_when_it_is_one (apps/desktop/src-tauri/src/core/storage.rs:1784-1841) reaches every sentence through the "file was removed" branch of refused_save, because its error has no foundHash and no pathHolds; the package returns a kept file that is the caller's own only with pathHolds: unknown (packages/longshell-core/src/files.rs:644-662), which takes the branch that reads the ticket (storage.rs:719-727). Add pathHolds: unknown and a real ticket file to one row, to pin the branch the real case takes <!-- longclaw:item=ck_93d21823 -->
 - [ ] 6.2 #254 Nit: a kept file with no recoveredHash is called another change (apps/desktop/src-tauri/src/core/storage.rs:741-743), and the test's comment at storage.rs:1819-1820 says it is still what came off the path after another save; after a save that landed inside the first exchange it can be the version this save was built on (packages/longshell-core/src/files.rs:396-404, came_off_hash unread at files.rs:643). Use "The bytes this save displaced were kept at ...", which is true in every case, or correct the comment <!-- longclaw:item=ck_175e5fc2 -->
 - [ ] 7.1 #257 Consider: the Demo app job builds Tauri from nothing on three runners for every pull request, whatever it touches, and lints and builds it more than once; it took about 4.5 minutes on Linux and 7.5 on Windows, and macOS runners were short. No job in the workflow has a Cargo cache or a paths rule, so decide for the whole workflow whether to add either (.github/workflows/ci.yml:70) <!-- longclaw:item=ck_365da3a5 -->
-- [ ] 7.2 #257 Optional: the demo's reload check can read the page that is about to be replaced. The WebDriver server's refresh answers before the new page has loaded, the old page's field already holds the typed words, and the status read next can still be "Saved.", so the test can fail when nothing is wrong. Wait for the status "This is the saved note." first, which only the new page shows, and then assert the field's value. Read from the code, not reproduced (packages/demo/tests/webdriver/window.test.mjs:91) <!-- longclaw:item=ck_5d386a22 -->
+- [x] 7.2 #257 Optional: the demo's reload check can read the page that is about to be replaced. The WebDriver server's refresh answers before the new page has loaded, the old page's field already holds the typed words, and the status read next can still be "Saved.", so the test can fail when nothing is wrong. Wait for the status "This is the saved note." first, which only the new page shows, and then assert the field's value. Read from the code, not reproduced (packages/demo/tests/webdriver/window.test.mjs:91) <!-- longclaw:item=ck_5d386a22 -->
 - [ ] 7.3 #257 Nit: the command list in AGENTS.md names test:packages and the other test commands and not test:demo, which is only in the paragraph about the demo app further down (AGENTS.md:239, AGENTS.md:395) <!-- longclaw:item=ck_dfddb4b7 -->
 - [ ] 8.1 #259 Consider: on Windows with two displays at different scales, a window left on the second display can come back on the first. Each display's frame in pixels is divided by that display's own scale, and Windows lays its displays out in pixels, so the frames in points of a 100% display and a 150% display beside it overlap and one saved position names a place on both (packages/tauri-plugin-longshell-window/src/state.rs:346, src/launch.rs:167). Traced from source, not observed: CI has one display. One display, or displays at one scale, are not affected. A fix would compare the display the window is on after the build with the one decided, and move it by pixels when they differ <!-- longclaw:item=ck_cfbda386 -->
+- [ ] 9.1 #260 Optional: the window plugin has no npm package. The spec says the npm package holds the typed calls and LongClaw's API module re-exports them (docs/specs/LC-319p-longshell.md:311), and the two zoom calls are the first LongClaw makes of the plugin; they are spelled by hand in apps/desktop/src/api.ts:759. Build @longshell/window with restored, zoom, restore_zoom and the zoom event, have api.ts re-export them, and then remove the five tests in apps/desktop/src-tauri/src/zoom.rs that read the webview's source for the plugin's names. Deferred from step 1.2c because the spec asks for a package's tests on all three systems (docs/specs/LC-319p-longshell.md:382), the Packages job runs only Cargo, and that step could not change CI. It fits with step 1.3b, which brings the first package with components and its build <!-- longclaw:item=ck_6edb84d0 -->
+- [ ] 9.2 #260 Nit: content_to_fit and content_as_asked are exported from the window plugin (packages/tauri-plugin-longshell-window/src/lib.rs:98), and the only code that calls them is fit_to_decided, which is compiled on Windows alone (src/launch.rs:247, src/launch.rs:253). They are rules of the launch, not something an app calls. If the public surface is trimmed before a release, make them pub(crate), with an allow(dead_code) for the systems that do not fit <!-- longclaw:item=ck_decfc9aa -->
 
 ## Ticket References
 
@@ -2360,6 +2362,129 @@ actor:
 changes:
   - field: checklist.ck_cfbda386.added
     to: "8.1 #259 Consider: on Windows with two displays at different scales, a window left on the second display can come back on the first. Each display's frame in pixels is divided by that display's own scale, and Windows lays its displays out in pixels, so the frames in points of a 100% display and a 150% display beside it overlap and one saved position names a place on both (packages/tauri-plugin-longshell-window/src/state.rs:346, src/launch.rs:167). Traced from source, not observed: CI has one display. One display, or displays at one scale, are not affected. A fix would compare the display the window is on after the build with the one decided, and move it by pixels when they differ"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_17b0b7f7
+kind: update
+occurred_at: 2026-12-29T17:08:37.596Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_3a5a1e07.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Step 1.2c: zoom in the window plugin, and what was decided while building it.
+
+- **Where it is.** `packages/tauri-plugin-longshell-window/src/zoom.rs`: the ladder of eleven levels from 50% to 200%, the step, the restore, two commands (`zoom` and `restore_zoom`), three menu items and one event. The ladder and its rules are LongClaw's, unchanged.
+- **LongClaw keeps storing the level.** It is still a device preference, written and read by the webview. `zoom.ts`, `devicePreferences.ts` and their tests are unchanged apart from comments. Only the names in `api.ts` changed: `zoom_app` is now `plugin:longshell-window|zoom`, `restore_zoom` is `plugin:longshell-window|restore_zoom`, and the event `longclaw://zoom` is `longshell-window://zoom`.
+- **The plugin makes the menu items and sets no menu.** `zoom_menu_items` gives the app _Actual Size_, _Zoom In_ and _Zoom Out_ with the same words and keys as before. The app puts them in its own menu and passes its menu events to the plugin's `on_menu_event`, which sends the window the intent. The plugin registers no menu listener of its own. LongClaw still puts the items at the top of View, on macOS only. The items' ids now start with `longshell-window-`, so they cannot match an app's own item.
+- **LongClaw grants the two commands by name.** `longshell-window:allow-zoom` and `longshell-window:allow-restore-zoom` are in the capability and in the release audit's exact list. `restored` is still not granted. The capability's description says what the two do.
+- **A webview that refuses to zoom** is reported with the foundation's `io` code. LongClaw's command used `internal`, which the foundation does not have. The webview ignores the failure and stays at the size it was, as before, so nothing a person sees has changed.
+- **No npm package yet, which departs from the 1.2b note.** That note said `@longshell/window` would start with the first call LongClaw makes, and these two are the first. The typed calls stay in LongClaw's `api.ts` under the plugin's names. A package needs its own build, its own tests on three systems and a way for LongClaw to depend on it by path, and the tests would need a CI job, which this step may not add. Step 1.3b brings the first package with components and needs all of that anyway. A reviewer may want this decided differently.
+- **Five new LongClaw tests replace what the compiler no longer checks.** The command names, the event name, the level that means actual size and the ladder the frontend tests walk are now spelled in two places, a package and LongClaw's webview. The tests in `src-tauri/src/zoom.rs` read the webview's source and the capability and compare them with the plugin's own values.
+- **The demo zooms by buttons and by its menu.** Its page has _Zoom out_, _Actual size_ and _Zoom in_, and says what level it is drawn at. It stores the level in `zoom.txt`, through the foundation, and puts it back at the next launch. It puts the plugin's items in a View menu on all three systems. Tauri's usual menu has a View menu only on macOS, so the demo adds one elsewhere.
+- **How the tests know the page zoomed.** They count the CSS pixels across the page, which is the window's width divided by the level. At 125% an 800 point window is 640 wide. The level stored is read from the file.
+- **No test can press an item in a menu bar.** WebDriver cannot reach one. The demo's test build has a command, `choose_menu_item`, that finds the item in the app's menu by its id and hands the app's menu handler the event a press makes. So the tests show the items are in the menu and that the event reaches the page and zooms it. They do not show the system delivering a press.
+- **The keys beside the menu items are shown, not relied on.** The demo's page handles no keys. Whether Control with `=`, `-` or `0` reaches the menu on Windows and Linux was not observed. LongClaw's page takes the keys itself, as before.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_52faddb1
+kind: comment
+occurred_at: 2026-12-29T17:34:15.253Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Step 1.2c, two findings from the first CI run. Both come from the demo now having a menu bar on Windows and Linux.
+
+- **On Windows a restored window came back short by the depth of the menu bar**, 540 by 400 where it was left 540 by 420, and would have lost that much at every launch. The saved title bar is the outer height less the content height, so it holds the menu bar. The window is built at a content size, and Windows sizes it without counting a menu bar. The plugin now reads a restored window after it is built, while it is hidden, and sizes its content again if its outer size is not the saved one. This is for Windows alone: macOS and Linux build what they are asked for, so LongClaw's launch is unchanged. The rule is a pure function with tests on every system. The fix was compiled for Windows on a Mac and is shown only by the Windows job. Any app with a menu bar on Windows had this defect since 1.2b, which no test there could show because the demo had no menu.
+- **On Linux the menu bar resizes the window as it opens**, so the app saves the window's record at once, where before it saved none until the window moved. The demo's note test expected the note to be the only file in its folder. It now allows the window's record beside it and still fails on a temporary file.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2c0fc56d
+kind: update
+occurred_at: 2026-12-29T18:01:59.025Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6edb84d0.added
+    to: "9.1 #260 Optional: the window plugin has no npm package. The spec says the npm package holds the typed calls and LongClaw's API module re-exports them (docs/specs/LC-319p-longshell.md:311), and the two zoom calls are the first LongClaw makes of the plugin; they are spelled by hand in apps/desktop/src/api.ts:759. Build @longshell/window with restored, zoom, restore_zoom and the zoom event, have api.ts re-export them, and then remove the five tests in apps/desktop/src-tauri/src/zoom.rs that read the webview's source for the plugin's names. Deferred from step 1.2c because the spec asks for a package's tests on all three systems (docs/specs/LC-319p-longshell.md:382), the Packages job runs only Cargo, and that step could not change CI. It fits with step 1.3b, which brings the first package with components and its build"
+-->
+### Claude Code updated this ticket
+
+Step 1.2c, what the review changed.
+
+- **The npm package for the window plugin is now checklist item 9.1**, and no longer only a note. It was not built in this step: the spec asks for a package's tests on all three systems, the Packages job runs only Cargo, and this step could not change CI.
+- **Zoom is for one window in an app**, as the restore is, and the plugin's docs now say so. One level is held for the app, a step is applied to the webview that asked, and a pressed menu item is sent to every window.
+- **The Windows size fix also runs when the saved display is gone.** That frame is decided from the saved title bar too, which holds the menu bar. A first launch, with no record, is left at the content size the app configured. The demo's test for a display that is gone now checks the size on Windows.
+- **The demo drops a stored level that is not on the ladder**, by storing actual size in its place, and puts the stored level back in the same line as the steps, so a step asked for meanwhile is not written over.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4139f500
+kind: comment
+occurred_at: 2026-12-29T18:35:33.416Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Step 1.2c, what the second review changed.
+
+- **On Windows a first launch now opens with the content the app configured.** With a menu bar it opened 20 points short, because Windows takes the menu bar out of a window's content after sizing it. With no record the title bar is a guess, so the outer size is no test there: the plugin compares the built content with the configured content and sizes it again if they differ. The demo's first test reads the page's size on Windows. As with the fix for a restored window, this is for Windows alone and is shown only by the Windows job.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6bf2af8c
+kind: update
+occurred_at: 2026-12-29T19:10:42.776Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_5d386a22.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Step 1.2c, what the third review changed.
+
+- **Item 7.2 is done.** The demo's note test failed on the macOS runner on this branch, by the race the item describes: after the reload it waited for the field and then read the status once, and the status was still empty. It now waits for the status the new page writes last, and then reads the field.
+- **On Windows the record kept for a window that never moves is the window as it was built.** It was the frame decided before the build, which on a first launch has a guessed title bar and no borders. Saved at exit, that guess would have been fitted at the next launch as if it had been measured, and the window would have come back smaller. On macOS and Linux the record is still the decided frame, as before.
+- **A new test closes a first launch untouched and opens it again**, on all three systems. It closes the window through the driver, which ends the app the way its close button does, so the app saves the window as it ends. The other tests end the app by killing it, which saves nothing.
+- **Only Windows gives a first launch the content the app configured.** The comments said the other systems build what they are asked for, which is true of the outer size from one launch to the next and not of the page: from a configured 800 by 600 the page is 800 by 575 on Linux, where the menu bar comes out of it, and 800 by 569 on macOS, where the configured size is the outer size. Nothing drifts on either. The comments now say this, and the behaviour there is unchanged.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1481c353
+kind: update
+occurred_at: 2026-12-29T19:38:59.683Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_decfc9aa.added
+    to: "9.2 #260 Nit: content_to_fit and content_as_asked are exported from the window plugin (packages/tauri-plugin-longshell-window/src/lib.rs:98), and the only code that calls them is fit_to_decided, which is compiled on Windows alone (src/launch.rs:247, src/launch.rs:253). They are rules of the launch, not something an app calls. If the public surface is trimmed before a release, make them pub(crate), with an allow(dead_code) for the systems that do not fit"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

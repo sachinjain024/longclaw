@@ -1,6 +1,6 @@
 [package]
 name = "tauri-plugin-longshell-window"
-description = "A Tauri plugin that brings a window back where it was left"
+description = "A Tauri plugin that brings a window back where it was left, and zooms its page"
 # The same version as the other Longshell packages, which are released
 # together.
 version = "0.1.0"

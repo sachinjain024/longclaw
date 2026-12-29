@@ -295,6 +295,18 @@
       "type": "string",
       "oneOf": [
         {
+          "description": "Enables the restore_zoom command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-restore-zoom",
+          "markdownDescription": "Enables the restore_zoom command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the restore_zoom command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-restore-zoom",
+          "markdownDescription": "Denies the restore_zoom command without any pre-configured scope."
+        },
+        {
           "description": "Enables the restored command without any pre-configured scope.",
           "type": "string",
           "const": "allow-restored",
@@ -307,10 +319,22 @@
           "markdownDescription": "Denies the restored command without any pre-configured scope."
         },
         {
-          "description": "Lets a window read what the launch restored of its saved size and place.\nIt can change nothing.\n\n#### This default permission set includes:\n\n- `allow-restored`",
+          "description": "Enables the zoom command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-zoom",
+          "markdownDescription": "Enables the zoom command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the zoom command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-zoom",
+          "markdownDescription": "Denies the zoom command without any pre-configured scope."
+        },
+        {
+          "description": "Lets a window read what the launch restored of its saved size and place,\nzoom its own page one level in or out or back to actual size, and put back\na zoom level the app stored. It can change nothing else.\n\n#### This default permission set includes:\n\n- `allow-restored`\n- `allow-zoom`\n- `allow-restore-zoom`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Lets a window read what the launch restored of its saved size and place.\nIt can change nothing.\n\n#### This default permission set includes:\n\n- `allow-restored`"
+          "markdownDescription": "Lets a window read what the launch restored of its saved size and place,\nzoom its own page one level in or out or back to actual size, and put back\na zoom level the app stored. It can change nothing else.\n\n#### This default permission set includes:\n\n- `allow-restored`\n- `allow-zoom`\n- `allow-restore-zoom`"
         }
       ]
     }

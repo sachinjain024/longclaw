@@ -36,7 +36,6 @@ use serde::Deserialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
 use update::{UpdatePath, UpdateProgress, UpdateStatus};
-use zoom::{Zoom, ZoomIntent};
 
 const PROJECT_EVENT_NAME: &str = "longclaw://project-event";
 static PROCESS_STARTED: OnceLock<Instant> = OnceLock::new();
@@ -1006,39 +1005,6 @@ fn write_preferences(document: PreferenceDocument, state: State<'_, AppState>) -
     state.write_preferences(document)
 }
 
-/// One step of zoom — in, out, or back to actual size (LC-258c).
-///
-/// The webview names the intent and this decides the level (`zoom.rs`), then
-/// answers with it so the webview can remember it. The size is applied to the
-/// webview that asked, which in a one-window app is the window.
-#[tauri::command]
-fn zoom_app(intent: ZoomIntent, webview: tauri::Webview, zoom: State<'_, Zoom>) -> AppResult<u16> {
-    zoom.step(intent, |scale| webview.set_zoom(scale))
-        .map_err(zoom_failed)
-}
-
-/// Puts back the level the last launch remembered, before the first render.
-///
-/// `None` is a level this build's ladder does not have: nothing is applied, and
-/// the webview drops the value rather than keeping one it cannot use.
-#[tauri::command]
-fn restore_zoom(
-    level: u16,
-    webview: tauri::Webview,
-    zoom: State<'_, Zoom>,
-) -> AppResult<Option<u16>> {
-    zoom.restore(level, |scale| webview.set_zoom(scale))
-        .map_err(zoom_failed)
-}
-
-fn zoom_failed(error: tauri::Error) -> core::AppError {
-    core::AppError::new(
-        core::ErrorCode::Internal,
-        format!("The window could not be zoomed: {error}"),
-        true,
-    )
-}
-
 /// The current user's home directory, for tilde-abbreviating paths in the UI.
 /// Only the actual home prefix is abbreviated — `/Users/other/...` stays as-is.
 #[tauri::command]
@@ -1160,7 +1126,6 @@ pub fn run() {
                 state.register_project(PathBuf::from(root))?;
             }
             app.manage(state);
-            app.manage(Zoom::default());
             // The host client (LC-291a). Always managed: without a folder for
             // the host's socket, each terminal command says so itself.
             app.manage(terminal::commands::Terminals::for_this_user());
@@ -1195,7 +1160,7 @@ pub fn run() {
             let dropped = Arc::new(terminal::files::DroppedFiles::default());
             app.manage(dropped.clone());
             // Tauri installs its default menu on macOS on its own; this is that
-            // menu with the zoom items added to View (LC-258c).
+            // menu with the window plugin's zoom items added to View (LC-258c).
             #[cfg(target_os = "macos")]
             {
                 let menu = zoom::menu_with_zoom(app.handle())?;
@@ -1227,7 +1192,9 @@ pub fn run() {
         .on_menu_event(|app, event| {
             #[cfg(target_os = "macos")]
             terminal::menu::on_menu_event(app, &event);
-            zoom::on_menu_event(app, event);
+            // A zoom item is the window plugin's, which hands the webview
+            // the intent (LC-258c, LC-319p 1.2c).
+            tauri_plugin_longshell_window::on_menu_event(app, &event);
         })
         .invoke_handler(tauri::generate_handler![
             list_projects,
@@ -1306,9 +1273,7 @@ pub fn run() {
             download_update,
             install_update,
             open_download_page,
-            open_release_notes,
-            zoom_app,
-            restore_zoom
+            open_release_notes
         ])
         .build(tauri::generate_context!())
         .expect("LongClaw desktop should build")
