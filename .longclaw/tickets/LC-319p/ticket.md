@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-28T12:42:05.712Z
+updated_at: 2026-12-29T00:05:18.576Z
 ---
 
 ## The idea
@@ -108,6 +108,8 @@ All carry the `longshell` label.
 - [ ] 4.3 #251 Nit: a doc comment line added in review round 3 is over 100 characters where the rest of the comment wraps at 80; rustfmt does not wrap comments, so the gate does not catch it (packages/longshell-core/src/files.rs:174) <!-- longclaw:item=ck_94c0fbc4 -->
 - [ ] 5.1 #252 Optional: the mounted-volume test passes and only prints a line when no kind mounts or none refuses, so a runner image without mkfs.exfat or passwordless sudo loses the mounted proof with a green job; have CI set a variable that makes it fail when nothing refused (packages/longshell-core/tests/files.rs, the refused.is_empty() branch at the end of on_linux::a_mounted_volume_answers_the_exchange_honestly_and_one_that_cannot_is_refused) <!-- longclaw:item=ck_97d1e4bc -->
 - [ ] 5.2 #252 Consider: a plain cargo test on any Linux machine with passwordless sudo runs mkfs, sudo mount, sudo chown and sudo umount; the variable from 5.1 could make that opt-in outside CI (packages/longshell-core/tests/files.rs, on_linux::Mounted::mount and its Drop) <!-- longclaw:item=ck_16f4f9b7 -->
+- [ ] 6.1 #254 Nit: the unit test a_refused_save_calls_a_kept_file_another_change_only_when_it_is_one (apps/desktop/src-tauri/src/core/storage.rs:1784-1841) reaches every sentence through the "file was removed" branch of refused_save, because its error has no foundHash and no pathHolds; the package returns a kept file that is the caller's own only with pathHolds: unknown (packages/longshell-core/src/files.rs:644-662), which takes the branch that reads the ticket (storage.rs:719-727). Add pathHolds: unknown and a real ticket file to one row, to pin the branch the real case takes <!-- longclaw:item=ck_93d21823 -->
+- [ ] 6.2 #254 Nit: a kept file with no recoveredHash is called another change (apps/desktop/src-tauri/src/core/storage.rs:741-743), and the test's comment at storage.rs:1819-1820 says it is still what came off the path after another save; after a save that landed inside the first exchange it can be the version this save was built on (packages/longshell-core/src/files.rs:396-404, came_off_hash unread at files.rs:643). Use "The bytes this save displaced were kept at ...", which is true in every case, or correct the comment <!-- longclaw:item=ck_175e5fc2 -->
 
 ## Ticket References
 
@@ -2173,6 +2175,36 @@ changes:
   - field: checklist.ck_1bf3e032.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_18944cea
+kind: update
+occurred_at: 2026-12-29T00:05:18.549Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_93d21823.added
+    to: "6.1 #254 Nit: the unit test a_refused_save_calls_a_kept_file_another_change_only_when_it_is_one (apps/desktop/src-tauri/src/core/storage.rs:1784-1841) reaches every sentence through the \"file was removed\" branch of refused_save, because its error has no foundHash and no pathHolds; the package returns a kept file that is the caller's own only with pathHolds: unknown (packages/longshell-core/src/files.rs:644-662), which takes the branch that reads the ticket (storage.rs:719-727). Add pathHolds: unknown and a real ticket file to one row, to pin the branch the real case takes"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_27eec828
+kind: update
+occurred_at: 2026-12-29T00:05:18.576Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_175e5fc2.added
+    to: "6.2 #254 Nit: a kept file with no recoveredHash is called another change (apps/desktop/src-tauri/src/core/storage.rs:741-743), and the test's comment at storage.rs:1819-1820 says it is still what came off the path after another save; after a save that landed inside the first exchange it can be the version this save was built on (packages/longshell-core/src/files.rs:396-404, came_off_hash unread at files.rs:643). Use \"The bytes this save displaced were kept at ...\", which is true in every case, or correct the comment"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
