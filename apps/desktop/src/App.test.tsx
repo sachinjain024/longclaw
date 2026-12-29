@@ -2789,7 +2789,7 @@ describe("instant per-project theme selection (V0-36)", () => {
     await openSettings();
     await waitFor(() =>
       expect(
-        document.querySelector<HTMLElement>(".theme-option .theme-swatch")
+        document.querySelector<HTMLElement>(".ls-theme-option .ls-theme-swatch")
           ?.dataset.theme,
       ).toBe("light"),
     );
@@ -2798,7 +2798,7 @@ describe("instant per-project theme selection (V0-36)", () => {
 
     await waitFor(() =>
       expect(
-        document.querySelector<HTMLElement>(".theme-option .theme-swatch")
+        document.querySelector<HTMLElement>(".ls-theme-option .ls-theme-swatch")
           ?.dataset.theme,
       ).toBe("dark"),
     );
@@ -2809,7 +2809,7 @@ describe("instant per-project theme selection (V0-36)", () => {
 
     // Scoped to the picker: the label rows in the same dialog carry the eight
     // ramp hues as radios of their own since LC-130.
-    const picker = document.querySelector<HTMLElement>(".theme-picker")!;
+    const picker = document.querySelector<HTMLElement>(".ls-theme-picker")!;
     const radios = within(picker).getAllByRole("radio") as HTMLInputElement[];
     expect(radios.map((radio) => radio.value)).toEqual([
       "indigo",

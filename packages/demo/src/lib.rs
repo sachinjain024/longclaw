@@ -3,10 +3,13 @@
 //! The note is saved through `longshell-core`, so the file on disk is always
 //! the old note or the new one. The window comes back where it was left,
 //! through `tauri-plugin-longshell-window`, which also zooms its page. The
-//! level is stored beside the note. Each Longshell plugin adds its part here
-//! as it arrives.
+//! level is stored beside the note. The page switches theme with the theme
+//! package, which has no Rust half: `build.rs` puts its files in the page, and
+//! the choice is stored beside the note too. Each Longshell plugin adds its
+//! part here as it arrives.
 
 mod note;
+mod theme;
 mod zoom;
 
 // The WebDriver server lets any program on the machine drive the window, so
@@ -23,6 +26,7 @@ use tauri::Manager;
 use tauri_plugin_longshell_window::Placing;
 
 pub use note::{Note, APP};
+pub use theme::{StoredTheme, ThemeChoice};
 pub use zoom::StoredZoom;
 
 /// Where the app keeps its data.
@@ -50,6 +54,18 @@ fn read_zoom(folder: tauri::State<DataFolder>) -> Result<Option<u16>> {
 #[tauri::command]
 fn save_zoom(folder: tauri::State<DataFolder>, level: u16) -> Result<()> {
     StoredZoom::in_folder(&folder.0).save(level)
+}
+
+/// The theme stored at the last launch, or nothing if none was.
+#[tauri::command]
+fn read_theme(folder: tauri::State<DataFolder>) -> Result<Option<ThemeChoice>> {
+    StoredTheme::in_folder(&folder.0).read()
+}
+
+/// Stores the appearance and the preset a person chose.
+#[tauri::command]
+fn save_theme(folder: tauri::State<DataFolder>, choice: ThemeChoice) -> Result<()> {
+    StoredTheme::in_folder(&folder.0).save(&choice)
 }
 
 /// Stands in for a person choosing an item in the menu bar, which no test
@@ -120,12 +136,20 @@ fn data_folder(app: &tauri::App) -> Result<PathBuf> {
 
 #[cfg(not(feature = "webdriver"))]
 fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![read_note, save_note, read_zoom, save_zoom]
+    tauri::generate_handler![read_note, save_note, read_zoom, save_zoom, read_theme, save_theme]
 }
 
 #[cfg(feature = "webdriver")]
 fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![read_note, save_note, read_zoom, save_zoom, choose_menu_item]
+    tauri::generate_handler![
+        read_note,
+        save_note,
+        read_zoom,
+        save_zoom,
+        read_theme,
+        save_theme,
+        choose_menu_item
+    ]
 }
 
 /// Opens the window and runs until it is closed.

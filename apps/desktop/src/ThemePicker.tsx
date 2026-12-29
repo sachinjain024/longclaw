@@ -1,4 +1,5 @@
-import { useId } from "react";
+import { ThemePicker as PresetPicker } from "@longshell/theme/react";
+import { THEME_ATTRIBUTE } from "./appearance";
 import { ThemeSwatch } from "./ThemeSwatch";
 
 /** A preset the picker (and any theme menu) offers: id is the token axis value. */
@@ -6,50 +7,30 @@ export type ThemeOption = { id: string; label: string };
 
 /**
  * The theme picker `screen-specs.md:126-132` specifies for creation, settings,
- * and the palette's theme rows: 44×28px pair swatches, the preset name in
- * micro type below, selected = `accent-human` border + focus ring. Five
+ * and the palette's theme rows: pair swatches, the preset name in
+ * micro type beside them, selected = `accent-human` border + focus ring. Five
  * presets, no custom-color affordance — the options are the props and nothing
  * here can mint one.
  *
- * Native radios in a fieldset, so the group label, the arrow-key behavior,
- * and the roving tab stop are the platform's rather than re-implemented.
+ * The picker is Longshell's (`@longshell/theme`, LC-319p 1.3b), with its
+ * styles: native radios in a fieldset, so the group label, the arrow-key
+ * behavior, and the roving tab stop are the platform's rather than
+ * re-implemented. What LongClaw gives it is the group's name, its preset
+ * attribute, and its own swatch, which adds the agent third.
  */
 export function ThemePicker(props: {
   themes: ThemeOption[];
   value: string;
   onPick: (theme: string) => void;
 }) {
-  const name = useId();
   return (
-    <fieldset className="theme-picker">
-      <legend>Theme</legend>
-      <div className="theme-picker-options">
-        {props.themes.map((theme) => (
-          <label
-            key={theme.id}
-            className={
-              theme.id === props.value
-                ? "theme-option selected"
-                : "theme-option"
-            }
-          >
-            <input
-              type="radio"
-              name={name}
-              value={theme.id}
-              checked={theme.id === props.value}
-              onChange={() => props.onPick(theme.id)}
-            />
-            <ThemeSwatch theme={theme.id} />
-            <span className="theme-option-name">{theme.label}</span>
-            {theme.id === props.value && (
-              <span className="theme-option-check" aria-hidden="true">
-                ✓
-              </span>
-            )}
-          </label>
-        ))}
-      </div>
-    </fieldset>
+    <PresetPicker
+      label="Theme"
+      presets={props.themes}
+      value={props.value}
+      onPick={props.onPick}
+      presetAttribute={THEME_ATTRIBUTE}
+      swatch={(theme) => <ThemeSwatch theme={theme} size="large" />}
+    />
   );
 }

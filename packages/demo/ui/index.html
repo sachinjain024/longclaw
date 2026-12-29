@@ -4,6 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Longshell Demo</title>
+    <!-- The theme package's tokens and the picker's styles, which the build
+         copies into theme/, and then the app's own, which read the tokens. -->
+    <link rel="stylesheet" href="theme/tokens.css" />
+    <link rel="stylesheet" href="theme/styles.css" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -27,7 +31,27 @@
         <button type="button" id="zoom-in" tabindex="0">Zoom in</button>
       </div>
       <p id="zoom" role="status"></p>
+      <h2>Theme</h2>
+      <fieldset id="appearance">
+        <legend>Appearance</legend>
+        <label
+          ><input type="radio" name="appearance" value="system" /> System</label
+        >
+        <label
+          ><input type="radio" name="appearance" value="light" /> Light</label
+        >
+        <label
+          ><input type="radio" name="appearance" value="dark" /> Dark</label
+        >
+      </fieldset>
+      <!-- The picker. theme.js draws a card here for each preset. -->
+      <fieldset id="presets" class="ls-theme-picker">
+        <legend class="ls-theme-picker-label">Theme</legend>
+        <div class="ls-theme-picker-options"></div>
+      </fieldset>
+      <p id="theme" role="status"></p>
     </main>
     <script src="main.js"></script>
+    <script type="module" src="theme.js"></script>
   </body>
 </html>

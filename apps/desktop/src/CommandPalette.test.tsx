@@ -617,9 +617,9 @@ describe("command palette", () => {
 
   it("carries a pair swatch on every theme row", () => {
     const { container } = renderPalette({ initialMode: "theme" });
-    expect(container.querySelectorAll(".theme-swatch")).toHaveLength(1);
+    expect(container.querySelectorAll(".ls-theme-swatch")).toHaveLength(1);
     expect(
-      container.querySelector<HTMLElement>(".theme-swatch")?.dataset.lcTheme,
+      container.querySelector<HTMLElement>(".ls-theme-swatch")?.dataset.lcTheme,
     ).toBe("indigo");
   });
 });

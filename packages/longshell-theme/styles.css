@@ -1,0 +1,104 @@
+/* The styles of the theme picker and its swatch.
+
+   An app imports this file itself, after its tokens. Every rule is one class
+   and reads tokens only, so an app changes one by importing a stylesheet of
+   its own afterwards. */
+
+/* A preset's accent as a block of colour. The element carries its own preset
+   and appearance, so the token below is that preset's and not the page's. */
+.ls-theme-swatch {
+  display: flex;
+  overflow: hidden;
+  flex: none;
+  width: 22px;
+  height: 14px;
+  border: 1px solid var(--ls-line);
+  border-radius: var(--ls-radius-kbd);
+}
+
+/* The size it has on a card of the picker. */
+.ls-theme-swatch-large {
+  width: 36px;
+  height: 22px;
+  border-radius: var(--ls-radius-tile);
+}
+
+/* Two parts in three, where an app draws a second colour after it. Alone it
+   fills the swatch. */
+.ls-theme-swatch-accent {
+  flex: 2;
+  background: var(--ls-accent);
+}
+
+/* The picker: a stack of cards, one for each preset. */
+.ls-theme-picker {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.ls-theme-picker-label {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--ls-ink-2);
+  font: 500 12px/1.4 var(--ls-font-ui);
+}
+
+.ls-theme-picker-options {
+  display: grid;
+  gap: 6px;
+  max-width: 280px;
+}
+
+/* A card: the swatch beside the preset's name. The whole card is the target,
+   since it is the radio button's label. */
+.ls-theme-option {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border: var(--ls-border-ring) solid var(--ls-line-strong);
+  border-radius: var(--ls-radius-control);
+  padding: 5px 10px;
+  background: var(--ls-surface);
+  cursor: pointer;
+}
+
+/* The chosen card has the accent's border and ring, and so does the card the
+   keyboard is on. */
+.ls-theme-option-chosen {
+  border-color: var(--ls-accent);
+  box-shadow: var(--ls-focus-ring);
+}
+
+.ls-theme-option:has(.ls-theme-option-input:focus-visible) {
+  border-color: var(--ls-accent);
+  box-shadow: var(--ls-focus-ring);
+}
+
+/* The radio button is not drawn, and is still there for the keyboard and for
+   a screen reader. */
+.ls-theme-option-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.ls-theme-option-name {
+  color: var(--ls-ink-2);
+  font: 400 var(--ls-type-small-size) / 1.35 var(--ls-font-ui);
+}
+
+/* The chosen name is heavier as well as darker, so the choice is not told by
+   colour alone. */
+.ls-theme-option-name-chosen {
+  color: var(--ls-ink);
+  font-weight: 600;
+}
+
+.ls-theme-option-check {
+  margin-left: auto;
+  color: var(--ls-accent-text);
+}

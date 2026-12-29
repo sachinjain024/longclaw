@@ -8,6 +8,15 @@ import {
   type ComponentProps,
 } from "react";
 import {
+  DEFAULT_PRESET,
+  PRESETS,
+  followAppearance,
+  // The store's setter of the *choice* is `setAppearance` in `App`; this one
+  // writes the resolved appearance on the root.
+  setAppearance as stampAppearance,
+  setPreset,
+} from "@longshell/theme";
+import {
   addProjectLabel,
   chooseAndRelocateProject,
   chooseOpenFolder,
@@ -38,6 +47,7 @@ import {
   checkForUpdate,
   type TerminalSummary,
 } from "./api";
+import { THEME_ATTRIBUTE } from "./appearance";
 import { Board } from "./Board";
 import {
   propertyCounts,
@@ -215,13 +225,12 @@ interface PendingCreate {
   fromProjectId: string;
 }
 
-const THEMES = [
-  { id: "indigo", label: "Indigo" },
-  { id: "clay", label: "Clay" },
-  { id: "slate", label: "Slate" },
-  { id: "plum", label: "Plum" },
-  { id: "graphite", label: "Graphite" },
-];
+/**
+ * The presets a project can wear. They are Longshell's own five
+ * (`@longshell/theme`, LC-319p 1.3b): LongClaw adds none, and its tokens give
+ * each one its colours.
+ */
+const THEMES = [...PRESETS];
 
 /**
  * The file every settings write lands in, for the header's disk-state
@@ -1635,28 +1644,16 @@ export function App() {
     // (`devicePreferences.ts`), so the first pass records what it already says
     // and only a change made here reaches the file.
     rememberAppearance(appearance);
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-    const stamp = () => {
-      const root = document.documentElement;
-      const next =
-        appearance === "system"
-          ? query.matches
-            ? "dark"
-            : "light"
-          : appearance;
-      // The first stamp is the launch value; only a *change* crossfades.
-      if (root.dataset.theme && root.dataset.theme !== next) {
-        crossfade();
-      }
-      root.dataset.theme = next;
-    };
-    stamp();
     // "System" is a live preference, not a launch-time read: macOS switching
     // appearance while the app is open re-stamps the root. An explicit
-    // override subscribes too but keeps stamping its own value, so the
-    // listener's lifetime is simply the effect's.
-    query.addEventListener("change", stamp);
-    return () => query.removeEventListener("change", stamp);
+    // override is told again too and keeps stamping its own value, so the
+    // listener's lifetime is simply the effect's. Which appearance a choice
+    // means, and the listening, are Longshell's (`@longshell/theme`).
+    return followAppearance(appearance, (next) => {
+      const before = stampAppearance(next);
+      // The first stamp is the launch value; only a *change* crossfades.
+      if (before && before !== next) crossfade();
+    });
   }, [appearance]);
 
   useEffect(() => {
@@ -1681,11 +1678,10 @@ export function App() {
   );
 
   useEffect(() => {
-    const root = document.documentElement;
-    const theme = project?.theme || "indigo";
+    const theme = project?.theme || DEFAULT_PRESET;
+    const before = setPreset(theme, document.documentElement, THEME_ATTRIBUTE);
     // The first stamp is the launch value; only a *change* crossfades.
-    if (root.dataset.lcTheme && root.dataset.lcTheme !== theme) crossfade();
-    root.dataset.lcTheme = theme;
+    if (before && before !== theme) crossfade();
   }, [project?.theme]);
 
   /**

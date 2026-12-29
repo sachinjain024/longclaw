@@ -930,3 +930,21 @@ export function renderCss(blocks, { header = "", footer = "" } = {}) {
   if (footer) out.push(footer, "");
   return out.join("\n");
 }
+
+/**
+ * The base tokens alone as a stylesheet: what `tokens.css` in this package
+ * holds, for an app with no tokens of its own.
+ */
+export function baseCss() {
+  const build = buildTokens();
+  const header = [
+    "/* The Longshell base tokens. This file is written by tokens/write-base.mjs",
+    "   from tokens/base.json. Do not edit it.",
+    "",
+    `   Set data-theme to light or dark, and ${build.presetAttribute} to one of`,
+    `   ${build.presets.join(", ")}, on the same element. An app with tokens of`,
+    "   its own builds one stylesheet from both files and uses that in place of",
+    "   this one. */",
+  ].join("\n");
+  return renderCss(build.blocks, { header });
+}

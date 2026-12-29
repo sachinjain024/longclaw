@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The window may call the app's own four commands, which read and save the note and the zoom level, and three commands of the window plugin: one says what the launch restored of the window's saved size and place, one zooms the page a level in or out or back to actual size, and one puts back the stored level. It may listen for events, which is how a zoom item in the menu reaches it. It has no access to files, the shell or the network.",
+  "description": "The window may call the app's own six commands, which read and save the note, the zoom level and the theme, and three commands of the window plugin: one says what the launch restored of the window's saved size and place, one zooms the page a level in or out or back to actual size, and one puts back the stored level. It may listen for events, which is how a zoom item in the menu reaches it. It has no access to files, the shell or the network.",
   "windows": ["main"],
   "permissions": [
     "longshell-window:allow-restored",

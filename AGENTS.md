@@ -424,6 +424,22 @@ terminal's, may read LongClaw's file. The package is a `file:` dependency of the
 `npm run test:theme` (inside `test:packages`, so inside `verify`, and so on
 macOS only), Prettier formats it, and no linter reads it.
 
+**The theme picker, its swatch and the switch between light, dark and system
+are the package's too** (LC-319p 1.3b). `@longshell/theme` is the plain half
+(`PRESETS`, `followAppearance`, `setAppearance`, `setPreset`),
+`@longshell/theme/react` the picker, the swatch and `useResolvedAppearance`, and
+`@longshell/theme/styles.css` their rules, one `ls-` class each, which
+`styles.css` imports before any rule of its own. LongClaw's `ThemePicker.tsx`
+and `ThemeSwatch.tsx` are thin: they pass `data-lc-theme` and add the agent
+third to the swatch. The package has no `node_modules`, so both vite configs
+`dedupe` React, `tsconfig.json` maps `react` to the app's types, and its
+component tests (`tests/dom/`) run from `apps/desktop` through
+`vitest.theme.config.ts`, also inside `test:theme`. The package is plain
+JavaScript with hand-written `.d.ts` files, because the demo's page loads it
+with no build step: `packages/demo/build.rs` copies five of its files into
+`ui/theme/`, which is ignored by git. `tokens.css` there is generated — run
+`npm --prefix packages/longshell-theme run tokens` after editing `base.json`.
+
 **A `<button>` or a checkbox needs an explicit `tabIndex`, and `npm run check`
 enforces it.** WebKit follows the macOS _Keyboard navigation_ setting, which is
 off by default, and with it off Tab skips both entirely — which is why plan 07

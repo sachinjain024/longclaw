@@ -5713,93 +5713,22 @@ button:disabled {
   font-size: 12px;
 }
 
-/* The miniature of the preset pair swatch (`components.md:290-297`): left ⅔
-   human accent, right ⅓ agent. It carries its own theme and appearance
-   attributes, so these two rules read that theme's tokens rather than the one
-   in force — and neither names a hue. */
-.theme-swatch {
-  display: flex;
-  overflow: hidden;
-  flex: none;
-  width: 22px;
-  height: 14px;
-  border: 1px solid var(--lc-line);
-  border-radius: var(--lc-radius-kbd);
-}
-
-.theme-swatch .swatch-human {
-  flex: 2;
-  background: var(--lc-accent-human);
-}
-
-.theme-swatch .swatch-agent {
+/* The preset pair swatch (`components.md:290-297`): left ⅔ human accent,
+   right ⅓ agent. The swatch, its two sizes and the human two-thirds are
+   Longshell's (`@longshell/theme/styles.css`, imported in `main.tsx` before
+   this file), as are the theme picker's cards (`screen-specs.md:126-132`), since
+   LC-319p 1.3b. The agent third is LongClaw's, drawn after the accent. The
+   swatch carries its own theme and appearance attributes, so this reads that
+   theme's token rather than the one in force — and it names no hue. */
+.swatch-agent {
   flex: 1;
   background: var(--lc-accent-agent);
 }
 
-/* The theme picker (`screen-specs.md:126-132`): a stack of preset cards,
-   36×22 pair swatch beside the name, selected = accent border, ring and ✓.
-   The radio itself is visually hidden; the card label is the target. */
-.theme-picker {
-  margin: 0;
-  border: 0;
-  padding: 0;
-}
-
-.theme-picker legend {
-  margin-bottom: 8px;
-  padding: 0;
-  color: var(--lc-ink-2);
-  font: 500 12px/1.4 var(--lc-font-ui);
-}
-
-/* The prototype's preset cards: a vertical stack of rows, each a swatch pair
-   beside its name, the chosen one wearing the accent border, ring and check.
-   Replaces the bare horizontal swatch strip (LC-223, item 15). */
-.theme-picker-options {
-  display: grid;
-  gap: 6px;
-  max-width: 280px;
-}
-
-.theme-option {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  border: var(--lc-border-ring) solid var(--lc-line-strong);
-  border-radius: var(--lc-radius-control);
-  padding: 5px 10px;
-  background: var(--lc-surface);
-  cursor: pointer;
-}
-
-.theme-option.selected {
-  border-color: var(--lc-accent-human);
-  box-shadow: var(--lc-focus-ring);
-}
-
-.theme-option:has(input:focus-visible) {
-  border-color: var(--lc-accent-human);
-  box-shadow: var(--lc-focus-ring);
-}
-
-.theme-option-check {
-  margin-left: auto;
-  color: var(--lc-accent-human-text);
-}
-
-.theme-option input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 /* Text that exists for assistive technology and not for the eye: the word
-   beside a glyph that carries meaning. Same recipe as the visually hidden theme
-   radio above; kept as a class because more than one caller needs it. (It once
+   beside a glyph that carries meaning. Same recipe as the theme picker's
+   visually hidden radio (`@longshell/theme/styles.css`); kept as a class
+   because more than one caller needs it. (It once
    also hid the radio behind a label swatch — the swatch row became a dropdown
    whose swatches are buttons carrying their own names, so there is no longer a
    radio to hide.) */
@@ -5810,22 +5739,6 @@ button:disabled {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
-}
-
-.theme-option .theme-swatch {
-  width: 36px;
-  height: 22px;
-  border-radius: var(--lc-radius-tile);
-}
-
-.theme-option-name {
-  color: var(--lc-ink-2);
-  font: 400 var(--lc-type-small-size) / 1.35 var(--lc-font-ui);
-}
-
-.theme-option.selected .theme-option-name {
-  color: var(--lc-ink);
-  font-weight: 600;
 }
 
 /* The 150ms theme/appearance crossfade (`screen-specs.md:378`): while the root
@@ -6511,7 +6424,7 @@ html.theme-transition *::after {
 
 /* The swatch stands in for a glyph on the theme rows, at the size a glyph
    would have been rather than the picker card's 36×22. */
-.menu-row .theme-swatch {
+.menu-row .ls-theme-swatch {
   width: 16px;
   height: 11px;
 }

@@ -67,6 +67,14 @@ export async function until(what, read, { within = 30_000, unless } = {}) {
   }
 }
 
+/** The keys that are not a character, as WebDriver writes them. */
+const KEYS = {
+  ArrowLeft: "\uE012",
+  ArrowUp: "\uE013",
+  ArrowRight: "\uE014",
+  ArrowDown: "\uE015",
+};
+
 /** One WebDriver session with the app's window. */
 class Session {
   constructor(origin, id) {
@@ -155,6 +163,26 @@ class Session {
   async click(selector) {
     const element = await this.find(selector);
     return this.call("POST", `/element/${element}/click`, {});
+  }
+
+  /**
+   * Presses and lets go of one key, which goes to whatever has the keyboard.
+   * `key` is a character, or one of the names in `KEYS`.
+   */
+  press(key) {
+    const value = KEYS[key] ?? key;
+    return this.call("POST", "/actions", {
+      actions: [
+        {
+          type: "key",
+          id: "keyboard",
+          actions: [
+            { type: "keyDown", value },
+            { type: "keyUp", value },
+          ],
+        },
+      ],
+    });
   }
 }
 
