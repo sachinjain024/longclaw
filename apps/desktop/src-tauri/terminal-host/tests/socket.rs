@@ -1231,6 +1231,71 @@ fn groks_session_end_keeps_its_record_until_the_terminal_is_closed() {
     assert!(Records::open(&host.dir).get(&id).is_none());
 }
 
+/// Grok runs Claude Code's hooks beside its own, so each of its events comes
+/// twice, in either order, with both agents' keys. Only its own hook's counts,
+/// whether or not the host can name what is in front (LC-299b 3, 6).
+#[test]
+fn a_grok_event_through_claudes_hook_never_touches_a_record() {
+    let host = Host::start();
+    let mut client = host.client();
+    let recorded = |id: &TerminalId| {
+        Records::open(&host.dir)
+            .get(id)
+            .map(|record| (record.agent, record.session_id.clone(), record.status))
+    };
+    let mut wrong = Vec::new();
+    for (front, runs) in [
+        ("sleep 30", "sleep 30"),
+        ("grok 30", "bash -c 'exec -a grok sleep 30'"),
+    ] {
+        for order in [["grok", "claude"], ["claude", "grok"]] {
+            let id = client.create();
+            let mut typing = host.client();
+            typing.attach(&id);
+            typing.type_line(&id, runs);
+            listed_when(&host, &id, |info| info.command.as_deref() == Some(front));
+            let mut status = None;
+            for (name, after) in [
+                ("SessionStart", None),
+                ("UserPromptSubmit", Some(AgentStatus::Working)),
+                ("Notification", Some(AgentStatus::NeedsYou)),
+                ("Stop", Some(AgentStatus::Done)),
+                ("SessionEnd", Some(AgentStatus::Done)),
+            ] {
+                let mut event = json!({
+                    "hookEventName": name, "hook_event_name": name,
+                    "sessionId": "g-1", "session_id": "g-1", "cwd": "/w",
+                });
+                if name == "SessionEnd" {
+                    event["reason"] = json!("shutdown");
+                }
+                for agent in order {
+                    let before = recorded(&id);
+                    hook(&host, &id, agent, event.clone());
+                    if agent == "grok" {
+                        status = after;
+                    }
+                    let expected = if agent == "grok" {
+                        Some((Agent::Grok, Some("g-1".to_owned()), status))
+                    } else {
+                        before
+                    };
+                    let found = recorded(&id);
+                    if found != expected {
+                        wrong.push(format!(
+                            "{front}, {order:?}, {name} through {agent}: \
+                             {found:?}, not {expected:?}"
+                        ));
+                    }
+                }
+            }
+            close(&mut client, &id);
+            assert_eq!(recorded(&id), None, "closing it retires the record");
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 #[test]
 fn closing_a_terminal_or_a_new_shell_under_its_id_retires_its_record() {
     let host = Host::start();

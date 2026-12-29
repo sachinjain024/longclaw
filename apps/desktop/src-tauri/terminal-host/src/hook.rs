@@ -21,8 +21,8 @@
 //! |--------------|-------------|------------------------------|----------------------------------------------------------|-------------------|-----------|
 //! | claude       | snake_case  | `SessionStart`, `SessionEnd` | `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure` | `Stop`            | `Notification` |
 //! | codex        | snake_case  | the same                     | `UserPromptSubmit`, `PostToolUse`                        | the same          | `PermissionRequest` (or `Notification`) |
-//! | grok         | camelCase   | the same                     | the same as claude                                       | the same          | `Notification` |
-//! | gemini       | snake_case  | the same                     | `BeforeAgent`, `AfterTool`                               | `AfterAgent`      | `Notification` of type `ToolPermission` |
+//! | grok         | camelCase   | `SessionStart` only          | the same as claude                                       | the same          | `Notification` |
+//! | gemini       | snake_case  | `SessionStart`, `SessionEnd` | `BeforeAgent`, `AfterTool`                               | `AfterAgent`      | `Notification` of type `ToolPermission` |
 //! | antigravity  | camelCase   | `SessionStart` only          | `PreInvocation`                                          | `Stop`            | none |
 //!
 //! **A tool that ran means working** (10.6): needs you is a tool waiting on
@@ -85,6 +85,19 @@
 //! reboot should resume from a quit. The trade is the one above: a Grok that
 //! was quit keeps its record until the terminal is closed or another session
 //! starts there, and a reboot before then resumes it.
+//!
+//! **A Grok event through Claude Code's hook is dropped** (LC-299b 3). Grok
+//! runs the hooks in `~/.claude/settings.json` as well as its own, so each of
+//! its events also reaches `--agent claude`, and its payload carries Claude
+//! Code's snake_case keys beside its camelCase ones. The host refuses that
+//! copy when `grok` is in front ([`Agent::reports_on`]), but believes it when
+//! it cannot name what is, and the copy then took over Grok's record. So
+//! `--agent claude` ignores a payload with a `hookEventName` or `sessionId` of
+//! its own: Claude Code's reference (`code.claude.com/docs/en/hooks`) has
+//! neither at the top level of any hook's input. Inside a tool's input or
+//! output they are only that tool's data. A payload cut at [`MAX_INPUT`]
+//! before those keys is told by its session, which is then the one Grok gives
+//! every hook in `GROK_SESSION_ID`.
 //!
 //! **A payload over [`MAX_INPUT`] is still read** (11.1). A tool event
 //! carries the tool's input and its output, and a large file read or a long
@@ -244,6 +257,14 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
             cwd: text("cwd").map(PathBuf::from),
         });
     }
+    // Grok runs Claude Code's hooks beside its own (LC-299b 3).
+    if agent == Agent::Claude
+        && ["hookEventName", "sessionId"]
+            .iter()
+            .any(|key| payload.get(key).is_some())
+    {
+        return None;
+    }
     let (session_key, event_key) = match agent {
         Agent::Grok => ("sessionId", "hookEventName"),
         Agent::Antigravity => ("conversationId", "hookEventName"),
@@ -381,8 +402,12 @@ pub fn run(
     };
     let mut hook = hook;
     // Grok also puts the session in its environment.
+    let grok_session = present("GROK_SESSION_ID");
     if hook.session_id.is_none() && agent == Agent::Grok {
-        hook.session_id = present("GROK_SESSION_ID");
+        hook.session_id = grok_session;
+    } else if agent == Agent::Claude && grok_session.is_some() && hook.session_id == grok_session {
+        // Grok's own event, cut before the keys that say so (LC-299b 3).
+        return Outcome::Ignored;
     }
     match deliver(Path::new(&socket), TerminalId(terminal), agent, hook) {
         Ok(()) => Outcome::Noted,
@@ -632,6 +657,58 @@ mod tests {
             }
             assert_eq!(parse(Agent::Grok, &payload), None, "{reason:?}");
         }
+    }
+
+    /// Grok runs Claude Code's hooks beside its own, and its payload has both
+    /// agents' keys: only its own hook takes it (LC-299b 3).
+    #[test]
+    fn a_grok_payload_through_claudes_hook_is_ignored() {
+        for name in [
+            "SessionStart",
+            "UserPromptSubmit",
+            "PostToolUse",
+            "PostToolUseFailure",
+            "Notification",
+            "Stop",
+            "SessionEnd",
+        ] {
+            let mut payload = json!({ "session_id": "g", "hook_event_name": name });
+            assert!(parse(Agent::Claude, &payload).is_some(), "{name}");
+            // The same keys inside a tool's data are that tool's own.
+            let data = json!({ "sessionId": "x", "hookEventName": "x" });
+            payload["tool_input"] = data.clone();
+            payload["tool_response"] = data;
+            assert!(parse(Agent::Claude, &payload).is_some(), "{name}: nested");
+            for key in ["hookEventName", "sessionId"] {
+                let mut payload = payload.clone();
+                payload[key] = json!(name);
+                assert_eq!(parse(Agent::Claude, &payload), None, "{name}: {key}");
+            }
+        }
+    }
+
+    /// Cut before its camelCase keys, Grok's payload is told by its session.
+    #[test]
+    fn an_oversized_grok_payload_through_claudes_hook_is_ignored() {
+        let payload = format!(
+            r#"{{ "session_id": "g", "hook_event_name": "PostToolUse", "tool_response": "{}", "sessionId": "g" }}"#,
+            "x".repeat(MAX_INPUT as usize)
+        );
+        let outcome = |grok_session: &str| {
+            run(
+                &words(&["--agent", "claude"]),
+                |name| match name {
+                    "LONGCLAW_TERMINAL_ID" => Some("t1".to_owned()),
+                    "LONGCLAW_TERMINAL_SOCKET" => Some("/nonexistent/longclaw.sock".to_owned()),
+                    "GROK_SESSION_ID" => Some(grok_session.to_owned()),
+                    _ => None,
+                },
+                || read_input(payload.as_bytes()).ok(),
+            )
+        };
+        assert_eq!(outcome("g"), Outcome::Ignored);
+        // A Claude Code started from inside Grok has a session of its own.
+        assert!(matches!(outcome("other"), Outcome::Undelivered(_)));
     }
 
     /// A tool event's output can be megabytes. Cut at MAX_INPUT, its name,

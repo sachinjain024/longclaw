@@ -656,8 +656,9 @@ Support/io.longclaw.desktop/terminal-host`. `terminals` lists each
     already does.
   - **Grok's events** keep Claude Code's names (`SessionStart`, `SessionEnd`,
     `UserPromptSubmit`, `Stop`, `Notification`), but the payload is camelCase
-    (`sessionId`, `hookEventName`, `cwd`, `workspaceRoot`), and the session id
-    is also in `GROK_SESSION_ID`. A hook's `timeout` is in seconds.
+    (`sessionId`, `hookEventName`, `cwd`, `workspaceRoot`), with Claude Code's
+    snake_case keys beside them (11.5), and the session id is also in
+    `GROK_SESSION_ID`. A hook's `timeout` is in seconds.
     `Notification` has no documented subtypes, so every one means _needs you_.
   - **So an adapter maps field names as well as event names.** The
     `agent-event` command reads the fields its `--agent` names, not one fixed
@@ -666,8 +667,8 @@ Support/io.longclaw.desktop/terminal-host`. `terminals` lists each
     `~/.claude/settings.json` included: on Grok 1.0.112, `grok inspect` lists
     them as `user [claude]` hooks, under _Harness Compatibility_ → `claude` →
     `hooks on (default)` (checked 2026-12-18, 10.5). So LongClaw's Claude Code
-    hook also fires inside Grok, as `--agent claude`, and the adapter ignores
-    an event whose agent does not match the foreground process. Grok is a
+    hook also fires inside Grok, as `--agent claude`. That copy is dropped by
+    its keys, and by a foreground that names another agent (below). Grok is a
     native binary whose TUI leads the terminal's foreground group with argv
     `grok`, so that foreground names it.
 
@@ -747,6 +748,14 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
   foreground process is a different agent's command, so LongClaw's Claude Code
   hook firing inside Grok is not taken as Claude Code. A foreground it cannot
   name (a shell, `node`) says nothing against the hook.
+- **A Grok event through Claude Code's hook is dropped** (LC-299b 3). Grok's
+  payload also carries Claude Code's `hook_event_name` and `session_id`, so
+  when the foreground could not be named the copy replaced Grok's record, and
+  its session end could then delete it. `agent-event --agent claude` therefore
+  ignores a payload with a top-level `hookEventName` or `sessionId`, which
+  Claude Code never sends, and one whose session is the hook's
+  `GROK_SESSION_ID`, for a payload cut before those keys. The same keys inside
+  a tool's input or output do not count.
 - **A status ends when the shell is back in front.** The host drops a record's
   status once its terminal's shell is the foreground again, so an agent that
   quit without a session end (Codex's `exit`, Antigravity) marks neither the
