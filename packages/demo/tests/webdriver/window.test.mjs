@@ -101,12 +101,15 @@ test("a note typed into the window is saved through the foundation", async (t) =
     ["note.txt"],
   );
 
-  // The window reads the note back from the file when it opens again.
+  // The window reads the note back from the file when it opens again. The
+  // wait is on the status, which the new page writes last and the old page
+  // never showed. The field is no sign: the old page holds the words too,
+  // and a reloaded field can hold them before the file has been read.
   await session.reload();
-  await until("the reloaded window to show the note", async () => {
-    return (await session.value("#note")) === words;
+  await until("the reloaded window to say this is the saved note", async () => {
+    return (await status()) === "This is the saved note.";
   });
-  assert.equal(await status(), "This is the saved note.");
+  assert.equal(await session.value("#note"), words);
   t.diagnostic(
     `on ${process.platform}, the note was saved to ${join(dataFolder, "note.txt")} and read back after a reload`,
   );
@@ -199,10 +202,13 @@ test("a window left at a size and place comes back there, on its display", async
   // Nothing was saved, and the window says so.
   assert.equal((await restored(app.session)).saved, "none");
   const first = await settledFrame(app.session);
-  // A first launch opens with the content the app configured, 800 by 600.
-  // Windows takes the app's menu bar out of a window's content after it is
-  // sized, so there the page is measured: it must not be short by the menu
-  // bar. The other systems build what they are asked for.
+  // The app configures a content size of 800 by 600. Windows takes the
+  // app's menu bar out of a window's content after it is sized, and the
+  // plugin sizes the content again there, so on Windows the page is
+  // measured: it must not be short by the menu bar. The other two are not
+  // fitted, and their page is shorter than 600: by the menu bar on Linux,
+  // and by the title bar on macOS, where the configured size is the
+  // window's outer size. The size is printed for all three.
   const [pageWide, pageHigh] = await app.session.run(
     "return [window.innerWidth, window.innerHeight]",
   );
@@ -264,6 +270,45 @@ test("a window left at a size and place comes back there, on its display", async
   );
 
   left = { dataFolder, placed, saved, app };
+});
+
+test("a first launch closed untouched comes back the same size", async (t) => {
+  const dataFolder = newFolder();
+  let app = await open(dataFolder);
+  const first = await settledFrame(app.session);
+
+  // Nobody moves or resizes the window. It is closed as its close button
+  // closes it, which ends the app, and the app saves the window as it ends.
+  // The answer to the close may be lost as the app ends.
+  await app.session.close().catch(() => undefined);
+  await until("the app to end when its window is closed", () => app.ended(), {
+    within: 10_000,
+  });
+  running.delete(app);
+  const saved = record(dataFolder);
+  assert.ok(saved, "closing the window left no record of it");
+
+  app = await open(dataFolder);
+  const back = await until(
+    "the window to come back the size it was",
+    async () => {
+      const now = await app.session.frame();
+      return sameSize(now, first) ? now : undefined;
+    },
+    { within: 10_000 },
+  ).catch(async (error) => {
+    const now = await app.session.frame();
+    assert.fail(
+      `a first launch was ${say(first)}, was closed untouched, and came back ${say(now)} ` +
+        `from the record ${JSON.stringify(saved)} (${error.message})`,
+    );
+  });
+  assert.equal((await restored(app.session)).saved, "restored");
+  t.diagnostic(
+    `on ${process.platform}, a first launch was ${say(first)}; closed untouched, it left the record ` +
+      `${JSON.stringify(saved.frame)} with a title bar of ${saved.title_bar}, and came back ${say(back)}`,
+  );
+  await quit(app);
 });
 
 test("a window left maximized comes back maximized, with the frame to return to kept", async (t) => {
@@ -347,7 +392,7 @@ test("a window saved on a display that is gone opens on one that is there", asyn
   // On Windows the saved title bar holds the app's menu bar, and a window
   // is sized there without counting one. The window is the configured
   // content with what was measured around it, and is not short by the menu
-  // bar. The other systems build what they are asked for.
+  // bar. Only Windows is fitted, so only Windows is measured.
   if (process.platform === "win32") {
     const decided = {
       width: 800 + (left.saved.side_borders ?? 0),

@@ -1309,7 +1309,7 @@ mod tests {
     }
 
     /// A window built at the decided outer size is left as it is, so a
-    /// system that builds what it is asked for sees no second resize.
+    /// system that builds the outer size it is asked for sees no second resize.
     #[test]
     fn a_window_built_at_the_decided_size_is_not_sized_again() {
         let decided = size(540.0, 420.0);

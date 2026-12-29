@@ -103,6 +103,11 @@ class Session {
     return this.call("POST", "/window/maximize", {});
   }
 
+  /** Closes the window, as its close button does. */
+  close() {
+    return this.call("DELETE", "/window");
+  }
+
   /** Minimizes the window, as its minimize button does. */
   minimize() {
     return this.call("POST", "/window/minimize", {});
@@ -172,7 +177,8 @@ async function call(origin, method, path, body) {
 
 /**
  * Launches the app with its data in `dataFolder`, and waits until its window
- * can be driven. Gives back the session and a `quit` that ends the app.
+ * can be driven. Gives back the session, a `quit` that ends the app, and an
+ * `ended` that says whether the app has ended by itself.
  * `program` is the test build, unless a test of this file names another.
  * `env` is added to what the app is started with.
  */
@@ -220,6 +226,10 @@ async function launchOnce({ dataFolder, program, env }) {
     await exited;
   };
 
+  // The app ends when its last window is closed. Whether it has is asked
+  // here, since the server that would answer ends with it.
+  const ended = () => gone;
+
   try {
     const answered = await until(
       "the app's WebDriver server to answer",
@@ -247,7 +257,12 @@ async function launchOnce({ dataFolder, program, env }) {
     const { sessionId } = await call(origin, "POST", "/session", {
       capabilities: { alwaysMatch: {} },
     });
-    return { session: new Session(origin, sessionId), quit, pid: app.pid };
+    return {
+      session: new Session(origin, sessionId),
+      quit,
+      ended,
+      pid: app.pid,
+    };
   } catch (error) {
     await quit();
     const said = Buffer.concat(output).toString().trim();

@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-29T18:01:59.025Z
+updated_at: 2026-12-29T19:10:42.776Z
 ---
 
 ## The idea
@@ -111,7 +111,7 @@ All carry the `longshell` label.
 - [ ] 6.1 #254 Nit: the unit test a_refused_save_calls_a_kept_file_another_change_only_when_it_is_one (apps/desktop/src-tauri/src/core/storage.rs:1784-1841) reaches every sentence through the "file was removed" branch of refused_save, because its error has no foundHash and no pathHolds; the package returns a kept file that is the caller's own only with pathHolds: unknown (packages/longshell-core/src/files.rs:644-662), which takes the branch that reads the ticket (storage.rs:719-727). Add pathHolds: unknown and a real ticket file to one row, to pin the branch the real case takes <!-- longclaw:item=ck_93d21823 -->
 - [ ] 6.2 #254 Nit: a kept file with no recoveredHash is called another change (apps/desktop/src-tauri/src/core/storage.rs:741-743), and the test's comment at storage.rs:1819-1820 says it is still what came off the path after another save; after a save that landed inside the first exchange it can be the version this save was built on (packages/longshell-core/src/files.rs:396-404, came_off_hash unread at files.rs:643). Use "The bytes this save displaced were kept at ...", which is true in every case, or correct the comment <!-- longclaw:item=ck_175e5fc2 -->
 - [ ] 7.1 #257 Consider: the Demo app job builds Tauri from nothing on three runners for every pull request, whatever it touches, and lints and builds it more than once; it took about 4.5 minutes on Linux and 7.5 on Windows, and macOS runners were short. No job in the workflow has a Cargo cache or a paths rule, so decide for the whole workflow whether to add either (.github/workflows/ci.yml:70) <!-- longclaw:item=ck_365da3a5 -->
-- [ ] 7.2 #257 Optional: the demo's reload check can read the page that is about to be replaced. The WebDriver server's refresh answers before the new page has loaded, the old page's field already holds the typed words, and the status read next can still be "Saved.", so the test can fail when nothing is wrong. Wait for the status "This is the saved note." first, which only the new page shows, and then assert the field's value. Read from the code, not reproduced (packages/demo/tests/webdriver/window.test.mjs:91) <!-- longclaw:item=ck_5d386a22 -->
+- [x] 7.2 #257 Optional: the demo's reload check can read the page that is about to be replaced. The WebDriver server's refresh answers before the new page has loaded, the old page's field already holds the typed words, and the status read next can still be "Saved.", so the test can fail when nothing is wrong. Wait for the status "This is the saved note." first, which only the new page shows, and then assert the field's value. Read from the code, not reproduced (packages/demo/tests/webdriver/window.test.mjs:91) <!-- longclaw:item=ck_5d386a22 -->
 - [ ] 7.3 #257 Nit: the command list in AGENTS.md names test:packages and the other test commands and not test:demo, which is only in the paragraph about the demo app further down (AGENTS.md:239, AGENTS.md:395) <!-- longclaw:item=ck_dfddb4b7 -->
 - [ ] 8.1 #259 Consider: on Windows with two displays at different scales, a window left on the second display can come back on the first. Each display's frame in pixels is divided by that display's own scale, and Windows lays its displays out in pixels, so the frames in points of a 100% display and a 150% display beside it overlap and one saved position names a place on both (packages/tauri-plugin-longshell-window/src/state.rs:346, src/launch.rs:167). Traced from source, not observed: CI has one display. One display, or displays at one scale, are not affected. A fix would compare the display the window is on after the build with the one decided, and move it by pixels when they differ <!-- longclaw:item=ck_cfbda386 -->
 - [ ] 9.1 #260 Optional: the window plugin has no npm package. The spec says the npm package holds the typed calls and LongClaw's API module re-exports them (docs/specs/LC-319p-longshell.md:311), and the two zoom calls are the first LongClaw makes of the plugin; they are spelled by hand in apps/desktop/src/api.ts:759. Build @longshell/window with restored, zoom, restore_zoom and the zoom event, have api.ts re-export them, and then remove the five tests in apps/desktop/src-tauri/src/zoom.rs that read the webview's source for the plugin's names. Deferred from step 1.2c because the spec asks for a package's tests on all three systems (docs/specs/LC-319p-longshell.md:382), the Packages job runs only Cargo, and that step could not change CI. It fits with step 1.3b, which brings the first package with components and its build <!-- longclaw:item=ck_6edb84d0 -->
@@ -2448,4 +2448,27 @@ actor:
 Step 1.2c, what the second review changed.
 
 - **On Windows a first launch now opens with the content the app configured.** With a menu bar it opened 20 points short, because Windows takes the menu bar out of a window's content after sizing it. With no record the title bar is a guess, so the outer size is no test there: the plugin compares the built content with the configured content and sizes it again if they differ. The demo's first test reads the page's size on Windows. As with the fix for a restored window, this is for Windows alone and is shown only by the Windows job.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6bf2af8c
+kind: update
+occurred_at: 2026-12-29T19:10:42.776Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_5d386a22.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Step 1.2c, what the third review changed.
+
+- **Item 7.2 is done.** The demo's note test failed on the macOS runner on this branch, by the race the item describes: after the reload it waited for the field and then read the status once, and the status was still empty. It now waits for the status the new page writes last, and then reads the field.
+- **On Windows the record kept for a window that never moves is the window as it was built.** It was the frame decided before the build, which on a first launch has a guessed title bar and no borders. Saved at exit, that guess would have been fitted at the next launch as if it had been measured, and the window would have come back smaller. On macOS and Linux the record is still the decided frame, as before.
+- **A new test closes a first launch untouched and opens it again**, on all three systems. It closes the window through the driver, which ends the app the way its close button does, so the app saves the window as it ends. The other tests end the app by killing it, which saves nothing.
+- **Only Windows gives a first launch the content the app configured.** The comments said the other systems build what they are asked for, which is true of the outer size from one launch to the next and not of the page: from a configured 800 by 600 the page is 800 by 575 on Linux, where the menu bar comes out of it, and 800 by 569 on macOS, where the configured size is the outer size. Nothing drifts on either. The comments now say this, and the behaviour there is unchanged.
 <!-- /longclaw:event -->
