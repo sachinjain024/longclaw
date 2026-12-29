@@ -395,11 +395,11 @@ is not in the packages' workspace. Its test build (`--features webdriver`) has a
 WebDriver server inside it; `npm run test:demo` lints both builds, builds that
 one and drives the window, and is not part of `verify`. `format:check` covers
 its Rust and, through Prettier, its HTML, CSS, JavaScript and JSON; no linter
-reads its JavaScript, and `tab-order-guard` does not read its HTML. Its lockfile was seeded from LongClaw's:
-a fresh resolve on 2026-12-29 took a `tauri-macros` that `tauri` 2.11 does not
-compile with. A build cannot hold two copies of `longshell-core`: the crate
-claims a `links` name, Cargo refuses a second, and `tests/one_foundation.rs`
-shows it for LongClaw.
+reads its JavaScript, and `tab-order-guard` does not read its HTML. Its lockfile
+was seeded from LongClaw's: a fresh resolve on 2026-12-29 took a `tauri-macros`
+that `tauri` 2.11 does not compile with. A build cannot hold two copies of
+`longshell-core`: the crate claims a `links` name, Cargo refuses a second, and
+`tests/one_foundation.rs` shows it for LongClaw.
 
 **A `<button>` or a checkbox needs an explicit `tabIndex`, and `npm run check`
 enforces it.** WebKit follows the macOS _Keyboard navigation_ setting, which is

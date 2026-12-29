@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-29T07:37:23.484Z
+updated_at: 2026-12-29T09:14:23.395Z
 ---
 
 ## The idea
@@ -110,6 +110,7 @@ All carry the `longshell` label.
 - [ ] 5.2 #252 Consider: a plain cargo test on any Linux machine with passwordless sudo runs mkfs, sudo mount, sudo chown and sudo umount; the variable from 5.1 could make that opt-in outside CI (packages/longshell-core/tests/files.rs, on_linux::Mounted::mount and its Drop) <!-- longclaw:item=ck_16f4f9b7 -->
 - [ ] 6.1 #254 Nit: the unit test a_refused_save_calls_a_kept_file_another_change_only_when_it_is_one (apps/desktop/src-tauri/src/core/storage.rs:1784-1841) reaches every sentence through the "file was removed" branch of refused_save, because its error has no foundHash and no pathHolds; the package returns a kept file that is the caller's own only with pathHolds: unknown (packages/longshell-core/src/files.rs:644-662), which takes the branch that reads the ticket (storage.rs:719-727). Add pathHolds: unknown and a real ticket file to one row, to pin the branch the real case takes <!-- longclaw:item=ck_93d21823 -->
 - [ ] 6.2 #254 Nit: a kept file with no recoveredHash is called another change (apps/desktop/src-tauri/src/core/storage.rs:741-743), and the test's comment at storage.rs:1819-1820 says it is still what came off the path after another save; after a save that landed inside the first exchange it can be the version this save was built on (packages/longshell-core/src/files.rs:396-404, came_off_hash unread at files.rs:643). Use "The bytes this save displaced were kept at ...", which is true in every case, or correct the comment <!-- longclaw:item=ck_175e5fc2 -->
+- [ ] 7.1 #257 Consider: the Demo app job builds Tauri from nothing on three runners for every pull request, whatever it touches, and lints and builds it more than once; it took about 4.5 minutes on Linux and 7.5 on Windows, and macOS runners were short. No job in the workflow has a Cargo cache or a paths rule, so decide for the whole workflow whether to add either (.github/workflows/ci.yml:70) <!-- longclaw:item=ck_365da3a5 -->
 
 ## Ticket References
 
@@ -2232,4 +2233,19 @@ Step 1.2a: the demo app, and what was decided while building it.
 - **The client is plain Node, with nothing from npm.** The tests speak the WebDriver protocol over HTTP. The WebdriverIO runner was tried first: it adds about 300 packages, and `npm audit` reported 33 open advisories in them (27 on its newest line). The server answers standard WebDriver, so a later step can change the client without touching the app.
 - **Resolves twice** means Cargo would put two `longshell-core` packages in one build, for example when two plugins ask for different versions. The crate now claims a `links` name, and Cargo allows one package per build to hold one. So every app on the foundation fails at the first step of any build, with no check of its own to keep. Tests show the refusal for the foundation, the demo app and LongClaw, each from its own manifest and lockfile, and each with the passing case beside it.
 - **The demo's lockfile was seeded from LongClaw's.** A fresh resolve on 2026-12-29 took `tauri-macros` 2.8.1, which `tauri` 2.11.5 and 2.11.6 do not compile with. LongClaw's own lockfile holds 2.6.3 and is not affected.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5d49b322
+kind: update
+occurred_at: 2026-12-29T09:14:23.395Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_365da3a5.added
+    to: "7.1 #257 Consider: the Demo app job builds Tauri from nothing on three runners for every pull request, whatever it touches, and lints and builds it more than once; it took about 4.5 minutes on Linux and 7.5 on Windows, and macOS runners were short. No job in the workflow has a Cargo cache or a paths rule, so decide for the whole workflow whether to add either (.github/workflows/ci.yml:70)"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->

@@ -25,7 +25,11 @@ const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** A port nothing is listening on. */
+/**
+ * A port nothing is listening on, for now. The port is free again before the
+ * app takes it, because the app's server is told its port and cannot report
+ * one it chose. `launch` checks who answers on it.
+ */
 function freePort() {
   return new Promise((found, failed) => {
     const server = createServer();
@@ -122,6 +126,9 @@ async function call(origin, method, path, body) {
     method,
     headers: body ? { "content-type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
+    // A server that takes the connection and never answers would otherwise
+    // hold the test past every deadline in `until`.
+    signal: AbortSignal.timeout(30_000),
   });
   const answer = await response.json();
   if (!response.ok || answer.value?.error)
@@ -140,6 +147,22 @@ export async function launch({ dataFolder }) {
     throw new Error(
       `There is no test build at ${binary}. Run: cargo build --features webdriver`,
     );
+  // Another program can take the port between `freePort` and the app. The
+  // app then runs with no server, and the other program answers. One that
+  // does not answer as a WebDriver server is caught here and another port is
+  // tried. One that does not answer at all ends in the timeout below.
+  for (let tries = 1; ; tries += 1) {
+    const launched = await launchOnce({ dataFolder });
+    if (launched !== TAKEN) return launched;
+    if (tries === 3)
+      throw new Error("Three ports in a row were taken by another program");
+  }
+}
+
+/** What `launchOnce` gives when another program answered on the app's port. */
+const TAKEN = Symbol("taken");
+
+async function launchOnce({ dataFolder }) {
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const output = [];
@@ -163,16 +186,27 @@ export async function launch({ dataFolder }) {
   };
 
   try {
-    await until(
+    const answered = await until(
       "the app's WebDriver server to answer",
       async () => {
         if (gone) throw new Error("the app exited before it could be driven");
-        return (await call(origin, "GET", "/status")).ready === true;
+        const response = await fetch(`${origin}/status`, {
+          signal: AbortSignal.timeout(30_000),
+        });
+        const status = (await response.json().catch(() => null))?.value;
+        // A WebDriver server says whether it is ready. Anything else that
+        // answers is not the app.
+        if (typeof status?.ready !== "boolean") return TAKEN;
+        return status.ready;
       },
       // A debug build on a shared runner with no graphics card is slow to
       // open its first window.
       { within: 120_000 },
     );
+    if (answered === TAKEN) {
+      await quit();
+      return TAKEN;
+    }
     const { sessionId } = await call(origin, "POST", "/session", {
       capabilities: { alwaysMatch: {} },
     });
