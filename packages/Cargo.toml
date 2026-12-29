@@ -5,7 +5,10 @@ resolver = "2"
 members = ["longshell-core"]
 # The demo app is an app that uses the packages. It has its own lockfile, as
 # any such app does.
-exclude = ["demo"]
+#
+# A Tauri plugin needs what a Tauri app needs to build, which these packages
+# do not, so the plugins are built and tested in the demo's workspace.
+exclude = ["demo", "tauri-plugin-longshell-window"]
 
 [workspace.package]
 version = "0.1.0"

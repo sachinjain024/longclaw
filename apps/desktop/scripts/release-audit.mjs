@@ -83,6 +83,52 @@ function failUnlessSameSet(actual, expected, label) {
   }
 }
 
+/**
+ * Every permission the webview is granted, and the list is exact.
+ *
+ * A Longshell plugin's commands do not run under `core:default` (LC-319p, ADR
+ * 0014 as amended), so the PR that first calls one adds that command's own
+ * permission here, by name, and nothing else. The window plugin (1.2b) has one
+ * command, `restored`, which LongClaw does not call, so it adds none.
+ */
+const ALLOWED_PERMISSIONS = [
+  "core:default",
+  "core:event:default",
+  "dialog:allow-open",
+];
+
+/**
+ * What the capability's permission list gets wrong. Pure, so `--self-test` can
+ * feed it lists the real file must never hold.
+ *
+ * The exact comparison already fails anything unlisted. Two kinds are named on
+ * their own, because each has a reason the next person to read the finding
+ * should see: a **plugin's default set**, which can grow in a later version of
+ * the plugin without this list changing, and **Tauri's own updater plugin**,
+ * whose commands would let the webview name what is downloaded.
+ */
+function permissionFindings(permissions) {
+  const findings = [];
+  const granted = permissions ?? [];
+  const canonical = (list) => JSON.stringify([...list].sort());
+  if (canonical(granted) !== canonical(ALLOWED_PERMISSIONS))
+    findings.push(
+      `capability permissions: expected ${JSON.stringify(ALLOWED_PERMISSIONS)}, got ${JSON.stringify(permissions)}`,
+    );
+  for (const permission of granted) {
+    if (ALLOWED_PERMISSIONS.includes(permission)) continue;
+    if (/^longshell-[^:]+:default$/.test(permission))
+      findings.push(
+        `capability grants ${permission}, a plugin's default set — grant each command by name, since a default set can grow in a later version`,
+      );
+    if (/^updater:/.test(permission))
+      findings.push(
+        `capability grants ${permission} — no permission of Tauri's own updater plugin may be granted (ADR 0014)`,
+      );
+  }
+  return findings;
+}
+
 /** The ways shipped TypeScript could reach the network. */
 const FRONTEND_NETWORK = [
   [/\bfetch\s*\(/, "fetch"],
@@ -524,6 +570,48 @@ if (SELF_TEST) {
     },
   ];
 
+  const granted = (...more) => [...ALLOWED_PERMISSIONS, ...more];
+  const permissionCases = [
+    {
+      what: "the capability as it ships",
+      permissions: granted(),
+      red: false,
+    },
+    {
+      what: "the same list in another order",
+      permissions: granted().reverse(),
+      red: false,
+    },
+    {
+      what: "an unlisted permission of the dialog plugin",
+      permissions: granted("dialog:allow-save"),
+      red: true,
+    },
+    {
+      what: "an unlisted permission of a Longshell plugin, by name",
+      permissions: granted("longshell-window:allow-restored"),
+      red: true,
+    },
+    {
+      what: "a Longshell plugin's default set",
+      permissions: granted("longshell-window:default"),
+      red: true,
+      names: /a plugin's default set/,
+    },
+    {
+      what: "a permission of Tauri's own updater plugin",
+      permissions: granted("updater:allow-check"),
+      red: true,
+      names: /Tauri's own updater plugin/,
+    },
+    {
+      what: "a listed permission that has gone",
+      permissions: granted().slice(1),
+      red: true,
+    },
+    { what: "no permission list at all", permissions: undefined, red: true },
+  ];
+
   const privilegedCases = [
     {
       what: "osakit in the privileged module alone",
@@ -645,6 +733,14 @@ if (SELF_TEST) {
       (probe) => networkArrivalFindings(probe.rows).length > 0 !== probe.red,
     )
     .concat(
+      permissionCases.filter((probe) => {
+        const found = permissionFindings(probe.permissions);
+        if (found.length > 0 !== probe.red) return true;
+        // A case with a reason of its own has to be given that reason.
+        return probe.names && !found.some((line) => probe.names.test(line));
+      }),
+    )
+    .concat(
       frozenCases.filter(
         (probe) => frozenSetFindings(probe.rows).length > 0 !== probe.red,
       ),
@@ -677,7 +773,7 @@ if (SELF_TEST) {
     process.exit(1);
   }
   console.log(
-    `release-audit --self-test: the allowlist accepts ${cases.filter((probe) => !probe.red).length} narrow graphs and rejects ${cases.filter((probe) => probe.red).length} broad ones; the frozen set accepts ${frozenCases.filter((probe) => !probe.red).length} and rejects ${frozenCases.filter((probe) => probe.red).length}; the privileged rule accepts ${privilegedCases.filter((probe) => !probe.red).length} and rejects ${privilegedCases.filter((probe) => probe.red).length}; the host rule accepts ${hostCases.filter((probe) => !probe.red).length} and rejects ${hostCases.filter((probe) => probe.red).length}; the package rule accepts ${packageCases.filter((probe) => !probe.red).length} and rejects ${packageCases.filter((probe) => probe.red).length}`,
+    `release-audit --self-test: the allowlist accepts ${cases.filter((probe) => !probe.red).length} narrow graphs and rejects ${cases.filter((probe) => probe.red).length} broad ones; the frozen set accepts ${frozenCases.filter((probe) => !probe.red).length} and rejects ${frozenCases.filter((probe) => probe.red).length}; the privileged rule accepts ${privilegedCases.filter((probe) => !probe.red).length} and rejects ${privilegedCases.filter((probe) => probe.red).length}; the host rule accepts ${hostCases.filter((probe) => !probe.red).length} and rejects ${hostCases.filter((probe) => probe.red).length}; the package rule accepts ${packageCases.filter((probe) => !probe.red).length} and rejects ${packageCases.filter((probe) => probe.red).length}; the permission list accepts ${permissionCases.filter((probe) => !probe.red).length} and rejects ${permissionCases.filter((probe) => probe.red).length}`,
   );
   process.exit(0);
 }
@@ -1157,11 +1253,7 @@ if (!frontendRepo) {
 const capability = readJson(join(appRoot, "src-tauri/capabilities/main.json"));
 failUnlessSameSet(capability.windows, ["main"], "capability windows");
 failUnlessSameSet(capability.platforms, ["macOS"], "capability platforms");
-failUnlessSameSet(
-  capability.permissions,
-  ["core:default", "core:event:default", "dialog:allow-open"],
-  "capability permissions",
-);
+permissionFindings(capability.permissions).forEach(fail);
 
 /**
  * No `src/tokens/` exemption here, unlike the token guards: a generated stylesheet

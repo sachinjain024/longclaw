@@ -1,56 +1,67 @@
-//! Writing where the window is as it moves (LC-279b 1.3, the spec's D5).
+//! Writing where the window is as it moves.
 //!
-//! `window_state::Recorder` decides when; this is the wiring around it. The
-//! `on_window_event` handler reads the window at every move and resize of
-//! `main` and hands it over, which is all the main thread does: no file is
-//! written there. A worker thread waits for the recorder's next due write and
-//! makes it. The `RunEvent::Exit` arm of the run callback writes whatever the
-//! file is behind on, from the record in memory: ⌘Q reaches `Exit` with no
-//! `CloseRequested` or `ExitRequested` before it, and by then the window may
-//! be gone (D5's run callback).
+//! `state::Recorder` decides when; this is the wiring around it. Every move
+//! and resize of the restored window is read and handed over, which is all
+//! the main thread does: no file is written there. A worker thread waits for
+//! the recorder's next due write and makes it. When the app exits, whatever
+//! the file is behind on is written from the record in memory: quitting from
+//! the menu reaches the exit with no close request before it, and by then the
+//! window may be gone.
 //!
-//! A write that fails is logged and dropped. It never reaches the UI.
+//! A write that fails is logged and dropped. It never reaches the window.
 
 use std::sync::Arc;
 use std::time::Instant;
 
 use parking_lot::{Condvar, Mutex};
-use tauri::{Manager, Monitor, Runtime, Window, WindowEvent};
+use tauri::{AppHandle, Manager, Monitor, Runtime, WebviewWindow};
 
-use crate::window_state::{
+use crate::state::{
     display_from_physical, Display, Frame, Observed, Recorder, WindowRecord, WindowStateStore,
 };
 
-/// The window's label in `tauri.conf.json`.
-const MAIN: &str = "main";
+/// Reads the window as it is now, from any thread. `None` once it is gone.
+pub type Reader = Box<dyn Fn() -> Option<(Observed, Vec<Display>)> + Send + Sync>;
 
 /// The recorder, the store it writes to, and the worker's wake-up.
 pub struct Recording {
+    /// The label of the window that is recorded.
+    label: String,
     recorder: Mutex<Recorder>,
     wake: Condvar,
     store: WindowStateStore,
     /// Held from taking a record to writing it, so the worker's write and the
     /// exit write land in the order they were taken.
     writing: Mutex<()>,
+    /// Reads the window once more when a debounced write comes due.
+    reader: Option<Reader>,
 }
 
 impl Recording {
     /// Starts the worker. `launched` is the record of the frame the window was
-    /// built at; `None` when it was built at the defaults (D6), which leaves
+    /// built at; `None` when it was built with no frame decided, which leaves
     /// nothing to keep until the first move.
-    pub fn start(store: WindowStateStore, launched: Option<WindowRecord>) -> Arc<Self> {
+    pub fn start(
+        label: &str,
+        store: WindowStateStore,
+        launched: Option<WindowRecord>,
+        reader: Option<Reader>,
+    ) -> Arc<Self> {
+        let tag = store.names().file_tag;
         let recording = Arc::new(Self {
+            label: label.to_owned(),
             recorder: Mutex::new(Recorder::new(launched, store.record())),
             wake: Condvar::new(),
             store,
             writing: Mutex::new(()),
+            reader,
         });
         let worker = recording.clone();
         std::thread::Builder::new()
             .name("window-state".into())
             .spawn(move || worker.run())
             .map_err(|error| {
-                eprintln!("longclaw: the window's place will be saved only at quit: {error}")
+                eprintln!("{tag}: the window's place will be saved only at quit: {error}")
             })
             .ok();
         recording
@@ -58,7 +69,7 @@ impl Recording {
 
     fn run(&self) {
         loop {
-            {
+            let due_now = {
                 let mut recorder = self.recorder.lock();
                 match recorder.due() {
                     None => self.wake.wait(&mut recorder),
@@ -67,6 +78,14 @@ impl Recording {
                             let _ = self.wake.wait_until(&mut recorder, due);
                         }
                     }
+                }
+                recorder.due().is_some_and(|due| due <= Instant::now())
+            };
+            // No lock is held while the window is read: the read is answered
+            // by the main thread, which may be waiting to record a move.
+            if due_now {
+                if let Some((seen, displays)) = self.reader.as_ref().and_then(|read| read()) {
+                    self.recorder.lock().settle(seen, &displays, Instant::now());
                 }
             }
             self.write(|recorder| recorder.take_due(Instant::now()));
@@ -87,7 +106,8 @@ impl Recording {
             Ok(()) => self.recorder.lock().written(record),
             Err(error) => {
                 eprintln!(
-                    "longclaw: the window's place could not be saved: {}",
+                    "{}: the window's place could not be saved: {}",
+                    self.store.names().file_tag,
                     error.message
                 );
             }
@@ -95,33 +115,42 @@ impl Recording {
     }
 }
 
-/// `Builder::on_window_event`: a move or resize of `main` is read and recorded.
-pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
-    if !matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_)) || window.label() != MAIN {
+/// A move or a resize of the window labelled `label`: if it is the restored
+/// window, it is read and recorded.
+pub fn on_moved_or_resized<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    let Some(recording) = app.try_state::<Arc<Recording>>() else {
+        return;
+    };
+    if recording.label != label {
         return;
     }
-    let Some(recording) = window.try_state::<Arc<Recording>>() else {
+    let Some(window) = app.get_webview_window(label) else {
         return;
     };
-    let Some(seen) = observe(window) else {
-        return;
-    };
-    let displays = displays(
-        window.available_monitors().unwrap_or_default(),
-        window.primary_monitor().ok().flatten(),
-    );
-    recording.observe(seen, &displays);
+    if let Some((seen, displays)) = read(&window) {
+        recording.observe(seen, &displays);
+    }
 }
 
-/// The run callback's `RunEvent::Exit` arm.
-pub fn on_exit<R: Runtime, M: Manager<R>>(app: &M) {
+/// The app is exiting: the record is written if the file is behind it.
+pub fn on_exit<R: Runtime>(app: &AppHandle<R>) {
     if let Some(recording) = app.try_state::<Arc<Recording>>() {
         recording.write(|recorder| recorder.unwritten());
     }
 }
 
-/// The window as D3 records it, in logical points.
-fn observe<R: Runtime>(window: &Window<R>) -> Option<Observed> {
+/// The window and the displays as they are now.
+pub fn read<R: Runtime>(window: &WebviewWindow<R>) -> Option<(Observed, Vec<Display>)> {
+    let seen = observe(window)?;
+    let displays = displays(
+        window.available_monitors().unwrap_or_default(),
+        window.primary_monitor().ok().flatten(),
+    );
+    Some((seen, displays))
+}
+
+/// The window as it is recorded, in logical points.
+fn observe<R: Runtime>(window: &WebviewWindow<R>) -> Option<Observed> {
     let scale = window.scale_factor().ok()?;
     let position = window.outer_position().ok()?.to_logical::<f64>(scale);
     let outer = window.outer_size().ok()?.to_logical::<f64>(scale);
@@ -134,7 +163,8 @@ fn observe<R: Runtime>(window: &Window<R>) -> Option<Observed> {
             height: outer.height,
         },
         title_bar: outer.height - inner.height,
-        zoomed: window.is_maximized().unwrap_or(false),
+        side_borders: outer.width - inner.width,
+        maximized: window.is_maximized().unwrap_or(false),
         full_screen: window.is_fullscreen().unwrap_or(false),
     })
 }
@@ -168,10 +198,18 @@ pub fn displays(monitors: Vec<Monitor>, primary: Option<Monitor>) -> Vec<Display
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
 
+    use longshell_core::AppNames;
+
     use super::*;
-    use crate::window_state::{SavedDisplay, DEBOUNCE, RECORD_VERSION};
+    use crate::state::{SavedDisplay, DEBOUNCE, RECORD_VERSION};
+
+    const APP: AppNames = AppNames {
+        display: "Notes",
+        file_tag: "notes",
+    };
 
     fn frame(x: f64, y: f64, width: f64, height: f64) -> Frame {
         Frame {
@@ -196,7 +234,8 @@ mod tests {
             version: RECORD_VERSION,
             frame: outer,
             title_bar: 0.0,
-            zoomed: false,
+            side_borders: 0.0,
+            maximized: false,
             display: SavedDisplay {
                 name: laptop().name,
                 x: 0.0,
@@ -211,52 +250,95 @@ mod tests {
         Observed {
             outer,
             title_bar: 0.0,
-            zoomed: false,
+            side_borders: 0.0,
+            maximized: false,
             full_screen: false,
         }
     }
 
     /// The worker thread, on the real clock: a move reaches the file after
-    /// the debounce and not before, which is what a `kill -9` keeps.
+    /// the debounce and not before, which is what a killed process keeps.
     #[test]
     fn the_worker_writes_a_move_once_the_debounce_has_passed() {
         let temp = tempfile::tempdir().unwrap();
         let app_data = temp.path().join("app-support");
         let launched = record(frame(120.0, 80.0, 1100.0, 760.0));
-        let store = WindowStateStore::load(&app_data);
+        let store = WindowStateStore::load(APP, &app_data);
         store.write(launched.clone()).unwrap();
-        let recording = Recording::start(store, Some(launched.clone()));
+        let recording = Recording::start("main", store, Some(launched.clone()), None);
 
         recording.observe(moved_to(frame(300.0, 90.0, 1100.0, 760.0)), &[laptop()]);
 
         std::thread::sleep(DEBOUNCE / 2);
-        assert_eq!(WindowStateStore::load(&app_data).record(), Some(launched));
+        assert_eq!(
+            WindowStateStore::load(APP, &app_data).record(),
+            Some(launched)
+        );
         std::thread::sleep(DEBOUNCE + Duration::from_millis(500));
         assert_eq!(
-            WindowStateStore::load(&app_data)
+            WindowStateStore::load(APP, &app_data)
                 .record()
                 .map(|saved| saved.frame),
             Some(frame(300.0, 90.0, 1100.0, 760.0))
         );
     }
 
-    /// The exit write: a move still inside the debounce is written by the
-    /// `Exit` arm, at once.
+    /// The exit write: a move still inside the debounce is written when the
+    /// app exits, at once.
     #[test]
     fn the_exit_write_saves_a_move_still_inside_the_debounce() {
         let temp = tempfile::tempdir().unwrap();
         let app_data = temp.path().join("app-support");
         let launched = record(frame(120.0, 80.0, 1100.0, 760.0));
-        let recording = Recording::start(WindowStateStore::load(&app_data), Some(launched));
+        let recording = Recording::start(
+            "main",
+            WindowStateStore::load(APP, &app_data),
+            Some(launched),
+            None,
+        );
 
         recording.observe(moved_to(frame(300.0, 90.0, 1100.0, 760.0)), &[laptop()]);
         recording.write(|recorder| recorder.unwritten());
 
         assert_eq!(
-            WindowStateStore::load(&app_data)
+            WindowStateStore::load(APP, &app_data)
                 .record()
                 .map(|saved| saved.frame),
             Some(frame(300.0, 90.0, 1100.0, 760.0))
         );
+    }
+
+    /// A system that says "maximized" only after the resize, and sends no
+    /// event when it does: the worker reads the window once more before it
+    /// writes, and saves the frame from before as the one to return to.
+    #[test]
+    fn a_resize_the_system_calls_maximized_afterwards_is_saved_as_maximized() {
+        let temp = tempfile::tempdir().unwrap();
+        let app_data = temp.path().join("app-support");
+        let before = frame(120.0, 80.0, 1100.0, 760.0);
+        let launched = record(before);
+        let store = WindowStateStore::load(APP, &app_data);
+        store.write(launched.clone()).unwrap();
+        let said = Arc::new(AtomicBool::new(false));
+        let reads = said.clone();
+        let reader: Reader = Box::new(move || {
+            Some((
+                Observed {
+                    maximized: reads.load(Ordering::SeqCst),
+                    ..moved_to(laptop().work_area)
+                },
+                vec![laptop()],
+            ))
+        });
+        let recording = Recording::start("main", store, Some(launched), Some(reader));
+
+        // The resize arrives first, as a plain one.
+        recording.observe(moved_to(laptop().work_area), &[laptop()]);
+        said.store(true, Ordering::SeqCst);
+
+        std::thread::sleep(DEBOUNCE + Duration::from_millis(500));
+        let saved = WindowStateStore::load(APP, &app_data).record().unwrap();
+        assert!(saved.maximized);
+        assert_eq!(saved.frame, before);
     }
 }

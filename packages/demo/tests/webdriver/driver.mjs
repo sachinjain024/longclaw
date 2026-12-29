@@ -93,6 +93,21 @@ class Session {
     return this.call("GET", "/window/rect");
   }
 
+  /** Moves and resizes the window, and gives back where it then is. */
+  setFrame(frame) {
+    return this.call("POST", "/window/rect", frame);
+  }
+
+  /** Maximizes the window, and gives back the frame it then has. */
+  maximize() {
+    return this.call("POST", "/window/maximize", {});
+  }
+
+  /** What a script run in the page returns. */
+  run(script) {
+    return this.call("POST", "/execute/sync", { script, args: [] });
+  }
+
   reload() {
     return this.call("POST", "/refresh", {});
   }
@@ -108,6 +123,12 @@ class Session {
 
   async text(selector) {
     return this.call("GET", `/element/${await this.find(selector)}/text`);
+  }
+
+  /** An attribute of the element, or null if it has none by that name. */
+  async attribute(selector, name) {
+    const element = await this.find(selector);
+    return this.call("GET", `/element/${element}/attribute/${name}`);
   }
 
   /** What a field holds now, which is not what its markup said. */
@@ -148,8 +169,9 @@ async function call(origin, method, path, body) {
  * Launches the app with its data in `dataFolder`, and waits until its window
  * can be driven. Gives back the session and a `quit` that ends the app.
  * `program` is the test build, unless a test of this file names another.
+ * `env` is added to what the app is started with.
  */
-export async function launch({ dataFolder, program = binary }) {
+export async function launch({ dataFolder, program = binary, env = {} }) {
   if (!existsSync(program))
     throw new Error(
       `There is no test build at ${program}. Run: cargo build --features webdriver`,
@@ -159,7 +181,7 @@ export async function launch({ dataFolder, program = binary }) {
   // does not answer as a WebDriver server is caught here and another port is
   // tried. One that does not answer at all ends in the timeout below.
   for (let tries = 1; ; tries += 1) {
-    const launched = await launchOnce({ dataFolder, program });
+    const launched = await launchOnce({ dataFolder, program, env });
     if (launched !== TAKEN) return launched;
     if (tries === 3)
       throw new Error("Three ports in a row were taken by another program");
@@ -169,7 +191,7 @@ export async function launch({ dataFolder, program = binary }) {
 /** What `launchOnce` gives when another program answered on the app's port. */
 const TAKEN = Symbol("taken");
 
-async function launchOnce({ dataFolder, program }) {
+async function launchOnce({ dataFolder, program, env }) {
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const output = [];
@@ -178,6 +200,7 @@ async function launchOnce({ dataFolder, program }) {
       ...process.env,
       TAURI_WEBDRIVER_PORT: String(port),
       LONGSHELL_DEMO_DATA: dataFolder,
+      ...env,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

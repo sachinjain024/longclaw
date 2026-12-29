@@ -14,9 +14,7 @@ mod registry;
 pub mod terminal;
 pub mod update;
 mod update_plugin;
-mod window_launch;
-mod window_record;
-mod window_state;
+mod window;
 mod zoom;
 
 use std::path::{Path, PathBuf};
@@ -1119,6 +1117,9 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        // Where `main` is, restored at launch and written as it moves
+        // (LC-279b), by the Longshell window plugin (LC-319p 1.2b).
+        .plugin(window::plugin())
         .register_asynchronous_uri_scheme_protocol(
             ATTACHMENT_SCHEME,
             |context, request, responder| {
@@ -1204,7 +1205,7 @@ pub fn run() {
             }
             // `main` is `create: false`: built last, once everything its
             // webview calls is managed, at the frame it was left at (LC-279b).
-            window_launch::build_main(app, &app_data_dir)?;
+            tauri_plugin_longshell_window::open(app, window::MAIN, &app_data_dir)?;
             #[cfg(target_os = "macos")]
             for window in app.webview_windows().into_values() {
                 let (noted, heard) = (dropped.clone(), dropped.clone());
@@ -1223,8 +1224,6 @@ pub fn run() {
             }
             Ok(())
         })
-        // Where the window is, written as it moves (LC-279b, D5).
-        .on_window_event(window_record::on_window_event)
         .on_menu_event(|app, event| {
             #[cfg(target_os = "macos")]
             terminal::menu::on_menu_event(app, &event);
@@ -1313,11 +1312,7 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("LongClaw desktop should build")
-        // `Exit` is the one event every way of quitting passes through, ⌘Q
-        // included, so the window's last place is written there (D5).
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
-                window_record::on_exit(app);
-            }
-        });
+        // The window plugin writes the window's last place at `Exit`, the one
+        // event every way of quitting passes through, ⌘Q included (LC-279b D5).
+        .run(|_app, _event| {});
 }
