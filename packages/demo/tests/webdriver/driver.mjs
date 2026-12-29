@@ -44,11 +44,17 @@ function freePort() {
 /**
  * Calls `read` until it gives something other than `undefined` or `false`.
  * `what` finishes the sentence "Timed out waiting for".
+ *
+ * A failed `read` is tried again, since most are a page that is not ready
+ * yet. `unless` says when waiting has no point: it gives the reason, and the
+ * wait ends with it at once.
  */
-export async function until(what, read, { within = 30_000 } = {}) {
+export async function until(what, read, { within = 30_000, unless } = {}) {
   const deadline = Date.now() + within;
   let last;
   for (;;) {
+    const pointless = unless?.();
+    if (pointless) throw new Error(pointless, { cause: last });
     try {
       const value = await read();
       if (value !== undefined && value !== false) return value;
@@ -141,18 +147,19 @@ async function call(origin, method, path, body) {
 /**
  * Launches the app with its data in `dataFolder`, and waits until its window
  * can be driven. Gives back the session and a `quit` that ends the app.
+ * `program` is the test build, unless a test of this file names another.
  */
-export async function launch({ dataFolder }) {
-  if (!existsSync(binary))
+export async function launch({ dataFolder, program = binary }) {
+  if (!existsSync(program))
     throw new Error(
-      `There is no test build at ${binary}. Run: cargo build --features webdriver`,
+      `There is no test build at ${program}. Run: cargo build --features webdriver`,
     );
   // Another program can take the port between `freePort` and the app. The
   // app then runs with no server, and the other program answers. One that
   // does not answer as a WebDriver server is caught here and another port is
   // tried. One that does not answer at all ends in the timeout below.
   for (let tries = 1; ; tries += 1) {
-    const launched = await launchOnce({ dataFolder });
+    const launched = await launchOnce({ dataFolder, program });
     if (launched !== TAKEN) return launched;
     if (tries === 3)
       throw new Error("Three ports in a row were taken by another program");
@@ -162,11 +169,11 @@ export async function launch({ dataFolder }) {
 /** What `launchOnce` gives when another program answered on the app's port. */
 const TAKEN = Symbol("taken");
 
-async function launchOnce({ dataFolder }) {
+async function launchOnce({ dataFolder, program }) {
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const output = [];
-  const app = spawn(binary, [], {
+  const app = spawn(program, [], {
     env: {
       ...process.env,
       TAURI_WEBDRIVER_PORT: String(port),
@@ -189,7 +196,6 @@ async function launchOnce({ dataFolder }) {
     const answered = await until(
       "the app's WebDriver server to answer",
       async () => {
-        if (gone) throw new Error("the app exited before it could be driven");
         const response = await fetch(`${origin}/status`, {
           signal: AbortSignal.timeout(30_000),
         });
@@ -201,7 +207,10 @@ async function launchOnce({ dataFolder }) {
       },
       // A debug build on a shared runner with no graphics card is slow to
       // open its first window.
-      { within: 120_000 },
+      {
+        within: 120_000,
+        unless: () => gone && "the app exited before it could be driven",
+      },
     );
     if (answered === TAKEN) {
       await quit();

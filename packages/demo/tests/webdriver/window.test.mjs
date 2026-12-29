@@ -25,6 +25,22 @@ after(async () => {
   rmSync(dataFolder, { recursive: true, force: true });
 });
 
+test("an app that exits as it starts is reported at once", async (t) => {
+  // Node, given nothing to run and nothing to read, exits straight away.
+  const started = Date.now();
+
+  await assert.rejects(
+    launch({ dataFolder, program: process.execPath }),
+    (error) => /exited before it could be driven/.test(error.cause?.message),
+  );
+
+  const took = Date.now() - started;
+  t.diagnostic(
+    `an app that exited as it started was reported after ${took} ms`,
+  );
+  assert.ok(took < 10_000, `${took} ms`);
+});
+
 test("the app launches and its window can be read", async (t) => {
   const { session } = app;
 
