@@ -27,6 +27,9 @@ import {
 import { NO_PROPERTIES } from "./properties";
 import type { ExternalMarks } from "./acknowledgement";
 import { ACKNOWLEDGEMENT_WINDOW_MS } from "./acknowledgement";
+// The spacing scale is Longshell's base tokens; the card's sizes are
+// LongClaw's own (LC-319p 1.3a).
+import baseTokens from "@longshell/theme/tokens/base.json";
 import tokens from "./tokens/design-tokens.json";
 import type { IndexedTicket } from "./types";
 
@@ -328,7 +331,7 @@ describe("the card heights the stylesheet pins", () => {
     // The header band owns the top edge (LC-223): no main-panel inset above.
     const mainPanelInset = 0 + 24; // `.main-panel` padding-block
     const contentHeader = 62 + 1; // the prototype's band and its hairline
-    const boardGridPadding = tokens.space["4"] + tokens.space["5"];
+    const boardGridPadding = baseTokens.space["4"] + baseTokens.space["5"];
     // `.app-statusbar`'s own height, read from the token it is drawn from.
     const statusBar = tokens.size.statusbar;
     const reserve =

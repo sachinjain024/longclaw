@@ -16,7 +16,8 @@ import {
   listGeometry,
   rowTop,
 } from "./listGeometry";
-import tokens from "./tokens/design-tokens.json";
+// The row and the scale it sits on are Longshell's base tokens (LC-319p 1.3a).
+import tokens from "@longshell/theme/tokens/base.json";
 
 const group = (rows: number) => ({ tickets: new Array(rows).fill(0) });
 

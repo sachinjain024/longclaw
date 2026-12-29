@@ -1,0 +1,21 @@
+{
+  "name": "@longshell/theme",
+  "version": "0.1.0",
+  "description": "Design tokens for a desktop app: base tokens, a build that merges an app's own with them, and checks that stop a gap or faint text from shipping.",
+  "license": "MIT OR Apache-2.0",
+  "author": "The Longshell authors",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    "./tokens": "./tokens/index.mjs",
+    "./tokens/base.json": "./tokens/base.json"
+  },
+  "files": [
+    "tokens"
+  ],
+  "scripts": {
+    "test": "node --test tests/tokens.test.mjs"
+  }
+}

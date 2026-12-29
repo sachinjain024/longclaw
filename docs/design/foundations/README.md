@@ -22,10 +22,16 @@ iteration). Everything here is the deliverable set for MVP plan Step 1.
 
 ## Where the tokens live
 
-**`apps/desktop/src/tokens/design-tokens.json` — the one token source.** It is
-generated into `design-tokens.css` beside it by `src/tokens/build.mjs`, and that
-one stylesheet is what the app, the prototype, both proof pages and the
-accessibility checker all read.
+**`apps/desktop/src/tokens/design-tokens.json` — LongClaw's tokens — and
+`packages/longshell-theme/tokens/base.json` — Longshell's base tokens, which it
+is merged with (LC-319p 1.3a).** The base holds type, space, the shared sizes,
+radius, border, motion, elevation, the neutral and feedback colours and each
+preset's accent, under `--ls-`; LongClaw's file holds the rest, under `--lc-`.
+`src/tokens/build.mjs` merges the two into `design-tokens.css`, where every base
+token is also written under its `--lc-` name, and that one stylesheet is what
+the app, the prototype and both proof pages read. The build fails on a missing
+value, on a base token set again without being listed in `$meta.overrides`, and
+on a pair under `contrast` that is too faint.
 
 There used to be a second copy under `foundations/tokens/`, labelled the source
 of truth while the app shipped the other one. They stopped tracking each other
@@ -90,7 +96,7 @@ node scripts/a11y-check.mjs --write         # verify + regenerate accessibility.
 node scripts/render.mjs                     # proof pages → proof/renders/
 ```
 
-Any token change: edit `apps/desktop/src/tokens/design-tokens.json`, run all three commands,
+Any token change: edit `apps/desktop/src/tokens/design-tokens.json` (or the base, for a token that is Longshell's), run all three commands,
 and re-open `proof/board.html`. If a screen breaks under a preset, fix the
 tokens, never the screen. The render script drives WebKit through
 `playwright-core`, resolved from `apps/desktop`; a first run may need

@@ -39,10 +39,11 @@ const proof = resolve(here, "../proof");
 const out = resolve(proof, "renders");
 mkdirSync(out, { recursive: true });
 
+/* The presets are Longshell's base tokens' now (LC-319p 1.3a). */
 const THEMES = Object.keys(
   JSON.parse(
     readFileSync(
-      resolve(here, "../../../../apps/desktop/src/tokens/design-tokens.json"),
+      resolve(here, "../../../../packages/longshell-theme/tokens/base.json"),
       "utf8",
     ),
   ).themes,
@@ -85,7 +86,9 @@ const setAxes = (page, theme, appearance) =>
   const page = await browser.newPage({
     viewport: { width: 1200, height: 900 },
   });
-  await page.goto(pathToFileURL(resolve(proof, "components-library.html")).href);
+  await page.goto(
+    pathToFileURL(resolve(proof, "components-library.html")).href,
+  );
   await page.waitForLoadState("networkidle");
   for (const [theme, appearance] of [
     ["indigo", "light"],

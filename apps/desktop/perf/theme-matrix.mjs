@@ -532,20 +532,26 @@ const SAMPLER = `(() => {
  * name is read too, by its most contrasting pixel, and that is what shows the
  * lift reached the two colours declared under the floor. */
 
-const TERMINAL_PALETTE = JSON.parse(
+const TERMINAL_TOKENS = JSON.parse(
   readFileSync(resolve(here, "../src/tokens/design-tokens.json"), "utf8"),
-).color.terminal;
+);
+/** The background, the ink and the selection. */
+const TERMINAL_PALETTE = TERMINAL_TOKENS.color.terminal;
+/** The ANSI colours, with what the group says of itself (`$prefix`, `note`). */
+const TERMINAL_GROUP = TERMINAL_TOKENS.color["terminal-colours"];
 /** The sixteen, in xterm's order: the card's rows, as the tokens declare them. */
-const TERMINAL_COLOURS = Object.keys(TERMINAL_PALETTE.colours);
+const TERMINAL_COLOURS = Object.keys(TERMINAL_GROUP).filter(
+  (name) => name !== "note" && !name.startsWith("$"),
+);
 /** WebGL blends at the edges; a cell's middle is within a step or two. */
 const PIXEL_TOLERANCE = 3;
 /** What xterm lifts text to. */
-const TERMINAL_FLOOR = TERMINAL_PALETTE["min-contrast"];
+const TERMINAL_FLOOR = TERMINAL_TOKENS.terminal["min-contrast"];
 /** Drawn at 2x a stroke holds its own colour, give or take a rounding step. */
 const INK_FLOOR = TERMINAL_FLOOR - 0.05;
 const TERMINAL_SCALE = 2;
 /** Declared under the floor, and lifted when drawn as text. */
-const TERMINAL_EXEMPT = new Set(TERMINAL_PALETTE.exempt);
+const TERMINAL_EXEMPT = new Set(TERMINAL_GROUP.$exempt);
 const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
 /** The screenshot's pixel at each point, read in the page through a canvas. */
@@ -712,7 +718,7 @@ async function checkTerminal(theme, appearance, pane) {
       failures.push(label("the cursor without focus is not an outline"));
     }
     TERMINAL_COLOURS.forEach((name, row) => {
-      const want = hexRgb(TERMINAL_PALETTE.colours[name]);
+      const want = hexRgb(TERMINAL_GROUP[name]);
       const got = drawn[row];
       const ink = Math.max(
         ...inks

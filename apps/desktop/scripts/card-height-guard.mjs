@@ -41,15 +41,14 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { readTokens } from "../src/tokens/tokens.mjs";
 import { cssRules, declarationsOf, report } from "./guard.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const src = resolve(here, "../src");
 
 const rules = cssRules(readFileSync(resolve(src, "styles.css"), "utf8"));
-const tokens = JSON.parse(
-  readFileSync(resolve(src, "tokens/design-tokens.json"), "utf8"),
-);
+const tokens = readTokens();
 
 const findings = [];
 

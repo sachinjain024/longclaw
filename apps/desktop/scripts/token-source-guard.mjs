@@ -22,7 +22,8 @@
  * Three things are checked, and they are the three ways a second source gets
  * created:
  *
- *   1. `design-tokens.json` exists in exactly one place. A copy is how it
+ *   1. `design-tokens.json` exists in exactly one place, and so do the base
+ *      tokens it is merged with. A copy is how it
  *      started last time — someone needed the tokens somewhere else and copied
  *      rather than linked.
  *   2. `design-tokens.css` likewise. It is generated, so a checked-in second
@@ -32,6 +33,13 @@
  *      design surfaces; a prototype built on tokens the app does not ship is a
  *      prototype of a product that does not exist, which is the specific thing
  *      LC-192 was filed to stop.
+ *
+ * Since LC-319p 1.3a the tokens are two files by design, and that is not the
+ * second source this guard is about: Longshell's base tokens
+ * (`packages/longshell-theme/tokens/base.json`) and LongClaw's own
+ * (`design-tokens.json`) hold different tokens, and the build fails if the
+ * second sets one of the first's without marking it. A *copy* of either is
+ * still what is refused here.
  *
  * Nothing is exempt. `archive/` used to be — it held the superseded foundations,
  * token files and all — but the directory is gone, so every tracked file is now
@@ -51,6 +59,7 @@ const repo = execFileSync("git", ["rev-parse", "--show-toplevel"], {
 }).trim();
 const CANON_JSON = "apps/desktop/src/tokens/design-tokens.json";
 const CANON_CSS = "apps/desktop/src/tokens/design-tokens.css";
+const CANON_BASE = "packages/longshell-theme/tokens/base.json";
 
 const tracked = execFileSync("git", ["ls-files"], {
   cwd: repo,
@@ -65,6 +74,7 @@ const findings = [];
 for (const [name, canon] of [
   ["design-tokens.json", CANON_JSON],
   ["design-tokens.css", CANON_CSS],
+  ["tokens/base.json", CANON_BASE],
 ]) {
   const found = tracked.filter((p) => p.endsWith(`/${name}`) || p === name);
   for (const p of found) {
@@ -76,7 +86,7 @@ for (const [name, canon] of [
   }
   if (!found.includes(canon)) {
     findings.push(
-      `${canon}\n    missing — this is the one file every surface reads.`,
+      `${canon}\n    missing — the tokens every surface reads are built from it.`,
     );
   }
 }
