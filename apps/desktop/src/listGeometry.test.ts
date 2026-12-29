@@ -16,8 +16,9 @@ import {
   listGeometry,
   rowTop,
 } from "./listGeometry";
-// The row and the scale it sits on are Longshell's base tokens (LC-319p 1.3a).
-import tokens from "@longshell/theme/tokens/base.json";
+// The merged set: the row and the scale it sits on are Longshell's base tokens,
+// and LongClaw's file may override them (LC-319p 1.3a).
+import { readTokens } from "./tokens/tokens.mjs";
 
 const group = (rows: number) => ({ tickets: new Array(rows).fill(0) });
 
@@ -172,6 +173,7 @@ describe("the heights the stylesheet pins", () => {
   // token edit that moved a row without this module hearing about it would make
   // the list place its rows a little further wrong the further down you scroll.
   it("agrees with the tokens the list is laid out from", () => {
+    const tokens = readTokens();
     expect(tokens.size.row).toBe(ROW_HEIGHT);
     expect(tokens.space["7"]).toBe(GROUP_HEADER_HEIGHT);
   });

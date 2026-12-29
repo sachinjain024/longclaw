@@ -419,7 +419,8 @@ the file that declares it. LongClaw's `tokens.mjs` then writes every base token
 under its `--lc-` name as well, **in every block that sets it**: an alias on the
 root alone gives a theme swatch or a rail dot the open project's accent. Read
 tokens through `readTokens()` in `tokens.mjs`, which is the merged set, and not
-from either file. The package is a `file:` dependency of the app, its tests are
+from either file; only a reader of a token the base cannot hold, such as the
+terminal's, may read LongClaw's file. The package is a `file:` dependency of the app, its tests are
 `npm run test:theme` (inside `test:packages`, so inside `verify`, and so on
 macOS only), Prettier formats it, and no linter reads it.
 

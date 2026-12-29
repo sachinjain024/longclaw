@@ -27,11 +27,13 @@ import {
 import { NO_PROPERTIES } from "./properties";
 import type { ExternalMarks } from "./acknowledgement";
 import { ACKNOWLEDGEMENT_WINDOW_MS } from "./acknowledgement";
-// The spacing scale is Longshell's base tokens; the card's sizes are
-// LongClaw's own (LC-319p 1.3a).
-import baseTokens from "@longshell/theme/tokens/base.json";
-import tokens from "./tokens/design-tokens.json";
+// The merged set: the spacing scale is Longshell's base tokens, which
+// LongClaw's file may override, and the card's sizes are LongClaw's own
+// (LC-319p 1.3a).
+import { readTokens } from "./tokens/tokens.mjs";
 import type { IndexedTicket } from "./types";
+
+const tokens = readTokens();
 
 const NOW = 1_800_000_000_000;
 
@@ -331,9 +333,9 @@ describe("the card heights the stylesheet pins", () => {
     // The header band owns the top edge (LC-223): no main-panel inset above.
     const mainPanelInset = 0 + 24; // `.main-panel` padding-block
     const contentHeader = 62 + 1; // the prototype's band and its hairline
-    const boardGridPadding = baseTokens.space["4"] + baseTokens.space["5"];
+    const boardGridPadding = tokens.space["4"] + tokens.space["5"];
     // `.app-statusbar`'s own height, read from the token it is drawn from.
-    const statusBar = tokens.size.statusbar;
+    const statusBar = Number(tokens.size.statusbar);
     const reserve =
       mainPanelInset + contentHeader + boardGridPadding + statusBar;
     expect(tokens.size["board-stack"]).toBe(`calc(100vh - ${reserve}px)`);

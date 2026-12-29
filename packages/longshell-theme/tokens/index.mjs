@@ -67,6 +67,9 @@ const OPTIONAL_TYPE_PARTS = new Set(["weightBold"]);
 const DURATION = /^[\d.]+m?s$/;
 const REFERENCE = /\{([a-z0-9-]+)\}/g;
 const PREFIX = /^--[a-z][a-z0-9]*-$/;
+const ATTRIBUTE = /^[a-z][a-z0-9-]*$/;
+/** What a token may be called, so that its name is one a stylesheet takes. */
+const NAME = /^[a-z0-9-]+$/;
 
 const isObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -309,6 +312,66 @@ export function buildTokens({ base = readBaseTokens(), app } = {}) {
         { path: "contrast" },
       );
   }
+  /* The shape of what each file says about itself, before any of it is
+     used: a wrong shape is named here and not met later as a crash, or as
+     a pair that nobody checks. */
+  for (const [file, whose] of [
+    [base, "The base file's"],
+    [app, "The app's file's"],
+  ]) {
+    const attribute = file?.$meta?.presetAttribute;
+    if (attribute !== undefined && !ATTRIBUTE.test(attribute))
+      problem(
+        "format",
+        `${whose} $meta.presetAttribute must be the name of an attribute, such as "data-my-theme". It is ${JSON.stringify(attribute)}.`,
+        { path: "$meta.presetAttribute" },
+      );
+    for (const [groupName, group] of Object.entries(file?.color ?? {})) {
+      if (!isObject(group)) continue;
+      if (
+        group.$prefix !== undefined &&
+        (typeof group.$prefix !== "string" ||
+          !/^[a-z0-9-]*$/.test(group.$prefix))
+      )
+        problem(
+          "format",
+          `${whose} color.${groupName}.$prefix must be text of small letters, digits and hyphens, such as "badge-", or "" for none. It is ${JSON.stringify(group.$prefix)}.`,
+          { path: `color.${groupName}.$prefix` },
+        );
+      if (
+        group.$exempt !== undefined &&
+        !(
+          Array.isArray(group.$exempt) &&
+          group.$exempt.every((key) => typeof key === "string")
+        )
+      )
+        problem(
+          "format",
+          `${whose} color.${groupName}.$exempt must be a list of the group's keys, in square brackets.`,
+          { path: `color.${groupName}.$exempt` },
+        );
+    }
+    if (!Array.isArray(file?.contrast)) continue;
+    file.contrast.forEach((pair, at) => {
+      const where = `${whose} contrast[${at}]`;
+      const wrong = (message) =>
+        problem("format", `${where} ${message}`, { path: "contrast" });
+      if (!isObject(pair)) {
+        wrong(
+          `must be a pair, in curly brackets, with "of", "on" and "min". It is ${JSON.stringify(pair)}.`,
+        );
+        return;
+      }
+      for (const side of ["of", "on"]) {
+        if (Array.isArray(pair[side]) && pair[side].length === 0)
+          wrong(`has an empty "${side}" list, so it would check nothing.`);
+      }
+      for (const field of ["label", "kind"]) {
+        if (pair[field] !== undefined && typeof pair[field] !== "string")
+          wrong(`has a "${field}" that is not text.`);
+      }
+    });
+  }
   if (
     app?.$meta?.overrides !== undefined &&
     !Array.isArray(app.$meta.overrides)
@@ -425,6 +488,12 @@ export function buildTokens({ base = readBaseTokens(), app } = {}) {
   for (const entry of entries) {
     const owner = ownerOf(entry.path);
     for (const emit of entry.emits) {
+      if (!NAME.test(emit.name))
+        problem(
+          "format",
+          `${entry.path} would be written as ${emit.name}, which is not a name a stylesheet takes. Use small letters, digits and hyphens in its key.`,
+          { path: entry.path },
+        );
       const known = names.get(emit.name);
       if (!known) {
         names.set(emit.name, {

@@ -24,10 +24,12 @@
  * Usage: node scripts/render.mjs   (from docs/design/foundations)
  */
 
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
+
+import { buildLongClawTokens } from "../../../../apps/desktop/src/tokens/tokens.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(
@@ -39,15 +41,9 @@ const proof = resolve(here, "../proof");
 const out = resolve(proof, "renders");
 mkdirSync(out, { recursive: true });
 
-/* The presets are Longshell's base tokens' now (LC-319p 1.3a). */
-const THEMES = Object.keys(
-  JSON.parse(
-    readFileSync(
-      resolve(here, "../../../../packages/longshell-theme/tokens/base.json"),
-      "utf8",
-    ),
-  ).themes,
-).filter((k) => k !== "note");
+/* The presets of the merged set: Longshell's base tokens', and any that
+   LongClaw's file adds (LC-319p 1.3a). */
+const THEMES = buildLongClawTokens().presets;
 const APPEARANCES = ["light", "dark"];
 
 const browser = await webkit.launch();

@@ -498,6 +498,99 @@ test("overrides that are not a list are a problem with a name, not one for each 
   );
 });
 
+test("a file that says something about itself in the wrong shape is refused by name", () => {
+  for (const [change, path, words] of [
+    [
+      (app) => (app.contrast = [null]),
+      "contrast",
+      /contrast\[0\] must be a pair/,
+    ],
+    [
+      (app) => (app.contrast = ["badge-mark"]),
+      "contrast",
+      /contrast\[0\] must be a pair/,
+    ],
+    [
+      (app) => (app.contrast = [{ of: [], on: "surface", min: 3 }]),
+      "contrast",
+      /contrast\[0\] has an empty "of" list, so it would check nothing\./,
+    ],
+    [
+      (app) => (app.contrast = [{ of: "badge-mark", on: [], min: 3 }]),
+      "contrast",
+      /has an empty "on" list/,
+    ],
+    [
+      (app) => (app.contrast[0].label = 5),
+      "contrast",
+      /has a "label" that is not text\./,
+    ],
+    [
+      (app) => (app.$meta.presetAttribute = 'data-x"] *, [y'),
+      "$meta.presetAttribute",
+      /must be the name of an attribute/,
+    ],
+    [
+      (app) => (app.$meta.presetAttribute = 5),
+      "$meta.presetAttribute",
+      /It is 5\./,
+    ],
+    [
+      (app) => (app.color.neutral = { $prefix: 5 }),
+      "color.neutral.$prefix",
+      /^The app's file's color\.neutral\.\$prefix must be text/,
+    ],
+    [
+      (app) => (app.color.badge.$prefix = "my badge "),
+      "color.badge.$prefix",
+      /small letters, digits and hyphens/,
+    ],
+    [
+      (app) => (app.color.badge.$exempt = "fill"),
+      "color.badge.$exempt",
+      /must be a list of the group's keys/,
+    ],
+    [
+      (app) =>
+        (app.color.badge["Big Fill"] = { light: "#000000", dark: "#FFFFFF" }),
+      "color.badge.Big Fill",
+      /would be written as badge-Big Fill, which is not a name a stylesheet takes/,
+    ],
+  ]) {
+    const app = appFile();
+    change(app);
+
+    const problems = problemsOf({ base: baseFile(), app });
+
+    assert.deepEqual(
+      problems.map((problem) => [problem.kind, problem.path]),
+      [["format", path]],
+      String(words),
+    );
+    assert.match(problems[0].message, words);
+  }
+});
+
+test("the base file is held to the same shapes", () => {
+  const base = baseFile();
+  base.contrast.push(null);
+  base.color.neutral.$prefix = 5;
+
+  const problems = problemsOf({ base });
+
+  assert.deepEqual(
+    problems.map((problem) => [problem.kind, problem.path]),
+    [
+      ["format", "color.neutral.$prefix"],
+      ["format", "contrast"],
+    ],
+  );
+  assert.match(
+    problems[1].message,
+    /^The base file's contrast\[2\] must be a pair/,
+  );
+});
+
 /* ---------- contrast ---------- */
 
 test("faint text inside the base file stops the build, with or without an app", () => {
