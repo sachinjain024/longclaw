@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-29T09:14:23.395Z
+updated_at: 2026-12-29T10:25:53.821Z
 ---
 
 ## The idea
@@ -111,6 +111,8 @@ All carry the `longshell` label.
 - [ ] 6.1 #254 Nit: the unit test a_refused_save_calls_a_kept_file_another_change_only_when_it_is_one (apps/desktop/src-tauri/src/core/storage.rs:1784-1841) reaches every sentence through the "file was removed" branch of refused_save, because its error has no foundHash and no pathHolds; the package returns a kept file that is the caller's own only with pathHolds: unknown (packages/longshell-core/src/files.rs:644-662), which takes the branch that reads the ticket (storage.rs:719-727). Add pathHolds: unknown and a real ticket file to one row, to pin the branch the real case takes <!-- longclaw:item=ck_93d21823 -->
 - [ ] 6.2 #254 Nit: a kept file with no recoveredHash is called another change (apps/desktop/src-tauri/src/core/storage.rs:741-743), and the test's comment at storage.rs:1819-1820 says it is still what came off the path after another save; after a save that landed inside the first exchange it can be the version this save was built on (packages/longshell-core/src/files.rs:396-404, came_off_hash unread at files.rs:643). Use "The bytes this save displaced were kept at ...", which is true in every case, or correct the comment <!-- longclaw:item=ck_175e5fc2 -->
 - [ ] 7.1 #257 Consider: the Demo app job builds Tauri from nothing on three runners for every pull request, whatever it touches, and lints and builds it more than once; it took about 4.5 minutes on Linux and 7.5 on Windows, and macOS runners were short. No job in the workflow has a Cargo cache or a paths rule, so decide for the whole workflow whether to add either (.github/workflows/ci.yml:70) <!-- longclaw:item=ck_365da3a5 -->
+- [ ] 7.2 #257 Optional: the demo's reload check can read the page that is about to be replaced. The WebDriver server's refresh answers before the new page has loaded, the old page's field already holds the typed words, and the status read next can still be "Saved.", so the test can fail when nothing is wrong. Wait for the status "This is the saved note." first, which only the new page shows, and then assert the field's value. Read from the code, not reproduced (packages/demo/tests/webdriver/window.test.mjs:91) <!-- longclaw:item=ck_5d386a22 -->
+- [ ] 7.3 #257 Nit: the command list in AGENTS.md names test:packages and the other test commands and not test:demo, which is only in the paragraph about the demo app further down (AGENTS.md:239, AGENTS.md:395) <!-- longclaw:item=ck_dfddb4b7 -->
 
 ## Ticket References
 
@@ -2246,6 +2248,36 @@ actor:
 changes:
   - field: checklist.ck_365da3a5.added
     to: "7.1 #257 Consider: the Demo app job builds Tauri from nothing on three runners for every pull request, whatever it touches, and lints and builds it more than once; it took about 4.5 minutes on Linux and 7.5 on Windows, and macOS runners were short. No job in the workflow has a Cargo cache or a paths rule, so decide for the whole workflow whether to add either (.github/workflows/ci.yml:70)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_51e49e9a
+kind: update
+occurred_at: 2026-12-29T10:25:53.764Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_5d386a22.added
+    to: "7.2 #257 Optional: the demo's reload check can read the page that is about to be replaced. The WebDriver server's refresh answers before the new page has loaded, the old page's field already holds the typed words, and the status read next can still be \"Saved.\", so the test can fail when nothing is wrong. Wait for the status \"This is the saved note.\" first, which only the new page shows, and then assert the field's value. Read from the code, not reproduced (packages/demo/tests/webdriver/window.test.mjs:91)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e53ce89c
+kind: update
+occurred_at: 2026-12-29T10:25:53.821Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_dfddb4b7.added
+    to: "7.3 #257 Nit: the command list in AGENTS.md names test:packages and the other test commands and not test:demo, which is only in the paragraph about the demo app further down (AGENTS.md:239, AGENTS.md:395)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
