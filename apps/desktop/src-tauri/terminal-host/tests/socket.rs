@@ -1206,6 +1206,31 @@ fn agent_records_outlive_the_host_until_the_terminal_is_closed() {
     assert!(Records::open(&host.dir).get(&id).is_none());
 }
 
+/// Grok ends its session with the same reason at a logout as at `/exit`, so
+/// the record stays for the reboot to resume, until the terminal is closed
+/// (LC-299b 1).
+#[test]
+fn groks_session_end_keeps_its_record_until_the_terminal_is_closed() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    let start = json!({ "sessionId": "g-1", "cwd": "/w", "hookEventName": "SessionStart" });
+    assert_eq!(hook(&host, &id, "grok", start), Outcome::Noted);
+
+    let end = json!({ "sessionId": "g-1", "hookEventName": "SessionEnd", "reason": "shutdown" });
+    assert_eq!(hook(&host, &id, "grok", end), Outcome::Ignored);
+    assert_eq!(
+        Records::open(&host.dir)
+            .get(&id)
+            .and_then(|record| record.session_id.clone()),
+        Some("g-1".into())
+    );
+
+    client.send(Request::Close { id: id.clone() });
+    assert!(matches!(client.recv(), (Message::Closed { .. }, _)));
+    assert!(Records::open(&host.dir).get(&id).is_none());
+}
+
 #[test]
 fn closing_a_terminal_or_a_new_shell_under_its_id_retires_its_record() {
     let host = Host::start();
