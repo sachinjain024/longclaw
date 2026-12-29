@@ -411,6 +411,93 @@ test("a contrast section that is not a list is a problem with a name, not a cras
   );
 });
 
+test("a pair held to an appearance that is misspelt is a problem, and not a pair nobody checks", () => {
+  const app = appFile();
+  app.color.badge.word = { light: "#FEFEFE", dark: "#FEFEFE" };
+  app.contrast.push({
+    of: "badge-word",
+    on: "surface",
+    min: 4.5,
+    only: "lgiht",
+  });
+
+  const problems = problemsOf({ base: baseFile(), app });
+
+  assert.deepEqual(
+    problems.map((problem) => [problem.kind, problem.message]),
+    [
+      [
+        "format",
+        'contrast[1] in the app\'s file has "only": "lgiht". It must be "light" or "dark", or left out.',
+      ],
+    ],
+  );
+});
+
+test("a value that is not a group, set where the base has one, is refused and takes no base token away", () => {
+  for (const [change, path] of [
+    [(app) => (app.space = null), "space"],
+    [(app) => (app.type = "none"), "type"],
+    [(app) => (app.color.neutral = null), "color.neutral"],
+    [(app) => (app.themes = { clay: null }), "themes.clay"],
+    [(app) => (app.themes = { indigo: "x" }), "themes.indigo"],
+    [(app) => (app.mix = { dark: null }), "mix.dark"],
+  ]) {
+    const app = appFile();
+    change(app);
+
+    const problems = problemsOf({ base: baseFile(), app });
+
+    assert.deepEqual(
+      problems.map((problem) => [problem.kind, problem.path]),
+      [["format", path]],
+      path,
+    );
+  }
+  assert.equal(
+    problemsOf({ base: baseFile(), app: { ...appFile(), space: null } })[0]
+      .message,
+    "space is a group of tokens in the base file, and the app's file gives it null. Give it a group, in curly brackets, or leave it out.",
+  );
+});
+
+test("a type style names its font by key, and a reference written there is refused", () => {
+  const app = appFile();
+  app.type = {
+    mine: {
+      font: "{font-ui}",
+      size: 12,
+      weight: 400,
+      lineHeight: 1.4,
+      tracking: "0",
+    },
+  };
+
+  const problems = problemsOf({ base: baseFile(), app });
+
+  assert.deepEqual(
+    problems.map((problem) => [problem.kind, problem.message]),
+    [
+      [
+        "format",
+        'type.mine must name its font by a key of font, such as "ui". It has "{font-ui}".',
+      ],
+    ],
+  );
+});
+
+test("overrides that are not a list are a problem with a name, not one for each letter", () => {
+  const app = appFile();
+  app.$meta.overrides = "font.ui";
+
+  const problems = problemsOf({ base: baseFile(), app });
+
+  assert.deepEqual(
+    problems.map((problem) => [problem.kind, problem.path]),
+    [["format", "$meta.overrides"]],
+  );
+});
+
 /* ---------- contrast ---------- */
 
 test("faint text inside the base file stops the build, with or without an app", () => {

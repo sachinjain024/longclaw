@@ -110,7 +110,8 @@ set, is an error too.
 
 What a base group or preset says of itself is marked the same way: `$exempt` on
 a base colour group is `color.<group>.$exempt`, and `default` on a base preset
-is `themes.<preset>.default`. A marked `default` makes that preset the default.
+is `themes.<preset>.default`. The same holds for every other value a base
+preset has, such as `label`. A marked `default` makes that preset the default.
 
 ### Contrast
 

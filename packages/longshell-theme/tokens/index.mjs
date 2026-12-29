@@ -309,6 +309,37 @@ export function buildTokens({ base = readBaseTokens(), app } = {}) {
         { path: "contrast" },
       );
   }
+  if (
+    app?.$meta?.overrides !== undefined &&
+    !Array.isArray(app.$meta.overrides)
+  )
+    problem(
+      "format",
+      "The app's file's $meta.overrides must be a list of paths, in square brackets.",
+      { path: "$meta.overrides" },
+    );
+  /* A group is a group in both files. A value that is not one, set where the
+     base has a section, a colour group or a preset, would take the base's
+     tokens away without a word. */
+  const notAGroup = (path, theirs, mine) => {
+    if (!isObject(theirs) || mine === undefined) return;
+    if (!isObject(mine)) {
+      problem(
+        "format",
+        `${path} is a group of tokens in the base file, and the app's file gives it ${JSON.stringify(mine)}. Give it a group, in curly brackets, or leave it out.`,
+        { path },
+      );
+      return;
+    }
+    if ((GROUPING[path] ?? 1) < 2) return;
+    for (const [key, value] of Object.entries(mine)) {
+      if (key !== "note") notAGroup(`${path}.${key}`, theirs[key], value);
+    }
+  };
+  for (const [section, value] of Object.entries(app ?? {})) {
+    if (section !== "$meta" && section !== "contrast")
+      notAGroup(section, base[section], value);
+  }
   stop();
 
   /* Who has each token, and which of the app's replace a base token. */
@@ -434,7 +465,19 @@ export function buildTokens({ base = readBaseTokens(), app } = {}) {
   for (const entry of entries) {
     if (entry.scope === "derived") continue;
     for (const emit of entry.emits) {
-      if (emit.field === "font") continue;
+      if (emit.field === "font") {
+        /* The build writes the reference itself, from the font's key. */
+        if (
+          typeof emit.value === "string" &&
+          !/^\{font-[a-z0-9-]+\}$/.test(emit.value)
+        )
+          problem(
+            "format",
+            `${entry.path} must name its font by a key of font, such as "ui". It has ${JSON.stringify(emit.value.slice("{font-".length, -1))}.`,
+            { path: entry.path },
+          );
+        continue;
+      }
       const given = isObject(emit.value)
         ? Object.values(emit.value)
         : [emit.value];
@@ -523,6 +566,14 @@ export function buildTokens({ base = readBaseTokens(), app } = {}) {
     const where = `contrast[${file === "base" ? at : at - baseCount}] in ${
       file === "base" ? "the base file" : "the app's file"
     }`;
+    if (pair.only !== undefined && !APPEARANCES.includes(pair.only)) {
+      problem(
+        "format",
+        `${where} has "only": ${JSON.stringify(pair.only)}. It must be "light" or "dark", or left out.`,
+        { path: "contrast" },
+      );
+      return;
+    }
     const list = (side) => {
       const value = pair[side];
       if (isObject(value) && typeof value.group === "string") {

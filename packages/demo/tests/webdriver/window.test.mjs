@@ -94,10 +94,16 @@ test("a note typed into the window is saved through the foundation", async (t) =
 
   // The file is the note, whole, and the write left nothing else behind.
   // The window's own record may be beside it: on Linux the menu bar resizes
-  // the window as it opens, and the app saves where the window then is.
+  // the window as it opens, and the app saves where the window then is. So
+  // may that record's temporary file, if the listing falls inside a save of
+  // it, as it once did on Windows. A temporary file of the note's would
+  // still fail here.
   assert.equal(readFileSync(join(dataFolder, "note.txt"), "utf8"), words);
   assert.deepEqual(
-    readdirSync(dataFolder).filter((name) => name !== "window-state.json"),
+    readdirSync(dataFolder).filter(
+      (name) =>
+        name !== "window-state.json" && !name.startsWith(".window-state.json."),
+    ),
     ["note.txt"],
   );
 
