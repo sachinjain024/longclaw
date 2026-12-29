@@ -2327,3 +2327,23 @@ Step 1.2b, two notes after the first CI run.
 - **A correction to the note above.** It says GTK reports a window as maximized after the resize that maximizing caused. That was read from the windowing library's source and was not observed. The Linux job passes with the extra read in place, which does not show that it was needed.
 - **The resolve test now asks Cargo for no colour.** A CI job asks Cargo for colour, and the mark of a repeated package then came in colour. Once the window plugin also depended on the foundation, the demo's test counted the foundation twice on Linux and Windows. The helper in `packages/longshell-core/tests/support` is shared by the foundation, the demo and LongClaw, and the failure was reproduced locally with `CARGO_TERM_COLOR=always` before the fix.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b983088e
+kind: comment
+occurred_at: 2026-12-29T13:25:41.014Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Step 1.2b, what the review added.
+
+- **Nothing is recorded while the window is minimized.** Windows parks a minimized window far off every display and reports that as a move, and it would have been saved as where the window was left. The recorder takes nothing from a window that says it is minimized: not at the event, not at the read made as a write comes due, not at exit. A move made just before minimizing is still saved. The WebDriver test asks the window for a sign that it is minimized, fails on Windows without one, and is skipped with the reason on another system.
+- **On Windows a saved frame may reach one border past the left, right and bottom edges of the usable area.** The outer frame there includes the invisible borders a window is resized by, so a window left against an edge would otherwise come back a border's width inside it. **This is not observed.** No test leaves a window against an edge on Windows. That the border is half the recorded `side_borders`, that the bottom border is as deep, and that the top has none are read from the windowing library, not measured. The rule is tested on every system through a parameter.
+- **The border a frame may reach past is never more than 16 points**, whatever the record says. The record is a file, and a damaged one must not open a window mostly off its display.
+- **A second `open` is an error and builds nothing.** One window in an app is restored. Neither that error nor the exit write as reached from the app's exit event has a test: both need a Tauri app in a test.
+- **A record that cannot be turned into JSON is reported as `Io`.** It was `Internal` in LongClaw, and the foundation has no such code.
+<!-- /longclaw:event -->
