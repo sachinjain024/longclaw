@@ -104,6 +104,24 @@ that restart whatever the pane is told.
 
 The checkbox for automatic checks is shown only when the app turned them on.
 
+## Limits on Linux
+
+An installed app on Linux is one AppImage file, and an update replaces that
+file with one rename. Nothing asks for a password. The install fails, and the
+old version stays as it was, when:
+
+- the AppImage's folder cannot be written to, or its volume is read-only or
+  has no room for a second copy;
+- the AppImage belongs to someone else, even in a folder both may write to. A
+  new file belongs to whoever makes it, so replacing it would change its
+  owner. This holds for the administrator too;
+- the file is no longer at its path, or is no longer an AppImage.
+
+A read-only AppImage that the person owns is replaced, and the new one is
+read-only too: its write permission guards what is in the file, and the update
+puts a new file at the name without writing into the old one. The new file has
+the old one's permissions and none of its access lists or extended attributes.
+
 ## Tests
 
 ```sh

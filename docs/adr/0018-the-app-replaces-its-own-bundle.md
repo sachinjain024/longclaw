@@ -184,9 +184,21 @@ one at its path, so a write cut short leaves part of a file where the app was.
   file open and is not disturbed.
 - **Where it refuses,** leaving the old file as it was and nothing beside it:
   a folder the person cannot write to, a read-only volume, no room for a
-  second copy, a volume that cannot hold the permissions, or an AppImage that
-  is no longer at its path. There is no administrator prompt on Linux, and the
-  privileged module is still compiled for macOS alone.
+  second copy, a volume that cannot hold the permissions, an AppImage that
+  is no longer at its path, a file there that no longer starts as an AppImage
+  does, or an AppImage that belongs to someone else. There is no administrator
+  prompt on Linux, and the privileged module is still compiled for macOS alone.
+- **Someone else's AppImage is left alone** (added in review). A new file
+  belongs to whoever makes it. In a folder two people may both write to,
+  replacing the other's AppImage would make it this person's and drop its
+  group, its access list and its extended attributes. The spec does not speak
+  to this, so the plugin refuses, the administrator included. Carrying the
+  owner over would need the rights of an administrator.
+- **A read-only AppImage of the person's own is replaced, and the new one has
+  the same permissions.** A file's write permission guards what is in it, and
+  nothing is written into the old file. Which file the name leads to is the
+  folder's to allow. Access lists and extended attributes of the old file are
+  not carried over.
 - **Which copy.** A process is an installed AppImage only if `APPIMAGE` names
   an AppImage file and the process is running from inside `APPDIR`. Both are
   handed on to child processes, so a development build started from another

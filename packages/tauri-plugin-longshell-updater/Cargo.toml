@@ -46,6 +46,8 @@ uuid = { version = "1", features = ["v4"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 # The name of the file a new version is written to, beside the old one.
 uuid = { version = "1", features = ["v4"] }
+# Who the process acts as, since a file it makes is theirs.
+libc = "0.2"
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }

@@ -74,14 +74,15 @@ folder.
 On Linux the two builds are AppImage files, which the test makes itself from
 the test build. It needs `mksquashfs` (the `squashfs-tools` package), a way to
 mount an AppImage (`fuse3`), and a copy of AppImage's own runtime, which is
-not kept here. Download the one the tests are run with, check it, and say
-where it is:
+not kept here. Download the one the tests are run with into a folder of your
+own, since the tests run what is at that path, check it, and say where it is:
 
 ```sh
-curl --fail --location --output /tmp/appimage-runtime \
+runtime="$(mktemp -d)/appimage-runtime"
+curl --fail --location --retry 3 --output "$runtime" \
   https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
-echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  /tmp/appimage-runtime" | sha256sum --check
-export LONGSHELL_DEMO_APPIMAGE_RUNTIME=/tmp/appimage-runtime
+echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  $runtime" | sha256sum --check
+export LONGSHELL_DEMO_APPIMAGE_RUNTIME="$runtime"
 ```
 
 These AppImage files hold the program and none of its libraries, so they run

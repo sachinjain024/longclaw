@@ -22,19 +22,29 @@
 //! byte for byte, and no file beside it:
 //!
 //! - the download is not an AppImage;
-//! - the AppImage is no longer at its path, or is not a file;
+//! - the AppImage is no longer at its path, or what is there is not a file
+//!   or no longer starts as an AppImage does;
+//! - the AppImage belongs to someone else. A new file belongs to whoever
+//!   makes it, so replacing another person's file, in a folder both may write
+//!   to, would hand it to this person and drop its group and its access
+//!   list. This holds for the administrator too;
 //! - its folder cannot be written to, as when it belongs to another user or
 //!   the volume is read-only. Nothing asks for a password here;
 //! - the volume has no room for a second copy, or cannot give the new file
 //!   the old one's permissions.
+//!
+//! **A read-only AppImage is replaced, and the new one is read-only too.** A
+//! file's own write permission guards what is in it, and nothing here writes
+//! into the old file. Which file a name leads to is the folder's to allow,
+//! and the person owns the file and pressed for the update.
 //!
 //! Tauri's updater still fetches and verifies. This module is handed bytes
 //! that have already passed the signature check and never looks at a
 //! signature itself.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::io::{self, Read, Write};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use crate::Leftovers;
@@ -129,6 +139,8 @@ fn is_leftover(names: Leftovers, appimage_name: &str, entry: &str) -> bool {
 /// The movements a replacement makes, so the suite can make any one of them
 /// fail, or stop the process dead straight after it.
 trait Disk {
+    /// The user this process acts as, by number. A file it makes is theirs.
+    fn person(&self) -> u32;
     /// Makes a new, empty file that only its owner can read. Never opens one
     /// that is already there.
     fn create(&self, path: &Path) -> io::Result<File>;
@@ -141,6 +153,11 @@ trait Disk {
 struct System;
 
 impl Disk for System {
+    fn person(&self) -> u32 {
+        // SAFETY: it takes nothing, changes nothing and cannot fail.
+        unsafe { libc::geteuid() }
+    }
+
     fn create(&self, path: &Path) -> io::Result<File> {
         OpenOptions::new()
             .write(true)
@@ -195,6 +212,24 @@ fn replace_on(
             "the installed AppImage is not a file",
         )));
     }
+    // What the app was at launch may not be what the path holds now. Only an
+    // AppImage is replaced with one.
+    let mut start = Vec::new();
+    File::open(&appimage)
+        .and_then(|file| file.take(16).read_to_end(&mut start))
+        .map_err(fail(Step::Find))?;
+    if !is_appimage(&start) {
+        return Err(fail(Step::Find)(refused(
+            "the installed file is not an AppImage",
+        )));
+    }
+    // The new file will be this person's. Someone else's is left alone.
+    if installed.uid() != disk.person() {
+        return Err(fail(Step::Find)(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the installed AppImage belongs to someone else",
+        )));
+    }
     let (parent, name) = parts_of(&appimage).map_err(fail(Step::Find))?;
 
     let token = uuid::Uuid::new_v4().simple().to_string();
@@ -240,8 +275,6 @@ fn parts_of(appimage: &Path) -> io::Result<(PathBuf, String)> {
 mod tests {
     use super::*;
     use std::cell::Cell;
-    use std::io::Read;
-    use std::os::unix::fs::MetadataExt;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
 
@@ -285,14 +318,26 @@ mod tests {
         rename: bool,
         /// The process ends before it can tidy up: nothing is removed.
         dead: bool,
+        /// The process acts as a user who does not own the AppImage.
+        someone_else: bool,
         renames: Cell<usize>,
+        creates: Cell<usize>,
+        /// The permissions of the file beside the AppImage before anything
+        /// was written to it.
+        staged_mode: Cell<Option<u32>>,
     }
 
     impl Disk for Failing {
+        fn person(&self) -> u32 {
+            System.person() + u32::from(self.someone_else)
+        }
         fn create(&self, path: &Path) -> io::Result<File> {
+            self.creates.set(self.creates.get() + 1);
             System.create(path)
         }
         fn fill(&self, file: &mut File, bytes: &[u8], mode: u32) -> io::Result<()> {
+            self.staged_mode
+                .set(Some(file.metadata()?.permissions().mode() & 0o7777));
             if self.fill {
                 // Half of it lands, as on a disk that fills up.
                 file.write_all(&bytes[..bytes.len() / 2])?;
@@ -522,6 +567,94 @@ mod tests {
         let error = replace(&appimage_of("2.0"), &appimage, NAMES).unwrap_err();
         assert_eq!(error.step, Step::Find);
         assert_eq!(entries(folder.path()), ["Moved.AppImage", APPIMAGE]);
+    }
+
+    /// While the new version is being written beside the old one, nobody
+    /// else can read it or write to it, whatever the old one allowed.
+    #[test]
+    fn the_file_beside_the_appimage_is_its_owners_alone_until_it_is_whole() {
+        let (_folder, appimage) = installed();
+        fs::set_permissions(&appimage, fs::Permissions::from_mode(0o777)).unwrap();
+        let disk = Failing::default();
+
+        replace_on(&disk, &appimage_of("2.0"), &appimage, NAMES).expect("replaced");
+
+        assert_eq!(disk.staged_mode.get(), Some(0o600));
+        assert_eq!(
+            fs::metadata(&appimage).unwrap().permissions().mode() & 0o7777,
+            0o777
+        );
+    }
+
+    /// A file already at the name is never opened: it is not written to, and
+    /// not emptied.
+    #[test]
+    fn a_name_that_is_taken_is_never_written_over() {
+        let folder = tempfile::tempdir().unwrap();
+        let taken = folder.path().join("taken");
+        fs::write(&taken, b"someone's file").unwrap();
+
+        let error = System.create(&taken).unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&taken).unwrap(), b"someone's file");
+    }
+
+    /// A new file belongs to whoever makes it. Replacing another person's
+    /// AppImage would hand it to this one, so it is left alone.
+    #[test]
+    fn an_appimage_that_belongs_to_someone_else_is_refused_before_anything_is_touched() {
+        let (folder, appimage) = installed();
+        let disk = Failing {
+            someone_else: true,
+            ..Failing::default()
+        };
+
+        let error = replace_on(&disk, &appimage_of("2.0"), &appimage, NAMES).unwrap_err();
+
+        assert_eq!(error.step, Step::Find);
+        assert_eq!(error.source.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(fs::read(&appimage).unwrap(), appimage_of("1.0"));
+        assert_eq!(entries(folder.path()), [APPIMAGE]);
+        assert_eq!((disk.creates.get(), disk.renames.get()), (0, 0));
+    }
+
+    /// The file's own write permission guards what is in it, and nothing is
+    /// written into it. The new version is as read-only as the old one was.
+    #[test]
+    fn a_read_only_appimage_of_the_persons_own_is_replaced_and_stays_read_only() {
+        for mode in [0o444, 0o555] {
+            let (folder, appimage) = installed();
+            fs::set_permissions(&appimage, fs::Permissions::from_mode(mode)).unwrap();
+
+            replace(&appimage_of("2.0"), &appimage, NAMES).expect("replaced");
+
+            assert_eq!(fs::read(&appimage).unwrap(), appimage_of("2.0"));
+            assert_eq!(
+                fs::metadata(&appimage).unwrap().permissions().mode() & 0o7777,
+                mode
+            );
+            assert_eq!(entries(folder.path()), [APPIMAGE]);
+        }
+    }
+
+    /// The path held an AppImage at launch. If it holds something else now,
+    /// that is not this app's to replace.
+    #[test]
+    fn a_file_at_the_path_that_is_not_an_appimage_is_refused_and_left_as_it_is() {
+        let (folder, appimage) = installed();
+        fs::write(&appimage, b"a note someone saved under the app's name").unwrap();
+        let disk = Failing::default();
+
+        let error = replace_on(&disk, &appimage_of("2.0"), &appimage, NAMES).unwrap_err();
+
+        assert_eq!(error.step, Step::Find);
+        assert_eq!(
+            fs::read(&appimage).unwrap(),
+            b"a note someone saved under the app's name"
+        );
+        assert_eq!(entries(folder.path()), [APPIMAGE]);
+        assert_eq!((disk.creates.get(), disk.renames.get()), (0, 0));
     }
 
     #[test]
