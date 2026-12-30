@@ -245,7 +245,15 @@ async function launchOnce({ dataFolder, program, env }) {
   });
   app.stdout.on("data", (chunk) => output.push(chunk));
   app.stderr.on("data", (chunk) => output.push(chunk));
-  const exited = new Promise((done) => app.once("exit", done));
+  // A program that could not be started at all never exits. It is as gone
+  // as one that did, and says why.
+  const exited = new Promise((done) => {
+    app.once("exit", done);
+    app.once("error", (error) => {
+      output.push(Buffer.from(`It could not be started: ${error.message}\n`));
+      done();
+    });
+  });
   let gone = false;
   exited.then(() => (gone = true));
 

@@ -44,9 +44,9 @@ await updater.install(); // the second press: install and restart
 
 A call that fails rejects with the plugin's error. `failureReason(error)` gives
 one of `UPDATE_FAILURE_REASONS`, and `isUnsupported(error)` is true for a copy
-of the app that cannot install an update: on Windows and Linux so far, and in
-a development build on every system. A development build also reports its
-state as `unavailable` and makes no request.
+of the app that cannot install an update: on Windows so far, on Linux a copy
+that does not run out of an AppImage, and a development build on every system.
+Those last two also report their state as `unavailable` and make no request.
 
 ## Check automatically
 
@@ -103,6 +103,34 @@ _Restart to update_ while a save is running, and says why. The plugin refuses
 that restart whatever the pane is told.
 
 The checkbox for automatic checks is shown only when the app turned them on.
+
+## Limits on Linux
+
+An installed app on Linux is one AppImage file, and an update replaces that
+file with one rename. Nothing asks for a password. The install fails, and the
+old version stays as it was, when:
+
+- the AppImage's folder cannot be written to, or its volume is read-only or
+  has no room for a second copy;
+- the AppImage belongs to someone else, even in a folder both may write to. A
+  new file belongs to whoever makes it, so replacing it would change its
+  owner. This holds for the administrator too;
+- the AppImage has an access list (`setfacl`). With one, the permissions the
+  file shows for its group are the most the list may give, and a new file
+  with those permissions and no list would give them to the group itself;
+- the file is no longer at its path, or is no longer an AppImage.
+
+A read-only AppImage that the person owns is replaced, and the new one is
+read-only too: its write permission guards what is in the file, and the update
+puts a new file at the name without writing into the old one.
+
+The new file has the old one's owner, its group, and its permissions for the
+owner, the group and everyone else. Where the person is not in the old file's
+group, the new file is in another group. That group is given no permission at
+all, and everyone else keeps only what the old group had as well, so nobody
+but the owner can do to the new file what they could not do to the old one.
+Extended attributes and the set-user, set-group and sticky marks are not
+carried over.
 
 ## Tests
 

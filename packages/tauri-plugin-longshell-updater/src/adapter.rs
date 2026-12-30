@@ -22,8 +22,10 @@ use std::time::Duration;
 use tauri::{AppHandle, Runtime, Url};
 use tauri_plugin_updater::{Error as PluginError, Update, UpdaterExt};
 
+#[cfg(target_os = "linux")]
+use crate::appimage_replace;
 #[cfg(target_os = "macos")]
-use crate::bundle_replace::{self, ReplaceError};
+use crate::bundle_replace;
 use crate::{Release, Settings, ThisCopy, UpdateFault, Updater};
 
 /// The whole budget for one check: connect, request and read.
@@ -52,7 +54,7 @@ struct TauriUpdater<R: Runtime> {
     settings: Arc<Settings>,
     /// The installed app this process is running out of, if it can replace
     /// itself.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    #[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
     installed_at: Option<std::path::PathBuf>,
     /// What the last successful check found. Kept because `download` needs
     /// Tauri's own object and not merely the version.
@@ -160,6 +162,11 @@ pub(crate) fn attach<R: Runtime>(
     if let Some(bundle) = installed_at.clone() {
         let names = settings.leftovers;
         tauri::async_runtime::spawn_blocking(move || bundle_replace::sweep(&bundle, names));
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(appimage) = installed_at.clone() {
+        let names = settings.leftovers;
+        tauri::async_runtime::spawn_blocking(move || appimage_replace::sweep(&appimage, names));
     }
     Some(Arc::new(TauriUpdater {
         app: app.clone(),
@@ -271,9 +278,10 @@ impl<R: Runtime> Updater for TauriUpdater<R> {
         self.replace_bundle()
     }
 
-    /// macOS has the bundle replaced in place and the process still running
-    /// the old one, so the relaunch is this plugin's to do. `restart` never
-    /// returns.
+    /// macOS and Linux have the app replaced in place and the process still
+    /// running the old one, so the relaunch is this plugin's to do. `restart`
+    /// never returns. On Linux, Tauri starts the AppImage's file again, which
+    /// is the new version by then.
     ///
     /// It is called with new saves held off. Called from a blocking thread,
     /// as it is, Tauri's restart asks the main thread to exit and waits: the
@@ -306,9 +314,25 @@ impl<R: Runtime> TauriUpdater<R> {
         })
     }
 
-    /// Installing on Windows and Linux is not this plugin's yet, and a copy
-    /// there is refused before it gets here.
-    #[cfg(not(target_os = "macos"))]
+    /// Tauri's updater verified these bytes, and putting them in place is
+    /// this plugin's. Tauri's own install moves the AppImage away and then
+    /// writes the new one at its path, which leaves part of a file there if
+    /// it is cut short. This replacement cannot.
+    #[cfg(target_os = "linux")]
+    fn replace_bundle(&self) -> Result<(), UpdateFault> {
+        let appimage = self
+            .installed_at
+            .as_deref()
+            .ok_or(UpdateFault::InstallFailed)?;
+        install_keeping_bytes(&self.downloaded, |bytes| {
+            appimage_replace::replace(bytes, appimage, self.settings.leftovers)
+                .map_err(|error| install_fault_of(&self.settings, &error))
+        })
+    }
+
+    /// Installing on Windows is not this plugin's yet, and a copy there is
+    /// refused before it gets here.
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     fn replace_bundle(&self) -> Result<(), UpdateFault> {
         Err(UpdateFault::InstallFailed)
     }
@@ -369,8 +393,8 @@ fn release_of(update: &Update) -> Release {
 ///
 /// This is a free function so the behaviour has a seam: `TauriUpdater` needs a
 /// real `AppHandle` and a real release, and neither exists in the suite.
-// Only macOS installs so far, so only macOS calls this outside a test.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+// Only macOS and Linux install so far, so only they call this outside a test.
+#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
 fn install_keeping_bytes<F>(cache: &Mutex<Option<Vec<u8>>>, install: F) -> Result<(), UpdateFault>
 where
     F: FnOnce(&[u8]) -> Result<(), UpdateFault>,
@@ -395,7 +419,7 @@ where
 /// `fault_of` ends in a `_` arm that reads an unnamed error as a damaged
 /// download, which is the right default while a file is being fetched and the
 /// wrong one once it is on disk and verified. Every filesystem failure while
-/// replacing the bundle — permission denied, a rename across mount points, a
+/// replacing the app — permission denied, a rename across mount points, a
 /// full disk — came through that arm and reached the pane as *The download
 /// didn't finish*, pointing every diagnosis at the network. One real fault
 /// was an archive the updater could not extract, and the sentence describing it
@@ -412,9 +436,10 @@ where
 /// exception either: a refused archive, a failed swap and a cancelled password
 /// prompt all leave the version the person had, and all say so in one sentence.
 /// The step and its cause go to the app first, so the sentence is not all a
-/// report can quote.
-#[cfg(target_os = "macos")]
-fn install_fault_of(settings: &Settings, error: &ReplaceError) -> UpdateFault {
+/// report can quote. `error` is the bundle replacement's on macOS and the
+/// AppImage replacement's on Linux.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn install_fault_of(settings: &Settings, error: &dyn std::fmt::Display) -> UpdateFault {
     settings.report(&error.to_string());
     UpdateFault::InstallFailed
 }
@@ -514,13 +539,65 @@ mod tests {
         assert!(!attempted);
     }
 
+    /// The same on Linux: an AppImage that could not be replaced is a failed
+    /// install at every step, and the app is told which step.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn an_appimage_that_could_not_be_replaced_is_a_failed_install_and_the_app_is_told_the_step() {
+        use crate::appimage_replace::{ReplaceError, Step};
+
+        let reported = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&reported);
+        let settings = Settings {
+            app: longshell_core::AppNames {
+                display: "Notes",
+                file_tag: "notes",
+            },
+            allowed_hosts: Vec::new(),
+            update_addresses: None,
+            public_key: None,
+            leftovers: crate::Leftovers {
+                beside: "notes",
+                scratch: "notes",
+            },
+            report: Some(Box::new(move |what: &str| {
+                seen.lock().unwrap().push(what.to_owned())
+            })),
+        };
+
+        for step in [
+            Step::Check,
+            Step::Find,
+            Step::Stage,
+            Step::Write,
+            Step::Replace,
+        ] {
+            let error = ReplaceError {
+                step,
+                source: std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+            };
+            assert_eq!(
+                install_fault_of(&settings, &error),
+                UpdateFault::InstallFailed,
+                "at {step:?}"
+            );
+        }
+        let reported = reported.lock().unwrap();
+        assert_eq!(reported.len(), 5);
+        assert!(
+            reported[2].starts_with("AppImage replacement failed at Stage: "),
+            "{}",
+            reported[2]
+        );
+    }
+
     /// An install that fails on the filesystem is an install failure, and says
     /// so. Reporting it as a download that did not finish is what sent
     /// a diagnosis at the network for a day.
     #[cfg(target_os = "macos")]
     #[test]
     fn a_filesystem_failure_while_installing_is_not_a_failed_download() {
-        use crate::bundle_replace::Step;
+        use crate::bundle_replace::{ReplaceError, Step};
         use crate::Leftovers;
 
         let reported = Arc::new(Mutex::new(Vec::new()));

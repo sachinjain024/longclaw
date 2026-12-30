@@ -89,11 +89,26 @@ jobs:
         with:
           components: clippy
 
+      # The last two are for the update test, which packs the demo as an
+      # AppImage and runs it (LC-319p 1.4d).
       - name: Install what a Tauri app needs to build and open a window on Linux
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xvfb openbox
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xvfb openbox squashfs-tools fuse3
+
+      # The part of an AppImage that mounts it and starts the app. The update
+      # test puts the demo behind it. It is one release of AppImage's own, and
+      # the step fails if the file is not the one that was read. A request
+      # that fails is made again, three times at most.
+      - name: Fetch the AppImage runtime
+        if: runner.os == 'Linux'
+        run: |
+          curl --fail --location --silent --show-error --retry 3 --retry-all-errors --max-time 120 \
+            --output "$RUNNER_TEMP/appimage-runtime" \
+            https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  $RUNNER_TEMP/appimage-runtime" | sha256sum --check
+          echo "LONGSHELL_DEMO_APPIMAGE_RUNTIME=$RUNNER_TEMP/appimage-runtime" >> "$GITHUB_ENV"
 
       # Both builds, since each compiles code the other leaves out.
       - name: Lint the demo app
@@ -129,8 +144,10 @@ jobs:
         working-directory: packages/demo
 
       # A development build asks the update server nothing, on each system.
-      # On macOS the demo also updates itself, from a server the test runs on
-      # the runner, in a temporary folder (LC-319p 1.4c).
+      # On macOS and Linux the demo also updates itself, from a server the
+      # test runs on the runner, in a temporary folder (LC-319p 1.4c, 1.4d).
+      # On Linux it is an AppImage, and one that cannot be replaced is shown
+      # to keep running and to launch again.
       - name: Drive the updates through WebDriver
         if: runner.os != 'Linux'
         run: node --test tests/webdriver/update.test.mjs

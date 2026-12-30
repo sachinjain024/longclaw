@@ -2,7 +2,7 @@
 format: longclaw.ticket/v1
 id: 23d4620b-a113-4fc4-9fb3-58ccd2c40959
 key: LC-338e
-title: "A terminal-host test fails now and then on a CI runner: a title the shell set stays while its job runs"
+title: "Two terminal-host tests fail now and then on a CI runner: a title the shell set stays while its job runs, and a resumed agent's frame does not come in time"
 status: todo
 priority: none
 labels:
@@ -10,7 +10,7 @@ labels:
   - platform
 type: bug
 created_at: 2026-12-30T09:46:37.595Z
-updated_at: 2026-12-30T09:46:37.595Z
+updated_at: 2026-12-30T15:09:42.821Z
 ---
 
 `a_title_the_shell_set_gives_way_to_the_job_it_starts` in `apps/desktop/src-tauri/terminal-host/tests/socket.rs` fails now and then on a CI runner, and stops the `Desktop quality gate` when it does. It is a timing failure in the terminal host, not in the test's caller.
@@ -58,4 +58,42 @@ actor:
   name: Claude Code
 -->
 ### Claude Code created this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_394ef81a
+kind: update
+occurred_at: 2026-12-30T15:09:42.821Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: title
+    from: "A terminal-host test fails now and then on a CI runner: a title the shell set stays while its job runs"
+    to: "Two terminal-host tests fail now and then on a CI runner: a title the shell set stays while its job runs, and a resumed agent's frame does not come in time"
+-->
+### Claude Code updated this ticket
+
+**A second test in the same file fails the same way: now and then, on a CI runner only.** This ticket now covers both.
+
+`a_lost_terminals_agent_is_resumed_in_its_session_folder_and_its_record_follows` in `apps/desktop/src-tauri/terminal-host/tests/socket.rs` waited its 10 seconds for a frame from the host and none came (`tests/common/mod.rs:50`, `TIMEOUT` at line 17). The other 43 tests of the suite passed, and the suite took 13.03 seconds.
+
+```
+test a_lost_terminals_agent_is_resumed_in_its_session_folder_and_its_record_follows ... FAILED
+thread 'a_lost_terminals_agent_is_resumed_in_its_session_folder_and_its_record_follows' (157796) panicked at terminal-host/tests/common/mod.rs:50:14:
+a frame before the timeout: Os { code: 35, kind: WouldBlock, message: "Resource temporarily unavailable" }
+test result: FAILED. 43 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.03s
+```
+
+**When it has failed**
+
+- 2026-12-30, PR #268 (LC-319p 1.4d), head `eb5979d0`, job https://github.com/sachinjain024/longclaw/actions/runs/52771966254/job/163338757126. That PR changes nothing under `apps/desktop`.
+- Earlier, on PR #244, run 51888337521: the same test and the same line, recorded in a comment on LC-306z. That PR changed no Rust.
+
+Of the last 60 failed CI runs, 4 had a `Desktop quality gate` job that ran and failed; none of those 4 failed on this test (one was the title test above, on `6af26cc6`).
+
+**It does not fail on a developer Mac.** On `eb5979d0`, on an 8-core Mac: the test alone 20 times, 20 passed; alone 10 times with 16 busy processes running, 10 passed; the whole `socket` suite 5 times, as the gate runs it, 5 passed; and inside `npm run verify` twice, passed.
+
+Nothing under `terminal-host` was changed for this.
 <!-- /longclaw:event -->

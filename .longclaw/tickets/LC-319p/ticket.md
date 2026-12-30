@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-30T11:38:01.201Z
+updated_at: 2026-12-30T16:16:14.203Z
 ---
 
 ## The idea
@@ -92,7 +92,7 @@ All carry the `longshell` label.
 - [x] 1.4a Administrator prompt: the privileged module moves into longshell-core behind a Cargo feature, and the bundle replacement and the command install both call it there (ADR 0018). Done when: the audit allows only the new file, its self-test rejects a second script executor in each place the spec lists, probe:update passes, LongClaw's tests show that the command install still works through the shared prompt, and the PR lists where every moved test went <!-- longclaw:item=ck_f21049f1 -->
 - [x] 1.4b Restart hold in longshell-core, with one save of several writes, used by LongClaw's current updater (the spec's correction 4). Done when: every macOS row of the spec's save and restart table passes; the hold's own rows (a save after the hold, a save and the hold attempted at the same moment many times over, with never both and never half a save, and two writes of one marked save) pass in longshell-core on all three systems; and LongClaw's tests show that a ticket being saved refuses the restart, and that a ticket saved during the install is on disk after it <!-- longclaw:item=ck_f241b252 -->
 - [x] 1.4c Updater plugin: check, download, verify, install on macOS and the update pane, with the rule for when a check is due (the spec's correction 3); LongClaw runs on it. Checks work on all three systems. Until 1.4d and 1.4f, download and install on Linux and Windows return unsupported and install, and change nothing. Done when: every automatic-check case passes on all three systems; a development build on each reports unavailable, the server sees no request, and calling download or install directly returns unsupported and install; LongClaw makes no check before both its first paint and its first idle moment; the demo app updates itself on macOS; every macOS row of the save and restart table, and 1.4b's two ticket-save tests, still pass through the plugin; probe:update and the release audit pass; and the PR lists where every moved test went <!-- longclaw:item=ck_be640ff8 -->
-- [ ] 1.4d Updating on Linux. Done when, on the Linux runner: the demo app, as an AppImage, updates itself, every Linux row of the save and restart table passes, and after a failed install the old version still launches <!-- longclaw:item=ck_ad2e1d08 -->
+- [x] 1.4d Updating on Linux. Done when, on the Linux runner: the demo app, as an AppImage, updates itself, every Linux row of the save and restart table passes, and after a failed install the old version still launches <!-- longclaw:item=ck_ad2e1d08 -->
 - [ ] 1.4e Settle the Windows installer tests, before any are built: decide the three points in the comment "Deferred to step 1.4" and correct the spec. Done when: the spec gives a method for every case, for NSIS and for MSI, that a trial on the Windows runner, from a throwaway branch, has shown to work; the spec says where the app is asked the second time, and the trial shows that a no there starts no installer; the PR gives the evidence for both and changes only the spec and this ticket <!-- longclaw:item=ck_1ac26388 -->
 - [ ] 1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under "A Windows installer that fails late" passes for each installer type it applies to, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens <!-- longclaw:item=ck_c4bb6cd9 -->
 - [ ] 1.5 Merge longshell into main as AGENTS.md (Git workflow) says, once LongClaw and the demo app run on all three plugins <!-- longclaw:item=ck_d5f85cd7 -->
@@ -125,6 +125,8 @@ All carry the `longshell` label.
 - [ ] 9.9 #266 Optional: the release audit's one-builder rule (apps/desktop/scripts/release-audit.mjs:331, updaterBuilderFindings) stays green on four shapes where the plugin the app adds is not built from the audited hosts: update.rs:23 re-exporting the builder (pub use) so lib.rs:971 can call update::Builder::new with another list; <Builder>::new(…) in plugin(); (Builder::new)(…) in plugin(); and a const ALLOWED_HOSTS declared inside plugin() above the audited call. Not confirmed with a built app. Suggested fix: hold the value and not the text. Give the plugin's Builder a getter for its hosts, add a test in update.rs that plugin() holds exactly ALLOWED_HOSTS, and make the audit require one .add_to( in shipped Rust, following update::plugin(). May be done with 9.8 <!-- longclaw:item=ck_554c10a7 -->
 - [ ] 9.10 #266 Optional: no test holds that plugin() gives the plugin LongClaw's leftover names (apps/desktop/src-tauri/src/update.rs:154). With .leftovers(LEFTOVERS) deleted every test, clippy and the audit stay green, the builder falls back to the file tag for both names (packages/tauri-plugin-longshell-updater/src/lib.rs:196), and a launch would leave an older version's .LongClaw.app.lc-update-<token> where it is. Suggested fix: the getter of 9.9, for the leftover names too, and one assertion in a_launch_sweeps_what_an_older_version_left_beside_the_bundle that plugin() holds LEFTOVERS <!-- longclaw:item=ck_2ce25b29 -->
 - [ ] 9.11 #266 Nit: the release audit still says tauri.conf.json is the one place the update address and the public key come from: the comment at apps/desktop/scripts/release-audit.mjs:296 ("the one place for both") and the message at :309 ("set in tauri.conf.json alone"). Item 9.8 records why that is not held. Suggested fix: reword both when 9.8 is done <!-- longclaw:item=ck_84f581a5 -->
+- [ ] 9.12 #268 Optional: in a folder with a default access list the file made beside the AppImage inherits that list, so the permissions set on it for its group are the most the list may give and the list's named entries apply to the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:234, where the permissions are set, and :316, where the file is made). The module's docs at :46 and packages/longshell-updater/README.md:129-131 say nobody but the owner can do to the new file what they could not do to the old one, which does not hold there. ADR 0018 says the case is not looked at. Suggested fix, one of: ask has_access_list of the staged file after it is made, remove it and refuse; or add ADR 0018's sentence to the module's docs and the README. <!-- longclaw:item=ck_678758c7 -->
+- [ ] 9.13 #268 Nit: no test holds that the sticky mark is dropped from the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:879, the_set_user_and_set_group_marks_are_not_carried_over). With the mask widened to & 0o1777 every test passes. Suggested fix: a test of the mask alone, since macOS refuses the sticky mark on a file to anyone but the administrator. <!-- longclaw:item=ck_addd4ca2 -->
 
 ## Ticket References
 
@@ -2849,6 +2851,124 @@ changes:
     to: "9.10 #266 Optional: no test holds that plugin() gives the plugin LongClaw's leftover names (apps/desktop/src-tauri/src/update.rs:154). With .leftovers(LEFTOVERS) deleted every test, clippy and the audit stay green, the builder falls back to the file tag for both names (packages/tauri-plugin-longshell-updater/src/lib.rs:196), and a launch would leave an older version's .LongClaw.app.lc-update-<token> where it is. Suggested fix: the getter of 9.9, for the leftover names too, and one assertion in a_launch_sweeps_what_an_older_version_left_beside_the_bundle that plugin() holds LEFTOVERS"
   - field: checklist.ck_84f581a5.added
     to: "9.11 #266 Nit: the release audit still says tauri.conf.json is the one place the update address and the public key come from: the comment at apps/desktop/scripts/release-audit.mjs:296 (\"the one place for both\") and the message at :309 (\"set in tauri.conf.json alone\"). Item 9.8 records why that is not held. Suggested fix: reword both when 9.8 is done"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ac235248
+kind: update
+occurred_at: 2026-12-30T14:01:14.241Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_ad2e1d08.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+**Step 1.4d: updating on Linux.** An app that runs out of an AppImage updates itself, and the Linux runner shows it on the demo (PR #268). Decisions made while building it:
+
+- **The plugin replaces the AppImage itself, and Tauri's own install is not used.** The spec said Linux installs through Tauri's updater. That install renames the AppImage into a temporary folder and then writes the new one at its path, so a write that is cut short leaves part of a file where the app was. `appimage_replace.rs` writes the verified file beside the old one, in the same folder, gives it the old one's permissions, makes it durable, and puts it at the path with one rename. The path never holds part of a file and never none. The spec's sentence and ADR 0018 and 0014 are amended.
+- **Where it refuses,** leaving the old file byte for byte and nothing beside it: a download that is not an AppImage, an AppImage that is no longer at its path, a folder the person cannot write to, a read-only volume, no room for a second copy, and a volume that cannot hold the permissions. Linux has no administrator prompt here. So an AppImage in a folder owned by someone else finds the update, downloads it, and then says it could not be installed. Finding that out at launch, and saying `unavailable`, is possible and was not built.
+- **Which copy is installed.** Only a process that `APPIMAGE` and `APPDIR` describe and that runs from inside `APPDIR`, with `APPIMAGE` naming a file that starts as an AppImage does. Both values are handed on to child processes, so a development build started from another app's AppImage is not taken for one.
+- **Other package kinds cannot update themselves.** A copy from a `.deb`, an `.rpm` or a bare binary reports `unavailable` and makes no request, as the spec says of a copy a package manager owns. Before this step a release build on Linux could check and not install. That state is now Windows's alone.
+- **The update a server holds for Linux is the new AppImage file, whole,** which is what Tauri makes with `createUpdaterArtifacts`. An archive with an AppImage inside it, Tauri's older form, is refused as not an AppImage.
+- **The demo's AppImage is made by the test,** as its `.app` is on macOS: the test build and a start script, packed by `mksquashfs` behind AppImage's own runtime (type2-runtime, release 20251108). CI downloads that runtime and checks its SHA-256. It mounts through FUSE on the runner. It holds none of the program's libraries, so it runs only where it was built. An AppImage made by Tauri's bundler was not tried: the difference for an update is the start script and the libraries it carries, and whether a restart into a new one of those works is not shown.
+- **The Linux rows of the save and restart table** run with the real replacement in `tests/appimage_restart.rs` (Linux only), beside `tests/restart.rs`, which runs them on every system with an install that does nothing. The module's own tests run on every Unix, macOS included, because it is plain file handling. LongClaw's build does not compile the module.
+- **The window's place across a real restart to update** is now read in the demo's update test, on macOS and Linux: the window is moved, restart is pressed at once, and the newer app's window is read. Before, only the note was read.
+- **Two workflow changes,** both in the Demo app job: `squashfs-tools` and `fuse3` are named in the install line (the runner already has both), and a step downloads the runtime. The update step on Linux went from about 30 seconds to about 3.5 minutes.
+- **The driver now reports a program that could not be started.** Such a program never exits, and the tests waited on it without end.
+- **Two CI rounds failed before the one that passed.** In the first the job spent 27 minutes downloading system packages from a slow mirror and was cancelled; nothing of this step had run. In the second the update test failed in its own setup, where a folder and a file were given one name.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d4973083
+kind: comment
+occurred_at: 2026-12-30T14:38:39.815Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**Step 1.4d, after review round 1** (PR #268). Three things were added to the decisions above:
+
+- **An AppImage that belongs to someone else is left alone,** even in a folder both people may write to, and the administrator is refused too. A new file belongs to whoever makes it, so replacing it would change its owner and drop its group, its access list and its extended attributes. The spec does not speak to this case, so the plugin refuses and changes nothing.
+- **A file at the path that no longer starts as an AppImage does is left alone.** It was read once at launch, and is now read again at the install.
+- **A read-only AppImage of the person's own is replaced, and the new one has the same permissions.** A file's write permission guards what is in it, and nothing is written into the old file.
+
+Tests now hold that the file beside the AppImage is made only if its name is free and is its owner's alone until it is whole. The owner case is shown through the module's seam, since the runner cannot make a file owned by someone else without `sudo`.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2d7a70db
+kind: comment
+occurred_at: 2026-12-30T15:09:42.845Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**Step 1.4d, after review round 2** (PR #268). One more decision:
+
+- **The new AppImage is in the old one's group.** A new file is given the group of the process or of its folder, so the old file's permissions for its group would have landed on another group. The file beside the AppImage is given the old one's group while only its owner can read it. Where that is refused, which is when the person is not in that group, every permission of the group is taken off the new file, reading and running as well as writing: the group it then has is one the old file gave nothing to, and the owner is not held by the group's permissions. Access lists, extended attributes, and the set-user, set-group and sticky marks are not carried over.
+
+The desktop gate failed once in CI on this PR, on a terminal host test that timed out on the runner. Nothing under `apps/desktop` is changed here. It is recorded on LC-338e, with the counts.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5014a4e3
+kind: comment
+occurred_at: 2026-12-30T15:45:06.591Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**Step 1.4d, after review round 3** (PR #268). Three more decisions:
+
+- **An AppImage with an access list is left alone.** With a list, the permissions a file shows for its group are the most the list may give, and a new file with those permissions and no list would give them to the group itself. The spec does not speak to it, the list is not carried over, and refusing is the simpler rule.
+- **Where the old group cannot be given, everyone else keeps only what the old group had as well.** The old group's members are among everyone else on the new file. So nobody but the owner can do to the new file what they could not do to the old one.
+- **The group is not changed when the new file already has it,** which is the usual case.
+
+Tests now hold the order: the group first, then every byte, the permissions last, and the rename after that. The set-user and set-group marks are shown not to be carried over. The access list is shown through the module's seam everywhere, and with a real list on Linux.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a5b3996b
+kind: update
+occurred_at: 2026-12-30T16:16:14.140Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_678758c7.added
+    to: "9.12 #268 Optional: in a folder with a default access list the file made beside the AppImage inherits that list, so the permissions set on it for its group are the most the list may give and the list's named entries apply to the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:234, where the permissions are set, and :316, where the file is made). The module's docs at :46 and packages/longshell-updater/README.md:129-131 say nobody but the owner can do to the new file what they could not do to the old one, which does not hold there. ADR 0018 says the case is not looked at. Suggested fix, one of: ask has_access_list of the staged file after it is made, remove it and refuse; or add ADR 0018's sentence to the module's docs and the README."
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f6210e56
+kind: update
+occurred_at: 2026-12-30T16:16:14.203Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_addd4ca2.added
+    to: "9.13 #268 Nit: no test holds that the sticky mark is dropped from the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:879, the_set_user_and_set_group_marks_are_not_carried_over). With the mask widened to & 0o1777 every test passes. Suggested fix: a test of the mask alone, since macOS refuses the sticky mark on a file to anyone but the administrator."
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

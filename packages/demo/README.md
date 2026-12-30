@@ -41,8 +41,10 @@ it, and _Restart to update_ installs it and starts the new version. That is
 the words; `src/update.rs` is all the Rust an app writes. The demo has no
 update server, so a build of it says its updates are unavailable. So does any
 development build, which also asks the server nothing. Installing works on
-macOS so far, for an app that runs out of a `.app`; on Windows and Linux a
-download or an install answers `unsupported`.
+macOS, for an app that runs out of a `.app`, and on Linux, for one that runs
+out of an AppImage. On Windows a download or an install answers `unsupported`
+so far, and so does any other copy on Linux, such as one installed from a
+`.deb`.
 
 ## Run it
 
@@ -62,11 +64,30 @@ node --test tests/webdriver/window.test.mjs   # opens the window and drives it
 node --test tests/webdriver/update.test.mjs   # the updates, against a server of its own
 ```
 
-The update test puts two builds of the demo in a temporary folder on macOS, an
-older one and a newer one, and has the older update itself from a server the
-test runs on the same machine, signed with a key it makes for the run. It
-builds the newer one itself, with `cargo build`, and then puts the test build
-back where it was. Nothing is installed outside the temporary folder.
+The update test puts two builds of the demo in a temporary folder on macOS
+and Linux, an older one and a newer one, and has the older update itself from
+a server the test runs on the same machine, signed with a key it makes for the
+run. It builds the newer one itself, with `cargo build`, and then puts the
+test build back where it was. Nothing is installed outside the temporary
+folder.
+
+On Linux the two builds are AppImage files, which the test makes itself from
+the test build. It needs `mksquashfs` (the `squashfs-tools` package), a way to
+mount an AppImage (`fuse3`), and a copy of AppImage's own runtime, which is
+not kept here. Download the one the tests are run with into a folder of your
+own, since the tests run what is at that path, check it, and say where it is:
+
+```sh
+runtime="$(mktemp -d)/appimage-runtime"
+curl --fail --location --retry 3 --output "$runtime" \
+  https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  $runtime" | sha256sum --check
+export LONGSHELL_DEMO_APPIMAGE_RUNTIME="$runtime"
+```
+
+These AppImage files hold the program and none of its libraries, so they run
+only on the machine that built them. An AppImage made by Tauri's bundler
+carries its libraries with it, and no test here makes one.
 
 The last one needs Node 22 or newer and nothing from npm. On Linux without a
 screen, run it on a virtual one that has a window manager. Without one the
