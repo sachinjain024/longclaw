@@ -135,8 +135,9 @@ so ADR 0014's offline invariant still covers the update path alone.
 The updater moves into a Longshell plugin and the command install stays in
 LongClaw, so the module both call moves to the package both use: Longshell's
 foundation crate. It is not in the updater plugin, because the command install
-may not name the update path. From the PR that extracts the updater, this
-replaces two statements in the amendment above:
+may not name the update path. From the PR that moves the module (LC-319p step
+1.4a, ahead of the updater's own extraction), this replaces two statements in
+the amendment above:
 
 - that the module holds the hop onto the main thread. The caller supplies it,
   because the foundation does not depend on Tauri. The caller also supplies the

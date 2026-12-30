@@ -13,7 +13,7 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use longclaw_desktop_lib::bundle_replace::{replace, Step};
-use longclaw_desktop_lib::privileged::{Privileged, PromptError, Script};
+use longshell_core::privileged::{Privileged, PromptError, Script};
 
 const BUNDLE: &str = "LongClaw.app";
 
@@ -61,8 +61,14 @@ struct Shell<'a> {
 }
 
 impl Privileged for Shell<'_> {
-    fn run(&self, script: &Script) -> Result<(), PromptError> {
+    fn run(&self, script: &Script, sentence: Option<&str>) -> Result<(), PromptError> {
         self.ran.set(true);
+        // The sheet keeps macOS's own wording for an update: the replacement
+        // hands the shared prompt no sentence (LC-319p 1.4a).
+        assert_eq!(
+            sentence, None,
+            "the bundle replacement gave the sheet a sentence"
+        );
         let script = script.source();
         fs::set_permissions(self.folder, fs::Permissions::from_mode(0o755))
             .map_err(|error| PromptError::broken(error.to_string()))?;

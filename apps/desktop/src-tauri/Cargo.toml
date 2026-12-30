@@ -50,8 +50,10 @@ update-probe = []
 # The terminal host's protocol, for the host client (LC-291a).
 longclaw-terminal-host = { path = "terminal-host" }
 # The foundation of the Longshell packages (LC-319p): the atomic write, the
-# conditional replace and the base error type.
-longshell-core = { path = "../../../packages/longshell-core" }
+# conditional replace and the base error type. And, behind its feature, the one
+# administrator prompt, which the bundle replacement and the command install
+# both run their scripts through (ADR 0018, moved there in step 1.4a).
+longshell-core = { path = "../../../packages/longshell-core", features = ["administrator-prompt"] }
 # The Longshell window plugin (LC-319p 1.2b): `main` restored at launch and
 # its place written as it moves (LC-279b).
 tauri-plugin-longshell-window = { path = "../../../packages/tauri-plugin-longshell-window" }
@@ -91,12 +93,13 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["NSBitm
 objc2 = { version = "0.6", default-features = false }
 objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSEnumerator", "NSError", "NSGeometry", "NSNotification", "NSOperation", "NSString", "NSURL", "block2"] }
 # The bundle replacement (LC-267r, ADR 0018): the release archive's two
-# formats and the one administrator prompt. All three are what
-# `tauri-plugin-updater` already compiles in, declared at its own features so
-# the resolved graph is unchanged — the plugin keeps fetching and verifying,
-# and only putting the verified bytes in place moved here.
+# formats. Both are what `tauri-plugin-updater` already compiles in, declared
+# at its own features so the resolved graph is unchanged — the plugin keeps
+# fetching and verifying, and only putting the verified bytes in place moved
+# here. The administrator prompt's AppleScript crate, which the plugin also
+# compiles in, is declared by `longshell-core` since LC-319p 1.4a, at the same
+# features, and is not named here: no file of LongClaw's may call it.
 flate2 = "1"
-osakit = { version = "0.3", features = ["full"] }
 tar = "0.4"
 
 [dev-dependencies]

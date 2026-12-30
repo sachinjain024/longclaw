@@ -55,10 +55,16 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 
-import { filesUnder, packageFiles, readSource, report } from "./guard.mjs";
+import {
+  filesUnder,
+  packageFiles,
+  packagesRoot,
+  readSource,
+  report,
+} from "./guard.mjs";
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -164,30 +170,43 @@ function failOnMatch(files, patterns) {
  * The one file that may run a privileged script (LC-267r, LC-285r, ADR 0018).
  *
  * The administrator prompt used to live inside `tauri-plugin-updater`, where
- * no rule needed to see it. Once it moved into the app's own source, a second
- * caller of `osakit` would be a second way to run a shell as root that nothing
- * here noticed — so it is held to one file, in the shape the HTTP client is
- * held to `github_client.rs`. That file is the shared privileged module, whose
- * closed set of fixed scripts is every privileged execution in the app (ADR
- * 0018, as amended by LC-285r): the bundle replacement reaches the prompt
- * through it, so does the command install, and neither names `osakit` itself.
- * The exemption is the path and not the file name, so a `privileged.rs` in
- * some other folder is no way round it.
+ * no rule needed to see it. Once it moved into source this audit reads, a
+ * second caller of `osakit` would be a second way to run a shell as root that
+ * nothing here noticed — so it is held to one file, in the shape the HTTP
+ * client is held to `github_client.rs`. That file is the shared privileged
+ * module, whose closed set of fixed scripts is every privileged execution in
+ * the app (ADR 0018, as amended by LC-285r): the bundle replacement reaches
+ * the prompt through it, so does the command install, and neither names
+ * `osakit` itself.
+ *
+ * Since LC-319p 1.4a the module is the foundation's, in `packages/`, and
+ * LongClaw's own `src-tauri/src/privileged.rs` — the path this rule was keyed
+ * on until then — has no exemption left: a file put back there is a second
+ * script executor like any other. The exemption is one whole path and not a
+ * file name or the end of a path, so a `privileged.rs` in LongClaw, in the
+ * terminal host, in another package or in another folder of the foundation is
+ * no way round it.
  */
-const PRIVILEGED_FILE = "src/privileged.rs";
+const PACKAGES = relative(process.cwd(), packagesRoot);
+const PRIVILEGED_FILE = join(PACKAGES, "longshell-core/src/privileged.rs");
 
-/** What the source scan says about the privileged path, over `{ path, text }`. */
+/** Whether `{ path, text }` runs a privileged script where none may. */
+function namesScriptExecutor({ path, text }) {
+  return path !== PRIVILEGED_FILE && /\bosakit::/.test(text);
+}
+
+/** The finding for a file `namesScriptExecutor` caught. */
+const SECOND_EXECUTOR = `names osakit — every privileged script is one of ${PRIVILEGED_FILE}'s (ADR 0018)`;
+
+/**
+ * What the source scan says about the privileged path, over `{ path, text }`.
+ * This is the rule for LongClaw's own Rust; the host's and the packages' rules
+ * below ask `namesScriptExecutor` the same question of their own files.
+ */
 function privilegedFindings(sources) {
   return sources
-    .filter(
-      ({ path }) =>
-        path !== PRIVILEGED_FILE && !path.endsWith(`/${PRIVILEGED_FILE}`),
-    )
-    .filter(({ text }) => /\bosakit::/.test(text))
-    .map(
-      ({ path }) =>
-        `${path} names osakit — every privileged script is one of ${PRIVILEGED_FILE}'s (ADR 0018)`,
-    );
+    .filter(namesScriptExecutor)
+    .map(({ path }) => `${path} ${SECOND_EXECUTOR}`);
 }
 
 /**
@@ -237,12 +256,10 @@ function hostFindings(sources) {
       findings.push(
         `${path} uses a Rust HTTP client — the terminal host makes no requests (ADR 0014)`,
       );
-    // No exemption here: the app's privileged module is `src-tauri/src`'s, and
-    // a host file of the same name is not it.
-    if (/\bosakit::/.test(text))
-      findings.push(
-        `${path} names osakit — every privileged script is one of ${PRIVILEGED_FILE}'s (ADR 0018)`,
-      );
+    // The privileged module is the foundation's, and a host file of the same
+    // name is not it.
+    if (namesScriptExecutor({ path, text }))
+      findings.push(`${path} ${SECOND_EXECUTOR}`);
     if (UPDATE_PATH.test(text))
       findings.push(
         `${path} names the update path — the terminal host may not reach it (ADR 0014)`,
@@ -268,10 +285,13 @@ function shippedPackageFiles() {
  * (LC-319p).
  *
  * They are compiled into the app, and code that moves there leaves the folders
- * every other rule reads. So they are held to all of the same lines, with no
- * file exempt: no package has a request, a process, a privileged script or an
- * update path of its own yet, and the one that brings the first is the one that
- * names it here. A `privileged.rs` in a package is not the app's.
+ * every other rule reads. So they are held to all of the same lines. One file
+ * is exempt from one of them: the foundation's privileged module is where the
+ * administrator prompt lives since LC-319p 1.4a, so it alone may name `osakit`,
+ * and it is still held to every other line here. No package has a request, a
+ * process or an update path of its own yet, and the one that brings the first
+ * is the one that names it here. A `privileged.rs` in any other package, or in
+ * another folder of the foundation, is not that file.
  */
 function packageFindings(sources) {
   const findings = [];
@@ -281,10 +301,7 @@ function packageFindings(sources) {
       if (RUST_HTTP_CLIENT.test(text)) say("uses a Rust HTTP client");
       if (/\bCommand::new\s*\(/.test(shippedPart(text)))
         say("launches a process");
-      if (/\bosakit::/.test(text))
-        say(
-          `names osakit — every privileged script is one of ${PRIVILEGED_FILE}'s (ADR 0018)`,
-        );
+      if (namesScriptExecutor({ path, text })) say(SECOND_EXECUTOR);
       if (UPDATE_PATH.test(text))
         say("names the update path — no package has one yet (ADR 0014)");
     } else {
@@ -616,32 +633,57 @@ if (SELF_TEST) {
     { what: "no permission list at all", permissions: undefined, red: true },
   ];
 
+  const APP_ROOT = "src-tauri/src";
   const privilegedCases = [
     {
-      what: "osakit in the privileged module alone",
+      what: "osakit in the foundation's privileged module alone, and LongClaw calling it",
       sources: [
-        { path: "src/privileged.rs", text: "osakit::Script::new" },
-        { path: "src/bundle_replace.rs", text: "privileged::Privileged" },
+        { path: PRIVILEGED_FILE, text: "osakit::Script::new" },
+        {
+          path: `${APP_ROOT}/bundle_replace.rs`,
+          text: "longshell_core::privileged::Privileged",
+        },
+        {
+          path: `${APP_ROOT}/platform/macos.rs`,
+          text: "longshell_core::privileged::Script",
+        },
       ],
       red: false,
     },
     {
-      what: "a second file running a privileged script",
+      what: "a second script executor in LongClaw, beside the foundation's",
       sources: [
-        { path: "src/privileged.rs", text: "osakit::Script::new" },
-        { path: "src/bundle_replace.rs", text: "osakit::Script::new" },
+        { path: PRIVILEGED_FILE, text: "osakit::Script::new" },
+        {
+          path: `${APP_ROOT}/bundle_replace.rs`,
+          text: "osakit::Script::new",
+        },
       ],
       red: true,
     },
     {
-      what: "osakit in an unrelated file",
-      sources: [{ path: "src/zoom.rs", text: "osakit::Script::new" }],
+      what: "osakit in an unrelated file of LongClaw's",
+      sources: [{ path: `${APP_ROOT}/zoom.rs`, text: "osakit::Script::new" }],
       red: true,
     },
     {
-      what: "osakit in a file that only shares the module's name",
+      what: "osakit at LongClaw's old path, which has lost its exemption",
       sources: [
-        { path: "src/core/privileged.rs", text: "osakit::Script::new" },
+        { path: `${APP_ROOT}/privileged.rs`, text: "osakit::Script::new" },
+      ],
+      red: true,
+    },
+    {
+      // The spelling the rule was keyed on before the module moved, which it
+      // matched by the end of a path.
+      what: "osakit at the old rule's own spelling of that path",
+      sources: [{ path: "src/privileged.rs", text: "osakit::Script::new" }],
+      red: true,
+    },
+    {
+      what: "osakit in a file of LongClaw's that only shares the module's name",
+      sources: [
+        { path: `${APP_ROOT}/core/privileged.rs`, text: "osakit::Script::new" },
       ],
       red: true,
     },
@@ -689,10 +731,55 @@ if (SELF_TEST) {
     },
   ];
 
-  const inPackage = (path, text) => [
-    { path: `../../packages/demo/${path}`, text },
+  const inPackage = (path, text, name = "demo") => [
+    { path: join(PACKAGES, name, path), text },
   ];
   const packageCases = [
+    {
+      what: "the foundation's privileged module, which alone may name osakit",
+      sources: [
+        { path: PRIVILEGED_FILE, text: `osakit::Script::new\n${tests}` },
+        ...inPackage("src/lib.rs", "pub mod privileged;", "longshell-core"),
+      ],
+      red: false,
+    },
+    {
+      what: "osakit in another file of the foundation",
+      sources: inPackage(
+        "src/files.rs",
+        "osakit::Script::new",
+        "longshell-core",
+      ),
+      red: true,
+    },
+    {
+      what: "osakit in a foundation file that only shares the module's name",
+      sources: inPackage(
+        "src/macos/privileged.rs",
+        "osakit::Script::new",
+        "longshell-core",
+      ),
+      red: true,
+    },
+    {
+      what: "osakit in a plugin's file named like the privileged module",
+      sources: inPackage(
+        "src/privileged.rs",
+        "osakit::Script::new",
+        "tauri-plugin-longshell-window",
+      ),
+      red: true,
+    },
+    {
+      what: "a process launched from the foundation's privileged module",
+      sources: [{ path: PRIVILEGED_FILE, text: 'Command::new("/bin/sh")' }],
+      red: true,
+    },
+    {
+      what: "the update path named from the foundation's privileged module",
+      sources: [{ path: PRIVILEGED_FILE, text: "use crate::bundle_replace;" }],
+      red: true,
+    },
     {
       what: "a package that only writes files, and spawns in its tests",
       sources: inPackage("src/lib.rs", `fs::rename(from, to);\n${tests}`),
@@ -709,7 +796,7 @@ if (SELF_TEST) {
       red: true,
     },
     {
-      what: "osakit in a package file named like the privileged module",
+      what: "osakit in another package's file named like the privileged module",
       sources: inPackage("src/privileged.rs", "osakit::Script::new"),
       red: true,
     },
@@ -728,6 +815,20 @@ if (SELF_TEST) {
   if (shippedPackageFiles().length === 0) {
     console.error(
       "release-audit --self-test: the scan of packages/ reads no file",
+    );
+    process.exit(1);
+  }
+  // And the exemption is only one file while that file is there: if the
+  // module moves again, the rule has to be pointed at it in the same change.
+  if (
+    !shippedPackageFiles()
+      .map(readSource)
+      .some(
+        ({ path, text }) => path === PRIVILEGED_FILE && /\bosakit::/.test(text),
+      )
+  ) {
+    console.error(
+      `release-audit --self-test: the scan of packages/ does not read ${PRIVILEGED_FILE}, or it runs no script — the privileged rule exempts a file that is not the module`,
     );
     process.exit(1);
   }

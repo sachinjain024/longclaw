@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-30T02:15:54.656Z
+updated_at: 2026-12-30T03:41:26.526Z
 ---
 
 ## The idea
@@ -89,7 +89,7 @@ All carry the `longshell` label.
 - [x] 1.2c Zoom, in the window plugin: the ladder of levels and the menu items; LongClaw keeps storing the level. Done when: the demo app zooms on all three systems, LongClaw's zoom tests and probe:header pass, and the PR lists where every moved test went <!-- longclaw:item=ck_3a5a1e07 -->
 - [x] 1.3a Token build: base --ls- tokens merged with an app's own file, with gaps, overrides and contrast failures as build errors; LongClaw's --lc- names become aliases in every block that sets the base token. Done when: a test for each shows that a missing value in the merged set, a base token redefined without being marked as an override, a contrast failure inside either file, and one that appears only once the two are merged, all fail the build, and that a marked override passes; npm run matrix is unchanged, including the nested theme swatches and project dots; and the PR lists where every moved test went <!-- longclaw:item=ck_f63bfb61 -->
 - [x] 1.3b Theme package: presets, light, dark and system, and the picker with its styles; LongClaw runs on it. Done when: the demo app switches theme on all three systems, npm run matrix and a11y:audit pass, and the PR lists where every moved test went <!-- longclaw:item=ck_24e5dbf5 -->
-- [ ] 1.4a Administrator prompt: the privileged module moves into longshell-core behind a Cargo feature, and the bundle replacement and the command install both call it there (ADR 0018). Done when: the audit allows only the new file, its self-test rejects a second script executor in each place the spec lists, probe:update passes, LongClaw's tests show that the command install still works through the shared prompt, and the PR lists where every moved test went <!-- longclaw:item=ck_f21049f1 -->
+- [x] 1.4a Administrator prompt: the privileged module moves into longshell-core behind a Cargo feature, and the bundle replacement and the command install both call it there (ADR 0018). Done when: the audit allows only the new file, its self-test rejects a second script executor in each place the spec lists, probe:update passes, LongClaw's tests show that the command install still works through the shared prompt, and the PR lists where every moved test went <!-- longclaw:item=ck_f21049f1 -->
 - [ ] 1.4b Restart hold in longshell-core, with one save of several writes, used by LongClaw's current updater (the spec's correction 4). Done when: every macOS row of the spec's save and restart table passes; the hold's own rows (a save after the hold, a save and the hold attempted at the same moment many times over, with never both and never half a save, and two writes of one marked save) pass in longshell-core on all three systems; and LongClaw's tests show that a ticket being saved refuses the restart, and that a ticket saved during the install is on disk after it <!-- longclaw:item=ck_f241b252 -->
 - [ ] 1.4c Updater plugin: check, download, verify, install on macOS and the update pane, with the rule for when a check is due (the spec's correction 3); LongClaw runs on it. Checks work on all three systems. Until 1.4d and 1.4f, download and install on Linux and Windows return unsupported and install, and change nothing. Done when: every automatic-check case passes on all three systems; a development build on each reports unavailable, the server sees no request, and calling download or install directly returns unsupported and install; LongClaw makes no check before both its first paint and its first idle moment; the demo app updates itself on macOS; every macOS row of the save and restart table, and 1.4b's two ticket-save tests, still pass through the plugin; probe:update and the release audit pass; and the PR lists where every moved test went <!-- longclaw:item=ck_be640ff8 -->
 - [ ] 1.4d Updating on Linux. Done when, on the Linux runner: the demo app, as an AppImage, updates itself, every Linux row of the save and restart table passes, and after a failed install the old version still launches <!-- longclaw:item=ck_ad2e1d08 -->
@@ -2642,4 +2642,44 @@ changes:
     to: "9.6 #262 Nit: a comment in the theme matrix cites the two places App stamps the theme as App.tsx:745,782 (apps/desktop/perf/theme-matrix.mjs:1370). They are at apps/desktop/src/App.tsx:1653 and :1682. It was already wrong before 1.3b, which re-pointed the citation on the next line and left this one"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a596247f
+kind: update
+occurred_at: 2026-12-30T03:41:26.526Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f21049f1.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b75b8bf3
+kind: comment
+occurred_at: 2026-12-30T03:41:26.584Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**Step 1.4a: the administrator prompt is the foundation's.** Decisions made while building it:
+
+- **The feature is `administrator-prompt`, and the module is `longshell_core::privileged`.** It is compiled on macOS only and only with the feature. LongClaw asks for it; the demo app does not, and its lockfile holds no AppleScript crate at all.
+- **Nothing about what runs as root changed.** The two scripts, the shell quoting, the AppleScript literal, the reading of the reply and the call into AppleScript moved as they were. The tests kept their assertions and now use an example app's names, because a package may not name LongClaw.
+- **The caller supplies the main thread.** `MainThreadPrompt::new` takes a function that runs a job on the app's main thread. LongClaw's one copy of that hop is `src-tauri/src/administrator.rs`, which both the bundle replacement and the command install use.
+- **The caller supplies the sentence, as an argument to `Privileged::run`.** The command install passes the sentence it has always shown, which now lives beside it in `platform/macos.rs`. The bundle replacement passes none. Because it is an argument, the fakes in `tests/command_install.rs` and `tests/bundle_replace.rs` see it and assert it. This is the one widening: the sentence was one of two fixed values inside the module and is now any text a caller gives, quoted by the module as before. The spec asks for it.
+- **The audit's exemption is one whole path,** `packages/longshell-core/src/privileged.rs`. The old rule matched the end of a path, which would have let any package's `src/privileged.rs` through once packages were scanned by it. LongClaw, the terminal host and the packages all ask one function. The self-test also fails if the scan does not read that file.
+- **The packages test the module without a CI change.** `longshell-core` lists itself as a dev-dependency with the feature on, so the Packages job's plain `cargo test` and `cargo clippy --all-targets` read the module on macOS. A build of the library alone still leaves it out. Check this again before publishing (2.3b), since a published crate cannot carry a path dev-dependency on itself.
+- **ADR 0018 said its two replaced statements apply "from the PR that extracts the updater".** The plan moves the module first, so that phrase now names this step.
+- **`probe:update` needs a release archive, and `build:app` leaves none on a machine without the updater key.** The run named one made with the release script's own `tar` command. Later steps that quote the probe will need the same.
+- **A build folder with hundreds of thousands of stale files makes the first terminal a test opens take over five seconds,** which fails one of LC-306z's three tests every run, on the base commit too. Removing the stale files cleared it. Recorded here because it looks like a flake and is not one.
 <!-- /longclaw:event -->

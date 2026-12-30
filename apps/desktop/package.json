@@ -53,7 +53,7 @@
     "test:stress:race": "cargo test --manifest-path src-tauri/Cargo.toml --test storage_integration an_external_write_inside_the_save_window_is_a_conflict_and_survives_it",
     "test:watcher": "cargo test --manifest-path src-tauri/Cargo.toml filesystem_round_trip -- --ignored --nocapture",
     "lint:rust": "cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings",
-    "lint:packages": "cargo clippy --manifest-path ../../packages/Cargo.toml --workspace --all-targets -- -D warnings && cargo clippy --locked --manifest-path ../../packages/demo/Cargo.toml -p tauri-plugin-longshell-window --all-targets -- -D warnings",
+    "lint:packages": "cargo check --locked --manifest-path ../../packages/Cargo.toml --workspace && cargo clippy --manifest-path ../../packages/Cargo.toml --workspace --all-targets -- -D warnings && cargo clippy --locked --manifest-path ../../packages/demo/Cargo.toml -p tauri-plugin-longshell-window --all-targets -- -D warnings",
     "perf:rust": "cargo test --manifest-path src-tauri/Cargo.toml performance_budgets -- --ignored --nocapture",
     "perf:startup": "node perf/startup-trace.mjs",
     "a11y:audit": "vite build --config perf/vite.config.ts && node perf/a11y-audit.mjs",

@@ -122,7 +122,7 @@ pub fn install() -> AppResult<CommandLineStatus> {
 /// it is for the blocking pool and never the main thread.
 #[cfg(target_os = "macos")]
 pub fn install_as_admin(app: tauri::AppHandle) -> AppResult<CommandLineStatus> {
-    super::macos::install_command_line_as_admin(&crate::privileged::MainThreadPrompt::new(app))
+    super::macos::install_command_line_as_admin(&crate::administrator::prompt(app))
 }
 
 /// v0 ships macOS only. Off it there is no second implementation to keep

@@ -65,9 +65,9 @@ and the macOS version.
 | C3  | Log in as a **standard** (non-admin) user and press _Install_.                        | The sheet asks for an admin's name and password. Correct details install it. Wrong details give C1's message.                                                                                               |
 | C4  | After C3's refusal, copy the `sudo` line, have an admin run it, then reopen the pane. | The pane says it points at this copy of LongClaw.                                                                                                                                                           |
 
-**If C1 shows anything else, record it.** `privileged.rs` assumes macOS answers
-a wrong password with -60005 or -60007, and that has never been checked on a
-real Mac:
+**If C1 shows anything else, record it.** `longshell-core`'s `privileged.rs`
+assumes macOS answers a wrong password with -60005 or -60007, and that has
+never been checked on a real Mac:
 
 - "Nothing was installed." means macOS reported the refusal as a cancel.
 - "LongClaw could not install the command, even as an administrator: …" ends

@@ -1,25 +1,33 @@
-//! Everything the app does as an administrator (ADR 0018, LC-285r).
+//! Everything an app does as an administrator, on macOS.
 //!
 //! One module because one prompt: macOS's own password sheet, raised through
-//! AppleScript's `do shell script … with administrator privileges`. The bundle
-//! replacement is its first caller; installing the `longclaw` command is its
-//! second (LC-285r). Each caller names a script, and this module owns the
-//! rest — the script's text, the quoting that keeps a path one word, the AppleScript literal
-//! that carries the script, and the hop onto the main thread that AppKit's
-//! sheet insists on. A second way to run a shell as root would be a second set of
-//! those, so the release audit holds `osakit` to this file and no other.
+//! AppleScript's `do shell script … with administrator privileges`. Replacing
+//! an app's bundle is one use of it and linking a command onto `PATH` is the
+//! other. Each caller names a script, and this module owns the rest: the
+//! script's text, the quoting that keeps a path one word, and the AppleScript
+//! literal that carries the script. A second way to run a shell as root would
+//! be a second set of those, so an app should hold `osakit` to this file and
+//! no other.
 //!
 //! **What a caller hands over is a [`Script`], never a shell string.** The
-//! scripts the app may run as root are a closed set, each written out once
-//! below, so everything LongClaw could ever do as an administrator can be read
-//! in one place — and a caller can choose which and with what paths, but not
-//! what the shell is told.
+//! scripts an app may run as root are a closed set, each written out once
+//! below, so everything an app could ever do as an administrator can be read
+//! in one place. A caller can choose which and with what paths, but not what
+//! the shell is told.
+//!
+//! **The caller supplies two things this crate cannot know.** One is a way to
+//! run on the main thread, which the sheet insists on and which belongs to the
+//! app's own event loop ([`MainThreadPrompt::new`]). The other is the sentence
+//! the sheet shows, if the caller has one ([`Privileged::run`]). The sentence
+//! is quoted here, like everything else that reaches AppleScript.
+//!
+//! The module is compiled on macOS only, and only with the
+//! `administrator-prompt` feature, so an app that never asks for an
+//! administrator does not compile it.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
-
-use tauri::AppHandle;
 
 /// Every script the app may run as an administrator.
 ///
@@ -27,7 +35,7 @@ use tauri::AppHandle;
 /// and nowhere else, with every path single-quoted.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Script {
-    /// Puts a staged bundle where the installed one is (ADR 0018): copy the new
+    /// Puts a staged bundle where the installed one is: copy the new
     /// version beside the bundle, give it the bundle's owner, move the old one
     /// aside, move the new one in, and only then remove the old. The bundle is
     /// never the target of an `rm`, and a failure before the new version is in
@@ -43,8 +51,8 @@ pub enum Script {
         /// Where the old version waits until the new one is in place.
         previous: PathBuf,
     },
-    /// Puts the bundled `longclaw` on `PATH` (LC-285r): make the folder if
-    /// there is none, refuse with [`LINK_OCCUPIED`] if the name is held by
+    /// Puts a command the app carries on `PATH`: make the folder if there is
+    /// none, refuse with [`LINK_OCCUPIED`] if the name is held by
     /// anything but a link, then make the link under a temporary name beside
     /// it and rename it in. The installed name is never removed first, and a
     /// file somebody else put there is never replaced — re-checked here, as
@@ -66,10 +74,6 @@ pub enum Script {
 /// every other failure: it is the one that must read as the occupied refusal
 /// rather than as a script that broke. The script's other failures exit 1.
 pub const LINK_OCCUPIED: i32 = 3;
-
-/// What the password sheet says LongClaw wants, for a script that supplies
-/// it. The copy deck's `mac.prompt` (LC-285r).
-const LINK_COMMAND_PROMPT: &str = "LongClaw wants to add the longclaw command to /usr/local/bin.";
 
 impl Script {
     /// The shell text this script runs.
@@ -122,17 +126,6 @@ impl Script {
                 ]
                 .join("\n")
             }
-        }
-    }
-
-    /// The sentence macOS's password sheet shows, when the script has one.
-    ///
-    /// The bundle replacement has none and keeps macOS's own wording, which is
-    /// unchanged by this module.
-    pub fn prompt(&self) -> Option<&'static str> {
-        match self {
-            Script::ReplaceBundle { .. } => None,
-            Script::LinkCommand { .. } => Some(LINK_COMMAND_PROMPT),
         }
     }
 }
@@ -196,32 +189,53 @@ impl PromptError {
 /// `/bin/sh` and no rights at all, and stands in for a cancelled prompt with a
 /// fake that cancels.
 pub trait Privileged {
-    fn run(&self, script: &Script) -> Result<(), PromptError>;
+    /// Runs `script` as an administrator.
+    ///
+    /// `sentence`, when there is one, is what the password sheet says the app
+    /// wants. With none the sheet keeps macOS's own wording.
+    fn run(&self, script: &Script, sentence: Option<&str>) -> Result<(), PromptError>;
 }
+
+/// Work handed to the app to run on its main thread.
+pub type MainThreadJob = Box<dyn FnOnce() + Send + 'static>;
+
+/// How an app runs a [`MainThreadJob`] on its main thread, or says why it
+/// could not.
+type RunOnMainThread = Box<dyn Fn(MainThreadJob) -> Result<(), String> + Send + Sync>;
 
 /// The real prompt: macOS's password sheet, raised on the main thread.
 ///
 /// `run` blocks the calling thread until a person answers, so it must not be
 /// called *from* the main thread — that is the thread the sheet needs.
 pub struct MainThreadPrompt {
-    app: AppHandle,
+    run_on_main_thread: RunOnMainThread,
 }
 
 impl MainThreadPrompt {
-    pub fn new(app: AppHandle) -> Self {
-        Self { app }
+    /// A prompt that reaches the main thread through `run_on_main_thread`.
+    ///
+    /// The sheet is AppKit's, so the job it is handed must run on the app's
+    /// main thread and nowhere else. This crate has no event loop of its own,
+    /// which is why the app supplies the way there. An `Err` is the reason
+    /// the job could not be handed over, and the prompt then reports itself
+    /// broken without running anything.
+    pub fn new(
+        run_on_main_thread: impl Fn(MainThreadJob) -> Result<(), String> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            run_on_main_thread: Box::new(run_on_main_thread),
+        }
     }
 }
 
 impl Privileged for MainThreadPrompt {
-    fn run(&self, script: &Script) -> Result<(), PromptError> {
+    fn run(&self, script: &Script, sentence: Option<&str>) -> Result<(), PromptError> {
         let (sender, receiver) = mpsc::channel();
-        let source = prompt_source(&script.source(), script.prompt());
-        self.app
-            .run_on_main_thread(move || {
-                let _ = sender.send(run_as_administrator(&source));
-            })
-            .map_err(|error| PromptError::broken(error.to_string()))?;
+        let source = prompt_source(&script.source(), sentence);
+        (self.run_on_main_thread)(Box::new(move || {
+            let _ = sender.send(run_as_administrator(&source));
+        }))
+        .map_err(PromptError::broken)?;
         receiver
             .recv()
             .map_err(|_| PromptError::broken("the main thread dropped the prompt"))?
@@ -232,8 +246,8 @@ impl Privileged for MainThreadPrompt {
 ///
 /// Single quotes, with each embedded `'` closed, escaped and reopened — the one
 /// quoting that has no other character `/bin/sh` reads inside it. Shared by the
-/// scripts run as root and by the `sudo` line the command-line pane hands over
-/// to paste: a path with a space in it is ordinary on a Mac (`/Volumes/My
+/// scripts run as root and by any line an app hands a person to paste after
+/// `sudo`: a path with a space in it is ordinary on a Mac (`/Volumes/My
 /// Disk`), and a line that has to be edited before it runs is not the exact
 /// line a refusal promises.
 pub fn shell_quote(path: &Path) -> String {
@@ -252,7 +266,7 @@ fn applescript_string(text: &str) -> String {
 /// own error and returns the number first: `0` on success, otherwise the error
 /// number (the shell's exit status, or macOS's code for a cancel or refusal), a
 /// line feed, and the message. `sentence`, when there is one, is what the
-/// sheet says LongClaw wants.
+/// sheet says the app wants.
 fn prompt_source(script: &str, sentence: Option<&str>) -> String {
     let prompt = sentence
         .map(|sentence| format!(" with prompt {}", applescript_string(sentence)))
@@ -275,8 +289,8 @@ fn prompt_source(script: &str, sentence: Option<&str>) -> String {
 /// (`userCanceledErr`) for Cancel, and Security's for an authorization that
 /// ended without one (-60006, cancelled; -60005, denied; -60007, no
 /// interaction allowed). The -128 and exit-status numbers were seen through
-/// `osascript`; the Security ones are from its headers and still owe the
-/// spec's check at a real sheet (the release-candidate row). Any other
+/// `osascript`; the Security ones are from its headers and have not been
+/// checked at a real sheet. Any other
 /// negative number is a failure with no exit status.
 fn outcome_of(reply: &str) -> Result<(), PromptError> {
     let (number, message) = reply.split_once('\n').unwrap_or((reply, ""));
@@ -322,9 +336,9 @@ mod tests {
 
     fn linking_the_command() -> Script {
         Script::LinkCommand {
-            source: PathBuf::from("/Applications/LongClaw.app/Contents/MacOS/longclaw"),
-            link: PathBuf::from("/usr/local/bin/longclaw"),
-            temporary: PathBuf::from("/usr/local/bin/.longclaw.longclaw-abc.tmp"),
+            source: PathBuf::from("/Applications/Example.app/Contents/MacOS/example"),
+            link: PathBuf::from("/usr/local/bin/example"),
+            temporary: PathBuf::from("/usr/local/bin/.example.link-abc.tmp"),
         }
     }
 
@@ -335,14 +349,14 @@ mod tests {
             .find("/bin/mkdir -p '/usr/local/bin'")
             .unwrap_or_else(|| panic!("the folder is not created: {script}"));
         let link = script
-            .find("/bin/ln -s '/Applications/LongClaw.app/Contents/MacOS/longclaw' '/usr/local/bin/.longclaw.longclaw-abc.tmp'")
+            .find("/bin/ln -s '/Applications/Example.app/Contents/MacOS/example' '/usr/local/bin/.example.link-abc.tmp'")
             .unwrap_or_else(|| panic!("the link is not made beside: {script}"));
         let rename = script
-            .find("/bin/mv -f -h '/usr/local/bin/.longclaw.longclaw-abc.tmp' '/usr/local/bin/longclaw'")
+            .find("/bin/mv -f -h '/usr/local/bin/.example.link-abc.tmp' '/usr/local/bin/example'")
             .unwrap_or_else(|| panic!("the link is not renamed in: {script}"));
         assert!(folder < link && link < rename, "{script}");
         assert!(
-            !script.contains("/bin/rm -f '/usr/local/bin/longclaw'"),
+            !script.contains("/bin/rm -f '/usr/local/bin/example'"),
             "the installed name is never removed: {script}"
         );
     }
@@ -352,28 +366,54 @@ mod tests {
         let script = linking_the_command().source();
         let check = script
             .find(&format!(
-                "if [ -e '/usr/local/bin/longclaw' ] && [ ! -L '/usr/local/bin/longclaw' ]; then exit {LINK_OCCUPIED}; fi"
+                "if [ -e '/usr/local/bin/example' ] && [ ! -L '/usr/local/bin/example' ]; then exit {LINK_OCCUPIED}; fi"
             ))
             .unwrap_or_else(|| panic!("the occupied path is not re-checked: {script}"));
         assert!(check < script.find("/bin/ln").unwrap(), "{script}");
     }
 
     #[test]
-    fn linking_the_command_says_why_on_the_sheet_and_replacing_the_bundle_does_not() {
-        assert_eq!(
-            linking_the_command().prompt(),
-            Some("LongClaw wants to add the longclaw command to /usr/local/bin.")
-        );
-        assert_eq!(replacing_applications_bundle().prompt(), None);
+    fn a_sentence_is_quoted_onto_the_sheet_and_none_leaves_the_sheet_its_own_words() {
         let source = prompt_source("/usr/bin/true", Some("Say \"why\"."));
-        assert!(source.contains(r#"with prompt "Say \"why\".""#), "{source}");
+        assert!(
+            source.contains(
+                r#"do shell script "/usr/bin/true" with prompt "Say \"why\"." with administrator privileges"#
+            ),
+            "{source}"
+        );
+        let source = prompt_source("/usr/bin/true", None);
+        assert!(!source.contains("with prompt"), "{source}");
+    }
+
+    /// The sentence the tests give the sheet. An app has its own.
+    const SENTENCE: &str = "Example wants to add the example command to /usr/local/bin.";
+
+    #[test]
+    fn a_main_thread_that_refuses_the_job_is_a_broken_prompt_and_nothing_runs() {
+        let prompt = MainThreadPrompt::new(|_job| Err("the event loop has gone".to_string()));
+        assert_eq!(
+            prompt.run(&linking_the_command(), Some(SENTENCE)),
+            Err(PromptError::broken("the event loop has gone"))
+        );
+    }
+
+    #[test]
+    fn a_main_thread_that_drops_the_job_is_a_broken_prompt_and_nothing_runs() {
+        let prompt = MainThreadPrompt::new(|job| {
+            drop(job);
+            Ok(())
+        });
+        assert_eq!(
+            prompt.run(&replacing_applications_bundle(), None),
+            Err(PromptError::broken("the main thread dropped the prompt"))
+        );
     }
 
     #[test]
     fn the_prompt_with_a_sentence_compiles() {
         let mut prompt = osakit::Script::new_from_source(
             osakit::Language::AppleScript,
-            &prompt_source("/usr/bin/true", linking_the_command().prompt()),
+            &prompt_source("/usr/bin/true", Some(SENTENCE)),
         );
         assert_eq!(prompt.compile(), Ok(()));
     }
@@ -428,10 +468,10 @@ mod tests {
     #[test]
     fn a_script_that_exits_non_zero_failed_with_its_status_and_reason() {
         assert_eq!(
-            outcome_of("3\nln: /usr/local/bin/longclaw: File exists"),
+            outcome_of("3\nln: /usr/local/bin/example: File exists"),
             Err(PromptError::Failed {
                 code: Some(3),
-                reason: "ln: /usr/local/bin/longclaw: File exists".into(),
+                reason: "ln: /usr/local/bin/example: File exists".into(),
             })
         );
     }
@@ -476,10 +516,10 @@ mod tests {
     /// hand it over.
     fn replacing_applications_bundle() -> Script {
         Script::ReplaceBundle {
-            staged: PathBuf::from("/tmp/staged/LongClaw.app"),
-            bundle: PathBuf::from("/Applications/LongClaw.app"),
-            copy: PathBuf::from("/Applications/.LongClaw.app.lc-update-abc"),
-            previous: PathBuf::from("/Applications/.LongClaw.app.lc-previous-abc"),
+            staged: PathBuf::from("/tmp/staged/Example.app"),
+            bundle: PathBuf::from("/Applications/Example.app"),
+            copy: PathBuf::from("/Applications/.Example.app.update-abc"),
+            previous: PathBuf::from("/Applications/.Example.app.previous-abc"),
         }
     }
 
@@ -493,7 +533,7 @@ mod tests {
             "the copy must come before anything moves: {script}"
         );
         assert!(
-            !script.contains("/bin/rm -rf '/Applications/LongClaw.app'"),
+            !script.contains("/bin/rm -rf '/Applications/Example.app'"),
             "the bundle itself is never removed: {script}"
         );
     }
@@ -503,7 +543,7 @@ mod tests {
         let script = replacing_applications_bundle().source();
         let copy = script.find("/usr/bin/ditto").unwrap();
         let owner = script
-            .find("/usr/sbin/chown -R -h \"$(/usr/bin/stat -f %u:%g '/Applications/LongClaw.app')\" '/Applications/.LongClaw.app.lc-update-abc'")
+            .find("/usr/sbin/chown -R -h \"$(/usr/bin/stat -f %u:%g '/Applications/Example.app')\" '/Applications/.Example.app.update-abc'")
             .unwrap_or_else(|| panic!("the copy is not given the bundle's owner: {script}"));
         let first_move = script.find("/bin/mv").unwrap();
         assert!(copy < owner && owner < first_move, "{script}");
@@ -512,14 +552,14 @@ mod tests {
     #[test]
     fn the_prompt_quotes_every_path_it_names() {
         let script = Script::ReplaceBundle {
-            staged: PathBuf::from("/tmp/it's/LongClaw.app"),
-            bundle: PathBuf::from("/Apps it's 'quoted' $HOME/LongClaw.app"),
-            copy: PathBuf::from("/Apps it's 'quoted' $HOME/.LongClaw.app.lc-update-abc"),
-            previous: PathBuf::from("/Apps it's 'quoted' $HOME/.LongClaw.app.lc-previous-abc"),
+            staged: PathBuf::from("/tmp/it's/Example.app"),
+            bundle: PathBuf::from("/Apps it's 'quoted' $HOME/Example.app"),
+            copy: PathBuf::from("/Apps it's 'quoted' $HOME/.Example.app.update-abc"),
+            previous: PathBuf::from("/Apps it's 'quoted' $HOME/.Example.app.previous-abc"),
         }
         .source();
         assert!(
-            script.contains(r"'/Apps it'\''s '\''quoted'\'' $HOME/LongClaw.app'"),
+            script.contains(r"'/Apps it'\''s '\''quoted'\'' $HOME/Example.app'"),
             "{script}"
         );
         assert!(
@@ -527,7 +567,7 @@ mod tests {
             "a path appears unquoted: {script}"
         );
         assert!(
-            script.contains(r"'/tmp/it'\''s/LongClaw.app'"),
+            script.contains(r"'/tmp/it'\''s/Example.app'"),
             "the staged path is quoted too: {script}"
         );
     }

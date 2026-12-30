@@ -19,7 +19,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::core::storage;
-use crate::privileged::{Privileged, PromptError, Script};
+use longshell_core::privileged::{Privileged, PromptError, Script};
 
 /// Which movement failed. Carried in the error so a report can say where,
 /// which is the detail LC-265y's diagnosis did not have.
@@ -268,8 +268,10 @@ fn replace_privileged(
     fs::create_dir(&scratch).map_err(fail(Step::Stage))?;
     let outcome = unpack_and_check(archive, &scratch).and_then(|staged| {
         let script = replacement_script(&staged, bundle, token).map_err(fail(Step::Stage))?;
+        // No sentence: the sheet keeps macOS's own wording for an update, as
+        // it always has.
         privileged
-            .run(&script)
+            .run(&script, None)
             .map_err(|error| fail(Step::Privileged)(io_error_of(error)))
     });
     let _ = fs::remove_dir_all(&scratch);
@@ -544,7 +546,7 @@ mod tests {
 
     struct NoPrompt;
     impl Privileged for NoPrompt {
-        fn run(&self, _script: &Script) -> Result<(), PromptError> {
+        fn run(&self, _script: &Script, _sentence: Option<&str>) -> Result<(), PromptError> {
             panic!("no administrator prompt was expected");
         }
     }
@@ -918,7 +920,7 @@ mod tests {
 
     struct Cancelled;
     impl Privileged for Cancelled {
-        fn run(&self, _script: &Script) -> Result<(), PromptError> {
+        fn run(&self, _script: &Script, _sentence: Option<&str>) -> Result<(), PromptError> {
             Err(PromptError::Cancelled)
         }
     }

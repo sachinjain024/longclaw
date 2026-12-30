@@ -28,10 +28,10 @@ use tauri::AppHandle;
 use tauri_plugin_updater::{Error as PluginError, Update, UpdaterExt};
 
 #[cfg(target_os = "macos")]
+use crate::administrator;
+#[cfg(target_os = "macos")]
 use crate::bundle_replace::{self, ReplaceError};
 use crate::platform;
-#[cfg(target_os = "macos")]
-use crate::privileged::MainThreadPrompt;
 use crate::update::{Release, UpdateFault, Updater};
 
 /// The whole budget for one check: connect, request and read.
@@ -200,7 +200,7 @@ impl PluginUpdater {
         let bundle = platform::macos::running_bundle().ok_or(UpdateFault::InstallFailed)?;
         // `install_and_restart` is reached on a blocking thread, so the prompt
         // waiting for the main thread to answer is a wait and not a deadlock.
-        let prompt = MainThreadPrompt::new(self.app.clone());
+        let prompt = administrator::prompt(self.app.clone());
         install_keeping_bytes(&self.downloaded, |bytes| {
             bundle_replace::replace(bytes, &bundle, &prompt)
                 .map_err(|error| install_fault_of(&error))

@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+mod administrator;
 mod app_state;
 #[cfg(target_os = "macos")]
 pub mod bundle_replace;
@@ -8,8 +10,6 @@ pub mod github;
 mod github_client;
 pub mod platform;
 mod preferences;
-#[cfg(target_os = "macos")]
-pub mod privileged;
 mod registry;
 pub mod terminal;
 pub mod update;
