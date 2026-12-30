@@ -629,7 +629,8 @@ h4 {
 /* In prose the tree is a block in the flow and needs the same trailing space
    as a paragraph; on the home page it is a grid item and sets its own. */
 .doc-body .filetree,
-.post__body .filetree {
+.post__body .filetree,
+.post__body .terms-preview {
   margin-bottom: var(--space-6);
 }
 
@@ -722,7 +723,7 @@ h4 {
   padding-block: var(--space-6);
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--space-2) var(--space-5);
   font-family: var(--font-mono);
@@ -738,7 +739,7 @@ h4 {
   color: var(--text-body);
 }
 
-/* Both halves centre on a narrow window rather than hugging opposite edges. */
+/* The line centres on a narrow window rather than hugging the right edge. */
 @media (max-width: 560px) {
   .site-footer__inner {
     justify-content: center;

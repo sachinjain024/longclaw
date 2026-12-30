@@ -1110,6 +1110,19 @@
  * something the app never looks like, it scrolls horizontally inside its own
  * frame. The project column drops out first and the rail stays.
  */
+.appwin--narrow {
+  margin-block: 0 var(--space-6);
+}
+
+.appwin--narrow .appwin__sidebar,
+.appwin--narrow .tstage__panes .tpane + .tpane {
+  display: none;
+}
+
+.appwin--narrow .tstage__panes {
+  grid-template-columns: 1fr;
+}
+
 @media (max-width: 1000px) {
   .appwin__sidebar {
     display: none;

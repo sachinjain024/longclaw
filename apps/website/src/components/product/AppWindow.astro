@@ -23,9 +23,11 @@ import '../../styles/product.css';
 interface Props {
   /** Stage rendered before the script takes over. */
   stage?: 'projects' | 'board' | 'panel' | 'terminals' | 'search';
+  /** For a text column: no project column, and one terminal pane. */
+  narrow?: boolean;
 }
 
-const { stage = 'projects' } = Astro.props;
+const { stage = 'projects', narrow = false } = Astro.props;
 
 const tiles = [
   { letter: 'C', waiting: 2 },
@@ -169,7 +171,7 @@ const toneClass = (tone: string) =>
         : '';
 ---
 
-<div class="appwin" data-stage={stage} data-appwin>
+<div class:list={['appwin', narrow && 'appwin--narrow']} data-stage={stage} data-appwin>
   <div class="appwin__titlebar">
     <span class="appwin__dot appwin__dot--close"></span>
     <span class="appwin__dot appwin__dot--min"></span>
