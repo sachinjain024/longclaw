@@ -804,6 +804,17 @@ export async function invoke<T>(
         ),
       )) as T;
     }
+    // The theme picker's write (LC-319p 1.3b), which `a11y:audit` A25 drives
+    // by keyboard. Answered with the whole project, as the command answers,
+    // so the app wears the theme the registry says it has.
+    if (command === "update_project_theme") {
+      return (await writing(() => {
+        const project = projects.find((one) => one.id === args?.projectId);
+        if (!project) throw new Error(`Unknown project id: ${args?.projectId}`);
+        project.theme = args?.theme as string;
+        return { ...project };
+      })) as T;
+    }
     // The create surfaces' define row (LC-236e), which `probe:labels` drives
     // (LC-288m). A project write, answered with the whole project the way
     // `add_project_label` answers, so the app redraws from the registry's reply.

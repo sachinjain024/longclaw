@@ -57,7 +57,7 @@ const TICKETS = Number(argument("tickets", "600"));
  */
 const ONLY = argument(
   "only",
-  "A1,A3,A4,A5,A6,A7,A9,A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21,A22,A23,A24",
+  "A1,A3,A4,A5,A6,A7,A9,A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21,A22,A23,A24,A25",
 ).split(",");
 const SELF_TEST = process.argv.includes("--self-test");
 /** 1440×900 is the matrix's window; halving the CSS viewport is A5's 200%. */
@@ -4636,7 +4636,7 @@ const obscured = (page, scope) =>
 
 /**
  * The gear's menu, then its _All settings…_, from wherever focus is: the path
- * A19, A22, A23 and A24 open Settings by. ⌃Tab first, so the main area is on Board
+ * A19, A22, A23, A24 and A25 open Settings by. ⌃Tab first, so the main area is on Board
  * and the gear is in the header.
  */
 async function openAllSettings(page) {
@@ -4741,6 +4741,151 @@ async function auditSettingsBeside(browser) {
   }
 }
 
+/* ---------- A25: the theme picker (LC-319p 1.3b) ---------- */
+
+const THEME_PICKER =
+  "keyboard-focus-map.md:158-159 — theme swatches (radio group, arrows move, space selects)";
+
+/** The radio button that has the keyboard, if it is one of the picker's. */
+const pickerFocus = (page) =>
+  page.evaluate(() => {
+    const at = document.activeElement;
+    const inPicker = !!at?.closest?.(".ls-theme-picker");
+    return {
+      inPicker,
+      radio: inPicker && at.tagName === "INPUT" && at.type === "radio",
+      value: inPicker ? at.value : "",
+      checked: inPicker && at.checked === true,
+      chosen: [
+        ...document.querySelectorAll(".ls-theme-picker input:checked"),
+      ].map((radio) => radio.value),
+      theme: document.documentElement.getAttribute("data-lc-theme"),
+    };
+  });
+
+/**
+ * The picker is Longshell's, and its cards are radio buttons. This engine
+ * leaves a radio button with no `tabIndex` out of the Tab order, as it does a
+ * button: the first run of this row, before the cards had one, walked from
+ * Dark straight past the picker. So the chosen card carries 0 and the others
+ * -1, and that Tab reaches the picker, and reaches it once, is walked here in
+ * Settings → Theme and not taken from how radio buttons behave elsewhere. Then
+ * the arrows: each one moves the choice, and the app wears the theme it moved
+ * to. The create form draws the same component and is not walked, and the
+ * oracle is that form's line, the one the map has for these swatches.
+ */
+async function auditThemePicker(browser) {
+  row("A25", "The theme picker is reached and used by keyboard alone");
+  const { context, page } = await board(browser, {
+    query: { projects: "3" },
+    // The cards as they were before they had a tab index, and nothing else:
+    // each one loses it as it is drawn, and again whenever it is given back.
+    selfTest: (target) =>
+      target.evaluate(() => {
+        const strip = () => {
+          for (const radio of document.querySelectorAll(
+            ".ls-theme-option-input[tabindex]",
+          ))
+            radio.removeAttribute("tabindex");
+        };
+        new MutationObserver(strip).observe(document.documentElement, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          attributeFilter: ["tabindex"],
+        });
+      }),
+  });
+  try {
+    if (!(await drawsTheRail(page))) return;
+    const { all } = await openAllSettings(page);
+    await tabTo(page, (at) => at.role === "tab", 12, "Shift+Tab");
+    const nav = await tabTo(
+      page,
+      (at) => at.role === "tab" && at.text === "Theme",
+      14,
+      "ArrowDown",
+    );
+    await settle(page);
+
+    // Tab by Tab from the section's tab, so every stop before the picker is
+    // seen, and the picker is found by being stood on.
+    let presses = 0;
+    let at = await pickerFocus(page);
+    while (!at.inPicker && presses < 12) {
+      await page.keyboard.press("Tab");
+      presses += 1;
+      at = await pickerFocus(page);
+    }
+    const first = at;
+    check(
+      "Tab reaches the picker, on the radio button of the theme in force",
+      all.found &&
+        nav.found &&
+        presses > 0 &&
+        first.radio &&
+        first.checked &&
+        first.value === first.theme,
+      `all=${all.found} nav=${nav.found} presses=${presses} radio=${first.radio} focus=${first.value} checked=${first.checked} theme=${first.theme}`,
+      THEME_PICKER,
+    );
+
+    const order = await page.evaluate(() =>
+      [...document.querySelectorAll(".ls-theme-picker input")].map(
+        (radio) => radio.value,
+      ),
+    );
+    const from = order.indexOf(first.value);
+    const next = order[(from + 1) % order.length];
+    await page.keyboard.press("ArrowDown");
+    await page
+      .waitForFunction(
+        (wanted) =>
+          document.documentElement.getAttribute("data-lc-theme") === wanted,
+        next,
+        { timeout: 5_000 },
+      )
+      .catch(() => {});
+    const down = await pickerFocus(page);
+    await page.keyboard.press("ArrowUp");
+    await page
+      .waitForFunction(
+        (wanted) =>
+          document.documentElement.getAttribute("data-lc-theme") === wanted,
+        first.value,
+        { timeout: 5_000 },
+      )
+      .catch(() => {});
+    const up = await pickerFocus(page);
+    check(
+      "the arrows move the choice, and the app wears the theme they move to",
+      from !== -1 &&
+        down.radio &&
+        down.value === next &&
+        down.chosen.join() === next &&
+        down.theme === next &&
+        up.value === first.value &&
+        up.chosen.join() === first.value &&
+        up.theme === first.value,
+      `presets=${order.join(",")} down: focus=${down.value} chosen=${down.chosen.join()} theme=${down.theme}; up: focus=${up.value} chosen=${up.chosen.join()} theme=${up.theme}`,
+      THEME_PICKER,
+    );
+
+    await page.keyboard.press("Tab");
+    const after = await pickerFocus(page);
+    await page.keyboard.press("Shift+Tab");
+    const back = await pickerFocus(page);
+    check(
+      "the picker is one stop: Tab leaves it, and Shift+Tab comes back to the chosen card",
+      up.radio && !after.inPicker && back.radio && back.value === first.value,
+      `after Tab: in picker=${after.inPicker}; after Shift+Tab: focus=${back.value || "elsewhere"}`,
+      THEME_PICKER,
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 const AUDITS = [
   ["A1", auditLifecycle],
   ["A2", auditFocusOrder],
@@ -4766,6 +4911,7 @@ const AUDITS = [
   ["A22", auditSettingsBeside],
   ["A23", auditOptionAsAlt],
   ["A24", auditTerminalFont],
+  ["A25", auditThemePicker],
 ];
 
 async function main() {
