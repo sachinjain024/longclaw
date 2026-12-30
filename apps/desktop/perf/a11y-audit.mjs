@@ -4788,12 +4788,15 @@ async function auditThemePicker(browser) {
           ))
             radio.removeAttribute("tabindex");
         };
-        new MutationObserver(strip).observe(document.documentElement, {
-          subtree: true,
-          childList: true,
-          attributes: true,
-          attributeFilter: ["tabindex"],
-        });
+        new globalThis.MutationObserver(strip).observe(
+          document.documentElement,
+          {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            attributeFilter: ["tabindex"],
+          },
+        );
       }),
   });
   try {
