@@ -50,5 +50,7 @@ uuid = { version = "1", features = ["v4"] }
 libc = "0.2"
 
 [dev-dependencies]
+# The groups of whoever runs the tests.
+libc = "0.2"
 tauri = { version = "2", features = ["test"] }
 tempfile = "3"

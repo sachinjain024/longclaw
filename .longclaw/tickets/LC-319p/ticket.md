@@ -2902,3 +2902,21 @@ actor:
 
 Tests now hold that the file beside the AppImage is made only if its name is free and is its owner's alone until it is whole. The owner case is shown through the module's seam, since the runner cannot make a file owned by someone else without `sudo`.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2d7a70db
+kind: comment
+occurred_at: 2026-12-30T15:09:42.845Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**Step 1.4d, after review round 2** (PR #268). One more decision:
+
+- **The new AppImage is in the old one's group.** A new file is given the group of the process or of its folder, so the old file's permissions for its group would have landed on another group. The file beside the AppImage is given the old one's group while only its owner can read it. Where that is refused, which is when the person is not in that group, every permission of the group is taken off the new file, reading and running as well as writing: the group it then has is one the old file gave nothing to, and the owner is not held by the group's permissions. Access lists, extended attributes, and the set-user, set-group and sticky marks are not carried over.
+
+The desktop gate failed once in CI on this PR, on a terminal host test that timed out on the runner. Nothing under `apps/desktop` is changed here. It is recorded on LC-338e, with the counts.
+<!-- /longclaw:event -->

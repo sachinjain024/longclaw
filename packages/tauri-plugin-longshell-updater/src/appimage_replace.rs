@@ -33,6 +33,15 @@
 //! - the volume has no room for a second copy, or cannot give the new file
 //!   the old one's permissions.
 //!
+//! **What the new file has of the old one's.** Its owner, since someone
+//! else's is refused. Its group, where the person belongs to that group. Its
+//! permissions for the owner, the group and everyone else, without the
+//! set-user, set-group and sticky marks. Where the group cannot be given, the
+//! new file has another group, and every permission of the group is taken
+//! off it, so that no group gains what the old file did not give it: the
+//! person, who owns the file, is not held by them. Access lists and extended
+//! attributes are not carried over.
+//!
 //! **A read-only AppImage is replaced, and the new one is read-only too.** A
 //! file's own write permission guards what is in it, and nothing here writes
 //! into the old file. Which file a name leads to is the folder's to allow,
@@ -144,6 +153,9 @@ trait Disk {
     /// Makes a new, empty file that only its owner can read. Never opens one
     /// that is already there.
     fn create(&self, path: &Path) -> io::Result<File>;
+    /// Gives the file, which only its owner can read so far, to the group
+    /// numbered `group`. Refused when the person is not in that group.
+    fn regroup(&self, file: &File, group: u32) -> io::Result<()>;
     /// Writes all of `bytes`, gives the file `mode`, and makes it durable.
     fn fill(&self, file: &mut File, bytes: &[u8], mode: u32) -> io::Result<()>;
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
@@ -164,6 +176,10 @@ impl Disk for System {
             .create_new(true)
             .mode(0o600)
             .open(path)
+    }
+
+    fn regroup(&self, file: &File, group: u32) -> io::Result<()> {
+        std::os::unix::fs::fchown(file, None, Some(group))
     }
 
     /// Durable before the rename, so a power cut just after it cannot leave
@@ -239,7 +255,15 @@ fn replace_on(
     let mut file = disk.create(&staged).map_err(fail(Step::Stage))?;
 
     // Who may read and run it, as the old version had it, and nothing more.
+    // The group's permissions are for the old file's group. A new file has
+    // the group of the process or of the folder, so it is given the old
+    // one's first, while only its owner can read it. Where that is refused,
+    // no group has any permission on the new file.
     let mode = installed.permissions().mode() & 0o777;
+    let mode = match disk.regroup(&file, installed.gid()) {
+        Ok(()) => mode,
+        Err(_) => mode & !0o070,
+    };
     let filled = disk.fill(&mut file, new_version, mode);
     drop(file);
     if let Err(error) = filled {
@@ -320,6 +344,9 @@ mod tests {
         dead: bool,
         /// The process acts as a user who does not own the AppImage.
         someone_else: bool,
+        /// The person is not in the old file's group.
+        regroup: bool,
+        regrouped: Cell<Option<u32>>,
         renames: Cell<usize>,
         creates: Cell<usize>,
         /// The permissions of the file beside the AppImage before anything
@@ -334,6 +361,13 @@ mod tests {
         fn create(&self, path: &Path) -> io::Result<File> {
             self.creates.set(self.creates.get() + 1);
             System.create(path)
+        }
+        fn regroup(&self, file: &File, group: u32) -> io::Result<()> {
+            self.regrouped.set(Some(group));
+            if self.regroup {
+                return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+            }
+            System.regroup(file, group)
         }
         fn fill(&self, file: &mut File, bytes: &[u8], mode: u32) -> io::Result<()> {
             self.staged_mode
@@ -617,6 +651,65 @@ mod tests {
         assert_eq!(fs::read(&appimage).unwrap(), appimage_of("1.0"));
         assert_eq!(entries(folder.path()), [APPIMAGE]);
         assert_eq!((disk.creates.get(), disk.renames.get()), (0, 0));
+    }
+
+    /// A group of the person's other than the one `file` has now.
+    fn another_group_of_the_person(file: &Path) -> u32 {
+        let now = fs::metadata(file).unwrap().gid();
+        let mut groups: [libc::gid_t; 256] = [0; 256];
+        // SAFETY: the array is as long as the count says.
+        let count = unsafe { libc::getgroups(256, groups.as_mut_ptr()) };
+        assert!(count > 0, "the person's groups could not be read");
+        groups[..count as usize]
+            .iter()
+            .copied()
+            .find(|group| *group != now)
+            .expect("run the tests as a person who is in two groups")
+    }
+
+    /// The group's permissions are for the old file's group, so the new file
+    /// is in it too, and not in the group a new file is given.
+    #[test]
+    fn the_new_version_is_in_the_old_ones_group() {
+        let (_folder, appimage) = installed();
+        let group = another_group_of_the_person(&appimage);
+        std::os::unix::fs::chown(&appimage, None, Some(group)).unwrap();
+        fs::set_permissions(&appimage, fs::Permissions::from_mode(0o770)).unwrap();
+        let disk = Failing::default();
+
+        replace_on(&disk, &appimage_of("2.0"), &appimage, NAMES).expect("replaced");
+
+        let replaced = fs::metadata(&appimage).unwrap();
+        assert_eq!(fs::read(&appimage).unwrap(), appimage_of("2.0"));
+        assert_eq!(disk.regrouped.get(), Some(group));
+        assert_eq!(replaced.gid(), group);
+        assert_eq!(replaced.permissions().mode() & 0o7777, 0o770);
+        assert_eq!(
+            disk.staged_mode.get(),
+            Some(0o600),
+            "it changed group while only its owner could read it"
+        );
+    }
+
+    /// The new file then has some other group, which the old file gave
+    /// nothing to. It gets nothing: not to write, and not to read or run.
+    #[test]
+    fn where_the_old_group_cannot_be_given_no_group_has_any_permission() {
+        let (folder, appimage) = installed();
+        fs::set_permissions(&appimage, fs::Permissions::from_mode(0o775)).unwrap();
+        let disk = Failing {
+            regroup: true,
+            ..Failing::default()
+        };
+
+        replace_on(&disk, &appimage_of("2.0"), &appimage, NAMES).expect("replaced");
+
+        assert_eq!(fs::read(&appimage).unwrap(), appimage_of("2.0"));
+        assert_eq!(
+            fs::metadata(&appimage).unwrap().permissions().mode() & 0o7777,
+            0o705
+        );
+        assert_eq!(entries(folder.path()), [APPIMAGE]);
     }
 
     /// The file's own write permission guards what is in it, and nothing is

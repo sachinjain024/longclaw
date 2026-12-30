@@ -197,8 +197,17 @@ one at its path, so a write cut short leaves part of a file where the app was.
 - **A read-only AppImage of the person's own is replaced, and the new one has
   the same permissions.** A file's write permission guards what is in it, and
   nothing is written into the old file. Which file the name leads to is the
-  folder's to allow. Access lists and extended attributes of the old file are
-  not carried over.
+  folder's to allow.
+- **What the new file has of the old one's** (added in review). Its owner,
+  since someone else's is refused. Its group, where the person belongs to it.
+  Its permissions for the owner, the group and everyone else, without the
+  set-user, set-group and sticky marks. A new file is given the group of the
+  process or of its folder, so without this the group's permissions would
+  land on another group. Where the old group cannot be given, every
+  permission of the group is taken off the new file, reading and running as
+  well as writing: the group it has is one the old file gave nothing to, and
+  the owner is not held by them. Access lists and extended attributes are not
+  carried over.
 - **Which copy.** A process is an installed AppImage only if `APPIMAGE` names
   an AppImage file and the process is running from inside `APPDIR`. Both are
   handed on to child processes, so a development build started from another

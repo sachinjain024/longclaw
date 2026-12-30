@@ -119,8 +119,13 @@ old version stays as it was, when:
 
 A read-only AppImage that the person owns is replaced, and the new one is
 read-only too: its write permission guards what is in the file, and the update
-puts a new file at the name without writing into the old one. The new file has
-the old one's permissions and none of its access lists or extended attributes.
+puts a new file at the name without writing into the old one.
+
+The new file has the old one's owner, its group, and its permissions for the
+owner, the group and everyone else. Where the person is not in the old file's
+group, the new file is in another group and that group is given no permission
+at all. Access lists, extended attributes, and the set-user, set-group and
+sticky marks are not carried over.
 
 ## Tests
 
