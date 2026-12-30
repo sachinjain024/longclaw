@@ -21,18 +21,29 @@
 //! [`UpdatePath::install_and_restart`], and [`Builder::restart_check`] for the
 //! app's own say.
 //!
-//! **What each system does today.** Checks work on macOS, Windows and Linux.
-//! On macOS an installed app replaces its own bundle, in an order that never
-//! leaves the app missing ([`bundle_replace`]). On Windows and Linux,
-//! downloading and installing answer `unsupported` with the reason `install`,
-//! and change nothing. A copy that cannot update itself at all, such as a
-//! development build, reports its updates as `unavailable`, makes no request,
-//! and answers the same way.
+//! **What each system does today.** On macOS an installed app replaces its
+//! own bundle, in an order that never leaves the app missing
+//! (`bundle_replace`). On Linux an app that runs out of an AppImage replaces
+//! that one file, by a rename that never leaves the path empty or holding
+//! part of a file (`appimage_replace`). The update it is served is the new
+//! AppImage file itself. On Windows a check works, and downloading and
+//! installing answer `unsupported` with the reason `install`, and change
+//! nothing.
+//!
+//! **A copy that cannot update itself** reports its updates as `unavailable`,
+//! makes no request, and answers a download or an install the same way. That
+//! is a development build on every system, and on Linux any copy that does
+//! not run out of an AppImage: one installed from a `.deb` or an `.rpm`
+//! belongs to the system's package manager, which is what updates it.
 //!
 //! Tauri's own updater does the request and the signature check. This plugin
 //! adds it to the app itself, and grants none of its commands.
 
 mod adapter;
+// Compiled for the tests of every Unix as well, since it is plain file
+// handling and Linux is not where everybody builds.
+#[cfg(any(target_os = "linux", all(unix, test)))]
+pub mod appimage_replace;
 #[cfg(target_os = "macos")]
 pub mod bundle_replace;
 mod path;
@@ -57,11 +68,12 @@ pub use path::{
 /// An app that changes these stops removing what its earlier versions left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Leftovers {
-    /// Marks the two folders an install makes beside the app:
+    /// Marks what an install makes beside the app. On macOS, two folders:
     /// `.<bundle>.<beside>-update-<token>` and
-    /// `.<bundle>.<beside>-previous-<token>`.
+    /// `.<bundle>.<beside>-previous-<token>`. On Linux, one file:
+    /// `.<AppImage>.<beside>-update-<token>`.
     pub beside: &'static str,
-    /// Marks the folder it makes in the temporary folder:
+    /// Marks the folder it makes in the temporary folder, on macOS:
     /// `<scratch>-update-<token>`.
     pub scratch: &'static str,
 }
@@ -69,22 +81,25 @@ pub struct Leftovers {
 /// Which copy of the app is running, as far as updating it goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ThisCopy {
-    /// A copy that cannot update itself, such as a development build. Its
-    /// updates are `unavailable`, and it makes no request.
+    /// A copy that cannot update itself, such as a development build, or one
+    /// on Linux that the system's package manager installed. Its updates are
+    /// `unavailable`, and it makes no request.
     Development,
     /// A copy that can ask whether a newer version exists and cannot install
     /// one.
     ChecksOnly,
     /// An installed app that can replace itself, and where it is. On macOS
-    /// this is the `.app` the process is running out of.
+    /// this is the `.app` the process is running out of, and on Linux the
+    /// AppImage file.
     Installed(PathBuf),
 }
 
 impl ThisCopy {
     /// What this process is. On macOS it is installed if it runs out of a
-    /// `.app`, and a development build otherwise. On Windows and Linux a
-    /// build with debug assertions is a development build, and any other can
-    /// check and cannot yet install.
+    /// `.app`, and on Linux if it runs out of an AppImage. Any other copy on
+    /// those two cannot update itself. On Windows a build with debug
+    /// assertions is a development build, and any other can check and cannot
+    /// yet install.
     pub fn detect() -> Self {
         #[cfg(target_os = "macos")]
         {
@@ -93,7 +108,14 @@ impl ThisCopy {
                 None => Self::Development,
             }
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
+        {
+            match running_appimage() {
+                Some(appimage) => Self::Installed(appimage),
+                None => Self::Development,
+            }
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
             if cfg!(debug_assertions) {
                 Self::Development
@@ -126,6 +148,37 @@ fn app_bundle_of(running: &std::path::Path) -> Option<PathBuf> {
     (bundle.extension()? == "app").then(|| bundle.to_path_buf())
 }
 
+/// The AppImage this process is running out of, if it is running out of one.
+///
+/// An AppImage tells the program inside it where its file is (`APPIMAGE`) and
+/// where its contents are for this run (`APPDIR`). Both are handed on to
+/// whatever that program starts, so a development build started from a
+/// terminal that is itself an AppImage finds another app's two values. They
+/// are believed only by a program that is inside the contents they name.
+#[cfg(target_os = "linux")]
+fn running_appimage() -> Option<PathBuf> {
+    let running = std::fs::canonicalize(std::env::current_exe().ok()?).ok()?;
+    let contents = std::fs::canonicalize(std::env::var_os("APPDIR")?).ok()?;
+    let file = std::fs::canonicalize(std::env::var_os("APPIMAGE")?).ok()?;
+    let mut start = [0u8; 16];
+    let read = std::io::Read::read(&mut std::fs::File::open(&file).ok()?, &mut start).ok()?;
+    appimage_of(&running, &contents, &file, &start[..read])
+}
+
+/// `file`, if `running` is a program inside `contents` and `file` starts as
+/// an AppImage does. The three paths are real ones, with no link in them.
+#[cfg(any(target_os = "linux", all(unix, test)))]
+fn appimage_of(
+    running: &std::path::Path,
+    contents: &std::path::Path,
+    file: &std::path::Path,
+    start_of_file: &[u8],
+) -> Option<PathBuf> {
+    let inside = running != contents && running.starts_with(contents);
+    (inside && contents.is_absolute() && appimage_replace::is_appimage(start_of_file))
+        .then(|| file.to_path_buf())
+}
+
 /// The two pages the pane can open in the browser. The app opens them, so
 /// the addresses and the sentence for a browser that would not open are its
 /// own, and the window names neither.
@@ -149,8 +202,8 @@ pub(crate) struct Settings {
     pub(crate) allowed_hosts: Vec<String>,
     pub(crate) update_addresses: Option<Vec<String>>,
     pub(crate) public_key: Option<String>,
-    // Read where an install is: on macOS, so far.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    // Read where an install is: on macOS and Linux, so far.
+    #[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
     pub(crate) leftovers: Leftovers,
     pub(crate) report: Option<Report>,
 }
@@ -326,7 +379,9 @@ impl Builder {
                     app.package_info().version.to_string(),
                 )
                 .automatic_checks(automatic);
-                if !(cfg!(target_os = "macos") && matches!(copy, ThisCopy::Installed(_))) {
+                let installs = cfg!(any(target_os = "macos", target_os = "linux"))
+                    && matches!(copy, ThisCopy::Installed(_));
+                if !installs {
                     path = path.without_install();
                 }
                 if let Some(check) = restart_check {
@@ -515,11 +570,53 @@ fn open_release_notes<R: Runtime>(app: AppHandle<R>) -> Result<()> {
     }
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::path::Path;
 
+    /// What an AppImage starts with.
+    const START: &[u8] = b"\x7fELF\x02\x01\x01\x00AI\x02\x00\x00\x00\x00\x00";
+
+    #[test]
+    fn only_a_program_inside_the_contents_of_an_appimage_is_installed() {
+        let file = Path::new("/home/sam/Apps/Notes.AppImage");
+        let contents = Path::new("/tmp/.mount_NotesAbCdEf");
+        assert_eq!(
+            appimage_of(
+                Path::new("/tmp/.mount_NotesAbCdEf/usr/bin/notes"),
+                contents,
+                file,
+                START
+            ),
+            Some(file.to_path_buf())
+        );
+        // A development build that was handed another app's two values.
+        for elsewhere in [
+            "/work/target/debug/notes",
+            "/tmp/.mount_NotesAbCdEf",
+            "/tmp/.mount_NotesAbCdEf2/usr/bin/notes",
+            "/tmp/.mount_Other/usr/bin/notes",
+        ] {
+            assert_eq!(
+                appimage_of(Path::new(elsewhere), contents, file, START),
+                None,
+                "{elsewhere}"
+            );
+        }
+        // And a file that is not an AppImage is not one to replace.
+        assert_eq!(
+            appimage_of(
+                Path::new("/tmp/.mount_NotesAbCdEf/usr/bin/notes"),
+                contents,
+                file,
+                b"#!/bin/sh"
+            ),
+            None
+        );
+    }
+
+    #[cfg(target_os = "macos")]
     #[test]
     fn only_a_binary_inside_an_app_bundle_is_installed() {
         assert_eq!(

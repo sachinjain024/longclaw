@@ -143,8 +143,8 @@ fn an_app_with_no_update_address_is_unavailable_and_still_launches() {
 
 /// The update server names the file, so the file's address is held to the
 /// same hosts. An installed copy is needed to get as far as a download, and
-/// only macOS has one in this plugin today.
-#[cfg(target_os = "macos")]
+/// macOS and Linux have one in this plugin today: a `.app`, and an AppImage.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn a_file_on_a_host_the_app_does_not_allow_is_not_downloaded() {
     let server = UpdateServer::start();
@@ -153,9 +153,16 @@ fn a_file_on_a_host_the_app_does_not_allow_is_not_downloaded() {
     });
     let clock = TestClock::at_nine();
     let folder = tempfile::tempdir().unwrap();
-    let bundle = folder.path().join("Notes.app");
-    std::fs::create_dir_all(bundle.join("Contents/MacOS")).unwrap();
-    let run = open(builder(&server, &clock).this_copy(ThisCopy::Installed(bundle.clone())));
+    let installed = if cfg!(target_os = "macos") {
+        let bundle = folder.path().join("Notes.app");
+        std::fs::create_dir_all(bundle.join("Contents/MacOS")).unwrap();
+        bundle
+    } else {
+        let appimage = folder.path().join("Notes.AppImage");
+        std::fs::write(&appimage, b"the version that is installed").unwrap();
+        appimage
+    };
+    let run = open(builder(&server, &clock).this_copy(ThisCopy::Installed(installed.clone())));
 
     run.updates.check_now().expect("the check works");
     assert_eq!(server.requests(), 1);
@@ -167,8 +174,17 @@ fn a_file_on_a_host_the_app_does_not_allow_is_not_downloaded() {
     );
     assert_eq!(server.requests(), 1, "the file was never asked for");
     assert!(!run.updates.status().downloaded);
-    assert!(
-        bundle.join("Contents/MacOS").is_dir(),
-        "nothing was touched"
-    );
+    if cfg!(target_os = "macos") {
+        assert!(installed.join("Contents/MacOS").is_dir());
+    } else {
+        assert_eq!(
+            std::fs::read(&installed).unwrap(),
+            b"the version that is installed"
+        );
+    }
+    let left: Vec<_> = std::fs::read_dir(folder.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(left.len(), 1, "nothing was touched: {left:?}");
 }

@@ -44,9 +44,9 @@ await updater.install(); // the second press: install and restart
 
 A call that fails rejects with the plugin's error. `failureReason(error)` gives
 one of `UPDATE_FAILURE_REASONS`, and `isUnsupported(error)` is true for a copy
-of the app that cannot install an update: on Windows and Linux so far, and in
-a development build on every system. A development build also reports its
-state as `unavailable` and makes no request.
+of the app that cannot install an update: on Windows so far, on Linux a copy
+that does not run out of an AppImage, and a development build on every system.
+Those last two also report their state as `unavailable` and make no request.
 
 ## Check automatically
 

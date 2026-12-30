@@ -1,0 +1,533 @@
+//! Putting a verified update where the installed app is, on Linux, for an app
+//! that is one AppImage file.
+//!
+//! **One rule: at every instant, a complete app is at the path the person
+//! keeps it at.** The new version is written to a file beside the old one, in
+//! the same folder and so on the same volume, and made durable there. Then
+//! one `rename` puts it at the AppImage's path. A rename onto a name that is
+//! taken replaces it in one step, so whoever opens the path gets the whole old
+//! file or the whole new one. Nothing is moved away first, and nothing is
+//! written in place.
+//!
+//! Tauri's updater moves the AppImage into a temporary folder and then writes
+//! the new one at its path. While it writes, the path holds part of a file,
+//! and a process that ends then leaves it so, with the old version in a
+//! folder nobody looks in.
+//!
+//! **The app that is running is not disturbed.** It reads the old file, which
+//! it holds open, and a file replaced this way stays whole for whoever has it
+//! open.
+//!
+//! **Where it refuses.** Each of these leaves the old version at its path,
+//! byte for byte, and no file beside it:
+//!
+//! - the download is not an AppImage;
+//! - the AppImage is no longer at its path, or is not a file;
+//! - its folder cannot be written to, as when it belongs to another user or
+//!   the volume is read-only. Nothing asks for a password here;
+//! - the volume has no room for a second copy, or cannot give the new file
+//!   the old one's permissions.
+//!
+//! Tauri's updater still fetches and verifies. This module is handed bytes
+//! that have already passed the signature check and never looks at a
+//! signature itself.
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Write};
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+
+use crate::Leftovers;
+
+/// Which movement failed. Carried in the error so a report can say where,
+/// which a sentence about a failed install alone cannot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// Confirming the download is an AppImage at all.
+    Check,
+    /// Finding the installed AppImage at its path.
+    Find,
+    /// Creating the file beside it.
+    Stage,
+    /// Writing the new version into that file, with the old one's
+    /// permissions, and making it durable.
+    Write,
+    /// The rename that puts it at the AppImage's path.
+    Replace,
+}
+
+#[derive(Debug)]
+pub struct ReplaceError {
+    pub step: Step,
+    pub source: io::Error,
+}
+
+impl std::fmt::Display for ReplaceError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "AppImage replacement failed at {:?}: {}",
+            self.step, self.source
+        )
+    }
+}
+
+impl std::error::Error for ReplaceError {}
+
+/// Replaces the AppImage at `appimage` with `new_version`, which is the bytes
+/// of a whole AppImage file.
+///
+/// On every return a complete AppImage is at `appimage`: the new one if this
+/// returned `Ok`, the one that was there otherwise.
+pub fn replace(new_version: &[u8], appimage: &Path, names: Leftovers) -> Result<(), ReplaceError> {
+    replace_on(&System, new_version, appimage, names)
+}
+
+/// Deletes what an interrupted replacement left beside `appimage`, and
+/// nothing else. Returns how many files it removed.
+///
+/// Only names this module derives from the AppImage's own name are touched: a
+/// hidden prefix, the AppImage's name, the app's mark, and a 32-digit
+/// lowercase token. A folder that cannot be read is a sweep that found
+/// nothing.
+pub fn sweep(appimage: &Path, names: Leftovers) -> usize {
+    let (Some(parent), Some(name)) = (appimage.parent(), appimage.file_name()) else {
+        return 0;
+    };
+    let name = name.to_string_lossy();
+    let Ok(listing) = fs::read_dir(parent) else {
+        return 0;
+    };
+    listing
+        .flatten()
+        .filter(|entry| is_leftover(names, &name, &entry.file_name().to_string_lossy()))
+        .filter(|entry| fs::remove_file(entry.path()).is_ok())
+        .count()
+}
+
+/// Whether `bytes` start as an AppImage does: a Linux program, marked as an
+/// AppImage of the second type, which is the type every current tool makes.
+pub fn is_appimage(bytes: &[u8]) -> bool {
+    bytes.len() > 11 && bytes[..4] == *b"\x7fELF" && bytes[8..11] == *b"AI\x02"
+}
+
+fn leftover_name(names: Leftovers, appimage_name: &str, token: &str) -> String {
+    format!(".{appimage_name}.{}-update-{token}", names.beside)
+}
+
+fn is_leftover(names: Leftovers, appimage_name: &str, entry: &str) -> bool {
+    entry
+        .strip_prefix(&leftover_name(names, appimage_name, ""))
+        .is_some_and(|token| {
+            token.len() == 32
+                && token
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        })
+}
+
+/// The movements a replacement makes, so the suite can make any one of them
+/// fail, or stop the process dead straight after it.
+trait Disk {
+    /// Makes a new, empty file that only its owner can read. Never opens one
+    /// that is already there.
+    fn create(&self, path: &Path) -> io::Result<File>;
+    /// Writes all of `bytes`, gives the file `mode`, and makes it durable.
+    fn fill(&self, file: &mut File, bytes: &[u8], mode: u32) -> io::Result<()>;
+    fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
+    fn remove(&self, path: &Path) -> io::Result<()>;
+}
+
+struct System;
+
+impl Disk for System {
+    fn create(&self, path: &Path) -> io::Result<File> {
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)
+    }
+
+    /// Durable before the rename, so a power cut just after it cannot leave
+    /// an empty file at the app's path.
+    fn fill(&self, file: &mut File, bytes: &[u8], mode: u32) -> io::Result<()> {
+        file.write_all(bytes)?;
+        file.set_permissions(fs::Permissions::from_mode(mode))?;
+        file.sync_all()
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+        fs::rename(from, to)
+    }
+
+    fn remove(&self, path: &Path) -> io::Result<()> {
+        fs::remove_file(path)
+    }
+}
+
+fn fail(step: Step) -> impl FnOnce(io::Error) -> ReplaceError {
+    move |source| ReplaceError { step, source }
+}
+
+fn refused(why: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, why)
+}
+
+fn replace_on(
+    disk: &dyn Disk,
+    new_version: &[u8],
+    appimage: &Path,
+    names: Leftovers,
+) -> Result<(), ReplaceError> {
+    if !is_appimage(new_version) {
+        return Err(fail(Step::Check)(refused(
+            "the download is not an AppImage",
+        )));
+    }
+
+    // The file itself, and not a link to it: a rename onto a link would
+    // replace the link and leave the old version where it is.
+    let appimage = fs::canonicalize(appimage).map_err(fail(Step::Find))?;
+    let installed = fs::metadata(&appimage).map_err(fail(Step::Find))?;
+    if !installed.is_file() {
+        return Err(fail(Step::Find)(refused(
+            "the installed AppImage is not a file",
+        )));
+    }
+    let (parent, name) = parts_of(&appimage).map_err(fail(Step::Find))?;
+
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let staged = parent.join(leftover_name(names, &name, &token));
+    // A folder that is not this person's to write to ends here. Nothing has
+    // been touched.
+    let mut file = disk.create(&staged).map_err(fail(Step::Stage))?;
+
+    // Who may read and run it, as the old version had it, and nothing more.
+    let mode = installed.permissions().mode() & 0o777;
+    let filled = disk.fill(&mut file, new_version, mode);
+    drop(file);
+    if let Err(error) = filled {
+        let _ = disk.remove(&staged);
+        return Err(fail(Step::Write)(error));
+    }
+
+    if let Err(error) = disk.rename(&staged, &appimage) {
+        let _ = disk.remove(&staged);
+        return Err(fail(Step::Replace)(error));
+    }
+
+    // The new version is in place. Making the folder's own record durable is
+    // tidying: if it fails, a power cut may bring the old version back whole,
+    // and never part of either.
+    let _ = File::open(&parent).and_then(|folder| folder.sync_all());
+    Ok(())
+}
+
+fn parts_of(appimage: &Path) -> io::Result<(PathBuf, String)> {
+    match (appimage.parent(), appimage.file_name()) {
+        (Some(parent), Some(name)) => {
+            Ok((parent.to_path_buf(), name.to_string_lossy().into_owned()))
+        }
+        _ => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "not an AppImage path",
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::io::Read;
+    use std::os::unix::fs::MetadataExt;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+
+    const APPIMAGE: &str = "Notes.AppImage";
+    const NAMES: Leftovers = Leftovers {
+        beside: "nt",
+        scratch: "notes",
+    };
+
+    /// Bytes that start as an AppImage does and then say which version they
+    /// are.
+    fn appimage_of(version: &str) -> Vec<u8> {
+        let mut bytes = b"\x7fELF\x02\x01\x01\x00AI\x02\x00\x00\x00\x00\x00".to_vec();
+        bytes.extend_from_slice(format!("version {version}").as_bytes());
+        bytes
+    }
+
+    /// A folder with 1.0 in it, as a person keeps an AppImage: a file they
+    /// can run.
+    fn installed() -> (tempfile::TempDir, PathBuf) {
+        let folder = tempfile::tempdir().unwrap();
+        let appimage = folder.path().join(APPIMAGE);
+        fs::write(&appimage, appimage_of("1.0")).unwrap();
+        fs::set_permissions(&appimage, fs::Permissions::from_mode(0o755)).unwrap();
+        (folder, appimage)
+    }
+
+    fn entries(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// The real disk, with one movement made to fail.
+    #[derive(Default)]
+    struct Failing {
+        fill: bool,
+        rename: bool,
+        /// The process ends before it can tidy up: nothing is removed.
+        dead: bool,
+        renames: Cell<usize>,
+    }
+
+    impl Disk for Failing {
+        fn create(&self, path: &Path) -> io::Result<File> {
+            System.create(path)
+        }
+        fn fill(&self, file: &mut File, bytes: &[u8], mode: u32) -> io::Result<()> {
+            if self.fill {
+                // Half of it lands, as on a disk that fills up.
+                file.write_all(&bytes[..bytes.len() / 2])?;
+                return Err(io::Error::other("no space left on device"));
+            }
+            System.fill(file, bytes, mode)
+        }
+        fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+            self.renames.set(self.renames.get() + 1);
+            if self.rename {
+                return Err(io::Error::other("the rename was refused"));
+            }
+            System.rename(from, to)
+        }
+        fn remove(&self, path: &Path) -> io::Result<()> {
+            if self.dead {
+                return Err(io::Error::other("the process had ended"));
+            }
+            System.remove(path)
+        }
+    }
+
+    #[test]
+    fn the_new_version_takes_the_path_with_the_old_permissions_and_nothing_is_left_beside_it() {
+        let (folder, appimage) = installed();
+        fs::set_permissions(&appimage, fs::Permissions::from_mode(0o750)).unwrap();
+
+        replace(&appimage_of("2.0"), &appimage, NAMES).expect("replaced");
+
+        assert_eq!(fs::read(&appimage).unwrap(), appimage_of("2.0"));
+        assert_eq!(
+            fs::metadata(&appimage).unwrap().permissions().mode() & 0o7777,
+            0o750
+        );
+        assert_eq!(entries(folder.path()), [APPIMAGE]);
+    }
+
+    /// A running AppImage reads its own file for as long as it runs.
+    #[test]
+    fn whoever_holds_the_old_file_open_still_reads_the_whole_old_version() {
+        let (_folder, appimage) = installed();
+        let mut held = File::open(&appimage).unwrap();
+
+        replace(&appimage_of("2.0"), &appimage, NAMES).expect("replaced");
+
+        let mut read = Vec::new();
+        held.read_to_end(&mut read).unwrap();
+        assert_eq!(read, appimage_of("1.0"));
+        assert_eq!(fs::read(&appimage).unwrap(), appimage_of("2.0"));
+    }
+
+    /// The rule itself: the path never holds part of a file, and never none.
+    #[test]
+    fn a_reader_of_the_path_only_ever_finds_a_whole_version() {
+        let (_folder, appimage) = installed();
+        // Long enough that a write in place would be caught halfway.
+        let padded = |version: &str| {
+            let mut bytes = appimage_of(version);
+            bytes.resize(256 * 1024, version.as_bytes()[0]);
+            bytes
+        };
+        let (one, two) = (padded("1.0"), padded("2.0"));
+        fs::write(&appimage, &one).unwrap();
+        let done = Arc::new(AtomicBool::new(false));
+
+        let reader = {
+            let (appimage, done) = (appimage.clone(), done.clone());
+            let (one, two) = (one.clone(), two.clone());
+            std::thread::spawn(move || {
+                let mut reads = 0;
+                while !done.load(Ordering::SeqCst) {
+                    let found = fs::read(&appimage).expect("an app is at the path");
+                    assert!(found == one || found == two, "part of a file was read");
+                    reads += 1;
+                }
+                reads
+            })
+        };
+        for round in 0..200 {
+            let next = if round % 2 == 0 { &two } else { &one };
+            replace(next, &appimage, NAMES).expect("replaced");
+        }
+        done.store(true, Ordering::SeqCst);
+
+        assert!(reader.join().expect("every read was whole") > 0);
+    }
+
+    #[test]
+    fn a_download_that_is_not_an_appimage_is_refused_before_anything_is_touched() {
+        let (folder, appimage) = installed();
+        let disk = Failing::default();
+        let mut wrong_type = appimage_of("2.0");
+        wrong_type[10] = 1;
+
+        for not_one in [
+            &b""[..],
+            b"\x7fELF",
+            b"an archive, or anything else that is not a program",
+            &wrong_type,
+        ] {
+            let error = replace_on(&disk, not_one, &appimage, NAMES).unwrap_err();
+            assert_eq!(error.step, Step::Check);
+        }
+
+        assert_eq!(fs::read(&appimage).unwrap(), appimage_of("1.0"));
+        assert_eq!(entries(folder.path()), [APPIMAGE]);
+        assert_eq!(disk.renames.get(), 0);
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_written_to_refuses_and_the_old_version_stays() {
+        let (folder, appimage) = installed();
+        if fs::metadata(folder.path()).unwrap().uid() == 0 {
+            // Nothing refuses the administrator, so there is nothing to see.
+            panic!("run the tests as a person, not as the administrator");
+        }
+        fs::set_permissions(folder.path(), fs::Permissions::from_mode(0o555)).unwrap();
+
+        let error = replace(&appimage_of("2.0"), &appimage, NAMES).unwrap_err();
+        fs::set_permissions(folder.path(), fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert_eq!(error.step, Step::Stage);
+        assert_eq!(error.source.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(fs::read(&appimage).unwrap(), appimage_of("1.0"));
+        assert_eq!(entries(folder.path()), [APPIMAGE]);
+    }
+
+    #[test]
+    fn a_write_that_stops_halfway_leaves_the_old_version_and_no_file_beside_it() {
+        let (folder, appimage) = installed();
+        let disk = Failing {
+            fill: true,
+            ..Failing::default()
+        };
+
+        let error = replace_on(&disk, &appimage_of("2.0"), &appimage, NAMES).unwrap_err();
+
+        assert_eq!(error.step, Step::Write);
+        assert_eq!(fs::read(&appimage).unwrap(), appimage_of("1.0"));
+        assert_eq!(entries(folder.path()), [APPIMAGE]);
+        assert_eq!(disk.renames.get(), 0, "half a file is never moved in");
+    }
+
+    #[test]
+    fn a_refused_rename_leaves_the_old_version_and_no_file_beside_it() {
+        let (folder, appimage) = installed();
+        let disk = Failing {
+            rename: true,
+            ..Failing::default()
+        };
+
+        let error = replace_on(&disk, &appimage_of("2.0"), &appimage, NAMES).unwrap_err();
+
+        assert_eq!(error.step, Step::Replace);
+        assert_eq!(fs::read(&appimage).unwrap(), appimage_of("1.0"));
+        assert_eq!(entries(folder.path()), [APPIMAGE]);
+    }
+
+    #[test]
+    fn a_process_that_ends_before_the_rename_leaves_the_old_version_and_one_file_the_sweep_removes()
+    {
+        let (folder, appimage) = installed();
+        let disk = Failing {
+            rename: true,
+            dead: true,
+            ..Failing::default()
+        };
+        // What the sweep must leave alone: another app's file, a name with
+        // the wrong mark, a token that is not one, and a folder.
+        let token = "0123456789abcdef0123456789abcdef";
+        let others = [
+            format!(".Other.AppImage.nt-update-{token}"),
+            format!(".{APPIMAGE}.other-update-{token}"),
+            format!(".{APPIMAGE}.nt-update-{}", &token[1..]),
+            format!(".{APPIMAGE}.nt-update-{}", token.to_uppercase()),
+            format!("{APPIMAGE}.nt-update-{token}"),
+        ];
+        for other in &others {
+            fs::write(folder.path().join(other), b"not ours").unwrap();
+        }
+
+        replace_on(&disk, &appimage_of("2.0"), &appimage, NAMES).unwrap_err();
+
+        assert_eq!(fs::read(&appimage).unwrap(), appimage_of("1.0"));
+        assert_eq!(entries(folder.path()).len(), others.len() + 2);
+
+        assert_eq!(sweep(&appimage, NAMES), 1);
+
+        let mut kept: Vec<String> = others.to_vec();
+        kept.push(APPIMAGE.to_owned());
+        kept.sort();
+        assert_eq!(entries(folder.path()), kept);
+        assert_eq!(fs::read(&appimage).unwrap(), appimage_of("1.0"));
+        assert_eq!(
+            sweep(&appimage, NAMES),
+            0,
+            "and a second sweep finds nothing"
+        );
+    }
+
+    #[test]
+    fn an_appimage_reached_through_a_link_is_replaced_where_it_is_and_the_link_stays() {
+        let (folder, appimage) = installed();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let link = elsewhere.path().join("notes");
+        std::os::unix::fs::symlink(&appimage, &link).unwrap();
+
+        replace(&appimage_of("2.0"), &link, NAMES).expect("replaced");
+
+        assert_eq!(fs::read(&appimage).unwrap(), appimage_of("2.0"));
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(entries(folder.path()), [APPIMAGE]);
+        assert_eq!(entries(elsewhere.path()), ["notes"]);
+    }
+
+    #[test]
+    fn an_appimage_that_is_no_longer_at_its_path_is_refused_and_nothing_is_made_there() {
+        let (folder, appimage) = installed();
+        fs::rename(&appimage, folder.path().join("Moved.AppImage")).unwrap();
+
+        let error = replace(&appimage_of("2.0"), &appimage, NAMES).unwrap_err();
+        assert_eq!(error.step, Step::Find);
+        assert_eq!(entries(folder.path()), ["Moved.AppImage"]);
+
+        // And a folder of that name is not an AppImage to replace.
+        fs::create_dir(&appimage).unwrap();
+        let error = replace(&appimage_of("2.0"), &appimage, NAMES).unwrap_err();
+        assert_eq!(error.step, Step::Find);
+        assert_eq!(entries(folder.path()), ["Moved.AppImage", APPIMAGE]);
+    }
+
+    #[test]
+    fn only_a_program_marked_as_an_appimage_is_one() {
+        assert!(is_appimage(&appimage_of("1.0")));
+        assert!(!is_appimage(b"\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00"));
+        assert!(!is_appimage(b"\x1f\x8b an archive"));
+    }
+}

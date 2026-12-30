@@ -417,9 +417,15 @@ copy. The plugin adds Tauri's updater itself, so LongClaw does not declare it,
 and LongClaw grants the plugin's seven commands by name; the release audit pins
 both. Rust decides when a check is due, and the frontend asks at the moment it
 says. The demo's second WebDriver test, `update.test.mjs`, shows a development
-build asking nothing on all three systems, and on macOS updates a throwaway
-copy of the demo from a server on the same machine, with a key made for the
-run; it rebuilds the demo once as a newer version and puts the test build back.
+build asking nothing on all three systems, and on macOS and Linux updates a
+throwaway copy of the demo from a server on the same machine, with a key made
+for the run; it rebuilds the demo once as a newer version and puts the test
+build back. **On Linux the installed app is an AppImage** (LC-319p 1.4d), and
+`appimage_replace.rs` puts the new file in place by one rename, never Tauri's
+own install; any other copy there cannot update itself. The test makes its
+AppImage files itself and needs `LONGSHELL_DEMO_APPIMAGE_RUNTIME`, which CI
+downloads and checks; the module's own tests run on macOS too, and
+`tests/appimage_restart.rs` on Linux alone.
 A build
 cannot hold two copies of `longshell-core`: the crate claims a `links` name,
 Cargo refuses a second, and `tests/one_foundation.rs` shows it for LongClaw.

@@ -128,6 +128,13 @@ on it. Four statements above change with that, and nothing else does.
   the configuration: an update address on another host turns updates off, and
   a file the update server names on another host is not downloaded.
 
+**Amended 2026-12-30, for LC-319p step 1.4d.** The first amendment above said
+that on Linux nothing is promised until its own test exists. It exists: an app
+that runs out of an AppImage replaces that file by one rename, a failed install
+leaves the old version at its path, and the old version is shown to launch
+again ([ADR 0018](0018-the-app-replaces-its-own-bundle.md), amended the same
+day). LongClaw is not built for Linux, so nothing a person sees changes.
+
 ## Offline is the baseline, not a degraded mode
 
 This decision would not be worth making if it cost the offline case anything, so

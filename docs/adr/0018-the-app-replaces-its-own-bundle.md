@@ -167,3 +167,35 @@ Longshell updater plugin's file now (`packages/tauri-plugin-longshell-updater`),
 with its tests. Its order and its rules did not change. The names of what an
 interrupted install leaves are the app's to give, and LongClaw gives the ones it
 has always used, so a launch still sweeps what an older version left.
+
+**Amended 2026-12-30, for LC-319p step 1.4d.** The same rule holds on Linux,
+where an installed app is one AppImage file: at every instant a launchable app
+is at the path the person keeps it at. The plugin's `appimage_replace.rs` owns
+that movement, for the reason this ADR gives for macOS. Tauri's own install
+renames the running AppImage into a temporary folder and then writes the new
+one at its path, so a write cut short leaves part of a file where the app was.
+
+- **The order.** The verified bytes are refused unless they start as an
+  AppImage does. They are written to a new file beside the old one, in the
+  same folder and so on the same volume, under a name derived from the
+  AppImage's own. That file is given the old one's permissions and made
+  durable, and one `rename` puts it at the AppImage's path. Nothing is moved
+  away first and nothing is written in place. The running app holds the old
+  file open and is not disturbed.
+- **Where it refuses,** leaving the old file as it was and nothing beside it:
+  a folder the person cannot write to, a read-only volume, no room for a
+  second copy, a volume that cannot hold the permissions, or an AppImage that
+  is no longer at its path. There is no administrator prompt on Linux, and the
+  privileged module is still compiled for macOS alone.
+- **Which copy.** A process is an installed AppImage only if `APPIMAGE` names
+  an AppImage file and the process is running from inside `APPDIR`. Both are
+  handed on to child processes, so a development build started from another
+  app's AppImage is not taken for one. A copy from a `.deb`, an `.rpm` or a
+  bare binary cannot update itself: its updates are unavailable and it makes
+  no request. Tauri's own `.deb` and `.rpm` installs start a package manager
+  as an administrator, and none of that is reachable here.
+- **The sweep** removes that one kind of file at launch, by the same naming
+  rule as on macOS.
+
+The release audit's rules are unchanged: the module launches no process, names
+no network type, and is not compiled into LongClaw, which is built for macOS.
