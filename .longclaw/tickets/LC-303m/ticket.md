@@ -3,13 +3,13 @@ format: longclaw.ticket/v1
 id: de24f5f4-798f-4a42-9697-80d1c09c440e
 key: LC-303m
 title: "Terminals fast-follow: the v0.5.0 changelog, blog post, landing page and terminals docs page"
-status: in_progress
+status: done
 priority: p2
 labels:
   - product
   - frontend
 created_at: 2026-12-20T02:40:47.369Z
-updated_at: 2026-12-30T10:52:13.852Z
+updated_at: 2026-12-30T11:01:28.997Z
 ---
 
 Fast follow-up to LC-291a (terminals), moved out of its checklist item 8.2 so that terminals can launch with 8.1 and 8.4 and without waiting on the public write-up.
@@ -33,7 +33,7 @@ Write the v0.5.0 release up on longclaw.io with the website's own skills (`chang
 - [x] 2.2 Landing page, a Terminals stage in the hero tour: a split terminal with its ticket docked beside it and a row that shows its agent is waiting for you, built from the existing --terminal-* tokens, with no raw colour and no screenshot. Done when the stage works by keyboard and with reduced motion, checked in light, dark and at phone width <!-- longclaw:item=ck_95347385 -->
 - [x] 2.3 Landing page, the terminals section: heading and copy for starting a terminal from a ticket and seeing which agent needs you, with a link to /docs/terminals. Shells that survive a quit were left out when the user settled the copy; the docs page and the blog post cover them. Done when it claims nothing the known limitations contradict, and names no agent for a feature that agent lacks <!-- longclaw:item=ck_e90b3e6c -->
 - [x] 2.4 README hero image: assets/readme/hero.png is made from the landing page window and still shows the old sidebar. Run npm run readme:hero after 2.1 and rewrite its alt text. Done when the README shows the 0.5.0 window <!-- longclaw:item=ck_ee0c1f48 -->
-- [ ] 3.1 Blog post announcing terminals in v0.5.0: why agents belong beside the board, what shipped, that LongClaw adds a hook to agent settings without asking and how to turn it off, and the known limitations including Codex and Grok (LC-299b). Links to /docs/terminals and the changelog. Done when the user has approved the text, and the post, its social card and the RSS entry all render <!-- longclaw:item=ck_8d16636c -->
+- [x] 3.1 Blog post announcing terminals in v0.5.0: why agents belong beside the board, what shipped, and that LongClaw adds a hook to agent settings without asking and how to turn it off. The limits of each agent, Codex and Grok included, are in the /docs/terminals table the post links to, because the user took them out of the post. Links to /docs/terminals and the changelog. Done when the user has approved the text, and the post, its social card and the RSS entry all render <!-- longclaw:item=ck_8d16636c -->
 - [x] 3.2 Stale mentions: the 0.1.0 announcement post says terminals are Phase 2, so add a dated since-0.5.0 line as it has for 0.2.0, and the unpublished /roadmap lists integrated terminals as Next, so move them to Shipped (roadmap-update skill) without linking the page. Done when a search of apps/website for terminals and Phase 2 finds no claim that they are still to come <!-- longclaw:item=ck_66323873 -->
 - [ ] 3.3 Live check after the last deploy: open the landing page, /docs/terminals and the blog post on longclaw.io, and check the canonical tags, the sitemap, the social card, both appearances and phone width. No PR unless something fails <!-- longclaw:item=ck_408fa934 -->
 
@@ -526,4 +526,41 @@ actor:
 ### Claude Code commented
 
 The compact Terminals stage is intentional. At 1180px and below the hero shows one terminal pane, because the second would cut off its command. At 1000px and below the project column goes too, and the waiting agent still shows as the bell in the terminal header and the count on the project tile. The docs table now says No for Codex, because its reports do not reach LongClaw in 0.5.0.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_41dd2cc5
+kind: update
+occurred_at: 2026-12-30T11:01:28.976Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_8d16636c.text
+    from: "3.1 Blog post announcing terminals in v0.5.0: why agents belong beside the board, what shipped, that LongClaw adds a hook to agent settings without asking and how to turn it off, and the known limitations including Codex and Grok (LC-299b). Links to /docs/terminals and the changelog. Done when the user has approved the text, and the post, its social card and the RSS entry all render"
+    to: "3.1 Blog post announcing terminals in v0.5.0: why agents belong beside the board, what shipped, and that LongClaw adds a hook to agent settings without asking and how to turn it off. The limits of each agent, Codex and Grok included, are in the /docs/terminals table the post links to, because the user took them out of the post. Links to /docs/terminals and the changelog. Done when the user has approved the text, and the post, its social card and the RSS entry all render"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d7dae381
+kind: update
+occurred_at: 2026-12-30T11:01:28.997Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: in_progress
+    to: done
+  - field: checklist.ck_8d16636c.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Closed on the user's word, with PR #265 approved. The post's title and opening line follow the user's last review comments. 3.3 is left unticked because it can only run on longclaw.io after the merge deploys; a failure there gets its own ticket.
 <!-- /longclaw:event -->
