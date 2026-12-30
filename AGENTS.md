@@ -336,7 +336,9 @@ which no unit test could have shown (LC-283u). It needs a built bundle and
 `hdiutil`, skips a case it cannot drive rather than passing it, and fails on a
 skip unless given `--allow-skip`; `--self-test` puts the plugin's delete-first
 order back and must see the app lost. Run it when you touch `bundle_replace.rs`
-or the release archive, and quote the run.
+(the updater plugin's since LC-319p 1.4c, in
+`packages/tauri-plugin-longshell-updater`) or the release archive, and quote
+the run.
 
 `probe:checklist` asks the same of the checklist's add-row: not whether the field
 **has** focus after Enter — a jsdom test has asserted that since LC-106 and it
@@ -405,7 +407,20 @@ plugin needs what a Tauri app needs to build, which the `Packages` job's Linux
 runner does not have, so the plugin is a member of the demo's workspace and not
 of the packages': `cargo test --manifest-path packages/demo/Cargo.toml` runs
 its tests with the demo's, and `test:packages` and `lint:packages` name it.
-The demo's WebDriver test moves, maximizes and relaunches the window. A build
+The demo's WebDriver test moves, maximizes and relaunches the window.
+**`packages/tauri-plugin-longshell-updater` is the update path** (LC-319p 1.4c),
+a member of the demo's workspace for the same reason, with
+`packages/longshell-updater` (`@longshell/updater`) as the window's half: the
+typed calls, the schedule and the update pane. LongClaw's `update.rs` gives the
+plugin its names, hosts and pages, and `UpdatesPane.tsx` gives the pane its
+copy. The plugin adds Tauri's updater itself, so LongClaw does not declare it,
+and LongClaw grants the plugin's seven commands by name; the release audit pins
+both. Rust decides when a check is due, and the frontend asks at the moment it
+says. The demo's second WebDriver test, `update.test.mjs`, shows a development
+build asking nothing on all three systems, and on macOS updates a throwaway
+copy of the demo from a server on the same machine, with a key made for the
+run; it rebuilds the demo once as a newer version and puts the test build back.
+A build
 cannot hold two copies of `longshell-core`: the crate claims a `links` name,
 Cargo refuses a second, and `tests/one_foundation.rs` shows it for LongClaw.
 

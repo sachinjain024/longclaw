@@ -1,9 +1,9 @@
-//! The administrator path of the bundle replacement (LC-267r, ADR 0018),
+//! The administrator path of the bundle replacement,
 //! driven through the public `replace` with the prompt's script run by
 //! `/bin/sh` and no rights.
 //!
 //! Here rather than beside the module because running the script is a process
-//! launch, and the release audit holds shipped source to none.
+//! launch, and no code that ships launches one.
 #![cfg(target_os = "macos")]
 
 use std::cell::Cell;
@@ -12,21 +12,26 @@ use std::io;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use longclaw_desktop_lib::bundle_replace::{replace, Step};
 use longshell_core::privileged::{Privileged, PromptError, Script};
+use tauri_plugin_longshell_updater::bundle_replace::{replace, Step};
+use tauri_plugin_longshell_updater::Leftovers;
 
-const BUNDLE: &str = "LongClaw.app";
+const BUNDLE: &str = "Notes.app";
+const NAMES: Leftovers = Leftovers {
+    beside: "nt",
+    scratch: "notes",
+};
 
 fn write_bundle(at: &Path, version: &str) {
     fs::create_dir_all(at.join("Contents/MacOS")).unwrap();
     fs::write(at.join("Contents/Info.plist"), format!("version {version}")).unwrap();
-    fs::write(at.join("Contents/MacOS/longclaw-desktop"), b"#!/bin/sh\n").unwrap();
+    fs::write(at.join("Contents/MacOS/notes"), b"#!/bin/sh\n").unwrap();
 }
 
 fn version_at(bundle: &Path) -> Option<String> {
     let plist = fs::read_to_string(bundle.join("Contents/Info.plist")).ok()?;
     bundle
-        .join("Contents/MacOS/longclaw-desktop")
+        .join("Contents/MacOS/notes")
         .is_file()
         .then(|| plist.trim_start_matches("version ").to_string())
 }
@@ -64,7 +69,7 @@ impl Privileged for Shell<'_> {
     fn run(&self, script: &Script, sentence: Option<&str>) -> Result<(), PromptError> {
         self.ran.set(true);
         // The sheet keeps macOS's own wording for an update: the replacement
-        // hands the shared prompt no sentence (LC-319p 1.4a).
+        // hands the shared prompt no sentence.
         assert_eq!(
             sentence, None,
             "the bundle replacement gave the sheet a sentence"
@@ -129,7 +134,7 @@ fn a_folder_that_needs_an_administrator_is_replaced_through_the_prompt() {
         fail_on: None,
     };
 
-    replace(&archive_of("2.0"), &bundle, &shell).unwrap();
+    replace(&archive_of("2.0"), &bundle, NAMES, &shell).unwrap();
 
     assert!(shell.ran.get());
     assert_eq!(version_at(&bundle).as_deref(), Some("2.0"));
@@ -137,7 +142,7 @@ fn a_folder_that_needs_an_administrator_is_replaced_through_the_prompt() {
     unlock(&folder);
 }
 
-/// Window 2 of the ticket. The plugin's script removed the bundle first, so
+/// The second way to lose the app. Tauri's own script removed the bundle first, so
 /// a copy that failed partway left nothing; this one copies first.
 #[test]
 fn a_copy_that_fails_under_the_prompt_leaves_the_old_version() {
@@ -148,7 +153,7 @@ fn a_copy_that_fails_under_the_prompt_leaves_the_old_version() {
         fail_on: Some(("ditto", 1)),
     };
 
-    let error = replace(&archive_of("2.0"), &bundle, &shell).unwrap_err();
+    let error = replace(&archive_of("2.0"), &bundle, NAMES, &shell).unwrap_err();
 
     assert_eq!(error.step, Step::Privileged);
     assert_eq!(version_at(&bundle).as_deref(), Some("1.0"));
@@ -164,7 +169,7 @@ fn an_owner_that_cannot_be_given_leaves_the_old_version() {
         fail_on: Some(("chown", 1)),
     };
 
-    let error = replace(&archive_of("2.0"), &bundle, &shell).unwrap_err();
+    let error = replace(&archive_of("2.0"), &bundle, NAMES, &shell).unwrap_err();
 
     assert_eq!(error.step, Step::Privileged);
     assert_eq!(version_at(&bundle).as_deref(), Some("1.0"));
@@ -193,7 +198,7 @@ fn the_installed_bundle_keeps_the_replaced_ones_owner_and_group() {
         fail_on: None,
     };
 
-    replace(&archive_of("2.0"), &bundle, &shell).unwrap();
+    replace(&archive_of("2.0"), &bundle, NAMES, &shell).unwrap();
 
     assert_eq!(version_at(&bundle).as_deref(), Some("2.0"));
     for path in [bundle.clone(), bundle.join("Contents/Info.plist")] {
@@ -234,7 +239,7 @@ fn a_move_that_fails_under_the_prompt_puts_the_old_version_back() {
         fail_on: Some(("mv", 2)),
     };
 
-    let error = replace(&archive_of("2.0"), &bundle, &shell).unwrap_err();
+    let error = replace(&archive_of("2.0"), &bundle, NAMES, &shell).unwrap_err();
 
     assert_eq!(error.step, Step::Privileged);
     assert_eq!(version_at(&bundle).as_deref(), Some("1.0"));
@@ -254,7 +259,7 @@ fn a_shadow_that_never_fires_still_installs() {
             fail_on: Some((command, 99)),
         };
 
-        replace(&archive_of("2.0"), &bundle, &shell).unwrap();
+        replace(&archive_of("2.0"), &bundle, NAMES, &shell).unwrap();
 
         assert_eq!(
             version_at(&bundle).as_deref(),

@@ -629,7 +629,6 @@ pub use longshell_core::{
     BeforePutBack, BeforeSwap, ForcedRefusal, HoldSeams, InsideExchange, PutBack, ReplaceSeams,
     RestartHold, Save, WhichExchange,
 };
-pub(crate) use longshell_core::{is_unsupported, swap_paths, volume_declares_swap};
 
 /// Marks an operation that writes more than one file as one save.
 ///

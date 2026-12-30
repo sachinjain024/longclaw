@@ -1,0 +1,48 @@
+[package]
+name = "tauri-plugin-longshell-updater"
+description = "A Tauri plugin that checks for a newer version of an app, downloads and verifies it, and installs it without ever leaving the app missing"
+# The same version as the other Longshell packages, which are released
+# together.
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+authors = ["The Longshell authors"]
+# Not until the first Longshell release.
+publish = false
+# Tauri reads a plugin's permissions through this name.
+links = "tauri-plugin-longshell-updater"
+# A Tauri plugin needs what a Tauri app needs to build, so it is built and
+# tested with the demo app, and not with the packages that need none of it.
+workspace = "../demo"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[features]
+# Lets a test of a real built app refuse the exchange the way a volume
+# refuses it: `bundle_replace::probe`. No build of an app turns it on.
+probe = []
+
+[dependencies]
+longshell-core = { path = "../longshell-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+# The request, the reading of the answer and the check of the signature are
+# Tauri's own updater's. This plugin decides when each may happen, and on
+# macOS puts the verified bytes in place itself.
+tauri-plugin-updater = "2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The administrator prompt, for a copy in a folder its person cannot write to.
+longshell-core = { path = "../longshell-core", features = ["administrator-prompt"] }
+# The two formats of the archive a new version comes in. Both are what Tauri's
+# updater already compiles in.
+flate2 = "1"
+tar = "0.4"
+libc = "0.2"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+tempfile = "3"

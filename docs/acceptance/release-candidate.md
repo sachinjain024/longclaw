@@ -82,10 +82,16 @@ hold:
 - the shipped Rust source does not use direct HTTP clients or process launch;
 - the app has no direct HTTP, filesystem, shell, analytics, or crash reporting
   dependency;
-- **the update path is reached from three files and no others** — `update.rs`
-  decides, `update_plugin.rs` carries it out, `lib.rs` registers the plugin and
-  declares the four intent commands, and nothing else in the shipped source may
-  name any of it;
+- **the update path is reached from two of LongClaw's files and no others** —
+  `update.rs` gives the Longshell updater plugin LongClaw's names, hosts and
+  pages, `lib.rs` adds it, and nothing else in the shipped source may name any
+  of it. The path itself is that plugin's since LC-319p 1.4c
+  (`packages/tauri-plugin-longshell-updater`): it decides, carries the decision
+  out and replaces the bundle, and it is the one package that may name the
+  path. It is held to the other lines here all the same — no HTTP client of its
+  own, no process, no script executor;
+- **the hosts the plugin is given are the sanctioned ones** — `ALLOWED_HOSTS` in
+  `update.rs`, which the plugin refuses to ask or download outside of;
 - **one file may name an HTTP client** — `github_client.rs`, which makes the star
   count's request (ADR 0015). The rule became narrower rather than wider: it used
   to say *no shipped Rust file*, and it now names the one that may, with every
@@ -95,9 +101,14 @@ hold:
   read out of the source because the webview names no URL and there is no
   configuration entry to read;
 - the single Tauri capability remains `main`;
-- the only explicit permissions are `core:default`, `core:event:default`, and
-  `dialog:allow-open` — **the updater plugin's own JavaScript commands are
-  never granted and its npm package is never installed**;
+- the explicit permissions are exactly `core:default`, `core:event:default`,
+  `dialog:allow-open`, the window plugin's `longshell-window:allow-zoom` and
+  `allow-restore-zoom`, and the updater plugin's seven, each by name:
+  `longshell-updater:allow-status`, `allow-check`, `allow-next-check`,
+  `allow-download`, `allow-install`, `allow-open-download-page` and
+  `allow-open-release-notes`. A plugin's default set is refused, since it can
+  grow in a later version — **and the commands of Tauri's own updater plugin
+  are never granted and its npm package is never installed**;
 - the CSP limits `connect-src` to Tauri IPC, and `img-src` and `media-src` to an allow-list that names no network host — the attachment scheme (LC-206), the asset protocol and `'self'`;
 - the macOS bundle metadata and v0 support floor are present.
 
@@ -111,7 +122,9 @@ LC-256a). The app now makes one optional update check, so a gate asserting *no
 network at all* could only be deleted to go green — which is how a gate stops
 watching. The forbidden-crate list became an **allowlist** instead, and it is a
 stricter claim than the old one: every network-capable crate in the host graph
-must arrive under `tauri-plugin-updater` and under nothing else. Two crates
+must arrive under `tauri-plugin-updater` and under nothing else — which itself
+arrives under the Longshell updater plugin and nowhere else since LC-319p 1.4c,
+so LongClaw no longer declares it and a second way to it is a finding. Two crates
 predate the amendment — `tokio` and `socket2`, which arrive under `tauri`
 itself — and are pinned to `tauri` rather than dropped, so the same crate
 arriving under anything else is still a finding.

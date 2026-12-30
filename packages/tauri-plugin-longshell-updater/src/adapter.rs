@@ -1,101 +1,153 @@
-//! Tauri's updater plugin, behind the port [`crate::update::Updater`] defines.
+//! Tauri's updater, behind [`crate::Updater`].
 //!
-//! Everything that is a *decision* is in `update.rs` and nothing here: this
-//! file is the syscall half of the seam, in the same way `platform/macos.rs`
-//! is the syscall half of the command-line install. It exists so that
-//! `update.rs` can be read, and driven by the suite, without a network and
-//! without Tauri.
+//! Everything that is a decision is in `path.rs` and nothing here: this file
+//! carries a decision out. It exists so that `path.rs` can be read, and
+//! driven by a test, without a network and without Tauri.
 //!
-//! **Bounded, and off the main thread.** The plugin's API is async and the port
-//! is not, so each call spawns one future on the app's async runtime and waits
-//! for it here with a budget. The caller is a blocking thread — the commands in
-//! `lib.rs` hand this to `spawn_blocking` — so no frame, no keystroke and no
-//! ticket write ever waits on a socket. When the budget runs out the attempt is
-//! abandoned and reported as offline. There is no second try: the next request
-//! is the next scheduled slot or the next press of *Check now* (D10).
+//! **Bounded, and off the main thread.** Tauri's updater is async and
+//! [`crate::Updater`] is not, so each call spawns one future on the app's
+//! async runtime and waits for it here with a budget. The caller is a
+//! blocking thread, so no frame, no keystroke and no save ever waits on a
+//! socket. When the budget runs out the attempt is abandoned and reported as
+//! offline. There is no second try.
 //!
-//! **A configuration fault is a failed check, never a failed launch.** The path
-//! is available only from an installed `.app`, because an installed bundle is
-//! the only thing an update can replace. A `npm run dev` window, a `cargo test`
-//! binary and the perf harness are all [`crate::update::UpdateState::Unavailable`],
-//! and so is a bundle whose updater configuration will not build.
+//! **A fault in the configuration is an update that is unavailable, never an
+//! app that does not launch.** So is an update address on a host the app does
+//! not allow.
 
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Runtime, Url};
 use tauri_plugin_updater::{Error as PluginError, Update, UpdaterExt};
 
 #[cfg(target_os = "macos")]
-use crate::administrator;
-#[cfg(target_os = "macos")]
 use crate::bundle_replace::{self, ReplaceError};
-use crate::platform;
-use crate::update::{Release, UpdateFault, Updater};
+use crate::{Release, Settings, ThisCopy, UpdateFault, Updater};
 
 /// The whole budget for one check: connect, request and read.
 ///
-/// Short on purpose. A blocked host, a captive portal or a firewall that
-/// blackholes the connection must cost a background thread ten seconds and the
-/// person nothing — the pane is not waiting on it and neither is anything else.
+/// Short on purpose. A blocked host, a sign-in page or a firewall that drops
+/// the connection must cost a background thread ten seconds and the person
+/// nothing: the pane is not waiting on it and neither is anything else.
 const CHECK_BUDGET: Duration = Duration::from_secs(10);
 
-/// The budget for the download, which is a real file over a real connection and
-/// is bounded rather than short.
+/// The budget for the download, which is a real file over a real connection
+/// and is bounded rather than short.
 const DOWNLOAD_BUDGET: Duration = Duration::from_secs(600);
 
 /// One frame of a download, or its end.
 ///
 /// One channel rather than two, so the waiting thread has a single thing to
-/// select on and a partial download cannot outlive the result that ended it.
+/// wait on and a partial download cannot outlive the result that ended it.
 enum DownloadEvent {
     Chunk(u64, Option<u64>),
     Done(Result<Vec<u8>, UpdateFault>),
 }
 
-/// The plugin, holding what the two presses need between them.
-pub struct PluginUpdater {
-    app: AppHandle,
-    /// What the last successful check found. Kept because `download` needs the
-    /// plugin's own object and not merely the version string.
+/// Tauri's updater, holding what the two presses need between them.
+struct TauriUpdater<R: Runtime> {
+    app: AppHandle<R>,
+    settings: Arc<Settings>,
+    /// The installed app this process is running out of, if it can replace
+    /// itself.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    installed_at: Option<std::path::PathBuf>,
+    /// What the last successful check found. Kept because `download` needs
+    /// Tauri's own object and not merely the version.
     pending: Mutex<Option<Arc<Update>>>,
     /// The verified bytes, waiting for the second press.
     downloaded: Mutex<Option<Vec<u8>>>,
 }
 
-impl PluginUpdater {
-    /// The update path for this process, or `None` when there is none.
-    ///
-    /// `None` is the honest answer twice over: a window not running from a
-    /// bundle has nothing to replace, and a bundle whose updater configuration
-    /// will not build has nothing to ask. Both are states rather than failures,
-    /// and both reach the pane as `unavailable`.
-    pub fn attach(app: &AppHandle) -> Option<Arc<dyn Updater>> {
-        if !platform::macos::running_from_bundle() {
-            return None;
-        }
-        // Built and dropped: this asks whether the configuration is usable at
-        // all, before anything has been promised to a person. A builder is
-        // cheap and makes no request.
-        app.updater_builder().build().ok()?;
-        // Whatever an interrupted update left beside the bundle, collected on
-        // a blocking thread so launch never waits on a directory listing
-        // (LC-267r). Here because this is the one place that has already
-        // confirmed there is a bundle to tidy beside.
-        #[cfg(target_os = "macos")]
-        if let Some(bundle) = platform::macos::running_bundle() {
-            tauri::async_runtime::spawn_blocking(move || bundle_replace::sweep(&bundle));
-        }
-        Some(Arc::new(Self {
-            app: app.clone(),
-            pending: Mutex::new(None),
-            downloaded: Mutex::new(None),
-        }))
-    }
+/// The update addresses the app set: in Rust, or in `plugins.updater` of its
+/// Tauri configuration. An address that cannot be read is `None`, which no
+/// host allows.
+fn update_addresses<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> Vec<Option<Url>> {
+    let set_in_rust = settings.update_addresses.clone();
+    let addresses = set_in_rust.unwrap_or_else(|| {
+        app.config()
+            .plugins
+            .0
+            .get("updater")
+            .and_then(|updater| updater.get("endpoints"))
+            .and_then(|endpoints| endpoints.as_array())
+            .map(|endpoints| {
+                endpoints
+                    .iter()
+                    .map(|endpoint| endpoint.as_str().unwrap_or_default().to_owned())
+                    .collect()
+            })
+            .unwrap_or_default()
+    });
+    addresses
+        .iter()
+        .map(|address| Url::parse(address).ok())
+        .collect()
 }
 
-impl Updater for PluginUpdater {
+/// The updater for this process, or `None` when there is none.
+///
+/// `None` is the honest answer each time: a copy that cannot update itself
+/// has nothing to ask for, and neither has one with no address, no usable
+/// configuration, or an address on a host the app does not allow. Each
+/// reaches the pane as `unavailable`, and none makes a request.
+pub(crate) fn attach<R: Runtime>(
+    app: &AppHandle<R>,
+    settings: Arc<Settings>,
+    copy: &ThisCopy,
+    transport_started: bool,
+) -> Option<Arc<dyn Updater>> {
+    let installed_at = match copy {
+        ThisCopy::Development => return None,
+        ThisCopy::ChecksOnly => None,
+        ThisCopy::Installed(at) => Some(at.clone()),
+    };
+    if !transport_started {
+        settings.report("the updater's configuration could not be read, so updates are off");
+        return None;
+    }
+    let addresses = update_addresses(app, &settings);
+    if addresses.is_empty() {
+        return None;
+    }
+    for address in &addresses {
+        let host = address.as_ref().and_then(|address| address.host_str());
+        if !settings.allows(host) {
+            settings.report(&format!(
+                "an update address is on a host the app does not allow ({}), so updates are off",
+                host.unwrap_or("none")
+            ));
+            return None;
+        }
+    }
+    // Built and dropped: this asks whether the configuration is usable at
+    // all, before anything has been promised to a person. A builder is cheap
+    // and makes no request.
+    if let Err(error) = app.updater_builder().build() {
+        settings.report(&format!(
+            "the updater could not be set up ({error}), so updates are off"
+        ));
+        return None;
+    }
+    // Whatever an install that was cut short left beside the app, collected
+    // on a blocking thread so launch never waits on a directory listing.
+    #[cfg(target_os = "macos")]
+    if let Some(bundle) = installed_at.clone() {
+        let names = settings.leftovers;
+        tauri::async_runtime::spawn_blocking(move || bundle_replace::sweep(&bundle, names));
+    }
+    Some(Arc::new(TauriUpdater {
+        app: app.clone(),
+        settings,
+        installed_at,
+        pending: Mutex::new(None),
+        downloaded: Mutex::new(None),
+    }))
+}
+
+impl<R: Runtime> Updater for TauriUpdater<R> {
     fn check(&self) -> Result<Option<Release>, UpdateFault> {
         let app = self.app.clone();
         let found = attempt(CHECK_BUDGET, async move {
@@ -109,22 +161,21 @@ impl Updater for PluginUpdater {
 
         let release = found.as_ref().map(release_of);
 
-        // A new answer retires the old download: what was verified was the file
-        // the previous answer named. A check that comes back with *the same*
-        // release retires nothing, and the distinction matters — this cleared
-        // the cache unconditionally while `update.rs` cleared its own
-        // `downloaded` flag only when the release changed, so a scheduled check
-        // landing between the two presses left the flag true and the bytes
-        // gone. The guard passed, the plugin found `None`, and the restart
-        // failed as a download that had in fact succeeded (LC-265y).
+        // A new answer retires the old download: what was verified was the
+        // file the previous answer named. A check that comes back with the
+        // same release retires nothing, and the difference matters. If this
+        // cleared the bytes every time while `path.rs` cleared its own
+        // `downloaded` flag only when the release changed, a check landing
+        // between the two presses would leave the flag true and the bytes
+        // gone, and the restart would fail as a download that had in fact
+        // succeeded.
         //
         // The comparison is over `Release`, which is the same value and the
-        // same `PartialEq` that `update.rs` decides with. Comparing the
-        // plugin's own `Update` instead would be a second predicate over
-        // richer data — its `date` is a whole `OffsetDateTime` where a
-        // `Release`'s is the ISO day — so a re-publish at a different hour
-        // would clear the bytes here and leave the flag true there. That is
-        // the state this is meant to make impossible.
+        // same `PartialEq` that `path.rs` decides with. Comparing Tauri's
+        // own `Update` instead would be a second rule over richer data: its
+        // date is a whole date and time where a `Release`'s is the day, so a
+        // release published again at a different hour would clear the bytes
+        // here and leave the flag true there.
         {
             let pending = self.pending.lock().expect("update pending lock");
             if pending.as_ref().map(|update| release_of(update)) != release {
@@ -143,6 +194,17 @@ impl Updater for PluginUpdater {
             .expect("update pending lock")
             .clone()
             .ok_or(UpdateFault::CorruptDownload)?;
+
+        // The update server names the file, so the file's address is checked
+        // too, before anything is asked of it.
+        let host = pending.download_url.host_str();
+        if !self.settings.allows(host) {
+            self.settings.report(&format!(
+                "the update is on a host the app does not allow ({}), so it was not downloaded",
+                host.unwrap_or("none")
+            ));
+            return Err(UpdateFault::Blocked);
+        }
 
         let (sender, receiver) = mpsc::channel();
         let frames = sender.clone();
@@ -168,8 +230,8 @@ impl Updater for PluginUpdater {
                     *self.downloaded.lock().expect("update download lock") = Some(bytes);
                     return Ok(());
                 }
-                // The partial file is the plugin's and is dropped with the
-                // future; the installed bundle was never touched.
+                // The partial file is dropped with the future. The installed
+                // app was never touched.
                 Ok(DownloadEvent::Done(Err(fault))) => return Err(fault),
                 Err(RecvTimeoutError::Timeout) => return Err(UpdateFault::CorruptDownload),
                 Err(RecvTimeoutError::Disconnected) => return Err(UpdateFault::CorruptDownload),
@@ -187,34 +249,42 @@ impl Updater for PluginUpdater {
     }
 
     /// macOS has the bundle replaced in place and the process still running
-    /// the old one, so the relaunch is ours to do. `restart` never returns.
+    /// the old one, so the relaunch is this plugin's to do. `restart` never
+    /// returns.
     ///
-    /// `update.rs` calls this with new saves held off. Called from a blocking
-    /// thread, as it is, Tauri's restart asks the main thread to exit and
-    /// waits: the exit event runs there, which is where the window plugin
-    /// writes the window's place as one of the app's last writes.
+    /// It is called with new saves held off. Called from a blocking thread,
+    /// as it is, Tauri's restart asks the main thread to exit and waits: the
+    /// exit event runs there, which is where an app makes its last writes.
     fn restart(&self) -> Result<(), UpdateFault> {
         self.app.restart();
     }
 }
 
-impl PluginUpdater {
-    /// The plugin verified these bytes; putting them in place is ours
-    /// (ADR 0018). Its own `install` lost the bundle in three windows that
-    /// this replacement does not have.
+impl<R: Runtime> TauriUpdater<R> {
+    /// Tauri's updater verified these bytes, and putting them in place is
+    /// this plugin's. Tauri's own install can lose the bundle in three ways
+    /// that this replacement cannot.
     #[cfg(target_os = "macos")]
     fn replace_bundle(&self) -> Result<(), UpdateFault> {
-        let bundle = platform::macos::running_bundle().ok_or(UpdateFault::InstallFailed)?;
-        // `install` is reached on a blocking thread, so the prompt
-        // waiting for the main thread to answer is a wait and not a deadlock.
-        let prompt = administrator::prompt(self.app.clone());
+        let bundle = self
+            .installed_at
+            .as_deref()
+            .ok_or(UpdateFault::InstallFailed)?;
+        // `install` is reached on a blocking thread, so the prompt waiting
+        // for the main thread to answer is a wait and not a deadlock.
+        let app = self.app.clone();
+        let prompt = longshell_core::privileged::MainThreadPrompt::new(move |job| {
+            app.run_on_main_thread(job)
+                .map_err(|error| error.to_string())
+        });
         install_keeping_bytes(&self.downloaded, |bytes| {
-            bundle_replace::replace(bytes, &bundle, &prompt)
-                .map_err(|error| install_fault_of(&error))
+            bundle_replace::replace(bytes, bundle, self.settings.leftovers, &prompt)
+                .map_err(|error| install_fault_of(&self.settings, &error))
         })
     }
 
-    /// v0 ships macOS only, and `attach` never returns an updater elsewhere.
+    /// Installing on Windows and Linux is not this plugin's yet, and a copy
+    /// there is refused before it gets here.
     #[cfg(not(target_os = "macos"))]
     fn replace_bundle(&self) -> Result<(), UpdateFault> {
         Err(UpdateFault::InstallFailed)
@@ -242,13 +312,12 @@ where
     }
 }
 
-/// What one of the plugin's releases is, in the port's own vocabulary.
+/// What one of Tauri's releases is, in this plugin's own words.
 ///
 /// One function rather than a mapping at each call site, because `check` both
 /// returns this value and decides against it whether the cached download still
-/// belongs to the release on offer — and `update.rs` decides the same question
-/// over the same type with the same `PartialEq`. Two spellings of "the same
-/// release" is the shape of the defect this file is fixing.
+/// belongs to the release on offer, and `path.rs` decides the same question
+/// over the same type with the same `PartialEq`.
 fn release_of(update: &Update) -> Release {
     Release {
         version: update.version.clone(),
@@ -267,7 +336,7 @@ fn release_of(update: &Update) -> Release {
 /// and cryptographically verified, and every press after the first found an
 /// empty cache and returned `CorruptDownload` before touching a disk. The pane
 /// showed the same sentence instantly, which is indistinguishable from nothing
-/// happening — and is how LC-265y was reported.
+/// happening.
 ///
 /// The lock is not held across the install, deliberately: on macOS that call
 /// can put an AppleScript prompt on the main thread and wait for a person, and
@@ -275,8 +344,10 @@ fn release_of(update: &Update) -> Release {
 /// Taking the bytes out and putting them back is the version of this that
 /// blocks nothing.
 ///
-/// This is a free function so the behaviour has a seam: `PluginUpdater` needs a
+/// This is a free function so the behaviour has a seam: `TauriUpdater` needs a
 /// real `AppHandle` and a real release, and neither exists in the suite.
+// Only macOS installs so far, so only macOS calls this outside a test.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn install_keeping_bytes<F>(cache: &Mutex<Option<Vec<u8>>>, install: F) -> Result<(), UpdateFault>
 where
     F: FnOnce(&[u8]) -> Result<(), UpdateFault>,
@@ -303,9 +374,9 @@ where
 /// wrong one once it is on disk and verified. Every filesystem failure while
 /// replacing the bundle — permission denied, a rename across mount points, a
 /// full disk — came through that arm and reached the pane as *The download
-/// didn't finish*, pointing every diagnosis at the network. 0.3.0's real fault
+/// didn't finish*, pointing every diagnosis at the network. One real fault
 /// was an archive the updater could not extract, and the sentence describing it
-/// named the one step that had worked (LC-265y).
+/// named the one step that had worked.
 ///
 /// **Every one of them, with no exception carved out.** Sorting an install
 /// failure into `Unavailable` would say *this build has no updater to check
@@ -317,15 +388,15 @@ where
 /// The replacement's error names the step that failed, and none of them is an
 /// exception either: a refused archive, a failed swap and a cancelled password
 /// prompt all leave the version the person had, and all say so in one sentence.
-/// The step and its cause go to the local diagnostic channel first, so the
-/// sentence is not all a report can quote (spec D7).
+/// The step and its cause go to the app first, so the sentence is not all a
+/// report can quote.
 #[cfg(target_os = "macos")]
-fn install_fault_of(error: &ReplaceError) -> UpdateFault {
-    crate::engine::local_diagnostic(&error.to_string());
+fn install_fault_of(settings: &Settings, error: &ReplaceError) -> UpdateFault {
+    settings.report(&error.to_string());
     UpdateFault::InstallFailed
 }
 
-/// What one of the plugin's failures is, in the closed set the pane switches on.
+/// What one of Tauri's failures is, in the closed set the pane switches on.
 ///
 /// The variants are grouped by what a person can do about them, which is the
 /// only distinction a reason is for: reach the network, read the manifest,
@@ -359,28 +430,11 @@ fn fault_of(error: &PluginError) -> UpdateFault {
     }
 }
 
-/// Opens the site's download page in the default browser.
-///
-/// The one way out when the in-app update cannot finish, and the reason the URL
-/// is a constant here rather than a parameter: the webview asks for *the
-/// download page* and names nothing, the shape `open_ticket_file` and
-/// `install_command_line` already take.
-pub fn open_download_page() -> bool {
-    platform::macos::open_web_url(crate::update::DOWNLOAD_PAGE_URL)
-}
-
-/// Opens the changelog in the default browser, at `url` — which is
-/// `UpdatePath::release_notes_url`, built from a constant and the pending
-/// version, never from anything the webview sent (LC-271h, D10).
-pub fn open_release_notes(url: &str) -> bool {
-    platform::macos::open_web_url(url)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The defect LC-265y was reported as: `Try again` does nothing.
+    /// The defect this guards against: `Try again` does nothing.
     ///
     /// Nothing about the *cause* of the install failure matters here — what
     /// matters is that the second press is a real second attempt rather than a
@@ -439,10 +493,31 @@ mod tests {
 
     /// An install that fails on the filesystem is an install failure, and says
     /// so. Reporting it as a download that did not finish is what sent
-    /// LC-265y's diagnosis at the network for a day.
+    /// a diagnosis at the network for a day.
+    #[cfg(target_os = "macos")]
     #[test]
     fn a_filesystem_failure_while_installing_is_not_a_failed_download() {
         use crate::bundle_replace::Step;
+        use crate::Leftovers;
+
+        let reported = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&reported);
+        let settings = Settings {
+            app: longshell_core::AppNames {
+                display: "Notes",
+                file_tag: "notes",
+            },
+            allowed_hosts: Vec::new(),
+            update_addresses: None,
+            public_key: None,
+            leftovers: Leftovers {
+                beside: "notes",
+                scratch: "notes",
+            },
+            report: Some(Box::new(move |what: &str| {
+                seen.lock().unwrap().push(what.to_owned())
+            })),
+        };
 
         for step in [
             Step::Stage,
@@ -456,19 +531,21 @@ mod tests {
                 step,
                 source: std::io::Error::new(
                     std::io::ErrorKind::PermissionDenied,
-                    "failed to unpack `._LongClaw.app`",
+                    "failed to unpack `._Notes.app`",
                 ),
             };
             assert_eq!(
-                install_fault_of(&error),
+                install_fault_of(&settings, &error),
                 UpdateFault::InstallFailed,
                 "at {step:?}"
             );
         }
+        // Each one was told to the app, with the step that failed.
+        assert_eq!(reported.lock().unwrap().len(), 6);
 
         let io = PluginError::Io(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
-            "failed to unpack `._LongClaw.app`",
+            "failed to unpack `._Notes.app`",
         ));
         assert_eq!(
             fault_of(&io),

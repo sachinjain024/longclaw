@@ -1960,8 +1960,8 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+ "tauri-plugin-longshell-updater",
  "tauri-plugin-longshell-window",
- "tauri-plugin-updater",
  "tempfile",
  "thiserror 2.0.19",
  "uuid",
@@ -3807,6 +3807,22 @@ dependencies = [
  "thiserror 2.0.19",
  "toml 1.1.4+spec-1.1.0",
  "url",
+]
+
+[[package]]
+name = "tauri-plugin-longshell-updater"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "libc",
+ "longshell-core",
+ "serde",
+ "serde_json",
+ "tar",
+ "tauri",
+ "tauri-plugin",
+ "tauri-plugin-updater",
+ "uuid",
 ]
 
 [[package]]

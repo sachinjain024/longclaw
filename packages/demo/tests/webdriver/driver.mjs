@@ -290,6 +290,7 @@ async function launchOnce({ dataFolder, program, env }) {
       quit,
       ended,
       pid: app.pid,
+      origin,
     };
   } catch (error) {
     await quit();
@@ -299,4 +300,41 @@ async function launchOnce({ dataFolder, program, env }) {
       { cause: error },
     );
   }
+}
+
+/** Whether a WebDriver server answers on `origin`, and says it is ready. */
+async function answers(origin) {
+  try {
+    const response = await fetch(`${origin}/status`, {
+      signal: AbortSignal.timeout(5_000),
+    });
+    return (await response.json())?.value?.ready === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A session with an app the tests did not start: one that restarted itself.
+ * It is given the port the first was given, so it answers on the same
+ * `origin` once the first has ended.
+ */
+export async function attach(origin) {
+  await until(
+    "the app that restarted to answer",
+    async () => (await answers(origin)) || undefined,
+    { within: 120_000 },
+  );
+  const { sessionId } = await call(origin, "POST", "/session", {
+    capabilities: { alwaysMatch: {} },
+  });
+  return new Session(origin, sessionId);
+}
+
+/** Waits until nothing answers on `origin` any more. */
+export async function gone(origin) {
+  await until(
+    "the app to end",
+    async () => !(await answers(origin)) || undefined,
+  );
 }

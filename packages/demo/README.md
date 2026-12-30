@@ -34,6 +34,16 @@ the page loads them from there. The picker's markup is written by hand in
 `ui/theme.js`, with the package's class names. An app with a bundler imports
 `@longshell/theme` and its React picker instead, and needs neither.
 
+The app updates itself, under _Updates_: it says which version is running,
+_Check now_ asks whether a newer one exists, _Update_ downloads and verifies
+it, and _Restart to update_ installs it and starts the new version. That is
+`tauri-plugin-longshell-updater`, with `@longshell/updater` for the calls and
+the words; `src/update.rs` is all the Rust an app writes. The demo has no
+update server, so a build of it says its updates are unavailable. So does any
+development build, which also asks the server nothing. Installing works on
+macOS so far, for an app that runs out of a `.app`; on Windows and Linux a
+download or an install answers `unsupported`.
+
 ## Run it
 
 You need Rust, and what Tauri needs on your system:
@@ -49,7 +59,14 @@ cargo run
 cargo test                               # the note, the zoom level, the theme, what the build holds, and the window plugin
 cargo build --features webdriver         # the test build
 node --test tests/webdriver/window.test.mjs   # opens the window and drives it
+node --test tests/webdriver/update.test.mjs   # the updates, against a server of its own
 ```
+
+The update test puts two builds of the demo in a temporary folder on macOS, an
+older one and a newer one, and has the older update itself from a server the
+test runs on the same machine, signed with a key it makes for the run. It
+builds the newer one itself, with `cargo build`, and then puts the test build
+back where it was. Nothing is installed outside the temporary folder.
 
 The last one needs Node 22 or newer and nothing from npm. On Linux without a
 screen, run it on a virtual one that has a window manager. Without one the
@@ -64,8 +81,9 @@ xvfb-run -a sh -c 'openbox & node --test tests/webdriver/window.test.mjs'
 `--features webdriver` adds a WebDriver server inside the app. The tests talk
 to it, so there is no driver to install, and the same tests run on all three
 systems. It also lets the tests choose the folder the app keeps its data in,
-tell the app that the system refuses to place a window, and choose an item in
-the menu bar, which WebDriver cannot reach.
+tell the app that the system refuses to place a window, choose an item in
+the menu bar, which WebDriver cannot reach, and name the update server and its
+public key, which can only be on this machine.
 
 The server lets any program on the machine drive the window. Build with this
 feature for tests only. A build without it has no server, and

@@ -73,3 +73,15 @@ textarea:focus-visible {
   padding: 0;
   color: var(--ls-ink-2);
 }
+
+/* The update pane's parts are shown and hidden with the `hidden` attribute,
+   which a rule that sets `display` would otherwise undo. */
+[hidden] {
+  display: none !important;
+}
+
+/* The release notes are plain text here, kept in the lines they came in. */
+pre.ls-updater-notes {
+  white-space: pre-wrap;
+  font: inherit;
+}

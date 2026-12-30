@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-30T07:16:40.472Z
+updated_at: 2026-12-30T08:58:49.925Z
 ---
 
 ## The idea
@@ -91,7 +91,7 @@ All carry the `longshell` label.
 - [x] 1.3b Theme package: presets, light, dark and system, and the picker with its styles; LongClaw runs on it. Done when: the demo app switches theme on all three systems, npm run matrix and a11y:audit pass, and the PR lists where every moved test went <!-- longclaw:item=ck_24e5dbf5 -->
 - [x] 1.4a Administrator prompt: the privileged module moves into longshell-core behind a Cargo feature, and the bundle replacement and the command install both call it there (ADR 0018). Done when: the audit allows only the new file, its self-test rejects a second script executor in each place the spec lists, probe:update passes, LongClaw's tests show that the command install still works through the shared prompt, and the PR lists where every moved test went <!-- longclaw:item=ck_f21049f1 -->
 - [x] 1.4b Restart hold in longshell-core, with one save of several writes, used by LongClaw's current updater (the spec's correction 4). Done when: every macOS row of the spec's save and restart table passes; the hold's own rows (a save after the hold, a save and the hold attempted at the same moment many times over, with never both and never half a save, and two writes of one marked save) pass in longshell-core on all three systems; and LongClaw's tests show that a ticket being saved refuses the restart, and that a ticket saved during the install is on disk after it <!-- longclaw:item=ck_f241b252 -->
-- [ ] 1.4c Updater plugin: check, download, verify, install on macOS and the update pane, with the rule for when a check is due (the spec's correction 3); LongClaw runs on it. Checks work on all three systems. Until 1.4d and 1.4f, download and install on Linux and Windows return unsupported and install, and change nothing. Done when: every automatic-check case passes on all three systems; a development build on each reports unavailable, the server sees no request, and calling download or install directly returns unsupported and install; LongClaw makes no check before both its first paint and its first idle moment; the demo app updates itself on macOS; every macOS row of the save and restart table, and 1.4b's two ticket-save tests, still pass through the plugin; probe:update and the release audit pass; and the PR lists where every moved test went <!-- longclaw:item=ck_be640ff8 -->
+- [x] 1.4c Updater plugin: check, download, verify, install on macOS and the update pane, with the rule for when a check is due (the spec's correction 3); LongClaw runs on it. Checks work on all three systems. Until 1.4d and 1.4f, download and install on Linux and Windows return unsupported and install, and change nothing. Done when: every automatic-check case passes on all three systems; a development build on each reports unavailable, the server sees no request, and calling download or install directly returns unsupported and install; LongClaw makes no check before both its first paint and its first idle moment; the demo app updates itself on macOS; every macOS row of the save and restart table, and 1.4b's two ticket-save tests, still pass through the plugin; probe:update and the release audit pass; and the PR lists where every moved test went <!-- longclaw:item=ck_be640ff8 -->
 - [ ] 1.4d Updating on Linux. Done when, on the Linux runner: the demo app, as an AppImage, updates itself, every Linux row of the save and restart table passes, and after a failed install the old version still launches <!-- longclaw:item=ck_ad2e1d08 -->
 - [ ] 1.4e Settle the Windows installer tests, before any are built: decide the three points in the comment "Deferred to step 1.4" and correct the spec. Done when: the spec gives a method for every case, for NSIS and for MSI, that a trial on the Windows runner, from a throwaway branch, has shown to work; the spec says where the app is asked the second time, and the trial shows that a no there starts no installer; the PR gives the evidence for both and changes only the spec and this ticket <!-- longclaw:item=ck_1ac26388 -->
 - [ ] 1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under "A Windows installer that fails late" passes for each installer type it applies to, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens <!-- longclaw:item=ck_c4bb6cd9 -->
@@ -120,7 +120,7 @@ All carry the `longshell` label.
 - [ ] 9.4 #261 Nit: the token build drops an app value that is not a group, set where the base has nothing, with no message. A top-level number or list, a preset that is null and a colour group that is a string all build, and the token the developer wrote is not there (packages/longshell-theme/tokens/index.mjs:149, also :202, :230 and :261). The check from round 2 (notAGroup, index.mjs:387) names the value only where the base has a group. Make it the same format problem, with one test <!-- longclaw:item=ck_5a515bb6 -->
 - [ ] 9.5 #261 Nit: the token build tests $meta.presetAttribute against a pattern and not for being text, so true passes and the preset selectors become [true="indigo"], and null passes and falls back to data-ls-theme (packages/longshell-theme/tokens/index.mjs:323). Refuse a value that is not text beside the pattern, with one test <!-- longclaw:item=ck_8dadb626 -->
 - [ ] 9.6 #262 Nit: a comment in the theme matrix cites the two places App stamps the theme as App.tsx:745,782 (apps/desktop/perf/theme-matrix.mjs:1370). They are at apps/desktop/src/App.tsx:1653 and :1682. It was already wrong before 1.3b, which re-pointed the citation on the next line and left this one <!-- longclaw:item=ck_e2ec94db -->
-- [ ] 9.7 #264 Optional: no test notices whether LongClaw asks the app the second time under the restart hold (apps/desktop/src-tauri/src/update.rs:484-486). With the second ask moved above the take of the hold, all 10 tests of apps/desktop/src-tauri/tests/update_restart.rs stay green, and an app could then say yes, a save could begin, and the answer would be stale when the hold is granted. In the_app_saying_no_after_the_install_holds_the_restart_until_it_says_yes, on the second ask, assert that RestartHold::try_take() is None, or that a save begun there is refused with restarting <!-- longclaw:item=ck_70c6a948 -->
+- [x] 9.7 #264 Optional: no test notices whether LongClaw asks the app the second time under the restart hold (apps/desktop/src-tauri/src/update.rs:484-486). With the second ask moved above the take of the hold, all 10 tests of apps/desktop/src-tauri/tests/update_restart.rs stay green, and an app could then say yes, a save could begin, and the answer would be stale when the hold is granted. In the_app_saying_no_after_the_install_holds_the_restart_until_it_says_yes, on the second ask, assert that RestartHold::try_take() is None, or that a save begun there is refused with restarting <!-- longclaw:item=ck_70c6a948 -->
 
 ## Ticket References
 
@@ -2757,4 +2757,44 @@ changes:
     to: "9.7 #264 Optional: no test notices whether LongClaw asks the app the second time under the restart hold (apps/desktop/src-tauri/src/update.rs:484-486). With the second ask moved above the take of the hold, all 10 tests of apps/desktop/src-tauri/tests/update_restart.rs stay green, and an app could then say yes, a save could begin, and the answer would be stale when the hold is granted. In the_app_saying_no_after_the_install_holds_the_restart_until_it_says_yes, on the second ask, assert that RestartHold::try_take() is None, or that a save begun there is refused with restarting"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_019ccb85
+kind: update
+occurred_at: 2026-12-30T08:58:49.925Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_be640ff8.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_70c6a948.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Step 1.4c, as built. The update path is `packages/tauri-plugin-longshell-updater`, with `@longshell/updater` (`packages/longshell-updater`) as the window's half, and LongClaw and the demo both run on it.
+
+Decisions made while building it:
+
+- **The plugin adds Tauri's updater itself** (`Builder::add_to`). LongClaw no longer declares `tauri-plugin-updater`, and the release audit now fails a graph where it arrives anywhere but directly under the Longshell plugin, and a `Cargo.toml` that declares it beside the plugin.
+- **The update address and the key stay in `tauri.conf.json`** for LongClaw; the plugin reads them from there. An app can also set them in Rust, which is what the demo's test build does.
+- **The allowed hosts are enforced when the app runs**, which they were not before: an update address on another host turns updates off, and a file the manifest names on another host is refused as `blocked` before it is asked for. Redirects are followed by the HTTP client as before. This is the one place the path became stricter.
+- **A development build** is one that does not run out of a `.app` on macOS, and one built with debug assertions on Windows and Linux. It reports `unavailable`, makes no request, and answers `unsupported` / `install` to a download or an install. A release build on Windows or Linux can check and answers the same way to those two, until 1.4d and 1.4f.
+- **Correction 3**: a scheduled check that is not due answers with the current status and no error. It used to answer with the outcome of the last one, a failure included. A stored success time in the future is read as now.
+- **Once an update is installed and waiting for its restart**, nothing is checked, downloaded or installed again, and the next press only restarts. This settles the note 1.4b left about `installed`.
+- **Errors over IPC use the foundation's codes** (`io`, `conflict`, `unsupported`). A bad manifest and a bad signature were `parse_failed` and are `io`; `context.reason` is unchanged, and the pane reads only that.
+- **`UpdateStatus` gained two fields**, `automatic` and `lastSuccessAt`. Nothing was removed.
+- **Opening a page is the app's**, through `Links`, so no package launches a process. The names of what an interrupted install leaves are the app's too, and LongClaw gives `lc` and `longclaw`, so a launch still sweeps what an older version left.
+- **The plugin reports a setup that failed** through `on_failure`, where an unusable updater was silent before.
+- **The demo's self-update** runs out of two throwaway `.app` bundles in the real path of the temporary folder: Tauri's updater refuses a path with a link in it, and `/var` is one on macOS. The newer build is the same source built with `TAURI_CONFIG` setting the version, and the test puts the test build back afterwards.
+- **9.7 (#264) is done here**: `the_app_saying_no_after_the_install_holds_the_restart_until_it_says_yes` now asserts, on each ask after the install, that `RestartHold::try_take()` is `None`. The plugin's own copy of that test asserts the same.
+
+New strings, all in the packages: "This copy of {app} cannot update itself.", "This app has no page to open.", and the pane's default English wording, which LongClaw replaces with its own unchanged copy deck. Nothing a person reads in LongClaw changed.
+
+Not done here, and not this step's: installing on Linux (1.4d) and Windows (1.4f).
 <!-- /longclaw:event -->
