@@ -364,7 +364,7 @@ const STATES = [
   {
     name: "settings",
     contrast: [
-      ".theme-option-name",
+      ".ls-theme-option-name",
       ".settings-panel label",
       // Both halves of the Appearance segment. Nothing measured this control
       // while it was an accent fill — the header's segment was the only one any
@@ -1370,7 +1370,7 @@ try {
       // The two attributes `App` actually stamps (`App.tsx:745,782`), in the
       // right order: the preset is `data-lc-theme` and the appearance is
       // `data-theme`, and the accent blocks are published on the **compound**
-      // `[data-theme][data-lc-theme]` selector (`appearance.ts:7-12`).
+      // `[data-theme][data-lc-theme]` selector (`appearance.ts:9-13`).
       //
       // This used to write `data-theme = <preset>` and `data-appearance =
       // <light|dark>`. `data-appearance` is not a selector anywhere in the
@@ -1728,7 +1728,7 @@ try {
       await page.click('.menu-popover .menu-row:has-text("All settings")');
       await page.waitForSelector(".settings-panel");
       await page.click('.settings-nav-row:has-text("Theme")');
-      await page.waitForSelector(".theme-picker");
+      await page.waitForSelector(".ls-theme-picker");
       await check(state("settings"));
 
       // Back to General for the rename, and by its row rather than by "the

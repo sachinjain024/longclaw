@@ -1,17 +1,118 @@
 # @longshell/theme
 
-Design tokens for a desktop app, and the build that turns them into a
-stylesheet.
+Themes for a desktop app. There are four parts, and an app takes the ones it
+wants:
 
-There are base tokens here, and an app adds a file of its own in the same
-format. The build merges the two. It stops, and says why, when a token has no
-value, when the app sets a base token without saying it meant to, and when a
-text colour is too faint to read.
+- **Design tokens**, and the build that turns them into a stylesheet. There are
+  base tokens here, and an app adds a file of its own in the same format. The
+  build merges the two. It stops, and says why, when a token has no value, when
+  the app sets a base token without saying it meant to, and when a text colour
+  is too faint to read.
+- **Presets**: five accents, each for light and for dark.
+- **Light, dark and system**: which appearance a choice means, following the
+  system while the app is open, and writing it on the page.
+- **A theme picker** for React, with its styles.
 
-The switch between light, dark and the system's appearance, and the theme
-picker, are not in this package yet.
+Nothing here stores what a person chose. That is the app's job.
 
-## Use it
+## Switch theme
+
+A theme is two attributes on one element, usually the root: `data-theme` is
+`light` or `dark`, and `data-ls-theme` is a preset. The tokens are set by
+those, so writing them is the whole switch.
+
+```js
+import {
+  PRESETS,
+  followAppearance,
+  setAppearance,
+  setPreset,
+} from "@longshell/theme";
+
+// "system", "light" or "dark". With "system" the page follows the system
+// while the app is open. The function it returns stops the following.
+const stop = followAppearance("system", (appearance) => {
+  setAppearance(appearance);
+});
+
+setPreset("plum");
+```
+
+`setAppearance` and `setPreset` return what was there before, or `null` the
+first time, so an app can animate a change and not the launch.
+
+`PRESETS` lists the base presets, each with an `id` and a `label`: Indigo,
+Clay, Slate, Plum and Graphite. `isPreset` and `isAppearanceChoice` check a
+value an app stored before it is used.
+
+An app whose tokens name another preset attribute passes it:
+`setPreset("plum", document.documentElement, "data-my-theme")`.
+
+An element that shows a preset other than the page's, such as a swatch, has to
+carry both attributes itself. With the preset alone it matches no block of the
+tokens and shows the page's accent. `watchAppearance` calls back when the
+root's appearance is written, so such an element can follow it.
+
+These are plain JavaScript files with no imports, so a page with no build step
+can load them as they are.
+
+## The picker
+
+```jsx
+import { ThemePicker } from "@longshell/theme/react";
+import "@longshell/theme/tokens.css";
+import "@longshell/theme/styles.css";
+
+<ThemePicker value={preset} onPick={setChosenPreset} />;
+```
+
+The picker is a group of radio buttons, one card for each preset. The arrow
+keys move the choice, and a screen reader hears the group's name and each
+preset's. The radio buttons have no tab index, so whether Tab stops on the
+group is the window's to decide: a WebKit window can leave a radio button out
+of the Tab order. It keeps nothing: `value` is the chosen preset and `onPick`
+is told the next one.
+
+| Prop              | What it is                                                 |
+| ----------------- | ---------------------------------------------------------- |
+| `value`           | The id of the chosen preset                                |
+| `onPick`          | Called with the id of the preset a person picks            |
+| `presets`         | The presets to offer. The base presets unless given        |
+| `label`           | The group's name. `"Theme"` unless given                   |
+| `presetAttribute` | The attribute the app's tokens select a preset with        |
+| `swatch`          | A function from a preset's id to the swatch to draw for it |
+
+`ThemeSwatch` is the block of colour on each card, for a menu row or anywhere
+else: `<ThemeSwatch preset="plum" />`. It takes `size` (`"small"` or
+`"large"`), `presetAttribute`, and children, which are drawn after the accent
+for an app that shows a second colour. `useResolvedAppearance()` gives the
+appearance the root is drawn in and follows it.
+
+React is an optional peer dependency. An app that uses only the tokens and the
+switch does not need it.
+
+### Styles
+
+`styles.css` is one plain file that the app imports itself, after its tokens.
+Nothing is added to the page at run time, so an app's content security policy
+does not have to allow it. Every rule starts with a class named `ls-theme-…` and
+reads tokens only, and every rule but one is that one class. To change one,
+import a stylesheet of your own afterwards.
+
+The exception is the card the keyboard is on. Its rule weighs three classes, so
+one class of yours does not override it; write the selector again, in full:
+
+```css
+.ls-theme-option:has(.ls-theme-option-input:focus-visible) {
+  /* your border and ring */
+}
+```
+
+`tokens.css` is the base tokens alone, already built, for an app with no
+tokens of its own. An app that has its own builds one stylesheet from both
+files, as below, and uses that in its place.
+
+## Build tokens
 
 ```js
 import { buildTokens, renderCss } from "@longshell/theme/tokens";
@@ -157,3 +258,9 @@ Both go on the same element.
 ```sh
 npm test
 ```
+
+This runs the tests that need no page. The picker's own tests are in
+`tests/dom` and need React, a DOM and Vitest.
+
+`tokens.css` is written by `npm run tokens`. Run it after changing
+`tokens/base.json`; a test fails while the two disagree.

@@ -22,6 +22,18 @@ levels, draws the page at them and makes the menu items. The demo puts the
 items in its menu, and stores the level in `zoom.txt` beside the note, so the
 page comes back at the size you left it.
 
+The page switches theme, under _Theme_: between five presets, and between
+light, dark and the system's appearance. That is `@longshell/theme`. Its
+tokens colour the whole page, so the demo's own stylesheet names no colour. The
+picker can be used with the arrow keys. The demo stores the choice in
+`theme.txt` beside the note, so the page comes back as you left it.
+
+The theme package has no Rust half, and this page has no build step and takes
+nothing from npm. So `build.rs` copies the package's files into `ui/theme`, and
+the page loads them from there. The picker's markup is written by hand in
+`ui/theme.js`, with the package's class names. An app with a bundler imports
+`@longshell/theme` and its React picker instead, and needs neither.
+
 ## Run it
 
 You need Rust, and what Tauri needs on your system:
@@ -34,7 +46,7 @@ cargo run
 ## Test it
 
 ```sh
-cargo test                               # the note, the zoom level, what the build holds, and the window plugin
+cargo test                               # the note, the zoom level, the theme, what the build holds, and the window plugin
 cargo build --features webdriver         # the test build
 node --test tests/webdriver/window.test.mjs   # opens the window and drives it
 ```

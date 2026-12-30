@@ -5,6 +5,9 @@ import { restoreDevicePreferences } from "./devicePreferences";
 import { guardDrops } from "./dropGuard";
 import { followKeyboardLayout } from "./optionAsAlt";
 import { installZoom, restoreZoom } from "./zoom";
+// The theme picker's and its swatch's rules are Longshell's (LC-319p 1.3b).
+// Before LongClaw's own, so that a rule of LongClaw's wins a tie.
+import "@longshell/theme/styles.css";
 import "./styles.css";
 
 // Before the first render, not after it: the appearance is stamped on the root

@@ -2,7 +2,9 @@
 // typed into that window is saved, and a window left somewhere and opened
 // again comes back with its size, its place, its display and whether it was
 // maximized. Its page zooms, by its buttons and by the items in the menu, and
-// the level comes back too.
+// the level comes back too. Its page switches theme, by the mouse and by the
+// arrow keys, between presets and between light, dark and the system's
+// appearance, and the choice comes back too.
 //
 // Build the test build first: cargo build --features webdriver
 // Then, from the demo's folder: node --test tests/webdriver/window.test.mjs
@@ -785,6 +787,317 @@ test("the zoom items are in the app's menu, and choosing one zooms the page", as
   t.diagnostic(
     `on ${process.platform}, the menu holds Zoom In, Zoom Out and Actual Size; from ${actual} CSS pixels wide, ` +
       `Zoom In drew the page ${larger} wide and Zoom Out, twice, ${smaller} wide`,
+  );
+  await quit(app);
+});
+
+// --- Theme ---
+//
+// The page says which preset and appearance it is drawn in, and the tests
+// read that beside the colours the window really draws: what the browser
+// worked out for the page's background, its words, the accent on the Save
+// button and on each swatch. Those are compared with the colours the theme
+// package's base tokens give, read from its own file.
+
+const baseTokens = JSON.parse(
+  readFileSync(
+    new URL("../../../longshell-theme/tokens/base.json", import.meta.url),
+    "utf8",
+  ),
+);
+const PRESET_IDS = Object.keys(baseTokens.themes).filter(
+  (key) => typeof baseTokens.themes[key] === "object",
+);
+
+/** A colour of the tokens, `#RRGGBB`, as a browser writes one it worked out. */
+function drawnAs(hex) {
+  const part = (at) => parseInt(hex.slice(at, at + 2), 16);
+  return `rgb(${part(1)}, ${part(3)}, ${part(5)})`;
+}
+
+const accentOf = (preset, appearance) =>
+  drawnAs(baseTokens.themes[preset].accent[appearance]);
+const neutral = (name, appearance) =>
+  drawnAs(baseTokens.color.neutral[name][appearance]);
+
+/** What the page says of its theme, and what the window draws. */
+function themeDrawn(session) {
+  return session.run(
+    `const style = (selector, property) => {
+       const found = document.querySelector(selector);
+       return found ? getComputedStyle(found)[property] : null;
+     };
+     const line = document.querySelector("#theme");
+     const root = document.documentElement;
+     return {
+       says: line.textContent,
+       choice: line.dataset.choice ?? null,
+       appearance: line.dataset.appearance ?? null,
+       preset: line.dataset.preset ?? null,
+       rootAppearance: root.getAttribute("data-theme"),
+       rootPreset: root.getAttribute("data-ls-theme"),
+       systemIsDark: matchMedia("(prefers-color-scheme: dark)").matches,
+       background: style("html", "backgroundColor"),
+       words: style("h1", "color"),
+       accent: style("#save", "backgroundColor"),
+       checkedPresets: [...document.querySelectorAll('input[name="preset"]:checked')].map((radio) => radio.value),
+       checkedAppearances: [...document.querySelectorAll('input[name="appearance"]:checked')].map((radio) => radio.value),
+       marked: [...document.querySelectorAll(".ls-theme-option-chosen")].map((card) => card.dataset.preset),
+       focused: document.activeElement?.value ?? null,
+       swatches: [...document.querySelectorAll(".ls-theme-swatch")].map((swatch) => ({
+         preset: swatch.getAttribute("data-ls-theme"),
+         appearance: swatch.getAttribute("data-theme"),
+         accent: getComputedStyle(swatch.querySelector(".ls-theme-swatch-accent")).backgroundColor,
+       })),
+     };`,
+  );
+}
+
+/** Waits until the page says it is drawn as `wanted`, and gives what it draws. */
+function themed(session, wanted) {
+  let now;
+  return until(
+    `the page to be drawn as ${JSON.stringify(wanted)}`,
+    async () => {
+      now = await themeDrawn(session);
+      return Object.entries(wanted).every(([key, value]) => now[key] === value)
+        ? now
+        : undefined;
+    },
+    { within: 10_000 },
+  ).catch((error) => {
+    assert.fail(
+      `the page should be drawn as ${JSON.stringify(wanted)} and is ${JSON.stringify(now)} (${error.message})`,
+    );
+  });
+}
+
+/**
+ * Everything the window draws for a preset and an appearance: the page, its
+ * words and its accent are that theme's, one card is chosen, and each swatch
+ * shows its own preset in the page's appearance.
+ */
+function assertDrawn(drawn, preset, appearance) {
+  assert.equal(drawn.rootPreset, preset);
+  assert.equal(drawn.rootAppearance, appearance);
+  assert.equal(drawn.background, neutral("bg", appearance));
+  assert.equal(drawn.words, neutral("ink", appearance));
+  assert.equal(drawn.accent, accentOf(preset, appearance));
+  assert.deepEqual(drawn.checkedPresets, [preset]);
+  assert.deepEqual(drawn.marked, [preset]);
+  assert.deepEqual(
+    drawn.swatches,
+    PRESET_IDS.map((id) => ({
+      preset: id,
+      appearance,
+      accent: accentOf(id, appearance),
+    })),
+  );
+}
+
+function storedTheme(dataFolder) {
+  try {
+    return readFileSync(join(dataFolder, "theme.txt"), "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Waits until the file holds `wanted`. The page draws a choice at once and
+ * stores it after, so the file is a moment behind the window.
+ */
+async function stored(dataFolder, wanted) {
+  let now;
+  await until(
+    "the theme to be stored",
+    () => (now = storedTheme(dataFolder)) === wanted,
+    { within: 10_000 },
+  ).catch(() => assert.equal(now, wanted, "what theme.txt holds"));
+}
+
+/** Opens the app and waits until its page says what theme it is drawn in. */
+async function openThemed(dataFolder) {
+  const app = await open(dataFolder);
+  await until("the page to say what theme it is drawn in", async () => {
+    return (await app.session.attribute("#theme", "data-preset")) !== null;
+  });
+  return app;
+}
+
+const systemAppearance = (drawn) => (drawn.systemIsDark ? "dark" : "light");
+
+test("the page switches between the presets, and draws each one's colours", async (t) => {
+  const dataFolder = newFolder();
+  const app = await openThemed(dataFolder);
+  const { session } = app;
+
+  // Nothing was stored: the default preset, in the system's appearance, and
+  // nothing is written.
+  const first = await themeDrawn(session);
+  const appearance = systemAppearance(first);
+  assert.equal(first.choice, "system");
+  assert.deepEqual(first.checkedAppearances, ["system"]);
+  assertDrawn(first, "indigo", appearance);
+  assert.equal(storedTheme(dataFolder), undefined);
+  assert.deepEqual(PRESET_IDS, ["indigo", "clay", "slate", "plum", "graphite"]);
+
+  const accents = new Set();
+  for (const preset of [...PRESET_IDS.slice(1), PRESET_IDS[0]]) {
+    await session.click(`label[data-preset="${preset}"]`);
+    const drawn = await themed(session, { preset });
+    assertDrawn(drawn, preset, appearance);
+    await stored(dataFolder, `system\n${preset}\n`);
+    accents.add(drawn.accent);
+  }
+  // Five presets drew five accents.
+  assert.equal(accents.size, PRESET_IDS.length);
+  assert.equal(
+    (await themeDrawn(session)).says,
+    `The page is drawn in Indigo, and ${appearance} as the system is.`,
+  );
+  t.diagnostic(
+    `on ${process.platform}, in the system's appearance (${appearance}) the Save button was drawn in ` +
+      `${[...accents].join(", ")} for ${[...PRESET_IDS.slice(1), PRESET_IDS[0]].join(", ")}`,
+  );
+  await quit(app);
+});
+
+test("the page switches between light, dark and the system's appearance", async (t) => {
+  const dataFolder = newFolder();
+  const app = await openThemed(dataFolder);
+  const { session } = app;
+  await session.click('label[data-preset="plum"]');
+  await themed(session, { preset: "plum" });
+
+  await session.click('input[name="appearance"][value="dark"]');
+  const dark = await themed(session, { choice: "dark", appearance: "dark" });
+  assertDrawn(dark, "plum", "dark");
+  assert.deepEqual(dark.checkedAppearances, ["dark"]);
+  assert.equal(dark.says, "The page is drawn in Plum, dark.");
+  await stored(dataFolder, "dark\nplum\n");
+
+  await session.click('input[name="appearance"][value="light"]');
+  const light = await themed(session, { choice: "light", appearance: "light" });
+  assertDrawn(light, "plum", "light");
+  assert.equal(light.says, "The page is drawn in Plum, light.");
+  await stored(dataFolder, "light\nplum\n");
+
+  // Light and dark are different colours, for the page, its words and the
+  // accent alike.
+  for (const part of ["background", "words", "accent"])
+    assert.notEqual(dark[part], light[part], part);
+
+  // The system's own: whichever the system is in on this machine.
+  await session.click('input[name="appearance"][value="system"]');
+  const followed = await themed(session, { choice: "system" });
+  const appearance = systemAppearance(followed);
+  assertDrawn(followed, "plum", appearance);
+  assert.equal(
+    followed.says,
+    `The page is drawn in Plum, and ${appearance} as the system is.`,
+  );
+  await stored(dataFolder, "system\nplum\n");
+  t.diagnostic(
+    `on ${process.platform}, Plum drew the page ${dark.background} with ${dark.accent} in dark and ` +
+      `${light.background} with ${light.accent} in light; the system is ${appearance}`,
+  );
+  await quit(app);
+});
+
+// The keys here are WebDriver's, which the test build's server gives the page
+// as key events, moving the choice along the radio group as a browser does
+// for a person's arrow key. So this shows that the picker is one radio group
+// the keys move through, and that a move switches the theme. It does not
+// show the system delivering a key, and it does not show Tab reaching the
+// picker: the test puts the keyboard on the chosen card itself.
+test("the arrow keys move the choice through the picker, and the theme follows", async (t) => {
+  const dataFolder = newFolder();
+  const app = await openThemed(dataFolder);
+  const { session } = app;
+  const appearance = systemAppearance(await themeDrawn(session));
+
+  // The keyboard is put on the chosen card; Tab is not what brings it here.
+  await session.run(
+    `document.querySelector('input[name="preset"]:checked').focus(); return true;`,
+  );
+  assert.equal((await themeDrawn(session)).focused, "indigo");
+
+  const walked = ["indigo"];
+  for (const preset of PRESET_IDS.slice(1)) {
+    await session.press("ArrowDown");
+    const drawn = await themed(session, { preset, focused: preset });
+    assertDrawn(drawn, preset, appearance);
+    await stored(dataFolder, `system\n${preset}\n`);
+    walked.push(preset);
+  }
+
+  // Past the last card is the first again, and back from the first is the
+  // last.
+  await session.press("ArrowDown");
+  assertDrawn(
+    await themed(session, { preset: "indigo", focused: "indigo" }),
+    "indigo",
+    appearance,
+  );
+  await session.press("ArrowUp");
+  assertDrawn(
+    await themed(session, { preset: "graphite", focused: "graphite" }),
+    "graphite",
+    appearance,
+  );
+  await session.press("ArrowUp");
+  assertDrawn(
+    await themed(session, { preset: "plum", focused: "plum" }),
+    "plum",
+    appearance,
+  );
+  t.diagnostic(
+    `on ${process.platform}, the down arrow walked ${walked.join(", ")} and round to indigo, ` +
+      `and the up arrow went back to graphite and plum`,
+  );
+  await quit(app);
+});
+
+test("the theme chosen comes back at the next launch", async (t) => {
+  const dataFolder = newFolder();
+  let app = await openThemed(dataFolder);
+  await app.session.click('label[data-preset="clay"]');
+  await themed(app.session, { preset: "clay" });
+  await app.session.click('input[name="appearance"][value="dark"]');
+  assertDrawn(
+    await themed(app.session, { choice: "dark", appearance: "dark" }),
+    "clay",
+    "dark",
+  );
+  await stored(dataFolder, "dark\nclay\n");
+  await quit(app);
+
+  // Nothing is clicked this time.
+  app = await openThemed(dataFolder);
+  const back = await themed(app.session, { choice: "dark", preset: "clay" });
+  assertDrawn(back, "clay", "dark");
+  assert.deepEqual(back.checkedAppearances, ["dark"]);
+  assert.equal(back.says, "The page is drawn in Clay, dark.");
+  t.diagnostic(
+    `on ${process.platform}, Clay in dark came back after a relaunch, with the Save button in ${back.accent}`,
+  );
+  await quit(app);
+});
+
+test("a stored theme the app does not have opens as the default", async (t) => {
+  const dataFolder = newFolder();
+  writeFileSync(join(dataFolder, "theme.txt"), "sepia\nember\n");
+
+  const app = await openThemed(dataFolder);
+  const drawn = await themeDrawn(app.session);
+
+  assert.equal(drawn.choice, "system");
+  assertDrawn(drawn, "indigo", systemAppearance(drawn));
+  // What was stored is left until a person chooses.
+  assert.equal(storedTheme(dataFolder), "sepia\nember\n");
+  t.diagnostic(
+    `on ${process.platform}, with "sepia" and "ember" stored the page opened in Indigo, following the system`,
   );
   await quit(app);
 });

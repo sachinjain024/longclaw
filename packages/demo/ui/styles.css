@@ -1,7 +1,10 @@
+/* The app's own styles. Every colour is a token of the theme package, so the
+   page changes with the preset and the appearance and names no colour. */
 :root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+  font-family: var(--ls-font-ui);
   line-height: 1.5;
+  color: var(--ls-ink);
+  background: var(--ls-bg);
 }
 
 main {
@@ -19,16 +22,54 @@ form {
 textarea {
   width: 100%;
   box-sizing: border-box;
+  border: var(--ls-border-hairline) solid var(--ls-line-strong);
+  border-radius: var(--ls-radius-control);
+  color: var(--ls-ink);
+  background: var(--ls-surface);
   font: inherit;
 }
 
 button {
-  font: inherit;
+  border: var(--ls-border-hairline) solid var(--ls-line-strong);
+  border-radius: var(--ls-radius-control);
   padding: 0.25rem 1rem;
+  color: var(--ls-ink);
+  background: var(--ls-surface);
+  font: inherit;
+}
+
+/* The one button the note is for takes the preset's accent. */
+#save {
+  border-color: var(--ls-accent);
+  color: var(--ls-on-accent);
+  background: var(--ls-accent);
+}
+
+button:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--ls-accent);
+  box-shadow: var(--ls-focus-ring);
 }
 
 .row {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+#appearance {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 0 0 1rem;
+  border: 0;
+  padding: 0;
+  accent-color: var(--ls-accent);
+}
+
+#appearance legend {
+  margin-bottom: 0.5rem;
+  padding: 0;
+  color: var(--ls-ink-2);
 }

@@ -1,3 +1,4 @@
+import type { AppearanceChoice } from "@longshell/theme";
 import { create } from "zustand";
 import type { ExternalMarks } from "./acknowledgement";
 import { externalMark, pruneMarks } from "./acknowledgement";
@@ -16,7 +17,7 @@ import type {
  * because the settings segment that sets it and the palette command that cycles
  * it must not each spell the union out for themselves.
  */
-export type Appearance = "light" | "dark" | "system";
+export type Appearance = AppearanceChoice;
 
 /**
  * The three, in the order every surface draws them: the settings panel's 3-up

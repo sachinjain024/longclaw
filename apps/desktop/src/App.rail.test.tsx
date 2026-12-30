@@ -2546,7 +2546,10 @@ describe("closing terminals and quitting with them stopped (LC-291a 3.6)", () =>
       pane.broken.add(", pane 2 of 2");
       fireEvent.keyDown(document, { key: "d", metaKey: true });
       const retry = await screen.findByRole("button", { name: "Try Again" });
-      expect(document.activeElement).toBe(retry);
+      // Waited for, as the return below is: the button is drawn and then
+      // given the keyboard in an effect, and on a slow machine it was found
+      // between the two.
+      await waitFor(() => expect(document.activeElement).toBe(retry));
 
       // Away to the live pane, whose shell has the keys, and back.
       const shell = document.createElement("textarea");

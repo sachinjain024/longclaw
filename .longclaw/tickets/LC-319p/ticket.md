@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-29T22:32:41.114Z
+updated_at: 2026-12-30T02:15:54.656Z
 ---
 
 ## The idea
@@ -88,7 +88,7 @@ All carry the `longshell` label.
 - [x] 1.2b Window plugin: restore size, place, display and maximized state; LongClaw runs on it. Done when: on all three systems the demo app's window comes back after a relaunch with its size, place, display and maximized state, a saved frame whose display is gone is moved onto one that is there, and with the system's answer faked as refusing to place a window, the size is restored, there is no error and the result says the position was not; an existing LongClaw window-state file still brings its window back; and the PR lists where every moved test went <!-- longclaw:item=ck_580f39c2 -->
 - [x] 1.2c Zoom, in the window plugin: the ladder of levels and the menu items; LongClaw keeps storing the level. Done when: the demo app zooms on all three systems, LongClaw's zoom tests and probe:header pass, and the PR lists where every moved test went <!-- longclaw:item=ck_3a5a1e07 -->
 - [x] 1.3a Token build: base --ls- tokens merged with an app's own file, with gaps, overrides and contrast failures as build errors; LongClaw's --lc- names become aliases in every block that sets the base token. Done when: a test for each shows that a missing value in the merged set, a base token redefined without being marked as an override, a contrast failure inside either file, and one that appears only once the two are merged, all fail the build, and that a marked override passes; npm run matrix is unchanged, including the nested theme swatches and project dots; and the PR lists where every moved test went <!-- longclaw:item=ck_f63bfb61 -->
-- [ ] 1.3b Theme package: presets, light, dark and system, and the picker with its styles; LongClaw runs on it. Done when: the demo app switches theme on all three systems, npm run matrix and a11y:audit pass, and the PR lists where every moved test went <!-- longclaw:item=ck_24e5dbf5 -->
+- [x] 1.3b Theme package: presets, light, dark and system, and the picker with its styles; LongClaw runs on it. Done when: the demo app switches theme on all three systems, npm run matrix and a11y:audit pass, and the PR lists where every moved test went <!-- longclaw:item=ck_24e5dbf5 -->
 - [ ] 1.4a Administrator prompt: the privileged module moves into longshell-core behind a Cargo feature, and the bundle replacement and the command install both call it there (ADR 0018). Done when: the audit allows only the new file, its self-test rejects a second script executor in each place the spec lists, probe:update passes, LongClaw's tests show that the command install still works through the shared prompt, and the PR lists where every moved test went <!-- longclaw:item=ck_f21049f1 -->
 - [ ] 1.4b Restart hold in longshell-core, with one save of several writes, used by LongClaw's current updater (the spec's correction 4). Done when: every macOS row of the spec's save and restart table passes; the hold's own rows (a save after the hold, a save and the hold attempted at the same moment many times over, with never both and never half a save, and two writes of one marked save) pass in longshell-core on all three systems; and LongClaw's tests show that a ticket being saved refuses the restart, and that a ticket saved during the install is on disk after it <!-- longclaw:item=ck_f241b252 -->
 - [ ] 1.4c Updater plugin: check, download, verify, install on macOS and the update pane, with the rule for when a check is due (the spec's correction 3); LongClaw runs on it. Checks work on all three systems. Until 1.4d and 1.4f, download and install on Linux and Windows return unsupported and install, and change nothing. Done when: every automatic-check case passes on all three systems; a development build on each reports unavailable, the server sees no request, and calling download or install directly returns unsupported and install; LongClaw makes no check before both its first paint and its first idle moment; the demo app updates itself on macOS; every macOS row of the save and restart table, and 1.4b's two ticket-save tests, still pass through the plugin; probe:update and the release audit pass; and the PR lists where every moved test went <!-- longclaw:item=ck_be640ff8 -->
@@ -119,6 +119,7 @@ All carry the `longshell` label.
 - [ ] 9.3 #261 Optional: the theme package's tests run on macOS only. They are node --test inside test:packages, so they run in the Desktop quality gate and in no Packages job, while AGENTS.md:390 said the packages' tests also run on Windows and Linux. Running them on all three needs a job in .github/workflows/ci.yml, which step 1.3a could not add. Step 1.3b needs that job for the picker <!-- longclaw:item=ck_99280e8e -->
 - [ ] 9.4 #261 Nit: the token build drops an app value that is not a group, set where the base has nothing, with no message. A top-level number or list, a preset that is null and a colour group that is a string all build, and the token the developer wrote is not there (packages/longshell-theme/tokens/index.mjs:149, also :202, :230 and :261). The check from round 2 (notAGroup, index.mjs:387) names the value only where the base has a group. Make it the same format problem, with one test <!-- longclaw:item=ck_5a515bb6 -->
 - [ ] 9.5 #261 Nit: the token build tests $meta.presetAttribute against a pattern and not for being text, so true passes and the preset selectors become [true="indigo"], and null passes and falls back to data-ls-theme (packages/longshell-theme/tokens/index.mjs:323). Refuse a value that is not text beside the pattern, with one test <!-- longclaw:item=ck_8dadb626 -->
+- [ ] 9.6 #262 Nit: a comment in the theme matrix cites the two places App stamps the theme as App.tsx:745,782 (apps/desktop/perf/theme-matrix.mjs:1370). They are at apps/desktop/src/App.tsx:1653 and :1682. It was already wrong before 1.3b, which re-pointed the citation on the next line and left this one <!-- longclaw:item=ck_e2ec94db -->
 
 ## Ticket References
 
@@ -2563,6 +2564,82 @@ actor:
 changes:
   - field: checklist.ck_8dadb626.added
     to: "9.5 #261 Nit: the token build tests $meta.presetAttribute against a pattern and not for being text, so true passes and the preset selectors become [true=\"indigo\"], and null passes and falls back to data-ls-theme (packages/longshell-theme/tokens/index.mjs:323). Refuse a value that is not text beside the pattern, with one test"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f74b1b6c
+kind: update
+occurred_at: 2026-12-29T23:49:47.368Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_24e5dbf5.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+Step 1.3b: the theme package, and what was decided while building it.
+
+- **Where it is.** `@longshell/theme` (`packages/longshell-theme`) now has four parts. `index.js` is the plain half: the five presets (`PRESETS`), which appearance a choice of system, light or dark means (`resolveAppearance`), following the system while the app is open (`followAppearance`), and writing the appearance and the preset on an element (`setAppearance`, `setPreset`). `react.js` is the picker, its swatch and `useResolvedAppearance`. `styles.css` is their rules. `tokens.css` is the base tokens already built, for an app with none of its own.
+- **The package is plain JavaScript with hand-written `.d.ts` files, and has no build.** The demo's page has no build step, so it loads the same files a bundler would. The React half is written with `createElement` for the same reason. LongClaw's typecheck reads the `.d.ts` files, and nothing checks them against the JavaScript beside them except the package's tests.
+- **LongClaw runs on it.** `App.tsx` stamps the root through `followAppearance`, `setAppearance` and `setPreset`, and its list of themes is the package's `PRESETS`. `ThemePicker.tsx` and `ThemeSwatch.tsx` stay, as thin wrappers, so no component that uses them changed. They pass LongClaw's preset attribute, `data-lc-theme`, and the words `Theme`.
+- **The agent third of the swatch is LongClaw's.** The package knows one accent for each preset, so its swatch draws that and then whatever the app puts after it. LongClaw puts the agent third there, with one rule of its own (`.swatch-agent`). The picker takes a `swatch` prop so LongClaw's cards show the pair as before.
+- **The appearance control did not move.** The three-way System, Light, Dark control in settings is LongClaw's segmented control, which it shares with the view switch and the estimate scale under one set of rules. The package has the three choices and what they mean, and no control for them. The demo uses plain radio buttons.
+- **Class names.** The moved rules are `ls-theme-*`, one class each, and read `--ls-` tokens. `.theme-swatch`, `.theme-picker`, `.theme-option` and their descendants are gone from LongClaw's `styles.css`. One rule there still names the package's class: `.menu-row .ls-theme-swatch`, which makes the swatch smaller in a menu row. The one rule of the package with more than a class is the card the keyboard is on, `.ls-theme-option:has(.ls-theme-option-input:focus-visible)`.
+- **The package's stylesheet is imported from the four entry points** (`main.tsx` and the three perf pages), before LongClaw's. An `@import` at the top of `styles.css` was tried first and moved every line of that file down by three, which `panel-width-guard` caught.
+- **One copy of React.** The package is linked from outside `apps/desktop` and has no `node_modules`, so both vite configs `dedupe` React, and `tsconfig.json` maps `react` to the app's types. Without the mapping the picker's types resolved to nothing and were silently `any`. `@longshell/theme` moved from `devDependencies` to `dependencies`, with React as an optional peer, and the lockfile changed by those lines only.
+- **Where the package's tests run.** `tests/theme.test.mjs` needs no page and runs under `node --test`. `tests/dom/picker.test.js` needs React and a DOM, which the package does not install, so it runs from `apps/desktop` through `vitest.theme.config.ts` on LongClaw's copies. Both are in `test:theme`, so in `verify`. They still run on macOS only (item 9.3): running them on Windows and Linux needs a job in the workflow, which this step could not add.
+- **The demo switches theme on all three systems.** Its page has an _Appearance_ group and the picker, and its own stylesheet now reads tokens only. `build.rs` copies five files of the package into `ui/theme/`, which git ignores, since the page cannot import a package by name. The picker's markup is written by hand in `ui/theme.js` with the package's class names, because the React picker cannot load without a build. So the demo shows the package's tokens, styles, presets and switch at work on each system, and does not run the React component. The demo stores the choice in `theme.txt`, through the foundation.
+- **How the tests know the theme switched.** They read the colours the window drew, as the browser worked them out: the page's background, its words, the accent on the Save button and on each swatch. They compare those with the package's `base.json`. Each swatch has to show its own preset in the page's appearance, which is the nested case the aliases were built for.
+- **The arrow keys in the demo's test are WebDriver's.** The test build's server gives the page key events and moves the choice along the radio group itself, as a browser does for a real key. So the test shows that the picker is one radio group and that a move switches and stores the theme. It does not show the system delivering a key. A system changing its appearance while the app is open is not shown in a window either: no test can change a runner's appearance. The package's tests show it with a stand-in for the system, and LongClaw's own test still does.
+- **`npm run matrix` is unchanged.** It has no stored baseline, so the renders of two runs on the base commit were kept and compared with three runs on this branch. The matrix is not the same byte for byte from one run to the next on the same code: the two base runs differed from each other in 11 of 126 renders. 125 renders of this branch were identical to a base render in at least one pairing, among them all 8 of each state that draws a swatch or the picker (`settings`, `theme-submenu`, `settings-menu`, `menu`, `palette`). The one left, `error-slate-light`, differs in a box of 6 by 8 pixels: the count of seconds in a card's "file changed · 1s", which also differs between runs of the same code on the other axes.
+- **Item 9.1, the window plugin's npm package, was left alone.** It is not a few lines: it needs the same wiring this package got, its own tests, and the five Rust tests removed.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_fbec163c
+kind: comment
+occurred_at: 2026-12-30T00:31:26.848Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+1.3b, after the first review of PR 262. (1) The picker's radio buttons now carry a roving tab index: 0 on the chosen card, -1 on the rest, in the package's component and in the demo's hand-written picker. The first run of a new audit row (a11y:audit A25, Settings → Theme) walked from Dark straight past the picker: the audit's WebKit leaves a radio button with no tab index out of the Tab order, as it does a button. This changes the app for a person using the keyboard: Tab now stops on the picker, in Settings and in the create form (same component; the create form is not walked by the audit). Where the stored theme is not one of the presets, the first card is the stop. A25's self-test removes only the tab index and the row goes red. (2) The package's stylesheet is imported by the four entry points, not by styles.css; AGENTS.md said otherwise and is corrected, and themeStyles.test.ts fails on a script at the top of src or perf that imports styles.css without the package's file before it. (3) One change outside the step: App.rail.test.tsx waits for the focus on Try Again (LC-300i's test). It read the focus once, straight after the button was found, while the pane takes the focus in an effect; CI's quality gate failed on it once on this branch. Not reproduced here: 8 runs under heavy CPU load and every verify run passed. Test only; no terminal code changed. (4) The audit's stub now answers update_project_theme, which A25's arrow keys need.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b5cf5e57
+kind: comment
+occurred_at: 2026-12-30T01:05:55.610Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+1.3b, after the second review of PR 262: the roving tab index on the picker's radio buttons, the audit row A25 and the stub that row needed are taken out again. Tab stopping on the picker is a change a person can notice, and the spec lists four corrections as the only deliberate ones (docs/specs/LC-319p-longshell.md:112); a fifth is the maintainer's decision and is not made here. The picker behaves under the keyboard as it does on the longshell branch: its cards have no tab index. The package's comment and README now say that, and no longer say Tab reaches the group. The question is LC-337d. Kept from the first review: the wait in App.rail.test.tsx, the corrected AGENTS.md paragraph and themeStyles.test.ts.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_fe8538d9
+kind: update
+occurred_at: 2026-12-30T02:15:54.656Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_e2ec94db.added
+    to: "9.6 #262 Nit: a comment in the theme matrix cites the two places App stamps the theme as App.tsx:745,782 (apps/desktop/perf/theme-matrix.mjs:1370). They are at apps/desktop/src/App.tsx:1653 and :1682. It was already wrong before 1.3b, which re-pointed the citation on the next line and left this one"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
