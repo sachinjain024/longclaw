@@ -9,7 +9,7 @@ labels:
   - product
   - frontend
 created_at: 2026-12-20T02:40:47.369Z
-updated_at: 2026-12-30T11:01:28.997Z
+updated_at: 2026-12-30T11:54:23.154Z
 ---
 
 Fast follow-up to LC-291a (terminals), moved out of its checklist item 8.2 so that terminals can launch with 8.1 and 8.4 and without waiting on the public write-up.
@@ -35,7 +35,7 @@ Write the v0.5.0 release up on longclaw.io with the website's own skills (`chang
 - [x] 2.4 README hero image: assets/readme/hero.png is made from the landing page window and still shows the old sidebar. Run npm run readme:hero after 2.1 and rewrite its alt text. Done when the README shows the 0.5.0 window <!-- longclaw:item=ck_ee0c1f48 -->
 - [x] 3.1 Blog post announcing terminals in v0.5.0: why agents belong beside the board, what shipped, and that LongClaw adds a hook to agent settings without asking and how to turn it off. The limits of each agent, Codex and Grok included, are in the /docs/terminals table the post links to, because the user took them out of the post. Links to /docs/terminals and the changelog. Done when the user has approved the text, and the post, its social card and the RSS entry all render <!-- longclaw:item=ck_8d16636c -->
 - [x] 3.2 Stale mentions: the 0.1.0 announcement post says terminals are Phase 2, so add a dated since-0.5.0 line as it has for 0.2.0, and the unpublished /roadmap lists integrated terminals as Next, so move them to Shipped (roadmap-update skill) without linking the page. Done when a search of apps/website for terminals and Phase 2 finds no claim that they are still to come <!-- longclaw:item=ck_66323873 -->
-- [ ] 3.3 Live check after the last deploy: open the landing page, /docs/terminals and the blog post on longclaw.io, and check the canonical tags, the sitemap, the social card, both appearances and phone width. No PR unless something fails <!-- longclaw:item=ck_408fa934 -->
+- [x] 3.3 Live check after the last deploy: open the landing page, /docs/terminals and the blog post on longclaw.io, and check the canonical tags, the sitemap, the social card, both appearances and phone width. No PR unless something fails <!-- longclaw:item=ck_408fa934 -->
 
 ## Activity
 
@@ -563,4 +563,22 @@ changes:
 ### Claude Code updated this ticket
 
 Closed on the user's word, with PR #265 approved. The post's title and opening line follow the user's last review comments. 3.3 is left unticked because it can only run on longclaw.io after the merge deploys; a failure there gets its own ticket.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e51b8283
+kind: update
+occurred_at: 2026-12-30T11:54:23.154Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_408fa934.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+3.3 passed on longclaw.io on 2026-12-30, after PR #265 deployed. The landing page, /docs/terminals and the blog post load in light and dark at 390px and 1280px with no script errors and nothing wider than the screen. Their canonical tags, sitemap entries and social cards are right, the post is in /blog/rss.xml, and all 23 internal links resolve. The unpublished /roadmap has a Next column again: LC-293w and LC-237k.
 <!-- /longclaw:event -->
