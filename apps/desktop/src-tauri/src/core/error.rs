@@ -15,6 +15,14 @@ pub const LONGCLAW: AppNames = AppNames {
 
 pub type AppResult<T> = Result<T, AppError>;
 
+/// What a save is told when it begins in the instant LongClaw is restarting
+/// to update (LC-319p, correction 4). Nothing was written.
+pub const RESTARTING_TO_UPDATE: &str =
+    "Your change was not saved because LongClaw is restarting to update.";
+
+/// The `reason` that refusal carries in its context.
+pub const RESTARTING_REASON: &str = "restarting";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCode {
@@ -102,6 +110,20 @@ impl AppError {
 impl From<longshell_core::Error> for AppError {
     fn from(error: longshell_core::Error) -> Self {
         let code = match error.code {
+            // LongClaw holds new saves off for one reason, which is a restart
+            // to update, so its sentence can say so where the package's
+            // cannot. It is a save that was not made and can be made again,
+            // which is an I/O failure in this set and never a conflict: the
+            // file did not change under anybody.
+            longshell_core::ErrorCode::Restarting => {
+                return Self {
+                    code: ErrorCode::Io,
+                    message: RESTARTING_TO_UPDATE.to_owned(),
+                    recoverable: true,
+                    context: error.context,
+                }
+                .with_context("reason", RESTARTING_REASON);
+            }
             longshell_core::ErrorCode::Conflict => ErrorCode::Conflict,
             longshell_core::ErrorCode::PermissionDenied => ErrorCode::PermissionDenied,
             longshell_core::ErrorCode::Io => ErrorCode::Io,

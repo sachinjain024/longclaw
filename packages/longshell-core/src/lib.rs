@@ -6,7 +6,11 @@
 //! - [`atomic_write`], for a file only the app writes.
 //! - [`atomic_replace`], for a file another program may also write. It replaces
 //!   the version the caller read, and no other.
-//! - [`writes_in_flight`], so an app does not quit in the middle of a write.
+//! - [`writes_in_flight`], so an app does not quit in the middle of a write,
+//!   and [`RestartHold`], which an app takes before it ends its process to
+//!   restart: it is granted only when no save is running, and while it is
+//!   held a new save is refused before it writes anything. [`begin_save`]
+//!   marks several writes as one save.
 //! - [`Error`], with generic codes an app converts to its own.
 //! - `privileged`, the one administrator prompt, on macOS and behind the
 //!   `administrator-prompt` feature. Its scripts are a closed set, and no
@@ -83,6 +87,7 @@ mod files;
 /// `administrator-prompt` feature.
 #[cfg(all(target_os = "macos", feature = "administrator-prompt"))]
 pub mod privileged;
+mod saves;
 
 pub use error::{
     Error, ErrorCode, IoCause, PathHolds, Result, UnsupportedReason, CONDITIONAL_REPLACE,
@@ -92,9 +97,13 @@ pub use exchange::{
     REPLACE_REFUSED_ON,
 };
 pub use files::{
-    atomic_replace, atomic_replace_with_seams, atomic_write, clear_replace_seams, content_hash,
-    install_replace_seams, replace_seams_for_worker, writes_in_flight, BeforePutBack, BeforeSwap,
-    ForcedRefusal, InsideExchange, PutBack, ReplaceSeams, WhichExchange,
+    atomic_replace, atomic_replace_with_seams, atomic_write, atomic_write_at_exit,
+    clear_replace_seams, content_hash, install_replace_seams, replace_seams_for_worker,
+    BeforePutBack, BeforeSwap, ForcedRefusal, InsideExchange, PutBack, ReplaceSeams, WhichExchange,
+};
+pub use saves::{
+    begin_save, clear_hold_seams, install_hold_seams, writes_in_flight, HoldSeams, RestartHold,
+    Save, WaitingForSaves,
 };
 
 /// What the app calls itself, which only the app can say.

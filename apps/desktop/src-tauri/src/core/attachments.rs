@@ -103,7 +103,7 @@ pub fn prepare_attachment(
             true,
         ));
     }
-    storage::atomic_write("Attaching a file", &target, bytes)?;
+    storage::atomic_write(storage::ATTACHING_A_FILE, &target, bytes)?;
     Ok(prepared(write, attachment))
 }
 

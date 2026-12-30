@@ -54,6 +54,8 @@ const SEARCH_TEXT_LIMIT: usize = 4_096;
 const RAW_VIEW_LIMIT: usize = 256 * 1024;
 /// What a failure on the ticket write path says the human was doing.
 pub const SAVING_TICKET: &str = "Saving ticket";
+/// What a failure while a file is attached says the human was doing.
+pub const ATTACHING_A_FILE: &str = "Attaching a file";
 
 pub fn project_file_path(project_root: &Path) -> PathBuf {
     project_root.join(PROJECT_DIRECTORY).join(PROJECT_FILE)
@@ -617,12 +619,26 @@ fn attachment_state(ticket_path: &Path, ticket: &Ticket) -> (Vec<String>, Vec<Or
 // The count behind `writes_in_flight` is the package's too, so it covers every
 // write in the process, including one the webview did not start. It is what
 // `update::restart_guard` refuses a version change against.
+//
+// The hold a restart takes on new saves is the package's as well
+// (`RestartHold`). The restart to update is the only thing that takes it, and
+// nothing in this module does.
 pub use longshell_core::{
-    clear_replace_seams, content_hash, install_replace_seams, replace_seams_for_worker,
-    writes_in_flight, BeforePutBack, BeforeSwap, ForcedRefusal, InsideExchange, PutBack,
-    ReplaceSeams, WhichExchange,
+    clear_hold_seams, clear_replace_seams, content_hash, install_hold_seams, install_replace_seams,
+    replace_seams_for_worker, writes_in_flight, BeforePutBack, BeforeSwap, ForcedRefusal,
+    HoldSeams, InsideExchange, PutBack, ReplaceSeams, RestartHold, Save, WhichExchange,
 };
 pub(crate) use longshell_core::{is_unsupported, swap_paths, volume_declares_swap};
+
+/// Marks an operation that writes more than one file as one save.
+///
+/// Hold what it returns until the last file is written. A restart to update
+/// waits for the whole operation, so it cannot fall between an attachment's
+/// bytes and the ticket that registers them. If LongClaw is already restarting,
+/// the operation is refused here, before it has written anything.
+pub fn begin_save(action: &str) -> AppResult<Save> {
+    Ok(longshell_core::begin_save(&LONGCLAW, action)?)
+}
 
 /// Writes `bytes` to `path` so a reader sees either the old file or the new one
 /// and never a partial write.
@@ -1492,6 +1508,9 @@ fn initialize_project_with_contract_writer(
     let document = ProjectDocument::parse(&rendered)
         .map_err(|diagnostic| AppError::new(ErrorCode::Internal, diagnostic.message, false))?;
 
+    // Several files, and one save: refused here, before a folder is made, if
+    // LongClaw is restarting to update.
+    let _save = begin_save("Creating the project")?;
     let longclaw_dir = project_root.join(PROJECT_DIRECTORY);
     let initialization_paths = project_initialization_paths(project_root);
     let pre_existing: BTreeSet<PathBuf> = initialization_paths
@@ -1549,6 +1568,7 @@ fn initialize_project_with_contract_writer(
 /// written once at creation ([`write_project_instructions_if_absent`]) and never
 /// reprinted; a rewrite of it would take their instructions with it.
 pub fn write_agent_instructions(project_root: &Path, document: &ProjectDocument) -> AppResult<()> {
+    let _save = begin_save("Creating the project")?;
     let contract = render_agent_contract(document.project());
     atomic_write(
         "Creating the project",

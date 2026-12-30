@@ -30,6 +30,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
+use crate::core::storage::{writes_in_flight, RestartHold};
 use crate::core::{AppError, AppResult, ErrorCode};
 
 /// Where a person goes when the in-app update cannot finish.
@@ -257,7 +258,9 @@ impl From<UpdateFault> for AppError {
 
 /// The plugin, as the only thing this module needs from it.
 ///
-/// Three calls, each one bounded and each one a whole act. There is no
+/// Four calls, each one bounded and each one a whole act. Installing and
+/// restarting are two, because what happens between them is a decision and is
+/// made here: the restart waits for saves, and holds new ones off. There is no
 /// `is_online`, no `retry` and no cancellation: a failed attempt ends, which is
 /// the offline invariant rather than a simplification.
 pub trait Updater: Send + Sync {
@@ -269,9 +272,26 @@ pub trait Updater: Send + Sync {
     /// untouched and keeps no partial file.
     fn download(&self, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), UpdateFault>;
 
-    /// Replaces the bundle in place and relaunches. Never returns on success.
-    fn install_and_restart(&self) -> Result<(), UpdateFault>;
+    /// Replaces the bundle in place, and leaves the app running the version
+    /// it was. A failure leaves the installed bundle as it was, and the
+    /// verified download ready for another try.
+    fn install(&self) -> Result<(), UpdateFault>;
+
+    /// Ends this process and opens the version now in place. In the app it
+    /// never returns. It is called with new saves held off, and what the app
+    /// writes as it exits is the last thing written.
+    fn restart(&self) -> Result<(), UpdateFault>;
 }
+
+/// The app's own answer to "is it safe to restart?": yes, or no with the
+/// error the pane is to show.
+///
+/// Asked twice, before anything is installed and again once the update is in
+/// place and new saves are held off. Saves in flight are always checked as
+/// well, whatever this says, so an app that registers nothing is still never
+/// cut off in the middle of one. LongClaw registers nothing today: its only
+/// reason to refuse is a save, which the count and the hold already cover.
+pub type RestartCheck = Arc<dyn Fn() -> AppResult<()> + Send + Sync>;
 
 /// The time, injected so the suite can drive a slot boundary rather than wait
 /// for one.
@@ -314,6 +334,12 @@ pub struct UpdatePath {
     attempt: Mutex<Attempt>,
     pending: Mutex<Option<Release>>,
     downloaded: AtomicBool,
+    /// The update is in place and the app has not restarted yet: the restart
+    /// was refused after the install, and is waiting to be asked for again.
+    /// Its own state, because the download it came from is spent by then, and
+    /// a second press must try the restart and nothing else.
+    installed: AtomicBool,
+    restart_check: Option<RestartCheck>,
 }
 
 impl UpdatePath {
@@ -329,7 +355,15 @@ impl UpdatePath {
             attempt: Mutex::new(Attempt::default()),
             pending: Mutex::new(None),
             downloaded: AtomicBool::new(false),
+            installed: AtomicBool::new(false),
+            restart_check: None,
         }
+    }
+
+    /// Registers the app's answer to "is it safe to restart?".
+    pub fn with_restart_check(mut self, check: RestartCheck) -> Self {
+        self.restart_check = Some(check);
+        self
     }
 
     /// What the pane should draw, without asking anything of the network.
@@ -418,15 +452,49 @@ impl UpdatePath {
         Ok(self.state(UpdateState::Available, Some(release)))
     }
 
-    /// The second press. Refuses while the disk has not settled, and refuses
-    /// anything that was not downloaded and verified first.
-    pub fn install_and_restart(&self, writes_in_flight: usize) -> AppResult<()> {
+    /// The second press: install, then restart. A restart never interrupts a
+    /// save (LC-319p, the save and restart rules).
+    ///
+    /// 1. **Before anything is installed** it refuses while a save is running
+    ///    or the app says no, and refuses anything that was not downloaded and
+    ///    verified first. Nothing is installed.
+    /// 2. **The install.** Saves carry on as normal while it runs, even while
+    ///    the password prompt waits for a person. If it fails, new saves were
+    ///    never held off and the app carries on.
+    /// 3. **The hold.** It waits for every save that is still running, one
+    ///    that began during the install included, then holds new saves off: a
+    ///    save from here on is refused before it writes anything, and is told
+    ///    why.
+    /// 4. **The app is asked again.** If it now says no, the hold is released
+    ///    and saves succeed. The update is already in place, so the next press
+    ///    starts here at 3 and never installs or reports a download again.
+    /// 5. **The restart.** The app's last writes are made as it exits.
+    pub fn install_and_restart(&self) -> AppResult<()> {
         let updater = self.updater.as_ref().ok_or(UpdateFault::Unavailable)?;
-        restart_guard(writes_in_flight)?;
-        if !self.downloaded.load(Ordering::SeqCst) {
-            return Err(UpdateFault::CorruptDownload.into());
+        if !self.installed.load(Ordering::SeqCst) {
+            restart_guard(writes_in_flight())?;
+            self.ask_the_app()?;
+            if !self.downloaded.load(Ordering::SeqCst) {
+                return Err(UpdateFault::CorruptDownload.into());
+            }
+            updater.install().map_err(AppError::from)?;
+            self.installed.store(true, Ordering::SeqCst);
         }
-        updater.install_and_restart().map_err(AppError::from)
+
+        let hold = RestartHold::take_after_saves();
+        // Dropping the hold on the way out is what lets saves begin again.
+        self.ask_the_app()?;
+        let restarted = updater.restart().map_err(AppError::from);
+        // Reached only where the restart did not end the process.
+        drop(hold);
+        restarted
+    }
+
+    fn ask_the_app(&self) -> AppResult<()> {
+        match &self.restart_check {
+            Some(check) => check(),
+            None => Ok(()),
+        }
     }
 
     /// Where *Full release notes* opens: the pending release's entry on the
@@ -452,6 +520,10 @@ impl UpdatePath {
 /// this is the guarantee. ADR 0009 puts an invariant about a write with the
 /// write, and the count this reads is kept around the atomic write seams
 /// themselves — so a write the webview never started still holds the restart.
+///
+/// This is the answer before anything is installed. A save that begins after
+/// it, while the update installs, is not refused and not cut off: the restart
+/// waits for it, and takes the hold only then (`UpdatePath::install_and_restart`).
 pub fn restart_guard(writes_in_flight: usize) -> AppResult<()> {
     if writes_in_flight > 0 {
         return Err(AppError::from(UpdateFault::WriteInFlight)
@@ -471,7 +543,6 @@ mod tests {
         download_result: Mutex<Result<(), UpdateFault>>,
         checks: AtomicUsize,
         downloads: AtomicUsize,
-        installs: AtomicUsize,
     }
 
     impl FakeUpdater {
@@ -481,7 +552,6 @@ mod tests {
                 download_result: Mutex::new(Ok(())),
                 checks: AtomicUsize::new(0),
                 downloads: AtomicUsize::new(0),
-                installs: AtomicUsize::new(0),
             })
         }
 
@@ -491,10 +561,6 @@ mod tests {
 
         fn checks(&self) -> usize {
             self.checks.load(Ordering::SeqCst)
-        }
-
-        fn installs(&self) -> usize {
-            self.installs.load(Ordering::SeqCst)
         }
     }
 
@@ -510,8 +576,11 @@ mod tests {
             *self.download_result.lock().unwrap()
         }
 
-        fn install_and_restart(&self) -> Result<(), UpdateFault> {
-            self.installs.fetch_add(1, Ordering::SeqCst);
+        fn install(&self) -> Result<(), UpdateFault> {
+            Ok(())
+        }
+
+        fn restart(&self) -> Result<(), UpdateFault> {
             Ok(())
         }
     }
@@ -723,46 +792,11 @@ mod tests {
             error.context.get("reason").map(String::as_str),
             Some("badSignature")
         );
+        // That a restart asked for now installs nothing is shown in
+        // `tests/update_restart.rs`, with the rest of what a restart does: it
+        // reads the count of saves and takes the hold, which belong to the
+        // process, and the tests beside this one write files.
         assert!(!path.status().downloaded);
-        assert_eq!(
-            path.install_and_restart(0)
-                .expect_err("nothing verified to install")
-                .context
-                .get("reason")
-                .map(String::as_str),
-            Some("corruptDownload")
-        );
-        assert_eq!(updater.installs(), 0, "no half-applied update exists");
-    }
-
-    #[test]
-    fn a_restart_is_refused_while_a_ticket_write_is_in_flight() {
-        let updater = FakeUpdater::new(Ok(Some(release("0.2.0"))));
-        let path = path_with(Some(updater.clone()), TestClock::new());
-        path.check(false).expect("a version is available");
-        path.download(&mut |_, _| {}).expect("downloaded");
-
-        let error = path
-            .install_and_restart(1)
-            .expect_err("the disk has not settled");
-
-        assert_eq!(error.code, ErrorCode::Conflict);
-        assert_eq!(
-            error.context.get("reason").map(String::as_str),
-            Some("writeInFlight")
-        );
-        assert_eq!(
-            error.context.get("writesInFlight").map(String::as_str),
-            Some("1")
-        );
-        assert_eq!(
-            updater.installs(),
-            0,
-            "an update must never lose the sentence somebody just typed"
-        );
-
-        path.install_and_restart(0).expect("the disk settled");
-        assert_eq!(updater.installs(), 1);
     }
 
     #[test]

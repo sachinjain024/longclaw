@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-30T03:41:26.526Z
+updated_at: 2026-12-30T05:13:53.701Z
 ---
 
 ## The idea
@@ -90,7 +90,7 @@ All carry the `longshell` label.
 - [x] 1.3a Token build: base --ls- tokens merged with an app's own file, with gaps, overrides and contrast failures as build errors; LongClaw's --lc- names become aliases in every block that sets the base token. Done when: a test for each shows that a missing value in the merged set, a base token redefined without being marked as an override, a contrast failure inside either file, and one that appears only once the two are merged, all fail the build, and that a marked override passes; npm run matrix is unchanged, including the nested theme swatches and project dots; and the PR lists where every moved test went <!-- longclaw:item=ck_f63bfb61 -->
 - [x] 1.3b Theme package: presets, light, dark and system, and the picker with its styles; LongClaw runs on it. Done when: the demo app switches theme on all three systems, npm run matrix and a11y:audit pass, and the PR lists where every moved test went <!-- longclaw:item=ck_24e5dbf5 -->
 - [x] 1.4a Administrator prompt: the privileged module moves into longshell-core behind a Cargo feature, and the bundle replacement and the command install both call it there (ADR 0018). Done when: the audit allows only the new file, its self-test rejects a second script executor in each place the spec lists, probe:update passes, LongClaw's tests show that the command install still works through the shared prompt, and the PR lists where every moved test went <!-- longclaw:item=ck_f21049f1 -->
-- [ ] 1.4b Restart hold in longshell-core, with one save of several writes, used by LongClaw's current updater (the spec's correction 4). Done when: every macOS row of the spec's save and restart table passes; the hold's own rows (a save after the hold, a save and the hold attempted at the same moment many times over, with never both and never half a save, and two writes of one marked save) pass in longshell-core on all three systems; and LongClaw's tests show that a ticket being saved refuses the restart, and that a ticket saved during the install is on disk after it <!-- longclaw:item=ck_f241b252 -->
+- [x] 1.4b Restart hold in longshell-core, with one save of several writes, used by LongClaw's current updater (the spec's correction 4). Done when: every macOS row of the spec's save and restart table passes; the hold's own rows (a save after the hold, a save and the hold attempted at the same moment many times over, with never both and never half a save, and two writes of one marked save) pass in longshell-core on all three systems; and LongClaw's tests show that a ticket being saved refuses the restart, and that a ticket saved during the install is on disk after it <!-- longclaw:item=ck_f241b252 -->
 - [ ] 1.4c Updater plugin: check, download, verify, install on macOS and the update pane, with the rule for when a check is due (the spec's correction 3); LongClaw runs on it. Checks work on all three systems. Until 1.4d and 1.4f, download and install on Linux and Windows return unsupported and install, and change nothing. Done when: every automatic-check case passes on all three systems; a development build on each reports unavailable, the server sees no request, and calling download or install directly returns unsupported and install; LongClaw makes no check before both its first paint and its first idle moment; the demo app updates itself on macOS; every macOS row of the save and restart table, and 1.4b's two ticket-save tests, still pass through the plugin; probe:update and the release audit pass; and the PR lists where every moved test went <!-- longclaw:item=ck_be640ff8 -->
 - [ ] 1.4d Updating on Linux. Done when, on the Linux runner: the demo app, as an AppImage, updates itself, every Linux row of the save and restart table passes, and after a failed install the old version still launches <!-- longclaw:item=ck_ad2e1d08 -->
 - [ ] 1.4e Settle the Windows installer tests, before any are built: decide the three points in the comment "Deferred to step 1.4" and correct the spec. Done when: the spec gives a method for every case, for NSIS and for MSI, that a trial on the Windows runner, from a throwaway branch, has shown to work; the spec says where the app is asked the second time, and the trial shows that a no there starts no installer; the PR gives the evidence for both and changes only the spec and this ticket <!-- longclaw:item=ck_1ac26388 -->
@@ -2682,4 +2682,35 @@ actor:
 - **ADR 0018 said its two replaced statements apply "from the PR that extracts the updater".** The plan moves the module first, so that phrase now names this step.
 - **`probe:update` needs a release archive, and `build:app` leaves none on a machine without the updater key.** The run named one made with the release script's own `tar` command. Later steps that quote the probe will need the same.
 - **A build folder with hundreds of thousands of stale files makes the first terminal a test opens take over five seconds,** which fails one of LC-306z's three tests every run, on the base commit too. Removing the stale files cleared it. Recorded here because it looks like a flake and is not one.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_be1f0fc0
+kind: update
+occurred_at: 2026-12-30T05:13:53.701Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f241b252.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+**Step 1.4b: the restart hold is the foundation's, and LongClaw's updater takes it.** Decisions made while building it:
+
+- **The hold and the count are one lock.** `longshell_core::RestartHold` is granted under the lock that counts running saves, so "no save is running" and "the hold is granted" are one step. `try_take` answers once. `take_after_saves` waits, and is what the updater uses on macOS.
+- **A save that begins while the hold waits is not refused.** It is waited for as well, and the hold comes at the first moment nothing is running. Refusing it would cut a save of several writes in half, and the spec says saves carry on as normal while the update installs.
+- **A marked save is one more running save, and nothing else.** `begin_save` returns a guard, and the writes inside count as they always did. No write needs to know it is inside one: the hold cannot be held while the guard is alive, so nothing inside is ever refused. The writes may be on other threads.
+- **LongClaw marks** attaching a file (the bytes, then the ticket), creating a ticket (the folder, then the file), creating a project, saving project settings (the settings, the agent instructions, the registry) and saving the registry (the backup, then the file). The command line is another process and takes no hold.
+- **The last writes are `atomic_write_at_exit`,** which the hold does not refuse and the count does not see. The window plugin's exit write uses it, through `WindowStateStore::write_at_exit`. A debounced write the hold refuses is left for the exit write, and is not logged as a failure.
+- **`restarting` is a new code in the foundation.** LongClaw shows it as `io`, recoverable, with `reason: restarting` in its context and the sentence "Your change was not saved because LongClaw is restarting to update." It is not a new code in LongClaw's closed set (ADR 0010), which would have changed what the webview is sent for a refusal a person can meet only in the instant the app exits. The package's `unsupported` is shown as `io` for the same reason.
+- **The updater's port is four calls.** `install_and_restart` became `install` and `restart`, because what happens between them is the decision: wait for saves, take the hold, ask the app again. The update path remembers that the update is in place, so a press after a refused restart only tries the restart, and never reports a failed download.
+- **The app's own answer has a seam and no user yet.** `UpdatePath::with_restart_check` is asked before the install and again under the hold. LongClaw registers nothing, since its only reason to refuse is a save. The seam is what the table's row "the app says no when asked again" is tested through, and what 1.4c makes the plugin's.
+- **The restart tests are in their own test binary,** `tests/update_restart.rs`. The hold and the count belong to the process, and `update.rs`'s own tests share one with hundreds that write files. Two of them moved for that reason. The same holds in the packages: `tests/hold.rs` and the window plugin's `tests/restart.rs`.
+- **The window row is shown in two halves, not with a real restart.** Under the hold the exit write lands and an ordinary write is refused, and the record on disk gives the next launch exactly those coordinates. A real window that restarts to update is the demo app's, in 1.4c.
+- **The race test runs 256 rounds.** Two threads are let go by a barrier, one saves and one asks for the hold, and each side is set back by eight amounts in turn so the rounds do not all fall one way. Every outcome is checked for what it left on disk. It fails if every round fell the same way.
+- **The release audit reads comments.** A comment in `core/storage.rs` that named the update path's type failed it, correctly by its rule. The comment was reworded.
 <!-- /longclaw:event -->

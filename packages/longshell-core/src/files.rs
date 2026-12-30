@@ -5,7 +5,6 @@ use std::cell::RefCell;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
@@ -16,44 +15,12 @@ use crate::exchange::{
     exchange_for_replace, is_the_systems_refusal, is_unsupported, refused_by_the_system,
     refused_by_the_volume, replace_is_refused_here, volume_declares_swap, Landed,
 };
+use crate::saves::Save;
 use crate::AppNames;
 
 /// The hash [`atomic_replace`] compares versions by: SHA-256, in lowercase hex.
 pub fn content_hash(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
-}
-
-/// How many writes are running right now, across the whole process.
-///
-/// The count lives with the write rather than beside the button that reads it.
-/// A webview knows what it asked for; this knows what is actually outstanding on
-/// disk, including a write the webview did not start.
-static WRITES_IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
-
-/// The number of writes outstanding. Zero means the disk has settled.
-pub fn writes_in_flight() -> usize {
-    WRITES_IN_FLIGHT.load(Ordering::SeqCst)
-}
-
-/// Holds the count up for as long as it is alive.
-///
-/// A guard rather than a pair of calls: every write path below has early
-/// returns and one has a restoring swap in its failure arm, so a decrement
-/// written at the end of the function is a decrement some arm skips, and a
-/// count that only ever goes up refuses every restart forever.
-struct WriteInFlight;
-
-impl WriteInFlight {
-    fn begin() -> Self {
-        WRITES_IN_FLIGHT.fetch_add(1, Ordering::SeqCst);
-        Self
-    }
-}
-
-impl Drop for WriteInFlight {
-    fn drop(&mut self) {
-        WRITES_IN_FLIGHT.fetch_sub(1, Ordering::SeqCst);
-    }
 }
 
 /// Writes `bytes` to `path` by writing a sibling temporary file and renaming it,
@@ -69,8 +36,27 @@ impl Drop for WriteInFlight {
 ///
 /// What is on the disk once it returns differs by system, and the crate's
 /// notes on durability say how.
+///
+/// While a [`RestartHold`](crate::RestartHold) is held it is refused with
+/// [`ErrorCode::Restarting`], before it writes anything.
 pub fn atomic_write(app: &AppNames, action: &str, path: &Path, bytes: &[u8]) -> Result<()> {
-    let _in_flight = WriteInFlight::begin();
+    let _save = Save::begin(app, action, Some(path))?;
+    write_whole(app, action, path, bytes)
+}
+
+/// [`atomic_write`] for the app's last writes, which a
+/// [`RestartHold`](crate::RestartHold) does not refuse.
+///
+/// Only shutdown code calls it: what runs as the process ends, after the hold
+/// is taken, to save what has to outlive it, such as where the window is. It
+/// is not counted by [`writes_in_flight`](crate::writes_in_flight) and no hold
+/// waits for it, so a write made through it anywhere else can be cut off by a
+/// restart.
+pub fn atomic_write_at_exit(app: &AppNames, action: &str, path: &Path, bytes: &[u8]) -> Result<()> {
+    write_whole(app, action, path, bytes)
+}
+
+fn write_whole(app: &AppNames, action: &str, path: &Path, bytes: &[u8]) -> Result<()> {
     let (parent, name) = sibling_parts(path)?;
     let temporary = temporary_beside(app, parent, &name);
     let result = (|| -> Result<()> {
@@ -278,6 +264,12 @@ pub fn replace_seams_for_worker() -> ReplaceSeams {
 /// exchange of paths can prevent that. Programs that save by replacing the file
 /// are not affected.
 ///
+/// # While the app restarts
+///
+/// While a [`RestartHold`](crate::RestartHold) is held the call is refused
+/// with [`ErrorCode::Restarting`], before it writes anything: the file is
+/// byte for byte what it was and no temporary file is left.
+///
 /// # Where it is refused
 ///
 /// With [`ErrorCode::Unsupported`], and in every case the file is byte for byte
@@ -325,7 +317,7 @@ pub fn atomic_replace_with_seams(
     expected_hash: &str,
     seams: ReplaceSeams,
 ) -> Result<()> {
-    let _in_flight = WriteInFlight::begin();
+    let _save = Save::begin(app, action, Some(path))?;
     if replace_is_refused_here()
         || seams.forced_refusal == Some(ForcedRefusal::PlatformBeforeWriting)
     {

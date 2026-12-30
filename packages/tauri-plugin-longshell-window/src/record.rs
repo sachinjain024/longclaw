@@ -8,11 +8,17 @@
 //! the menu reaches the exit with no close request before it, and by then the
 //! window may be gone.
 //!
+//! The exit write is one of the app's last writes. An app that restarts to
+//! open a new version of itself holds new saves off first, and the exit write
+//! is the one that hold does not refuse. A write of the worker's that the hold
+//! does refuse is left for it.
+//!
 //! A write that fails is logged and dropped. It never reaches the window.
 
 use std::sync::Arc;
 use std::time::Instant;
 
+use longshell_core::ErrorCode;
 use parking_lot::{Condvar, Mutex};
 use tauri::{AppHandle, Manager, Monitor, Runtime, WebviewWindow};
 
@@ -88,8 +94,18 @@ impl Recording {
                     self.recorder.lock().settle(seen, &displays, Instant::now());
                 }
             }
-            self.write(|recorder| recorder.take_due(Instant::now()));
+            self.write(WindowStateStore::write, |recorder| {
+                recorder.take_due(Instant::now())
+            });
         }
+    }
+
+    /// The app is exiting: whatever the file is behind on is written now, as
+    /// one of the app's last writes.
+    fn write_at_exit(&self) {
+        self.write(WindowStateStore::write_at_exit, |recorder| {
+            recorder.unwritten()
+        });
     }
 
     fn observe(&self, seen: Observed, displays: &[Display]) {
@@ -97,13 +113,20 @@ impl Recording {
         self.wake.notify_one();
     }
 
-    fn write(&self, take: impl FnOnce(&mut Recorder) -> Option<WindowRecord>) {
+    fn write(
+        &self,
+        write: fn(&WindowStateStore, WindowRecord) -> longshell_core::Result<()>,
+        take: impl FnOnce(&mut Recorder) -> Option<WindowRecord>,
+    ) {
         let _writing = self.writing.lock();
         let Some(record) = take(&mut self.recorder.lock()) else {
             return;
         };
-        match self.store.write(record.clone()) {
+        match write(&self.store, record.clone()) {
             Ok(()) => self.recorder.lock().written(record),
+            // The app is restarting. The record stays unwritten, and the exit
+            // write, which is on its way, saves it.
+            Err(error) if error.code == ErrorCode::Restarting => {}
             Err(error) => {
                 eprintln!(
                     "{}: the window's place could not be saved: {}",
@@ -135,7 +158,7 @@ pub fn on_moved_or_resized<R: Runtime>(app: &AppHandle<R>, label: &str) {
 /// The app is exiting: the record is written if the file is behind it.
 pub fn on_exit<R: Runtime>(app: &AppHandle<R>) {
     if let Some(recording) = app.try_state::<Arc<Recording>>() {
-        recording.write(|recorder| recorder.unwritten());
+        recording.write_at_exit();
     }
 }
 
@@ -300,7 +323,7 @@ mod tests {
         );
 
         recording.observe(moved_to(frame(300.0, 90.0, 1100.0, 760.0)), &[laptop()]);
-        recording.write(|recorder| recorder.unwritten());
+        recording.write_at_exit();
 
         assert_eq!(
             WindowStateStore::load(APP, &app_data)
@@ -366,7 +389,7 @@ mod tests {
 
         recording.observe(parked(), &[laptop()]);
         std::thread::sleep(DEBOUNCE + Duration::from_millis(500));
-        recording.write(|recorder| recorder.unwritten());
+        recording.write_at_exit();
 
         assert_eq!(
             WindowStateStore::load(APP, &app_data).record(),
