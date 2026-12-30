@@ -12,9 +12,9 @@
 //!   `administrator-prompt` feature. Its scripts are a closed set, and no
 //!   caller hands it shell text.
 //!
-//! Both work on macOS, Linux and Windows. [`REPLACE_REFUSED_ON`] is the one
-//! list of the systems where the replace refuses, before it writes anything,
-//! and none of the three is on it. Windows has no exchange of two paths, so
+//! The two writes work on macOS, Linux and Windows. [`REPLACE_REFUSED_ON`] is
+//! the one list of the systems where the replace refuses, before it writes
+//! anything, and none of the three is on it. Windows has no exchange of two paths, so
 //! the replace costs three things there that it does not elsewhere, and
 //! [`atomic_replace`] says what they are.
 //!
