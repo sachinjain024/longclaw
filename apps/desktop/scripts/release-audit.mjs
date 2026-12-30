@@ -313,6 +313,55 @@ function updateSettingFindings(sources) {
   return found;
 }
 
+/** The one file of LongClaw's that builds the updater plugin. */
+const UPDATE_RS = "src-tauri/src/update.rs";
+
+/**
+ * Whether the plugin the app adds is the one built from the audited hosts,
+ * over `{ path, text }` for LongClaw's shipped Rust.
+ *
+ * That `update.rs` declares the hosts and holds a builder made from them
+ * says nothing about which builder is added. So the plugin's crate is named
+ * in `update.rs` and in no other file, `lib.rs` included, which adds what
+ * `update::plugin()` gives it: no other file can then build the plugin, or
+ * reach its builder. And `update.rs` builds it once, from the hosts, under
+ * the builder's own name: a second builder there could be the one in use,
+ * with the audited one left in a function nothing calls.
+ */
+function updaterBuilderFindings(sources) {
+  const found = [];
+  let updateRs;
+  for (const { path, text } of sources) {
+    if (path === UPDATE_RS) updateRs = text;
+    else if (/\btauri_plugin_longshell_updater\b/.test(text))
+      found.push(
+        `${path} names the updater plugin's crate — ${UPDATE_RS} alone builds the plugin, from the audited hosts, and every other file takes it from there`,
+      );
+  }
+  if (updateRs === undefined) {
+    found.push(`${UPDATE_RS} is missing — nothing builds the updater plugin`);
+    return found;
+  }
+  const builders = updateRs.match(/\bBuilder\s*::\s*new\s*\(/g) ?? [];
+  if (builders.length !== 1)
+    found.push(
+      `${UPDATE_RS} builds the updater plugin ${builders.length} times — it is built once, so the builder the app adds is the audited one`,
+    );
+  if (
+    !/\bBuilder\s*::\s*new\s*\(\s*LONGCLAW\s*,\s*&ALLOWED_HOSTS\s*,?\s*\)/.test(
+      updateRs,
+    )
+  )
+    found.push(
+      `${UPDATE_RS} does not build the updater plugin from ALLOWED_HOSTS — the hosts it may speak to are not the audited ones`,
+    );
+  if (/\bBuilder\s+as\b|\bBuilder\s*;|=\s*Builder\b/.test(updateRs))
+    found.push(
+      `${UPDATE_RS} gives the plugin's builder another name — a builder made under it would not be counted`,
+    );
+  return found;
+}
+
 /** What the source scan says about the terminal host, over `{ path, text }`. */
 function hostFindings(sources) {
   const findings = [];
@@ -895,6 +944,86 @@ if (SELF_TEST) {
     },
   ];
 
+  const audited =
+    "use tauri_plugin_longshell_updater::{Builder, Leftovers, Links};\npub fn plugin() -> Builder {\n  Builder::new(LONGCLAW, &ALLOWED_HOSTS)\n    .automatic_checks(true)\n}\n";
+  const adds = "update::plugin()\n  .add_to(builder)";
+  const builderCases = [
+    {
+      what: "the plugin as LongClaw adds it: built once in update.rs, added in lib.rs",
+      sources: [
+        { path: UPDATE_RS, text: audited },
+        { path: "src-tauri/src/lib.rs", text: adds },
+      ],
+      red: false,
+    },
+    {
+      what: "lib.rs building the plugin itself, with a third host",
+      sources: [
+        { path: UPDATE_RS, text: audited },
+        {
+          path: "src-tauri/src/lib.rs",
+          text: 'tauri_plugin_longshell_updater::Builder::new(LONGCLAW, &["github.com", "objects.githubusercontent.com", "example.com"]).add_to(builder)',
+        },
+      ],
+      red: true,
+    },
+    {
+      what: "another module naming the plugin's crate",
+      sources: [
+        { path: UPDATE_RS, text: audited },
+        {
+          path: "src-tauri/src/settings.rs",
+          text: "use tauri_plugin_longshell_updater as updates;",
+        },
+      ],
+      red: true,
+    },
+    {
+      what: "update.rs keeping the audited call in an unused function while plugin() uses another list",
+      sources: [
+        {
+          path: UPDATE_RS,
+          text: `${audited}fn unused() -> Builder {\n  Builder::new(LONGCLAW, &ALLOWED_HOSTS)\n}\npub fn real() -> Builder {\n  Builder::new(LONGCLAW, &OTHER_HOSTS)\n}\n`,
+        },
+        {
+          path: "src-tauri/src/lib.rs",
+          text: "update::real().add_to(builder)",
+        },
+      ],
+      red: true,
+    },
+    {
+      what: "update.rs building the plugin from another list only",
+      sources: [
+        {
+          path: UPDATE_RS,
+          text: audited.replace("&ALLOWED_HOSTS", "&OTHER_HOSTS"),
+        },
+        { path: "src-tauri/src/lib.rs", text: adds },
+      ],
+      red: true,
+    },
+    {
+      what: "a second builder in update.rs under another name for the type",
+      sources: [
+        {
+          path: UPDATE_RS,
+          text: `${audited}use tauri_plugin_longshell_updater::Builder as Other;\npub fn real() -> Other {\n  Other::new(LONGCLAW, &OTHER_HOSTS)\n}\n`,
+        },
+        {
+          path: "src-tauri/src/lib.rs",
+          text: "update::real().add_to(builder)",
+        },
+      ],
+      red: true,
+    },
+    {
+      what: "no update.rs at all",
+      sources: [{ path: "src-tauri/src/lib.rs", text: adds }],
+      red: true,
+    },
+  ];
+
   const tests = '#[cfg(test)]\nmod tests {\n  Command::new("/bin/sleep");\n}\n';
   const hostCases = [
     {
@@ -1126,6 +1255,12 @@ if (SELF_TEST) {
       ),
     )
     .concat(
+      builderCases.filter(
+        (probe) =>
+          updaterBuilderFindings(probe.sources).length > 0 !== probe.red,
+      ),
+    )
+    .concat(
       settingCases.filter(
         (probe) =>
           updateSettingFindings(probe.sources).length > 0 !== probe.red,
@@ -1144,7 +1279,7 @@ if (SELF_TEST) {
     process.exit(1);
   }
   console.log(
-    `release-audit --self-test: the allowlist accepts ${cases.filter((probe) => !probe.red).length} narrow graphs and rejects ${cases.filter((probe) => probe.red).length} broad ones; the frozen set accepts ${frozenCases.filter((probe) => !probe.red).length} and rejects ${frozenCases.filter((probe) => probe.red).length}; the privileged rule accepts ${privilegedCases.filter((probe) => !probe.red).length} and rejects ${privilegedCases.filter((probe) => probe.red).length}; the host rule accepts ${hostCases.filter((probe) => !probe.red).length} and rejects ${hostCases.filter((probe) => probe.red).length}; the package rule accepts ${packageCases.filter((probe) => !probe.red).length} and rejects ${packageCases.filter((probe) => probe.red).length}; the permission list accepts ${permissionCases.filter((probe) => !probe.red).length} and rejects ${permissionCases.filter((probe) => probe.red).length}; the update setting rule accepts ${settingCases.filter((probe) => !probe.red).length} and rejects ${settingCases.filter((probe) => probe.red).length}`,
+    `release-audit --self-test: the allowlist accepts ${cases.filter((probe) => !probe.red).length} narrow graphs and rejects ${cases.filter((probe) => probe.red).length} broad ones; the frozen set accepts ${frozenCases.filter((probe) => !probe.red).length} and rejects ${frozenCases.filter((probe) => probe.red).length}; the privileged rule accepts ${privilegedCases.filter((probe) => !probe.red).length} and rejects ${privilegedCases.filter((probe) => probe.red).length}; the host rule accepts ${hostCases.filter((probe) => !probe.red).length} and rejects ${hostCases.filter((probe) => probe.red).length}; the package rule accepts ${packageCases.filter((probe) => !probe.red).length} and rejects ${packageCases.filter((probe) => probe.red).length}; the permission list accepts ${permissionCases.filter((probe) => !probe.red).length} and rejects ${permissionCases.filter((probe) => probe.red).length}; the update setting rule accepts ${settingCases.filter((probe) => !probe.red).length} and rejects ${settingCases.filter((probe) => probe.red).length}; the one-builder rule accepts ${builderCases.filter((probe) => !probe.red).length} and rejects ${builderCases.filter((probe) => probe.red).length}`,
   );
   process.exit(0);
 }
@@ -1514,18 +1649,19 @@ if (!/media-src[^;]*longclaw-attachment:/.test(csp)) {
  * The key is deliberately allowed to be empty. It is empty until the release
  * engineer generates the pair, and a build with no key reports the update path
  * unavailable rather than offering a download it could never verify — so an
- * empty key is a state, not a misconfiguration. The hosts are
- * `ALLOWED_UPDATE_HOSTS` in `update-hosts.mjs`, which the manifest tool reads
- * too, and `updateSettingFindings` holds the app to this file for both. `binary-audit.mjs`, which only
- * ever reads a release bundle, is where a real key is required.
+ * empty key is a state, not a misconfiguration. `binary-audit.mjs`, which
+ * only ever reads a release bundle, is where a real key is required. The hosts
+ * are `ALLOWED_UPDATE_HOSTS` in `update-hosts.mjs`, which the manifest tool
+ * reads too. `updateSettingFindings` fails a call in LongClaw's Rust that
+ * would set the address or the key over this file's.
  */
+const updaterConfig = tauriConfig.plugins?.updater;
 
 /* Every GitHub host this app may name, the update path's and the star count's
    together (ADR 0014, ADR 0015). `api.github.com` is not an update endpoint and
    never appears in `tauri.conf.json`; it is a constant in `github.rs`, which is
    why the check below reads source rather than configuration. */
 const ALLOWED_GITHUB_HOSTS = [...ALLOWED_UPDATE_HOSTS, "api.github.com"];
-const updaterConfig = tauriConfig.plugins?.updater;
 if (!updaterConfig) {
   fail(
     "tauri.conf.json configures no updater — it is where the update address and the public key are, and without it the update path is unavailable in every build",
@@ -1699,7 +1835,8 @@ packageFindings(packageSources.map(readSource)).forEach(fail);
  * decision out and replaces the bundle (ADR 0018), in `packages/`, where
  * `packageFindings` reads it. What is left here is `update.rs`, which gives
  * the plugin LongClaw's names, hosts and pages, and `lib.rs`, which adds it.
- * Nothing else may name any of it.
+ * Nothing else may name any of it, and `lib.rs` may not name the plugin's
+ * crate either (`updaterBuilderFindings`).
  */
 const UPDATE_MODULES = new Set(["update.rs", "lib.rs"]);
 for (const file of shippedRustFiles) {
@@ -1740,8 +1877,10 @@ for (const finding of updateSettingFindings(shippedRustFiles.map(readSource)))
  * The hosts the plugin is given, which are the hosts it will speak to: an
  * update address or a download on any other is refused before a request is
  * made. They have to be the hosts this audit sanctions, in `update.rs`, as
- * one constant the plugin is built from.
+ * one constant, and `updaterBuilderFindings` holds the plugin the app adds to
+ * the one builder made from it.
  */
+updaterBuilderFindings(shippedRustFiles.map(readSource)).forEach(fail);
 {
   const updateRs = readFileSync(
     join(appRoot, "src-tauri/src/update.rs"),
@@ -1760,10 +1899,6 @@ for (const finding of updateSettingFindings(shippedRustFiles.map(readSource)))
   )
     fail(
       `update.rs allows ${JSON.stringify(hosts)}, and ADR 0014 sanctions ${JSON.stringify(ALLOWED_UPDATE_HOSTS)}`,
-    );
-  if (!/Builder::new\(\s*LONGCLAW,\s*&ALLOWED_HOSTS\s*\)/.test(updateRs))
-    fail(
-      "update.rs does not build the updater plugin from ALLOWED_HOSTS — the hosts it may speak to are not the audited ones",
     );
 }
 

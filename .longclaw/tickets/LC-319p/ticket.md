@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-30T08:58:49.925Z
+updated_at: 2026-12-30T11:06:41.305Z
 ---
 
 ## The idea
@@ -121,6 +121,7 @@ All carry the `longshell` label.
 - [ ] 9.5 #261 Nit: the token build tests $meta.presetAttribute against a pattern and not for being text, so true passes and the preset selectors become [true="indigo"], and null passes and falls back to data-ls-theme (packages/longshell-theme/tokens/index.mjs:323). Refuse a value that is not text beside the pattern, with one test <!-- longclaw:item=ck_8dadb626 -->
 - [ ] 9.6 #262 Nit: a comment in the theme matrix cites the two places App stamps the theme as App.tsx:745,782 (apps/desktop/perf/theme-matrix.mjs:1370). They are at apps/desktop/src/App.tsx:1653 and :1682. It was already wrong before 1.3b, which re-pointed the citation on the next line and left this one <!-- longclaw:item=ck_e2ec94db -->
 - [x] 9.7 #264 Optional: no test notices whether LongClaw asks the app the second time under the restart hold (apps/desktop/src-tauri/src/update.rs:484-486). With the second ask moved above the take of the hold, all 10 tests of apps/desktop/src-tauri/tests/update_restart.rs stay green, and an app could then say yes, a save could begin, and the answer would be stale when the hold is granted. In the_app_saying_no_after_the_install_holds_the_restart_until_it_says_yes, on the second ask, assert that RestartHold::try_take() is None, or that a save begun there is refused with restarting <!-- longclaw:item=ck_70c6a948 -->
+- [ ] 9.8 #266 Consider: the release audit stays green in two cases where the built app's update address and public key would not be the ones it reads (apps/desktop/scripts/release-audit.mjs:1410 reads src-tauri/tauri.conf.json only; :309 fails only the names update_address and public_key in Rust). Case 1: a src-tauri/tauri.macos.conf.json that overrides plugins.updater. Case 2: config_mut() in lib.rs putting an address or a key into plugins.updater before the plugin starts. Found by reading in review; not confirmed with a built app. Older than step 1.4c <!-- longclaw:item=ck_dbcf133a -->
 
 ## Ticket References
 
@@ -2797,4 +2798,19 @@ Decisions made while building it:
 New strings, all in the packages: "This copy of {app} cannot update itself.", "This app has no page to open.", and the pane's default English wording, which LongClaw replaces with its own unchanged copy deck. Nothing a person reads in LongClaw changed.
 
 Not done here, and not this step's: installing on Linux (1.4d) and Windows (1.4f).
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c07276d9
+kind: update
+occurred_at: 2026-12-30T11:06:41.305Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_dbcf133a.added
+    to: "9.8 #266 Consider: the release audit stays green in two cases where the built app's update address and public key would not be the ones it reads (apps/desktop/scripts/release-audit.mjs:1410 reads src-tauri/tauri.conf.json only; :309 fails only the names update_address and public_key in Rust). Case 1: a src-tauri/tauri.macos.conf.json that overrides plugins.updater. Case 2: config_mut() in lib.rs putting an address or a key into plugins.updater before the plugin starts. Found by reading in review; not confirmed with a built app. Older than step 1.4c"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->

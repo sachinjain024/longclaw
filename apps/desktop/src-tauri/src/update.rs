@@ -189,6 +189,43 @@ mod tests {
     use super::*;
     use crate::core::ErrorCode;
 
+    /// The names are LongClaw's to give the plugin, and they are the ones
+    /// every version since LC-267r wrote. With another name here this
+    /// version would leave an older one's interrupted install where it lies.
+    #[test]
+    fn a_launch_sweeps_what_an_older_version_left_beside_the_bundle() {
+        let folder = tempfile::tempdir().expect("a folder for the bundle");
+        let bundle = folder.path().join("LongClaw.app");
+        std::fs::create_dir(&bundle).expect("the bundle");
+        let token = "0123456789abcdef0123456789abcdef";
+        // Written out, and not built from `LEFTOVERS`: these are the names
+        // on disk, whatever the constant says.
+        let staged = folder
+            .path()
+            .join(format!(".LongClaw.app.lc-update-{token}"));
+        let previous = folder
+            .path()
+            .join(format!(".LongClaw.app.lc-previous-{token}"));
+        let bystander = folder.path().join(".LongClaw.app.lc-update-notes");
+        for left in [&staged, &previous, &bystander] {
+            std::fs::create_dir(left).expect("a leftover");
+        }
+
+        let removed = tauri_plugin_longshell_updater::bundle_replace::sweep(&bundle, LEFTOVERS);
+
+        assert_eq!(removed, 2);
+        assert!(!staged.exists(), "the staged copy is gone");
+        assert!(!previous.exists(), "the parked version is gone");
+        assert!(bundle.exists(), "the app is untouched");
+        assert!(
+            bystander.exists(),
+            "and so is a name that is not a leftover"
+        );
+        // The folder an install unpacks into under the prompt. It is made
+        // and removed in one call and never swept, so the name is only held.
+        assert_eq!(LEFTOVERS.scratch, "longclaw");
+    }
+
     struct NothingNewer;
 
     impl Updater for NothingNewer {
