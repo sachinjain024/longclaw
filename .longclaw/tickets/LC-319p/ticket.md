@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-29T23:49:47.368Z
+updated_at: 2026-12-30T02:15:54.656Z
 ---
 
 ## The idea
@@ -119,6 +119,7 @@ All carry the `longshell` label.
 - [ ] 9.3 #261 Optional: the theme package's tests run on macOS only. They are node --test inside test:packages, so they run in the Desktop quality gate and in no Packages job, while AGENTS.md:390 said the packages' tests also run on Windows and Linux. Running them on all three needs a job in .github/workflows/ci.yml, which step 1.3a could not add. Step 1.3b needs that job for the picker <!-- longclaw:item=ck_99280e8e -->
 - [ ] 9.4 #261 Nit: the token build drops an app value that is not a group, set where the base has nothing, with no message. A top-level number or list, a preset that is null and a colour group that is a string all build, and the token the developer wrote is not there (packages/longshell-theme/tokens/index.mjs:149, also :202, :230 and :261). The check from round 2 (notAGroup, index.mjs:387) names the value only where the base has a group. Make it the same format problem, with one test <!-- longclaw:item=ck_5a515bb6 -->
 - [ ] 9.5 #261 Nit: the token build tests $meta.presetAttribute against a pattern and not for being text, so true passes and the preset selectors become [true="indigo"], and null passes and falls back to data-ls-theme (packages/longshell-theme/tokens/index.mjs:323). Refuse a value that is not text beside the pattern, with one test <!-- longclaw:item=ck_8dadb626 -->
+- [ ] 9.6 #262 Nit: a comment in the theme matrix cites the two places App stamps the theme as App.tsx:745,782 (apps/desktop/perf/theme-matrix.mjs:1370). They are at apps/desktop/src/App.tsx:1653 and :1682. It was already wrong before 1.3b, which re-pointed the citation on the next line and left this one <!-- longclaw:item=ck_e2ec94db -->
 
 ## Ticket References
 
@@ -2626,4 +2627,19 @@ actor:
 ### Claude Code commented
 
 1.3b, after the second review of PR 262: the roving tab index on the picker's radio buttons, the audit row A25 and the stub that row needed are taken out again. Tab stopping on the picker is a change a person can notice, and the spec lists four corrections as the only deliberate ones (docs/specs/LC-319p-longshell.md:112); a fifth is the maintainer's decision and is not made here. The picker behaves under the keyboard as it does on the longshell branch: its cards have no tab index. The package's comment and README now say that, and no longer say Tab reaches the group. The question is LC-337d. Kept from the first review: the wait in App.rail.test.tsx, the corrected AGENTS.md paragraph and themeStyles.test.ts.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_fe8538d9
+kind: update
+occurred_at: 2026-12-30T02:15:54.656Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_e2ec94db.added
+    to: "9.6 #262 Nit: a comment in the theme matrix cites the two places App stamps the theme as App.tsx:745,782 (apps/desktop/perf/theme-matrix.mjs:1370). They are at apps/desktop/src/App.tsx:1653 and :1682. It was already wrong before 1.3b, which re-pointed the citation on the next line and left this one"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
