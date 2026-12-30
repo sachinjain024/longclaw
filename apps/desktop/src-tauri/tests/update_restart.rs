@@ -245,7 +245,7 @@ fn a_ticket_being_saved_refuses_the_restart_and_nothing_is_installed() {
     assert_eq!(refused.code, ErrorCode::Conflict);
     assert_eq!(reason(&refused), Some("writeInFlight"));
     assert_eq!(
-        refused.context.get("writesInFlight").map(String::as_str),
+        refused.context.get("savesRunning").map(String::as_str),
         Some("1")
     );
     assert_eq!(
@@ -456,8 +456,18 @@ fn saves_counted_in(operation: impl FnOnce()) -> Vec<(String, usize)> {
         };
         record.lock().unwrap().push((name, writes_in_flight()));
     }));
+    // The hook is the process's, so it is taken away however this ends: a
+    // failed `expect` inside the operation would otherwise leave it for every
+    // later test in the binary.
+    struct Cleared;
+    impl Drop for Cleared {
+        fn drop(&mut self) {
+            storage::clear_inside_write();
+        }
+    }
+    let cleared = Cleared;
     operation();
-    storage::clear_inside_write();
+    drop(cleared);
     let seen = seen.lock().unwrap().clone();
     seen
 }

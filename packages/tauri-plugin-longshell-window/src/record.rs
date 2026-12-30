@@ -124,9 +124,12 @@ impl Recording {
         };
         match write(&self.store, record.clone()) {
             Ok(()) => self.recorder.lock().written(record),
-            // The app is restarting. The record stays unwritten, and the exit
-            // write, which is on its way, saves it.
-            Err(error) if error.code == ErrorCode::Restarting => {}
+            // The app is restarting. The record stays unwritten and the exit
+            // write saves it. The write is also due again, for the app that
+            // lets the restart go and stays open.
+            Err(error) if error.code == ErrorCode::Restarting => {
+                self.recorder.lock().refused(Instant::now());
+            }
             Err(error) => {
                 eprintln!(
                     "{}: the window's place could not be saved: {}",
@@ -337,18 +340,19 @@ mod tests {
     const ALONE: &str = "LONGSHELL_WINDOW_TEST_ALONE";
 
     /// The app takes the hold to restart while a move is still waiting to be
-    /// written. The worker's write is refused, as any save is, and the record
-    /// is left for the exit write, which lands.
+    /// written. The worker's write is refused, as any save is, and is due
+    /// again. If the app lets the restart go and stays open, the write then
+    /// lands. If it restarts, the exit write saves the record under the hold.
     ///
     /// The hold belongs to the process, and taken here it would refuse the
     /// writes of the tests beside this one. So the test runs this binary
     /// again, with only the test below in it, and that run takes the hold.
     #[test]
-    fn a_write_the_hold_refuses_is_left_for_the_exit_write_which_saves_it() {
+    fn a_write_the_hold_refuses_is_due_again_and_the_exit_write_saves_it() {
         let alone = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "record::tests::alone_a_refused_write_is_left_for_the_exit_write",
+                "record::tests::alone_a_refused_write_is_due_again_and_left_for_the_exit_write",
                 "--ignored",
                 "--nocapture",
             ])
@@ -366,8 +370,8 @@ mod tests {
     /// The body of the test above. It does nothing unless that test started
     /// it, so asking for the ignored tests beside the others takes no hold.
     #[test]
-    #[ignore = "takes the hold: run by a_write_the_hold_refuses_is_left_for_the_exit_write_which_saves_it"]
-    fn alone_a_refused_write_is_left_for_the_exit_write() {
+    #[ignore = "takes the hold: run by a_write_the_hold_refuses_is_due_again_and_the_exit_write_saves_it"]
+    fn alone_a_refused_write_is_due_again_and_left_for_the_exit_write() {
         if std::env::var_os(ALONE).is_none() {
             return;
         }
@@ -384,28 +388,53 @@ mod tests {
                 .map(|entry| entry.unwrap().file_name().into_string().unwrap())
                 .collect()
         };
-
-        let left_at = frame(300.0, 90.0, 1100.0, 760.0);
-        recording.observe(moved_to(left_at), &[laptop()]);
-        let _hold = longshell_core::RestartHold::try_take().expect("nothing is being saved");
-
         // The worker's own write, made here as it makes it, at a moment when
-        // the move is due. Its thread makes the same one when the debounce
-        // has passed, and is refused the same way.
-        let due = Instant::now() + DEBOUNCE * 2;
-        let mut taken = false;
-        recording.write(WindowStateStore::write, |recorder| {
-            let record = recorder.take_due(due);
-            taken = record.is_some();
-            record
-        });
-        assert!(taken, "the move was due, and was handed to the write");
+        // whatever is waiting is due. Its thread makes the same one when the
+        // time has passed, and is refused or let through the same way.
+        let write_as_the_worker_does = || {
+            let due = Instant::now() + DEBOUNCE * 2;
+            let mut taken = false;
+            recording.write(WindowStateStore::write, |recorder| {
+                let record = recorder.take_due(due);
+                taken = record.is_some();
+                record
+            });
+            taken
+        };
+        // Read with no write in progress, the worker's included.
+        let is_due = || {
+            let _no_write = recording.writing.lock();
+            recording.recorder.lock().due().is_some()
+        };
+
+        // The app lets the restart go and stays open.
+        let first = frame(300.0, 90.0, 1100.0, 760.0);
+        let hold = longshell_core::RestartHold::try_take().expect("nothing is being saved");
+        recording.observe(moved_to(first), &[laptop()]);
+        assert!(
+            write_as_the_worker_does(),
+            "the move was due, and was handed to the write"
+        );
         assert_eq!(on_disk(), Some(launched), "the hold refused the write");
         assert_eq!(files(), ["window-state.json"]);
+        assert!(is_due(), "the refused write is due again");
+        drop(hold);
+        // The worker's thread may have made this write first, once the hold
+        // was gone: either way the file holds the move.
+        write_as_the_worker_does();
+        assert_eq!(on_disk().map(|saved| saved.frame), Some(first));
+        assert!(!is_due(), "nothing is left to write");
+
+        // The app restarts.
+        let second = frame(420.0, 140.0, 1100.0, 760.0);
+        let _hold = longshell_core::RestartHold::try_take().expect("nothing is being saved");
+        recording.observe(moved_to(second), &[laptop()]);
+        assert!(write_as_the_worker_does());
+        assert_eq!(on_disk().map(|saved| saved.frame), Some(first));
 
         recording.write_at_exit();
 
-        assert_eq!(on_disk().map(|saved| saved.frame), Some(left_at));
+        assert_eq!(on_disk().map(|saved| saved.frame), Some(second));
         assert_eq!(files(), ["window-state.json"]);
     }
 

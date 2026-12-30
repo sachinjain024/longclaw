@@ -639,7 +639,9 @@ impl Recorder {
 
     /// The record to write, if one is due by `now` and the file is behind it.
     /// Taking it clears the due write whether or not the write then succeeds:
-    /// a failed write is dropped, and the exit write tries again.
+    /// a failed write is dropped, and the exit write tries again. A write
+    /// refused because the app is restarting is the one put back, by
+    /// [`refused`](Self::refused).
     pub fn take_due(&mut self, now: Instant) -> Option<WindowRecord> {
         if self.due.is_none_or(|due| due > now) {
             return None;
@@ -656,6 +658,14 @@ impl Recorder {
             .as_ref()
             .filter(|latest| self.written.as_ref() != Some(*latest))
             .cloned()
+    }
+
+    /// The write taken as due was refused for a time and is due again
+    /// [`DEBOUNCE`] after `now`, unless a later one is already waiting.
+    pub fn refused(&mut self, now: Instant) {
+        if self.due.is_none() {
+            self.due = Some(now + DEBOUNCE);
+        }
     }
 
     /// The file now holds `record`.
@@ -1627,6 +1637,39 @@ mod tests {
         assert_eq!(
             recorder.unwritten().map(|record| record.frame),
             Some(frame(300.0, 90.0, 1100.0, 760.0))
+        );
+    }
+
+    /// A write refused because the app is restarting is due again, so an app
+    /// that stays open after all still writes it. A later move's own time is
+    /// kept.
+    #[test]
+    fn a_refused_write_is_due_again_a_debounce_later() {
+        let t0 = Instant::now();
+        let moved = frame(300.0, 90.0, 1100.0, 760.0);
+        let mut recorder = launched_at(frame(120.0, 80.0, 1100.0, 760.0), false);
+        recorder.observe(plain(moved), &[laptop()], t0);
+        let refused_at = t0 + DEBOUNCE;
+        assert!(recorder.take_due(refused_at).is_some());
+
+        recorder.refused(refused_at);
+
+        assert_eq!(recorder.due(), Some(refused_at + DEBOUNCE));
+        assert_eq!(recorder.take_due(refused_at), None, "not before then");
+        assert_eq!(
+            recorder
+                .take_due(refused_at + DEBOUNCE)
+                .map(|record| record.frame),
+            Some(moved)
+        );
+
+        let again = refused_at + DEBOUNCE * 3;
+        recorder.observe(plain(frame(310.0, 90.0, 1100.0, 760.0)), &[laptop()], again);
+        recorder.refused(again);
+        assert_eq!(
+            recorder.due(),
+            Some(again + DEBOUNCE),
+            "the move's own time"
         );
     }
 

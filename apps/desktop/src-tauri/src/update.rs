@@ -524,10 +524,17 @@ impl UpdatePath {
 /// This is the answer before anything is installed. A save that begins after
 /// it, while the update installs, is not refused and not cut off: the restart
 /// waits for it, and takes the hold only then (`UpdatePath::install_and_restart`).
-pub fn restart_guard(writes_in_flight: usize) -> AppResult<()> {
-    if writes_in_flight > 0 {
+///
+/// `saves_running` is what `writes_in_flight` returns: every write that has
+/// begun and not ended, and every save of several writes around them. An
+/// attachment being written counts twice, once for its file and once for the
+/// save it belongs to. So the number goes into the refusal's context as
+/// `savesRunning` and not as a number of writes, and only whether it is zero
+/// decides anything.
+pub fn restart_guard(saves_running: usize) -> AppResult<()> {
+    if saves_running > 0 {
         return Err(AppError::from(UpdateFault::WriteInFlight)
-            .with_context("writesInFlight", writes_in_flight.to_string()));
+            .with_context("savesRunning", saves_running.to_string()));
     }
     Ok(())
 }
@@ -820,9 +827,9 @@ mod tests {
     #[test]
     fn the_restart_guard_is_the_guarantee_the_button_only_describes() {
         assert!(restart_guard(0).is_ok());
-        let error = restart_guard(3).expect_err("three writes outstanding");
+        let error = restart_guard(3).expect_err("three saves running");
         assert_eq!(
-            error.context.get("writesInFlight").map(String::as_str),
+            error.context.get("savesRunning").map(String::as_str),
             Some("3")
         );
     }
