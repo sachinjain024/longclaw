@@ -75,5 +75,47 @@ function isCurrent(href: string): boolean {
       data-umami-event="Download clicked"
       data-umami-event-location="header">Download for Mac</Button
     >
+
+    {/* Phones: the links fold behind this. A <details>, so it opens without
+        JavaScript; the script only adds the ways to close it. */}
+    <details class="site-menu" data-site-menu>
+      <summary class="site-menu__toggle" aria-label="Menu"><Icon name="menu" size={18} /></summary>
+      <nav class="site-menu__panel" aria-label="Site menu">
+        {
+          NAV.map((item) => (
+            <a
+              class="site-nav__link"
+              href={item.href}
+              aria-current={isCurrent(item.href) ? 'page' : undefined}
+            >
+              {item.label}
+            </a>
+          ))
+        }
+        <Button
+          href={SITE.download}
+          size="sm"
+          data-umami-event="Download clicked"
+          data-umami-event-location="menu">Download for Mac</Button
+        >
+      </nav>
+    </details>
   </div>
 </header>
+
+<script>
+  document.querySelectorAll<HTMLDetailsElement>('[data-site-menu]').forEach((menu) => {
+    document.addEventListener('click', (event) => {
+      if (!menu.contains(event.target as Node)) menu.open = false;
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !menu.open) return;
+      menu.open = false;
+      menu.querySelector('summary')?.focus();
+    });
+    // Tabbing on past the last link leaves the menu, so it closes behind you.
+    menu.addEventListener('focusout', (event) => {
+      if (event.relatedTarget && !menu.contains(event.relatedTarget as Node)) menu.open = false;
+    });
+  });
+</script>
