@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-30T11:12:42.193Z
+updated_at: 2026-12-30T11:38:01.201Z
 ---
 
 ## The idea
@@ -122,6 +122,9 @@ All carry the `longshell` label.
 - [ ] 9.6 #262 Nit: a comment in the theme matrix cites the two places App stamps the theme as App.tsx:745,782 (apps/desktop/perf/theme-matrix.mjs:1370). They are at apps/desktop/src/App.tsx:1653 and :1682. It was already wrong before 1.3b, which re-pointed the citation on the next line and left this one <!-- longclaw:item=ck_e2ec94db -->
 - [x] 9.7 #264 Optional: no test notices whether LongClaw asks the app the second time under the restart hold (apps/desktop/src-tauri/src/update.rs:484-486). With the second ask moved above the take of the hold, all 10 tests of apps/desktop/src-tauri/tests/update_restart.rs stay green, and an app could then say yes, a save could begin, and the answer would be stale when the hold is granted. In the_app_saying_no_after_the_install_holds_the_restart_until_it_says_yes, on the second ask, assert that RestartHold::try_take() is None, or that a save begun there is refused with restarting <!-- longclaw:item=ck_70c6a948 -->
 - [ ] 9.8 #266 Consider: the release audit stays green in two cases where the built app's update address and public key would not be the ones it reads (apps/desktop/scripts/release-audit.mjs:1545 reads src-tauri/tauri.conf.json only; :307 fails only the names update_address and public_key in Rust). Case 1: a src-tauri/tauri.macos.conf.json that overrides plugins.updater. Case 2: config_mut() in lib.rs putting an address or a key into plugins.updater before the plugin starts. Found by reading in review; not confirmed with a built app. Older than step 1.4c <!-- longclaw:item=ck_dbcf133a -->
+- [ ] 9.9 #266 Optional: the release audit's one-builder rule (apps/desktop/scripts/release-audit.mjs:331, updaterBuilderFindings) stays green on four shapes where the plugin the app adds is not built from the audited hosts: update.rs:23 re-exporting the builder (pub use) so lib.rs:971 can call update::Builder::new with another list; <Builder>::new(…) in plugin(); (Builder::new)(…) in plugin(); and a const ALLOWED_HOSTS declared inside plugin() above the audited call. Not confirmed with a built app. Suggested fix: hold the value and not the text. Give the plugin's Builder a getter for its hosts, add a test in update.rs that plugin() holds exactly ALLOWED_HOSTS, and make the audit require one .add_to( in shipped Rust, following update::plugin(). May be done with 9.8 <!-- longclaw:item=ck_554c10a7 -->
+- [ ] 9.10 #266 Optional: no test holds that plugin() gives the plugin LongClaw's leftover names (apps/desktop/src-tauri/src/update.rs:154). With .leftovers(LEFTOVERS) deleted every test, clippy and the audit stay green, the builder falls back to the file tag for both names (packages/tauri-plugin-longshell-updater/src/lib.rs:196), and a launch would leave an older version's .LongClaw.app.lc-update-<token> where it is. Suggested fix: the getter of 9.9, for the leftover names too, and one assertion in a_launch_sweeps_what_an_older_version_left_beside_the_bundle that plugin() holds LEFTOVERS <!-- longclaw:item=ck_2ce25b29 -->
+- [ ] 9.11 #266 Nit: the release audit still says tauri.conf.json is the one place the update address and the public key come from: the comment at apps/desktop/scripts/release-audit.mjs:296 ("the one place for both") and the message at :309 ("set in tauri.conf.json alone"). Item 9.8 records why that is not held. Suggested fix: reword both when 9.8 is done <!-- longclaw:item=ck_84f581a5 -->
 
 ## Ticket References
 
@@ -2827,6 +2830,25 @@ changes:
   - field: checklist.ck_dbcf133a.text
     from: "9.8 #266 Consider: the release audit stays green in two cases where the built app's update address and public key would not be the ones it reads (apps/desktop/scripts/release-audit.mjs:1410 reads src-tauri/tauri.conf.json only; :309 fails only the names update_address and public_key in Rust). Case 1: a src-tauri/tauri.macos.conf.json that overrides plugins.updater. Case 2: config_mut() in lib.rs putting an address or a key into plugins.updater before the plugin starts. Found by reading in review; not confirmed with a built app. Older than step 1.4c"
     to: "9.8 #266 Consider: the release audit stays green in two cases where the built app's update address and public key would not be the ones it reads (apps/desktop/scripts/release-audit.mjs:1545 reads src-tauri/tauri.conf.json only; :307 fails only the names update_address and public_key in Rust). Case 1: a src-tauri/tauri.macos.conf.json that overrides plugins.updater. Case 2: config_mut() in lib.rs putting an address or a key into plugins.updater before the plugin starts. Found by reading in review; not confirmed with a built app. Older than step 1.4c"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c2f8981a
+kind: update
+occurred_at: 2026-12-30T11:38:01.201Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_554c10a7.added
+    to: "9.9 #266 Optional: the release audit's one-builder rule (apps/desktop/scripts/release-audit.mjs:331, updaterBuilderFindings) stays green on four shapes where the plugin the app adds is not built from the audited hosts: update.rs:23 re-exporting the builder (pub use) so lib.rs:971 can call update::Builder::new with another list; <Builder>::new(…) in plugin(); (Builder::new)(…) in plugin(); and a const ALLOWED_HOSTS declared inside plugin() above the audited call. Not confirmed with a built app. Suggested fix: hold the value and not the text. Give the plugin's Builder a getter for its hosts, add a test in update.rs that plugin() holds exactly ALLOWED_HOSTS, and make the audit require one .add_to( in shipped Rust, following update::plugin(). May be done with 9.8"
+  - field: checklist.ck_2ce25b29.added
+    to: "9.10 #266 Optional: no test holds that plugin() gives the plugin LongClaw's leftover names (apps/desktop/src-tauri/src/update.rs:154). With .leftovers(LEFTOVERS) deleted every test, clippy and the audit stay green, the builder falls back to the file tag for both names (packages/tauri-plugin-longshell-updater/src/lib.rs:196), and a launch would leave an older version's .LongClaw.app.lc-update-<token> where it is. Suggested fix: the getter of 9.9, for the leftover names too, and one assertion in a_launch_sweeps_what_an_older_version_left_beside_the_bundle that plugin() holds LEFTOVERS"
+  - field: checklist.ck_84f581a5.added
+    to: "9.11 #266 Nit: the release audit still says tauri.conf.json is the one place the update address and the public key come from: the comment at apps/desktop/scripts/release-audit.mjs:296 (\"the one place for both\") and the message at :309 (\"set in tauri.conf.json alone\"). Item 9.8 records why that is not held. Suggested fix: reword both when 9.8 is done"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
