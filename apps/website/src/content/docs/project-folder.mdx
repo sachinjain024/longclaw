@@ -75,19 +75,9 @@ stays closed, they stay.
 
 **A hook in your agents' own settings.** It is how a terminal shows that its
 agent is working, done or waiting for you. LongClaw adds it without asking, for
-each of these agents it finds on your Mac:
-
-| Agent       | Where the hook goes           |
-| ----------- | ----------------------------- |
-| Claude Code | `~/.claude/settings.json`     |
-| Codex       | `~/.codex/hooks.json`         |
-| Grok        | `~/.grok/hooks/longclaw.json` |
-| Gemini CLI  | `~/.gemini/settings.json`     |
-| Antigravity | `~/.gemini/config/hooks.json` |
-
-Everything else in the file is kept, and the original is saved beside it as
-`<file>.longclaw-backup` before the first change. **Settings → Agents** turns the
-hook off for each agent, which removes it again.
+each supported agent it finds on your Mac, and saves a copy of the file before
+its first change. [Agent hooks](/docs/terminals#agent-hooks) lists the files and
+says how to turn each hook off.
 
 **The `longclaw` command**, if you install it: a link at
 `/usr/local/bin/longclaw`, made only when you press the button.

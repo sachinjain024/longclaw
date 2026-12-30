@@ -9,7 +9,7 @@ labels:
   - product
   - frontend
 created_at: 2026-12-20T02:40:47.369Z
-updated_at: 2026-12-30T08:48:37.076Z
+updated_at: 2026-12-30T08:55:51.364Z
 ---
 
 Fast follow-up to LC-291a (terminals), moved out of its checklist item 8.2 so that terminals can launch with 8.1 and 8.4 and without waiting on the public write-up.
@@ -26,8 +26,8 @@ Write the v0.5.0 release up on longclaw.io with the website's own skills (`chang
 
 - [x] Changelog entry for v0.5.0 (changelog-entry skill), listing the Grok and Codex hooks as a known limitation (LC-299b) <!-- longclaw:item=ck_623ae793 -->
 - [x] v0.5.0 release notes: drop the Phase 2 terminals bullet from What is not here (it opens with Unchanged in v0.4.0), and say that ⌘-click opens a terminal's http or https link in the browser <!-- longclaw:item=ck_dc8e1f4c -->
-- [ ] 1.1 Docs page /docs/terminals (product-docs skill, one DOCS_NAV line after Working with agents): open a terminal, start one from a ticket, split and move between panes, links, dropped files and pasted images, and what quitting, updating and a reboot each do to a shell. Done when every claim traces to docs/user-guide.md or the v0.5.0 release notes, Working with agents links to the page, and site:verify passes <!-- longclaw:item=ck_0ce522ff -->
-- [ ] 1.2 Agent hooks section on that page: what a hook is, what each agent reports (working, done, waiting for you, resume after a reboot) in one table, the file it is added to, the backup, and how Settings → Agents switches it off. Done when Codex is marked as not reaching LongClaw, Grok as not resuming, Antigravity as status only and Cursor as having no hook, matching /docs/known-limitations word for sense, and the project-folder and backups pages link here <!-- longclaw:item=ck_6f177c8b -->
+- [x] 1.1 Docs page /docs/terminals (product-docs skill, one DOCS_NAV line after Working with agents): open a terminal, start one from a ticket, split and move between panes, links, dropped files and pasted images, and what quitting, updating and a reboot each do to a shell. Done when every claim traces to docs/user-guide.md or the v0.5.0 release notes, Working with agents links to the page, and site:verify passes <!-- longclaw:item=ck_0ce522ff -->
+- [x] 1.2 Agent hooks section on that page: what a hook is, what each agent reports (working, done, waiting for you, resume after a reboot) in one table, the file it is added to, the backup, and how Settings → Agents switches it off. Done when Codex is marked as not reaching LongClaw, Grok as not resuming, Antigravity as status only and Cursor as having no hook, matching /docs/known-limitations word for sense, and the project-folder and backups pages link here <!-- longclaw:item=ck_6f177c8b -->
 - [x] 2.0 Phone menu and footer, from the landing page review: at 720px and below the header links sit behind a three-bar menu on every page, and at 520px and below Download joins them. The Proudly built with line leaves the footer, and the docs header gets the side padding the docs body has. Done when the menu opens and closes by keyboard and pointer from 320px to 720px with nothing wider than the screen <!-- longclaw:item=ck_6a98381b -->
 - [x] 2.1 Landing page, the recreated window (website-change skill): replace the Starred and Local project list in AppWindow with the v0.5.0 rail of project tiles and the sidebar that lists Board and the terminals, and bring the cards to v0.5.0 (type icon, 3pt, checklist pie). Update the Projects caption, which still says to star projects. Done when no stage shows UI that v0.5.0 removed, checked in light, dark and at phone width <!-- longclaw:item=ck_934faf58 -->
 - [x] 2.2 Landing page, a Terminals stage in the hero tour: a split terminal with its ticket docked beside it and a row that shows its agent is waiting for you, built from the existing --terminal-* tokens, with no raw colour and no screenshot. Done when the stage works by keyboard and with reduced motion, checked in light, dark and at phone width <!-- longclaw:item=ck_95347385 -->
@@ -457,4 +457,25 @@ changes:
 ### Claude Code updated this ticket
 
 The landing page steps 2.0 to 2.4 ship as one PR, because the user reviewed and approved the page as a whole. It merges after 1.1, which adds the /docs/terminals page it links to.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_05bffc08
+kind: update
+occurred_at: 2026-12-30T08:55:51.364Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_0ce522ff.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_6f177c8b.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+1.1 and 1.2 ship in PR #265 with the landing page, as the user asked, so the page and the link to it go live together. The table of hook files moved from /docs/project-folder to /docs/terminals, and the project folder page links to it.
 <!-- /longclaw:event -->
