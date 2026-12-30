@@ -27,7 +27,11 @@ const UP_TO_DATE = {
 const AVAILABLE = {
   ...UP_TO_DATE,
   state: "available",
-  available: { version: "1.3.0", date: "2026-09-19", notes: "A fix.\n\nAnother." },
+  available: {
+    version: "1.3.0",
+    date: "2026-09-19",
+    notes: "A fix.\n\nAnother.",
+  },
 };
 
 function memoryStore({ automatic = true, lastSuccess } = {}) {
@@ -131,7 +135,9 @@ it("a version on offer is named, its notes are a region that takes focus, and on
   });
   draw(AVAILABLE, { updater });
 
-  expect(screen.getByRole("heading", { name: "1.3.0 is available" })).toBeTruthy();
+  expect(
+    screen.getByRole("heading", { name: "1.3.0 is available" }),
+  ).toBeTruthy();
   expect(screen.getByText("Released 2026-09-19")).toBeTruthy();
   const notes = screen.getByRole("region", { name: "Release notes for 1.3.0" });
   expect(notes.tabIndex).toBe(0);
@@ -140,7 +146,9 @@ it("a version on offer is named, its notes are a region that takes focus, and on
 
   fireEvent.click(screen.getByRole("button", { name: "Update" }));
   await screen.findByText(DEFAULT_WORDING.ready);
-  expect(screen.getByRole("button", { name: "Restart to update" })).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Restart to update" }),
+  ).toBeTruthy();
   expect(updater.install).not.toHaveBeenCalled();
 });
 
@@ -177,7 +185,11 @@ it("the restart is held while a save is running, and says why", () => {
 it("a page that would not open is said beside the press, in the app's own words", async () => {
   const updater = fakeUpdater({
     openReleaseNotes: async () => {
-      throw { code: "io", message: "The browser would not open.", recoverable: true };
+      throw {
+        code: "io",
+        message: "The browser would not open.",
+        recoverable: true,
+      };
     },
   });
   draw(AVAILABLE, { updater });

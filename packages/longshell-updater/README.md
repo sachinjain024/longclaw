@@ -74,6 +74,10 @@ after the later of the last success and the last attempt since the app
 opened. The schedule sets a timer for that moment. A check that fails is quiet.
 Call `schedule.reschedule()` when the person changes their choice.
 
+The schedule also asks the plugin again each time the window is shown again
+or takes the keyboard, since a timer may not count the time a machine was
+asleep. Asking makes no request. A check is made only if one is due.
+
 ## The pane
 
 ```js

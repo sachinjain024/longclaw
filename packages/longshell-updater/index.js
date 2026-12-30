@@ -110,6 +110,25 @@ function defaultWhenIdle(run) {
 }
 
 /**
+ * Calls `run` each time the window is shown again or takes the keyboard:
+ * after the machine wakes, or a person comes back to the app. Gives back
+ * what stops it.
+ */
+function defaultOnShown(run) {
+  if (typeof document === "undefined" || typeof window === "undefined")
+    return () => {};
+  const shown = () => {
+    if (document.visibilityState !== "hidden") run();
+  };
+  document.addEventListener("visibilitychange", shown);
+  window.addEventListener("focus", shown);
+  return () => {
+    document.removeEventListener("visibilitychange", shown);
+    window.removeEventListener("focus", shown);
+  };
+}
+
+/**
  * The schedule for automatic checks.
  *
  * `start()` waits for the first paint and then the first idle moment, and
@@ -118,6 +137,12 @@ function defaultWhenIdle(run) {
  * counted from when the app opened. `reschedule()` asks again, and is what
  * the app calls when a person turns automatic checks on or off, or presses
  * _Check now_.
+ *
+ * It also asks again each time the window is shown again or takes the
+ * keyboard. A timer may not count the time a machine was asleep, so a check
+ * that fell due overnight is made when the person comes back and not a
+ * night late. Asking makes no request, and nothing is asked before the first
+ * idle moment.
  *
  * The plugin decides whether a request is made. This only asks at the right
  * moments. A check that fails is quiet: nothing is told to anybody.
@@ -130,8 +155,11 @@ export function createSchedule({
   whenIdle = defaultWhenIdle,
   setTimer = (run, ms) => setTimeout(run, ms),
   clearTimer = (timer) => clearTimeout(timer),
+  onShown = defaultOnShown,
 }) {
   let stopped = false;
+  let unsubscribe;
+  let checking = false;
   let ready = false;
   let timer;
   // Each plan replaces the one before it, so a slow answer to an old
@@ -139,6 +167,7 @@ export function createSchedule({
   let plan = 0;
 
   async function check() {
+    checking = true;
     try {
       const status = await updater.checkScheduled(scheduleFrom(store));
       if (stopped) return;
@@ -147,12 +176,15 @@ export function createSchedule({
     } catch {
       // Quiet. The plugin has recorded the attempt, so the next one is a
       // day away.
+    } finally {
+      checking = false;
     }
     await arrange();
   }
 
   async function arrange() {
-    if (stopped || !ready) return;
+    // A check that is running arranges the next one when it ends.
+    if (stopped || !ready || checking) return;
     const mine = ++plan;
     if (timer !== undefined) clearTimer(timer);
     timer = undefined;
@@ -178,7 +210,11 @@ export function createSchedule({
     start() {
       afterFirstPaint(() => {
         whenIdle(() => {
+          if (stopped) return;
           ready = true;
+          // From here on, and not before: a window shown before the first
+          // idle moment asks nothing.
+          unsubscribe = onShown(() => void arrange());
           void arrange();
         });
       });
@@ -188,6 +224,8 @@ export function createSchedule({
     },
     stop() {
       stopped = true;
+      unsubscribe?.();
+      unsubscribe = undefined;
       if (timer !== undefined) clearTimer(timer);
       timer = undefined;
     },
@@ -254,7 +292,8 @@ export const DEFAULT_WORDING = Object.freeze({
   openFailed: "Couldn’t open the browser.",
   unavailable: "This copy of the app can’t update itself.",
   liveAvailable: (version) => `Version ${version} is available.`,
-  liveReady: (version) => `Version ${version} is downloaded. Restart to update.`,
+  liveReady: (version) =>
+    `Version ${version} is downloaded. Restart to update.`,
   liveBlocked: "Restart is waiting for a save to finish.",
 });
 

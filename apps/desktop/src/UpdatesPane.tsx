@@ -40,7 +40,7 @@ import {
   type UpdateNotes,
   type UpdatePaneClasses,
 } from "@longshell/updater/react";
-import { isAppError } from "./errors";
+import { readAppError } from "./errors";
 import { MarkdownView } from "./MarkdownView";
 import { useMutationStore } from "./mutations";
 import {
@@ -109,10 +109,11 @@ function renderNotes(notes: UpdateNotes) {
 /**
  * Rust's own sentence when Rust refused to open a page; anything else is a
  * fault below the command, whose text was never written for a person, so the
- * pane says the plain thing instead (LC-265y).
+ * pane says the plain thing instead (LC-265y). The refusal comes from the
+ * updater plugin in a package's codes, which `readAppError` knows.
  */
 function ownSentence(error: unknown): string | undefined {
-  return isAppError(error) ? error.message : undefined;
+  return readAppError(error)?.message;
 }
 
 export function UpdatesSection(props: {

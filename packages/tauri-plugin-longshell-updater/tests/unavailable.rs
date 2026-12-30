@@ -99,6 +99,40 @@ fn an_update_address_on_a_host_the_app_does_not_allow_is_never_asked() {
     assert_eq!(reported.lock().unwrap().len(), 1, "and the app is told why");
 }
 
+/// An address and no key would be a download nothing could ever verify, so
+/// none is offered.
+#[test]
+fn an_app_with_an_update_address_and_no_public_key_is_unavailable_and_never_asks() {
+    for key in [None, Some(""), Some("  ")] {
+        let server = UpdateServer::start();
+        server.answer(Answer::Newer {
+            file_host: "127.0.0.1",
+        });
+        let reported = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = reported.clone();
+        let mut builder = Builder::new(NAMES, &["127.0.0.1"])
+            .update_address(server.address())
+            .automatic_checks(true)
+            .clock(TestClock::at_nine())
+            .this_copy(ThisCopy::ChecksOnly)
+            .on_failure(move |what| seen.lock().unwrap().push(what.to_owned()));
+        if let Some(key) = key {
+            builder = builder.public_key(key);
+        }
+        let run = open(builder);
+
+        assert_eq!(
+            run.updates.status().state,
+            UpdateState::Unavailable,
+            "{key:?}"
+        );
+        run.updates.check_now().expect("not an error");
+        run.updates.check_scheduled(&ON).expect("not an error");
+        assert_eq!(server.requests(), 0, "{key:?}");
+        assert_eq!(reported.lock().unwrap().len(), 1, "and the app is told why");
+    }
+}
+
 #[test]
 fn an_app_with_no_update_address_is_unavailable_and_still_launches() {
     let run = open(Builder::new(NAMES, &["127.0.0.1"]).this_copy(ThisCopy::ChecksOnly));

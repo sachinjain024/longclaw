@@ -373,8 +373,9 @@ impl<R: Runtime> Plugin<R> for Transport<R> {
         if let Some(key) = &self.public_key {
             config.insert("pubkey".to_owned(), serde_json::json!(key));
         }
-        // With no key there is nothing a download could match, and the
-        // update is unavailable. Tauri's updater would refuse to start.
+        // With no key there is nothing a download could match, and
+        // `adapter::attach` makes the update unavailable. Tauri's updater
+        // would refuse to start without the field, and the app with it.
         config
             .entry("pubkey".to_owned())
             .or_insert_with(|| serde_json::json!(""));

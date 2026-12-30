@@ -118,7 +118,9 @@ on it. Four statements above change with that, and nothing else does.
   due a day after the later of the last success and the last attempt in this
   run, so a failed check is not tried again for a day in one run, and is tried
   once more on a relaunch. The next check is set for the moment it is due, not
-  counted from when the app opened. _Last checked_ still shows successes only.
+  counted from when the app opened, and the window asks again when it is shown
+  or takes the keyboard, since a timer may not count the time a machine slept.
+  Asking makes no request. _Last checked_ still shows successes only.
 - **Tauri's updater arrives under the plugin**, which adds it to the app.
   LongClaw declares the plugin and no longer declares Tauri's, and the release
   audit fails a graph where Tauri's arrives any other way.

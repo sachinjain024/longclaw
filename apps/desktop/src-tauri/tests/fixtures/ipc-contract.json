@@ -510,5 +510,12 @@
     "installFailed",
     "unavailable",
     "writeInFlight"
-  ]
+  ],
+  "packageErrorCodes": {
+    "conflict": "conflict",
+    "permission_denied": "permission_denied",
+    "io": "io",
+    "unsupported": "io",
+    "restarting": "io"
+  }
 }

@@ -43,7 +43,7 @@ const settle = () => new Promise((done) => setImmediate(done));
  */
 function harness({ store = memoryStore(), nextCheck, checkScheduled } = {}) {
   const asked = [];
-  const held = { paint: undefined, idle: undefined, timers: [] };
+  const held = { paint: undefined, idle: undefined, timers: [], shown: [] };
   const statuses = [];
   const updater = {
     nextCheck: async (schedule) => {
@@ -67,6 +67,10 @@ function harness({ store = memoryStore(), nextCheck, checkScheduled } = {}) {
       return timer;
     },
     clearTimer: (timer) => (timer.cleared = true),
+    onShown: (run) => {
+      held.shown.push(run);
+      return () => held.shown.splice(held.shown.indexOf(run), 1);
+    },
   });
   const live = () => held.timers.filter((timer) => !timer.cleared);
   return { schedule, asked, held, statuses, store, live };
@@ -249,6 +253,118 @@ test("a scheduled check that fails is quiet, stores nothing, and the next is sti
   assert.equal(held.timers.length, 2);
 });
 
+test("a window shown before the first idle moment asks nothing", async () => {
+  const { schedule, asked, held } = harness({
+    nextCheck: () => 0,
+    checkScheduled: () => ({}),
+  });
+
+  schedule.start();
+  assert.equal(held.shown.length, 0, "nothing listens before a paint");
+  held.paint();
+  assert.equal(held.shown.length, 0, "nor before the app is idle");
+  await settle();
+
+  assert.deepEqual(asked, []);
+});
+
+test("a window shown again asks when the next check is due, and makes no check that is not", async () => {
+  const waits = [DAY, DAY - 8 * 60 * 60 * 1000];
+  const { schedule, asked, held, live } = harness({
+    nextCheck: () => waits.shift(),
+    checkScheduled: () => assert.fail("no check is due"),
+  });
+  schedule.start();
+  held.paint();
+  held.idle();
+  await settle();
+  assert.equal(live()[0].ms, DAY);
+
+  // The machine slept for eight hours, and the timer did not count them.
+  held.shown[0]();
+  await settle();
+
+  assert.deepEqual(
+    asked.map(([what]) => what),
+    ["nextCheck", "nextCheck"],
+    "asking is not a check",
+  );
+  assert.equal(live().length, 1, "the old timer was replaced");
+  assert.equal(live()[0].ms, DAY - 8 * 60 * 60 * 1000);
+});
+
+test("a check that fell due while the window was away is made when it is shown again", async () => {
+  const waits = [DAY, 0, DAY];
+  const { schedule, asked, held, statuses, live } = harness({
+    nextCheck: () => waits.shift(),
+    checkScheduled: () => ({ state: "upToDate", lastSuccessAt: 5 }),
+  });
+  schedule.start();
+  held.paint();
+  held.idle();
+  await settle();
+
+  held.shown[0]();
+  await settle();
+  assert.equal(live()[0].ms, 0, "due now");
+  live()[0].run();
+  await settle();
+
+  assert.deepEqual(
+    asked.map(([what]) => what),
+    ["nextCheck", "nextCheck", "check", "nextCheck"],
+  );
+  assert.equal(statuses.length, 1);
+  assert.equal(held.timers.at(-1).ms, DAY);
+});
+
+test("a window shown while a check is running does not ask for a second", async () => {
+  let finish;
+  const { schedule, asked, held, live } = harness({
+    nextCheck: () => 0,
+    checkScheduled: () => new Promise((done) => (finish = done)),
+  });
+  schedule.start();
+  held.paint();
+  held.idle();
+  await settle();
+  live()[0].run();
+  await settle();
+
+  held.shown[0]();
+  held.shown[0]();
+  await settle();
+  assert.deepEqual(
+    asked.map(([what]) => what),
+    ["nextCheck", "check"],
+    "the check that is running arranges the next",
+  );
+
+  finish({ lastSuccessAt: 9 });
+  await settle();
+  assert.deepEqual(
+    asked.map(([what]) => what),
+    ["nextCheck", "check", "nextCheck"],
+  );
+});
+
+test("a stopped schedule no longer listens for the window", async () => {
+  const { schedule, asked, held } = harness({
+    nextCheck: () => DAY,
+    checkScheduled: () => ({}),
+  });
+  schedule.start();
+  held.paint();
+  held.idle();
+  await settle();
+  assert.equal(held.shown.length, 1);
+
+  schedule.stop();
+
+  assert.equal(held.shown.length, 0);
+  assert.equal(asked.length, 1);
+});
+
 test("only a later success is stored", () => {
   const store = memoryStore({ lastSuccess: 500 });
 
@@ -259,7 +375,10 @@ test("only a later success is stored", () => {
 
   rememberSuccess(store, { lastSuccessAt: 900 });
   assert.equal(store.held.lastSuccess, 900);
-  assert.deepEqual(scheduleFrom(store), { automatic: true, lastSuccessAt: 900 });
+  assert.deepEqual(scheduleFrom(store), {
+    automatic: true,
+    lastSuccessAt: 900,
+  });
 });
 
 test("a reason the plugin names is read from an error, and any other is none", () => {
@@ -299,7 +418,10 @@ test("the two numbers the pane shows are said coarsely", () => {
     describeLastChecked(now - 3 * 60 * 60_000, now),
     "Last checked 3 hours ago",
   );
-  assert.equal(describeLastChecked(now - 2 * DAY, now), "Last checked 2 days ago");
+  assert.equal(
+    describeLastChecked(now - 2 * DAY, now),
+    "Last checked 2 days ago",
+  );
   // A check made in the future is never a negative age.
   assert.equal(describeLastChecked(now + DAY, now), "Last checked just now");
   assert.equal(describeBytes(512 * 1024), "512 KB");

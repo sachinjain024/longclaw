@@ -87,11 +87,27 @@ fn update_addresses<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> Vec<
         .collect()
 }
 
+/// Whether the app set a public key: in Rust, or in `plugins.updater` of its
+/// Tauri configuration. Without one no download could ever be verified.
+fn has_public_key<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> bool {
+    let key = settings.public_key.clone().or_else(|| {
+        app.config()
+            .plugins
+            .0
+            .get("updater")
+            .and_then(|updater| updater.get("pubkey"))
+            .and_then(|key| key.as_str())
+            .map(str::to_owned)
+    });
+    key.is_some_and(|key| !key.trim().is_empty())
+}
+
 /// The updater for this process, or `None` when there is none.
 ///
 /// `None` is the honest answer each time: a copy that cannot update itself
-/// has nothing to ask for, and neither has one with no address, no usable
-/// configuration, or an address on a host the app does not allow. Each
+/// has nothing to ask for, and neither has one with no address, no public
+/// key, no usable configuration, or an address on a host the app does not
+/// allow. Each
 /// reaches the pane as `unavailable`, and none makes a request.
 pub(crate) fn attach<R: Runtime>(
     app: &AppHandle<R>,
@@ -110,6 +126,13 @@ pub(crate) fn attach<R: Runtime>(
     }
     let addresses = update_addresses(app, &settings);
     if addresses.is_empty() {
+        return None;
+    }
+    // An address and no key would offer a check and a download that can
+    // never be verified. A key that is there and wrong is not caught here:
+    // the download fails its check, and is thrown away.
+    if !has_public_key(app, &settings) {
+        settings.report("the app set an update address and no public key, so updates are off");
         return None;
     }
     for address in &addresses {

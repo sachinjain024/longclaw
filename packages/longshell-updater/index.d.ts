@@ -116,6 +116,12 @@ export interface ScheduleOptions {
   whenIdle?: (run: () => void) => void;
   setTimer?: (run: () => void, ms: number) => unknown;
   clearTimer?: (timer: unknown) => void;
+  /**
+   * Calls its argument each time the window is shown again or takes the
+   * keyboard, and gives back what stops it. By default it listens for the
+   * page becoming visible and for the window's focus. For a test.
+   */
+  onShown?: (run: () => void) => () => void;
 }
 
 export interface Schedule {

@@ -10,7 +10,13 @@
 // Every string comes from the wording, which is English unless the app
 // passes its own.
 
-import { createElement as h, Fragment, useCallback, useId, useState } from "react";
+import {
+  createElement as h,
+  Fragment,
+  useCallback,
+  useId,
+  useState,
+} from "react";
 
 import {
   DEFAULT_WORDING,
@@ -421,7 +427,11 @@ export function UpdatePane({
           wording.version(status.currentVersion),
         ),
         !unavailable &&
-          h("p", { className: classes.subhead }, wording.lastChecked(lastSuccess)),
+          h(
+            "p",
+            { className: classes.subhead },
+            wording.lastChecked(lastSuccess),
+          ),
       ),
       // Left out, and not disabled, where the app cannot update itself: a
       // control that cannot do the thing it names reads as broken. The
