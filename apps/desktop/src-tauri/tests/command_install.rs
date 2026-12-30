@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use longclaw_desktop_lib::core::{AppError, ErrorCode};
 use longclaw_desktop_lib::platform::macos::{install_as_admin, install_into};
-use longclaw_desktop_lib::privileged::{Privileged, PromptError, Script};
+use longshell_core::privileged::{Privileged, PromptError, Script};
 
 /// Runs the script with `/bin/sh` and no rights, after giving `folder` back
 /// its write bit — standing in for the rights a password grants.
@@ -34,11 +34,19 @@ impl<'a> Shell<'a> {
 }
 
 impl Privileged for Shell<'_> {
-    fn run(&self, script: &Script) -> Result<(), PromptError> {
+    fn run(&self, script: &Script, sentence: Option<&str>) -> Result<(), PromptError> {
         self.ran.set(true);
         assert!(
             matches!(script, Script::LinkCommand { .. }),
             "the install asked for {script:?}"
+        );
+        // The sentence is LongClaw's and the prompt is the foundation's, which
+        // has none of its own (LC-319p 1.4a): the install must hand over the
+        // words the sheet has always shown.
+        assert_eq!(
+            sentence,
+            Some("LongClaw wants to add the longclaw command to /usr/local/bin."),
+            "the install gave the sheet another sentence"
         );
         fs::set_permissions(self.folder, fs::Permissions::from_mode(0o755))
             .map_err(|error| PromptError::broken(error.to_string()))?;
@@ -62,7 +70,7 @@ impl Privileged for Shell<'_> {
 struct Answers(fn() -> PromptError);
 
 impl Privileged for Answers {
-    fn run(&self, _script: &Script) -> Result<(), PromptError> {
+    fn run(&self, _script: &Script, _sentence: Option<&str>) -> Result<(), PromptError> {
         Err(self.0())
     }
 }
@@ -71,7 +79,7 @@ impl Privileged for Answers {
 struct NoPrompt;
 
 impl Privileged for NoPrompt {
-    fn run(&self, script: &Script) -> Result<(), PromptError> {
+    fn run(&self, script: &Script, _sentence: Option<&str>) -> Result<(), PromptError> {
         panic!("no administrator prompt was expected, and {script:?} was asked for");
     }
 }

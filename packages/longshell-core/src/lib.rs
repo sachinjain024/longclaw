@@ -8,6 +8,9 @@
 //!   the version the caller read, and no other.
 //! - [`writes_in_flight`], so an app does not quit in the middle of a write.
 //! - [`Error`], with generic codes an app converts to its own.
+//! - `privileged`, the one administrator prompt, on macOS and behind the
+//!   `administrator-prompt` feature. Its scripts are a closed set, and no
+//!   caller hands it shell text.
 //!
 //! Both work on macOS, Linux and Windows. [`REPLACE_REFUSED_ON`] is the one
 //! list of the systems where the replace refuses, before it writes anything,
@@ -76,6 +79,10 @@
 mod error;
 mod exchange;
 mod files;
+/// The one administrator prompt. On macOS, and only with the
+/// `administrator-prompt` feature.
+#[cfg(all(target_os = "macos", feature = "administrator-prompt"))]
+pub mod privileged;
 
 pub use error::{
     Error, ErrorCode, IoCause, PathHolds, Result, UnsupportedReason, CONDITIONAL_REPLACE,

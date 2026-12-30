@@ -14,6 +14,12 @@ publish = false
 # asks for one beside this key.
 links = "longshell-core"
 
+[features]
+# The administrator prompt, on macOS: `privileged`. Off unless an app asks for
+# it, so an app that never asks for an administrator does not compile it. On
+# Linux and Windows the feature holds nothing.
+administrator-prompt = ["dep:osakit"]
+
 [dependencies]
 hex = "0.4"
 serde = { version = "1", features = ["derive"] }
@@ -26,6 +32,16 @@ uuid = { version = "1", features = ["v4"] }
 # `atomic_replace`.
 libc = "0.2"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# AppleScript, which is how macOS's own password sheet is raised. Only the
+# `privileged` module names it.
+osakit = { version = "0.3", features = ["full"], optional = true }
+
 [dev-dependencies]
+# The crate itself, with the administrator prompt on, so that a plain
+# `cargo test` and `cargo clippy --all-targets` read that module too. A build
+# of the library alone, or of an app that does not ask for the feature, still
+# leaves it out.
+longshell-core = { path = ".", features = ["administrator-prompt"] }
 serde_json = "1"
 tempfile = "3"
