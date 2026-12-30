@@ -177,16 +177,23 @@ impl Updater for PluginUpdater {
         }
     }
 
-    fn install_and_restart(&self) -> Result<(), UpdateFault> {
+    fn install(&self) -> Result<(), UpdateFault> {
         // Nothing was checked, so nothing can have been downloaded for it.
         if self.pending.lock().expect("update pending lock").is_none() {
             return Err(UpdateFault::CorruptDownload);
         }
 
-        self.replace_bundle()?;
+        self.replace_bundle()
+    }
 
-        // macOS has the bundle replaced in place and the process still running
-        // the old one, so the relaunch is ours to do. `restart` never returns.
+    /// macOS has the bundle replaced in place and the process still running
+    /// the old one, so the relaunch is ours to do. `restart` never returns.
+    ///
+    /// `update.rs` calls this with new saves held off. Called from a blocking
+    /// thread, as it is, Tauri's restart asks the main thread to exit and
+    /// waits: the exit event runs there, which is where the window plugin
+    /// writes the window's place as one of the app's last writes.
+    fn restart(&self) -> Result<(), UpdateFault> {
         self.app.restart();
     }
 }
@@ -198,7 +205,7 @@ impl PluginUpdater {
     #[cfg(target_os = "macos")]
     fn replace_bundle(&self) -> Result<(), UpdateFault> {
         let bundle = platform::macos::running_bundle().ok_or(UpdateFault::InstallFailed)?;
-        // `install_and_restart` is reached on a blocking thread, so the prompt
+        // `install` is reached on a blocking thread, so the prompt
         // waiting for the main thread to answer is a wait and not a deadlock.
         let prompt = administrator::prompt(self.app.clone());
         install_keeping_bytes(&self.downloaded, |bytes| {

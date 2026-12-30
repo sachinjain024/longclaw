@@ -21,6 +21,10 @@ pub enum ErrorCode {
     /// The operation cannot be done here, and nothing was changed. Its own
     /// code, and never an ordinary I/O failure: see [`UnsupportedReason`].
     Unsupported,
+    /// The app is ending its process to restart, and holds new saves off.
+    /// Nothing was written. It is recoverable: the same save works once the
+    /// app is open again, or if the restart does not happen after all.
+    Restarting,
 }
 
 /// Why an operation is [`ErrorCode::Unsupported`]: the `reason` in the error's
@@ -195,6 +199,24 @@ impl Error {
         UnsupportedReason::ALL
             .into_iter()
             .find(|known| known.as_str() == reason)
+    }
+
+    /// A save refused, before it wrote anything, because the app holds new
+    /// saves off while it restarts. The context carries the `path` where the
+    /// save was one write to one file.
+    pub(crate) fn restarting(app: &AppNames, action: &str, path: Option<&Path>) -> Self {
+        let error = Self::new(
+            ErrorCode::Restarting,
+            format!(
+                "{action} was stopped before anything was written, because {} is restarting.",
+                app.display
+            ),
+            true,
+        );
+        match path {
+            Some(path) => error.with_context("path", path.display().to_string()),
+            None => error,
+        }
     }
 
     /// A replace refused, before it wrote anything, because two files cannot be

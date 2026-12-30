@@ -10,7 +10,7 @@ pub mod github;
 mod github_client;
 pub mod platform;
 mod preferences;
-mod registry;
+pub mod registry;
 pub mod terminal;
 pub mod update;
 mod update_plugin;
@@ -577,11 +577,13 @@ async fn download_update(
 ///
 /// The frontend disables the button and says why; this is the guarantee, and it
 /// reads the count kept around the atomic write seams rather than anything the
-/// webview told it (ADR 0009).
+/// webview told it (ADR 0009). A save that begins once the install is under
+/// way is waited for, and one that begins as the app exits is refused whole:
+/// see `UpdatePath::install_and_restart`.
 #[tauri::command]
 async fn install_update(updates: State<'_, Arc<UpdatePath>>) -> AppResult<()> {
     let updates = Arc::clone(&updates);
-    run_off_thread(move || updates.install_and_restart(core::storage::writes_in_flight())).await
+    run_off_thread(move || updates.install_and_restart()).await
 }
 
 /// The way out when the in-app update cannot finish: the site's download page,

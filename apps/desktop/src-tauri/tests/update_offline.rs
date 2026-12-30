@@ -61,7 +61,12 @@ impl Updater for DeadUpdater {
         Err(UpdateFault::Offline)
     }
 
-    fn install_and_restart(&self) -> Result<(), UpdateFault> {
+    fn install(&self) -> Result<(), UpdateFault> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Err(UpdateFault::Offline)
+    }
+
+    fn restart(&self) -> Result<(), UpdateFault> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Err(UpdateFault::Offline)
     }
@@ -82,7 +87,12 @@ impl Updater for HangingUpdater {
         Err(UpdateFault::Offline)
     }
 
-    fn install_and_restart(&self) -> Result<(), UpdateFault> {
+    fn install(&self) -> Result<(), UpdateFault> {
+        thread::sleep(Duration::from_secs(120));
+        Err(UpdateFault::Offline)
+    }
+
+    fn restart(&self) -> Result<(), UpdateFault> {
         thread::sleep(Duration::from_secs(120));
         Err(UpdateFault::Offline)
     }

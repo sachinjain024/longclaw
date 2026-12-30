@@ -8,11 +8,17 @@
 //! the menu reaches the exit with no close request before it, and by then the
 //! window may be gone.
 //!
+//! The exit write is one of the app's last writes. An app that restarts to
+//! open a new version of itself holds new saves off first, and the exit write
+//! is the one that hold does not refuse. A write of the worker's that the hold
+//! does refuse is left for it.
+//!
 //! A write that fails is logged and dropped. It never reaches the window.
 
 use std::sync::Arc;
 use std::time::Instant;
 
+use longshell_core::ErrorCode;
 use parking_lot::{Condvar, Mutex};
 use tauri::{AppHandle, Manager, Monitor, Runtime, WebviewWindow};
 
@@ -88,8 +94,18 @@ impl Recording {
                     self.recorder.lock().settle(seen, &displays, Instant::now());
                 }
             }
-            self.write(|recorder| recorder.take_due(Instant::now()));
+            self.write(WindowStateStore::write, |recorder| {
+                recorder.take_due(Instant::now())
+            });
         }
+    }
+
+    /// The app is exiting: whatever the file is behind on is written now, as
+    /// one of the app's last writes.
+    fn write_at_exit(&self) {
+        self.write(WindowStateStore::write_at_exit, |recorder| {
+            recorder.unwritten()
+        });
     }
 
     fn observe(&self, seen: Observed, displays: &[Display]) {
@@ -97,13 +113,23 @@ impl Recording {
         self.wake.notify_one();
     }
 
-    fn write(&self, take: impl FnOnce(&mut Recorder) -> Option<WindowRecord>) {
+    fn write(
+        &self,
+        write: fn(&WindowStateStore, WindowRecord) -> longshell_core::Result<()>,
+        take: impl FnOnce(&mut Recorder) -> Option<WindowRecord>,
+    ) {
         let _writing = self.writing.lock();
         let Some(record) = take(&mut self.recorder.lock()) else {
             return;
         };
-        match self.store.write(record.clone()) {
+        match write(&self.store, record.clone()) {
             Ok(()) => self.recorder.lock().written(record),
+            // The app is restarting. The record stays unwritten and the exit
+            // write saves it. The write is also due again, for the app that
+            // lets the restart go and stays open.
+            Err(error) if error.code == ErrorCode::Restarting => {
+                self.recorder.lock().refused(Instant::now());
+            }
             Err(error) => {
                 eprintln!(
                     "{}: the window's place could not be saved: {}",
@@ -135,7 +161,7 @@ pub fn on_moved_or_resized<R: Runtime>(app: &AppHandle<R>, label: &str) {
 /// The app is exiting: the record is written if the file is behind it.
 pub fn on_exit<R: Runtime>(app: &AppHandle<R>) {
     if let Some(recording) = app.try_state::<Arc<Recording>>() {
-        recording.write(|recorder| recorder.unwritten());
+        recording.write_at_exit();
     }
 }
 
@@ -300,7 +326,7 @@ mod tests {
         );
 
         recording.observe(moved_to(frame(300.0, 90.0, 1100.0, 760.0)), &[laptop()]);
-        recording.write(|recorder| recorder.unwritten());
+        recording.write_at_exit();
 
         assert_eq!(
             WindowStateStore::load(APP, &app_data)
@@ -308,6 +334,108 @@ mod tests {
                 .map(|saved| saved.frame),
             Some(frame(300.0, 90.0, 1100.0, 760.0))
         );
+    }
+
+    /// Set for the one run of this test binary that may take the hold.
+    const ALONE: &str = "LONGSHELL_WINDOW_TEST_ALONE";
+
+    /// The app takes the hold to restart while a move is still waiting to be
+    /// written. The worker's write is refused, as any save is, and is due
+    /// again. If the app lets the restart go and stays open, the write then
+    /// lands. If it restarts, the exit write saves the record under the hold.
+    ///
+    /// The hold belongs to the process, and taken here it would refuse the
+    /// writes of the tests beside this one. So the test runs this binary
+    /// again, with only the test below in it, and that run takes the hold.
+    #[test]
+    fn a_write_the_hold_refuses_is_due_again_and_the_exit_write_saves_it() {
+        let alone = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "record::tests::alone_a_refused_write_is_due_again_and_left_for_the_exit_write",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env(ALONE, "1")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&alone.stdout);
+        assert!(
+            alone.status.success() && said.contains("1 passed"),
+            "{said}\n{}",
+            String::from_utf8_lossy(&alone.stderr)
+        );
+    }
+
+    /// The body of the test above. It does nothing unless that test started
+    /// it, so asking for the ignored tests beside the others takes no hold.
+    #[test]
+    #[ignore = "takes the hold: run by a_write_the_hold_refuses_is_due_again_and_the_exit_write_saves_it"]
+    fn alone_a_refused_write_is_due_again_and_left_for_the_exit_write() {
+        if std::env::var_os(ALONE).is_none() {
+            return;
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let app_data = temp.path().join("app-support");
+        let launched = record(frame(120.0, 80.0, 1100.0, 760.0));
+        let store = WindowStateStore::load(APP, &app_data);
+        store.write(launched.clone()).unwrap();
+        let recording = Recording::start("main", store, Some(launched.clone()), None);
+        let on_disk = || WindowStateStore::load(APP, &app_data).record();
+        let files = || -> Vec<String> {
+            std::fs::read_dir(&app_data)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect()
+        };
+        // The worker's own write, made here as it makes it, at a moment when
+        // whatever is waiting is due. Its thread makes the same one when the
+        // time has passed, and is refused or let through the same way.
+        let write_as_the_worker_does = || {
+            let due = Instant::now() + DEBOUNCE * 2;
+            let mut taken = false;
+            recording.write(WindowStateStore::write, |recorder| {
+                let record = recorder.take_due(due);
+                taken = record.is_some();
+                record
+            });
+            taken
+        };
+        // Read with no write in progress, the worker's included.
+        let is_due = || {
+            let _no_write = recording.writing.lock();
+            recording.recorder.lock().due().is_some()
+        };
+
+        // The app lets the restart go and stays open.
+        let first = frame(300.0, 90.0, 1100.0, 760.0);
+        let hold = longshell_core::RestartHold::try_take().expect("nothing is being saved");
+        recording.observe(moved_to(first), &[laptop()]);
+        assert!(
+            write_as_the_worker_does(),
+            "the move was due, and was handed to the write"
+        );
+        assert_eq!(on_disk(), Some(launched), "the hold refused the write");
+        assert_eq!(files(), ["window-state.json"]);
+        assert!(is_due(), "the refused write is due again");
+        drop(hold);
+        // The worker's thread may have made this write first, once the hold
+        // was gone: either way the file holds the move.
+        write_as_the_worker_does();
+        assert_eq!(on_disk().map(|saved| saved.frame), Some(first));
+        assert!(!is_due(), "nothing is left to write");
+
+        // The app restarts.
+        let second = frame(420.0, 140.0, 1100.0, 760.0);
+        let _hold = longshell_core::RestartHold::try_take().expect("nothing is being saved");
+        recording.observe(moved_to(second), &[laptop()]);
+        assert!(write_as_the_worker_does());
+        assert_eq!(on_disk().map(|saved| saved.frame), Some(first));
+
+        recording.write_at_exit();
+
+        assert_eq!(on_disk().map(|saved| saved.frame), Some(second));
+        assert_eq!(files(), ["window-state.json"]);
     }
 
     /// A system that says "maximized" only after the resize, and sends no
@@ -366,7 +494,7 @@ mod tests {
 
         recording.observe(parked(), &[laptop()]);
         std::thread::sleep(DEBOUNCE + Duration::from_millis(500));
-        recording.write(|recorder| recorder.unwritten());
+        recording.write_at_exit();
 
         assert_eq!(
             WindowStateStore::load(APP, &app_data).record(),

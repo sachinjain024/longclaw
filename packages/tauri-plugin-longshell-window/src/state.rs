@@ -24,7 +24,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use longshell_core::{atomic_write, AppNames, Error, ErrorCode, Result};
+use longshell_core::{atomic_write, atomic_write_at_exit, AppNames, Error, ErrorCode, Result};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
@@ -639,7 +639,9 @@ impl Recorder {
 
     /// The record to write, if one is due by `now` and the file is behind it.
     /// Taking it clears the due write whether or not the write then succeeds:
-    /// a failed write is dropped, and the exit write tries again.
+    /// a failed write is dropped, and the exit write tries again. A write
+    /// refused because the app is restarting is the one put back, by
+    /// [`refused`](Self::refused).
     pub fn take_due(&mut self, now: Instant) -> Option<WindowRecord> {
         if self.due.is_none_or(|due| due > now) {
             return None;
@@ -656,6 +658,14 @@ impl Recorder {
             .as_ref()
             .filter(|latest| self.written.as_ref() != Some(*latest))
             .cloned()
+    }
+
+    /// The write taken as due was refused for a time and is due again
+    /// [`DEBOUNCE`] after `now`, unless a later one is already waiting.
+    pub fn refused(&mut self, now: Instant) {
+        if self.due.is_none() {
+            self.due = Some(now + DEBOUNCE);
+        }
     }
 
     /// The file now holds `record`.
@@ -720,7 +730,26 @@ impl WindowStateStore {
     /// Writes the record. The lock is held across the file write, so memory
     /// and the file never hold two different records. A failure is returned,
     /// never a panic.
+    ///
+    /// While the app holds saves off to restart, this is refused as any save
+    /// is, and [`write_at_exit`](Self::write_at_exit) is the one that lands.
     pub fn write(&self, record: WindowRecord) -> Result<()> {
+        self.write_by(record, atomic_write)
+    }
+
+    /// Writes the record as the app exits. It is one of the app's last
+    /// writes, so a restart that holds new saves off does not refuse it, and
+    /// the window comes back where it was left. For the exit alone: a
+    /// restart does not wait for a write made this way.
+    pub fn write_at_exit(&self, record: WindowRecord) -> Result<()> {
+        self.write_by(record, atomic_write_at_exit)
+    }
+
+    fn write_by(
+        &self,
+        record: WindowRecord,
+        write: fn(&AppNames, &str, &Path, &[u8]) -> Result<()>,
+    ) -> Result<()> {
         let mut held = self.record.lock();
         // The foundation has no code for a fault of the program's own, so
         // this one, which a record of numbers and a name cannot cause, is
@@ -732,7 +761,7 @@ impl WindowStateStore {
                 false,
             )
         })?;
-        atomic_write(&self.names, WINDOW_STATE_ACTION, &self.path, &bytes)?;
+        write(&self.names, WINDOW_STATE_ACTION, &self.path, &bytes)?;
         *held = Some(record);
         Ok(())
     }
@@ -1608,6 +1637,40 @@ mod tests {
         assert_eq!(
             recorder.unwritten().map(|record| record.frame),
             Some(frame(300.0, 90.0, 1100.0, 760.0))
+        );
+    }
+
+    /// A write refused because the app is restarting is due again, so an app
+    /// that stays open after all still writes it. A later move's own time is
+    /// kept.
+    #[test]
+    fn a_refused_write_is_due_again_a_debounce_later() {
+        let t0 = Instant::now();
+        let moved = frame(300.0, 90.0, 1100.0, 760.0);
+        let mut recorder = launched_at(frame(120.0, 80.0, 1100.0, 760.0), false);
+        recorder.observe(plain(moved), &[laptop()], t0);
+        let refused_at = t0 + DEBOUNCE;
+        assert!(recorder.take_due(refused_at).is_some());
+
+        recorder.refused(refused_at);
+
+        assert_eq!(recorder.due(), Some(refused_at + DEBOUNCE));
+        assert_eq!(recorder.take_due(refused_at), None, "not before then");
+        assert_eq!(
+            recorder
+                .take_due(refused_at + DEBOUNCE)
+                .map(|record| record.frame),
+            Some(moved)
+        );
+
+        let again = refused_at + DEBOUNCE * 3;
+        recorder.observe(plain(frame(310.0, 90.0, 1100.0, 760.0)), &[laptop()], again);
+        // The worker was refused the earlier write while this move waited.
+        recorder.refused(again + DEBOUNCE / 2);
+        assert_eq!(
+            recorder.due(),
+            Some(again + DEBOUNCE),
+            "the move's own time"
         );
     }
 
