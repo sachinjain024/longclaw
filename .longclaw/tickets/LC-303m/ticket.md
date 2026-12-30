@@ -9,7 +9,7 @@ labels:
   - product
   - frontend
 created_at: 2026-12-20T02:40:47.369Z
-updated_at: 2026-12-30T08:55:51.364Z
+updated_at: 2026-12-30T08:59:19.252Z
 ---
 
 Fast follow-up to LC-291a (terminals), moved out of its checklist item 8.2 so that terminals can launch with 8.1 and 8.4 and without waiting on the public write-up.
@@ -34,7 +34,7 @@ Write the v0.5.0 release up on longclaw.io with the website's own skills (`chang
 - [x] 2.3 Landing page, the terminals section: heading and copy for terminals beside the board, start from a ticket, see which agent needs you, and shells that survive a quit, with a link to /docs/terminals. The user settles the copy before it is built. Done when it claims nothing the known limitations contradict, and names no agent for a feature that agent lacks <!-- longclaw:item=ck_e90b3e6c -->
 - [x] 2.4 README hero image: assets/readme/hero.png is made from the landing page window and still shows the old sidebar. Run npm run readme:hero after 2.1 and rewrite its alt text. Done when the README shows the 0.5.0 window <!-- longclaw:item=ck_ee0c1f48 -->
 - [ ] 3.1 Blog post announcing terminals in v0.5.0: why agents belong beside the board, what shipped, that LongClaw adds a hook to agent settings without asking and how to turn it off, and the known limitations including Codex and Grok (LC-299b). Links to /docs/terminals and the changelog. Done when the user has approved the text, and the post, its social card and the RSS entry all render <!-- longclaw:item=ck_8d16636c -->
-- [ ] 3.2 Stale mentions: the 0.1.0 announcement post says terminals are Phase 2, so add a dated since-0.5.0 line as it has for 0.2.0, and the unpublished /roadmap lists integrated terminals as Next, so move them to Shipped (roadmap-update skill) without linking the page. Done when a search of apps/website for terminals and Phase 2 finds no claim that they are still to come <!-- longclaw:item=ck_66323873 -->
+- [x] 3.2 Stale mentions: the 0.1.0 announcement post says terminals are Phase 2, so add a dated since-0.5.0 line as it has for 0.2.0, and the unpublished /roadmap lists integrated terminals as Next, so move them to Shipped (roadmap-update skill) without linking the page. Done when a search of apps/website for terminals and Phase 2 finds no claim that they are still to come <!-- longclaw:item=ck_66323873 -->
 - [ ] 3.3 Live check after the last deploy: open the landing page, /docs/terminals and the blog post on longclaw.io, and check the canonical tags, the sitemap, the social card, both appearances and phone width. No PR unless something fails <!-- longclaw:item=ck_408fa934 -->
 
 ## Activity
@@ -478,4 +478,22 @@ changes:
 ### Claude Code updated this ticket
 
 1.1 and 1.2 ship in PR #265 with the landing page, as the user asked, so the page and the link to it go live together. The table of hook files moved from /docs/project-folder to /docs/terminals, and the project folder page links to it.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_636bb9e5
+kind: update
+occurred_at: 2026-12-30T08:59:19.252Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_66323873.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+3.1 is drafted and 3.2 is done, both in PR #265. 3.1 stays open until the user approves the text. On /roadmap, terminals were the only item under Next, so that column is out until something is chosen for it.
 <!-- /longclaw:event -->

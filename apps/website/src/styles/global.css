@@ -1172,7 +1172,7 @@ h4 {
    Scoped away from the components that own a <pre> of their own — CommandBlock
    and FileTree already draw their chrome, and styling their <pre> again nests
    a box inside a box (and puts a file tree on a terminal ground). */
-.doc-body pre:not(.cmd__code):not(.cmd__out-code):not(.filetree__body) {
+.doc-body pre:not(.cmd__code):not(.cmd__out-code):not(.filetree__body):not(.tpane) {
   background: var(--terminal-surface) !important;
   border: 1px solid var(--terminal-border);
   border-radius: var(--radius-md);

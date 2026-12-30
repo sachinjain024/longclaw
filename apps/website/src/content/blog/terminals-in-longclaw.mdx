@@ -1,0 +1,101 @@
+---
+title: Run your agents beside the tickets they work on
+description: LongClaw 0.5.0 has terminals. Start one from a ticket, run a fleet of coding agents across your projects, and see which one is waiting for you.
+date: 2026-12-30
+author: Sachin Jain
+---
+
+import Button from '../../components/Button.astro';
+import Callout from '../../components/Callout.astro';
+import CommandBlock from '../../components/CommandBlock.astro';
+import TerminalsPreview from '../../components/product/TerminalsPreview.astro';
+import { SITE } from '../../lib/site';
+
+LongClaw 0.5.0 has terminals. You can plan the work on the board and run the
+agents that do it in the same window.
+
+Until now, LongClaw held the plan and another app held the agents. With one
+agent, that is fine. With five, across three projects, it gets hard to follow.
+Which window was working on which ticket? Has one of them stopped to ask you
+something? You find out by looking through your windows, and until you look,
+that agent does nothing.
+
+<TerminalsPreview />
+
+## A terminal knows its ticket
+
+Press **Terminal** on a ticket and LongClaw opens a shell in the project's
+folder, named after the ticket. The ticket stays open beside it, so you can read
+the plan and watch the work together. As the agent checks off items and leaves
+comments, you see the ticket change.
+
+The ticket's key is there in the shell, so you do not have to type it:
+
+<CommandBlock
+  id="blog-ticket"
+  desc="In a terminal started from a ticket"
+  cmd={'claude "Work on $LONGCLAW_TICKET"'}
+/>
+
+You start the agent yourself, with the command and the settings you already use.
+
+## See who needs you
+
+A terminal can show what its agent is doing: working, done, or waiting for you.
+A waiting agent gets a bell, and its project's tile counts how many are waiting.
+You can work in one project and still see that another one needs an answer. Not
+every agent reports all of this yet; the list is at the end.
+
+## Quit without ending the work
+
+Your shells keep running when you quit LongClaw, and when you update it. Open the
+app again and they are where you left them. A restart of your Mac does end them.
+LongClaw then opens new shells in their place, and resumes the Claude Code
+conversations that were running.
+
+## What it adds to your agents
+
+LongClaw knows what an agent is doing because the agent tells it, through a small
+hook in the agent's own settings.
+
+<Callout tone="warning" label="Added without asking">
+  <p>LongClaw adds this hook to each supported agent it finds on your Mac, and it does not ask first. It saves a copy of the settings file before its first change. Nothing the hook reports leaves your Mac.</p>
+</Callout>
+
+You can turn it off for each agent in **Settings → Agents**, which removes the
+hook. [Terminals](/docs/terminals#agent-hooks) lists every file it touches.
+
+## A Product Development Environment
+
+I have started calling LongClaw a Product Development Environment, or PDE.
+
+An IDE is built around the code. An agent development environment, or ADE, is
+built around the agents that write it. A PDE is built around the work itself: what
+you are making, why, what has been decided and what is left. The agents run
+there because that is where the plan is.
+
+In LongClaw, that plan is still a folder of Markdown files in your repository.
+Terminals do not change that. Close LongClaw for good and every ticket is still
+there to read.
+
+## What does not work yet
+
+- **Codex** does not report to LongClaw reliably, so its terminal may not show
+  when it is working, done or waiting. It does not resume after a restart.
+- **Grok** shows its status, but does not resume after a restart.
+- **Antigravity** cannot show that it is waiting for you, and does not resume.
+- **Gemini CLI** shows its status. Resuming it has not been tested.
+- **There are no macOS notifications.** You see the bell when you look at
+  LongClaw.
+- **With more than 16 terminals open,** heavy output in one can make typing in
+  the others lag.
+
+The [known limitations](/docs/known-limitations#terminals-and-agents) page has
+the full list, and the [changelog](/changelog) has everything else in 0.5.0.
+
+<div class="post__footer">
+  <Button href={SITE.download} data-umami-event="Download clicked" data-umami-event-location="blog">Download for Mac</Button>
+  <a href={SITE.repo} rel="noopener" data-umami-event="View on GitHub clicked" data-umami-event-location="blog" class="no-underline" style="font-size:14.5px;font-weight:500;">View on GitHub →</a>
+  <span class="spacer"></span>
+  <span class="fineprint">macOS 13+ · Apple Silicon</span>
+</div>
