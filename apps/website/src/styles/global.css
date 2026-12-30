@@ -148,6 +148,8 @@ button {
 
 .container--wide {
   max-width: var(--container-wide);
+  margin-inline: auto;
+  padding-inline: var(--container-pad);
 }
 
 .section {
@@ -427,39 +429,91 @@ h4 {
   color: var(--text-muted);
 }
 
-/* Below the nav's comfortable width the links wrap to a second row rather
-   than pushing the download button off the side of the window. */
+/* The phone menu: a three-bar button and the links in a panel under the
+   header. Hidden while the links fit in the header themselves. */
+.site-menu {
+  display: none;
+  flex: none;
+}
+
+.site-menu__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.site-menu__toggle::-webkit-details-marker {
+  display: none;
+}
+
+.site-menu__toggle:hover,
+.site-menu[open] .site-menu__toggle {
+  color: var(--text-body);
+  background: var(--surface-sunken);
+}
+
+.site-menu__panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-3);
+  background: var(--surface-base);
+  border-block: 1px solid var(--border);
+}
+
+.site-menu__panel .site-nav__link {
+  padding: 12px;
+  font-size: 15px;
+}
+
+.site-menu__panel .btn {
+  display: none;
+}
+
 @media (max-width: 720px) {
-  .site-header__inner {
-    flex-wrap: wrap;
-    padding-block: var(--space-2);
-    row-gap: var(--space-2);
+  .site-header__inner,
+  .site-header--docs .site-header__inner {
     gap: var(--space-3);
   }
   .site-header .wordmark {
     flex: 1;
   }
-  /* Row 1 is the brand and the two icon controls; row 2 is the nav, which
-     scrolls, and the download button, which keeps its width. */
-  .site-nav {
-    order: 3;
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .site-nav::-webkit-scrollbar {
+  .site-nav,
+  .site-header--docs .spacer {
     display: none;
   }
-  .site-header__inner > .btn {
-    order: 4;
-    flex: none;
+  .site-menu {
+    display: block;
   }
   /* The "Docs" label is a wayfinding nicety on a wide window and an
      overflow risk on a narrow one; the sidebar row below says the same. */
   .site-header--docs .header-label,
   .site-header--docs .header-divider {
     display: none;
+  }
+}
+
+/* Narrower still, the download button does not fit beside the controls, so it
+   moves into the menu. */
+@media (max-width: 520px) {
+  .site-header__inner > .btn {
+    display: none;
+  }
+  .site-menu__panel .btn {
+    display: inline-flex;
+    margin-top: var(--space-2);
   }
 }
 
