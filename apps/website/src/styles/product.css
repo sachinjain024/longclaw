@@ -1104,12 +1104,6 @@
   min-height: 1.55em;
 }
 
-/*
- * The window is a fixed-geometry recreation: below its natural width the
- * columns would collapse into unreadable slivers. Rather than reflow it into
- * something the app never looks like, it scrolls horizontally inside its own
- * frame. The project column drops out first and the rail stays.
- */
 .appwin--narrow {
   margin-block: 0 var(--space-6);
 }
@@ -1123,10 +1117,9 @@
   grid-template-columns: 1fr;
 }
 
-@media (max-width: 1000px) {
-  .appwin__sidebar {
-    display: none;
-  }
+/* Two panes need the window near its full width: any narrower and the longest
+   command in the second is cut off. */
+@media (max-width: 1180px) {
   .tstage__panes {
     grid-template-columns: 1fr;
   }
@@ -1135,7 +1128,13 @@
   }
 }
 
-@media (max-width: 720px) {
+/*
+ * The window is a fixed-geometry recreation: below its natural width the
+ * columns would collapse into unreadable slivers. Rather than reflow it into
+ * something the app never looks like, it scrolls horizontally inside its own
+ * frame. The project column drops out first and the rail stays.
+ */
+@media (max-width: 1000px) {
   .terms-preview {
     flex-wrap: wrap;
   }
@@ -1145,6 +1144,12 @@
   .terms-preview__pane {
     flex: 1 1 100%;
   }
+  .appwin__sidebar {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
   .appwin {
     border-radius: var(--radius-md);
   }

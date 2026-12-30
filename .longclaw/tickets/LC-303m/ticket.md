@@ -9,7 +9,7 @@ labels:
   - product
   - frontend
 created_at: 2026-12-20T02:40:47.369Z
-updated_at: 2026-12-30T08:59:19.252Z
+updated_at: 2026-12-30T10:52:13.852Z
 ---
 
 Fast follow-up to LC-291a (terminals), moved out of its checklist item 8.2 so that terminals can launch with 8.1 and 8.4 and without waiting on the public write-up.
@@ -31,7 +31,7 @@ Write the v0.5.0 release up on longclaw.io with the website's own skills (`chang
 - [x] 2.0 Phone menu and footer, from the landing page review: at 720px and below the header links sit behind a three-bar menu on every page, and at 520px and below Download joins them. The Proudly built with line leaves the footer, and the docs header gets the side padding the docs body has. Done when the menu opens and closes by keyboard and pointer from 320px to 720px with nothing wider than the screen <!-- longclaw:item=ck_6a98381b -->
 - [x] 2.1 Landing page, the recreated window (website-change skill): replace the Starred and Local project list in AppWindow with the v0.5.0 rail of project tiles and the sidebar that lists Board and the terminals, and bring the cards to v0.5.0 (type icon, 3pt, checklist pie). Update the Projects caption, which still says to star projects. Done when no stage shows UI that v0.5.0 removed, checked in light, dark and at phone width <!-- longclaw:item=ck_934faf58 -->
 - [x] 2.2 Landing page, a Terminals stage in the hero tour: a split terminal with its ticket docked beside it and a row that shows its agent is waiting for you, built from the existing --terminal-* tokens, with no raw colour and no screenshot. Done when the stage works by keyboard and with reduced motion, checked in light, dark and at phone width <!-- longclaw:item=ck_95347385 -->
-- [x] 2.3 Landing page, the terminals section: heading and copy for terminals beside the board, start from a ticket, see which agent needs you, and shells that survive a quit, with a link to /docs/terminals. The user settles the copy before it is built. Done when it claims nothing the known limitations contradict, and names no agent for a feature that agent lacks <!-- longclaw:item=ck_e90b3e6c -->
+- [x] 2.3 Landing page, the terminals section: heading and copy for starting a terminal from a ticket and seeing which agent needs you, with a link to /docs/terminals. Shells that survive a quit were left out when the user settled the copy; the docs page and the blog post cover them. Done when it claims nothing the known limitations contradict, and names no agent for a feature that agent lacks <!-- longclaw:item=ck_e90b3e6c -->
 - [x] 2.4 README hero image: assets/readme/hero.png is made from the landing page window and still shows the old sidebar. Run npm run readme:hero after 2.1 and rewrite its alt text. Done when the README shows the 0.5.0 window <!-- longclaw:item=ck_ee0c1f48 -->
 - [ ] 3.1 Blog post announcing terminals in v0.5.0: why agents belong beside the board, what shipped, that LongClaw adds a hook to agent settings without asking and how to turn it off, and the known limitations including Codex and Grok (LC-299b). Links to /docs/terminals and the changelog. Done when the user has approved the text, and the post, its social card and the RSS entry all render <!-- longclaw:item=ck_8d16636c -->
 - [x] 3.2 Stale mentions: the 0.1.0 announcement post says terminals are Phase 2, so add a dated since-0.5.0 line as it has for 0.2.0, and the unpublished /roadmap lists integrated terminals as Next, so move them to Shipped (roadmap-update skill) without linking the page. Done when a search of apps/website for terminals and Phase 2 finds no claim that they are still to come <!-- longclaw:item=ck_66323873 -->
@@ -496,4 +496,34 @@ changes:
 ### Claude Code updated this ticket
 
 3.1 is drafted and 3.2 is done, both in PR #265. 3.1 stays open until the user approves the text. On /roadmap, terminals were the only item under Next, so that column is out until something is chosen for it.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_fa2a038f
+kind: update
+occurred_at: 2026-12-30T10:52:13.852Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_e90b3e6c.text
+    from: "2.3 Landing page, the terminals section: heading and copy for terminals beside the board, start from a ticket, see which agent needs you, and shells that survive a quit, with a link to /docs/terminals. The user settles the copy before it is built. Done when it claims nothing the known limitations contradict, and names no agent for a feature that agent lacks"
+    to: "2.3 Landing page, the terminals section: heading and copy for starting a terminal from a ticket and seeing which agent needs you, with a link to /docs/terminals. Shells that survive a quit were left out when the user settled the copy; the docs page and the blog post cover them. Done when it claims nothing the known limitations contradict, and names no agent for a feature that agent lacks"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_89c75792
+kind: comment
+occurred_at: 2026-12-30T10:52:13.877Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+The compact Terminals stage is intentional. At 1180px and below the hero shows one terminal pane, because the second would cut off its command. At 1000px and below the project column goes too, and the waiting agent still shows as the bell in the terminal header and the count on the project tile. The docs table now says No for Codex, because its reports do not reach LongClaw in 0.5.0.
 <!-- /longclaw:event -->
