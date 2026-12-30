@@ -46,7 +46,7 @@
     "test:frontend": "vitest run",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --workspace",
     "test:packages": "cargo test --manifest-path ../../packages/Cargo.toml --workspace && cargo test --locked --manifest-path ../../packages/demo/Cargo.toml -p tauri-plugin-longshell-window && npm run test:theme",
-    "test:theme": "node --test ../../packages/longshell-theme/tests/tokens.test.mjs ../../packages/longshell-theme/tests/theme.test.mjs && vitest run --config vitest.theme.config.ts",
+    "test:theme": "npm --prefix ../../packages/longshell-theme test && vitest run --config vitest.theme.config.ts",
     "test:demo": "cargo clippy --locked --manifest-path ../../packages/demo/Cargo.toml --all-targets -- -D warnings && cargo clippy --locked --manifest-path ../../packages/demo/Cargo.toml --all-targets --features webdriver -- -D warnings && cargo test --locked --manifest-path ../../packages/demo/Cargo.toml && cargo build --locked --manifest-path ../../packages/demo/Cargo.toml --features webdriver && node --test ../../packages/demo/tests/webdriver/window.test.mjs",
     "test:stress": "npm run test:stress:watcher && npm run test:stress:race",
     "test:stress:watcher": "cargo test --manifest-path src-tauri/Cargo.toml repeated_rapid_external_bursts_converge_to_final_content",

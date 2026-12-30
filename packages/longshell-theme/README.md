@@ -95,9 +95,18 @@ switch does not need it.
 
 `styles.css` is one plain file that the app imports itself, after its tokens.
 Nothing is added to the page at run time, so an app's content security policy
-does not have to allow it. Every rule is one class that starts with `ls-theme-`
-and reads tokens only. To change one, import a stylesheet of your own
-afterwards.
+does not have to allow it. Every rule starts with a class named `ls-theme-…` and
+reads tokens only, and every rule but one is that one class. To change one,
+import a stylesheet of your own afterwards.
+
+The exception is the card the keyboard is on. Its rule weighs three classes, so
+one class of yours does not override it; write the selector again, in full:
+
+```css
+.ls-theme-option:has(.ls-theme-option-input:focus-visible) {
+  /* your border and ring */
+}
+```
 
 `tokens.css` is the base tokens alone, already built, for an app with no
 tokens of its own. An app that has its own builds one stylesheet from both

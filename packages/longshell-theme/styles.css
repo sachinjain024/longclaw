@@ -1,8 +1,12 @@
 /* The styles of the theme picker and its swatch.
 
-   An app imports this file itself, after its tokens. Every rule is one class
-   and reads tokens only, so an app changes one by importing a stylesheet of
-   its own afterwards. */
+   An app imports this file itself, after its tokens. Every rule reads tokens
+   only, and every rule but one is one class, so an app changes one by
+   importing a stylesheet of its own afterwards.
+
+   The one is the card the keyboard is on,
+   `.ls-theme-option:has(.ls-theme-option-input:focus-visible)`, which weighs
+   three classes. An app changes it by writing that selector again, in full. */
 
 /* A preset's accent as a block of colour. The element carries its own preset
    and appearance, so the token below is that preset's and not the page's. */
