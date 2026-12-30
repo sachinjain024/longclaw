@@ -127,6 +127,15 @@
 //! before those keys is told by `GROK_SESSION_ID`, which Grok gives every
 //! hook: its session is that one, or was cut away too.
 //!
+//! **A Claude Code session is named once there is something to resume**
+//! (LC-299b 5). Claude Code writes a session's transcript only once a prompt
+//! has been sent (checked on 2.1.358: none at `SessionStart` or at the first
+//! `UserPromptSubmit`, there by `Stop`), and `claude --resume` of a session
+//! without one exits at once. So a `SessionStart` whose `transcript_path` is
+//! not on disk is reported without its session id: the terminal has its
+//! agent, and nothing to resume. The first prompt's event names the session.
+//! A resumed session has its transcript from the start, and is named then.
+//!
 //! **A payload over [`MAX_INPUT`] is still read** (11.1). A tool event
 //! carries the tool's input and its output, and a large file read or a long
 //! command's output makes it megabytes. The command keeps the first
@@ -298,6 +307,16 @@ fn from_grok_subagent(payload: &Value) -> bool {
     ["subagentType", "agent_type"]
         .iter()
         .any(|key| payload.get(key).is_some_and(|kind| !kind.is_null()))
+}
+
+/// Whether `payload` names a transcript that is not on disk: a Claude Code
+/// session no prompt has been sent to (LC-299b 5). One that names none, or
+/// whose file cannot be looked for, is taken to have it.
+fn without_transcript(payload: &Value) -> bool {
+    payload
+        .get("transcript_path")
+        .and_then(Value::as_str)
+        .is_some_and(|path| matches!(Path::new(path).try_exists(), Ok(false)))
 }
 
 /// The hook `payload` from `agent`, or `None` for an event the host has no
@@ -489,6 +508,13 @@ pub fn run(
     {
         // Grok's own event, cut before the keys that say so (LC-299b 3).
         return Outcome::Ignored;
+    }
+    // After the check above, which reads a missing session as Grok's.
+    if agent == Agent::Claude
+        && hook.event == AgentEvent::SessionStart
+        && without_transcript(&payload)
+    {
+        hook.session_id = None;
     }
     let (socket, id) = (Path::new(&socket), TerminalId(terminal));
     if hook.if_working {

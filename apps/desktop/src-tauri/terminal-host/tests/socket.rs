@@ -1577,6 +1577,62 @@ fn agent_records_outlive_the_host_until_the_terminal_is_closed() {
     assert!(Records::open(&host.dir).get(&id).is_none());
 }
 
+/// Claude Code writes no transcript until a prompt is sent, and `claude
+/// --resume` of a session without one exits at once, so an idle session is
+/// not one to resume; it is from its first prompt, and one started again with
+/// its transcript is from its start (LC-299b 5).
+#[test]
+fn an_idle_claude_session_is_resumable_only_once_it_has_a_transcript() {
+    let scratch = scratch("idle");
+    let transcript = scratch.join("s-1.jsonl");
+    let event = |name: &str| {
+        json!({
+            "session_id": "s-1", "cwd": "/w", "hook_event_name": name,
+            "transcript_path": transcript,
+        })
+    };
+    let session_of = |host: &Host, id: &TerminalId| {
+        let records = Records::open(&host.dir);
+        let record = records.get(id).expect("the agent is recorded");
+        assert_eq!(record.agent, Agent::Claude);
+        record.session_id.clone()
+    };
+    let mut host = Host::start();
+    let mut client = host.client();
+    let (idle, prompted, again) = (client.create(), client.create(), client.create());
+    for id in [&idle, &prompted] {
+        let start = hook(&host, id, "claude", event("SessionStart"));
+        assert_eq!(start, Outcome::Noted);
+        assert_eq!(session_of(&host, id), None);
+    }
+    // The transcript is still not there when the first prompt is submitted.
+    let prompt = hook(&host, &prompted, "claude", event("UserPromptSubmit"));
+    assert_eq!(prompt, Outcome::Noted);
+    assert_eq!(session_of(&host, &prompted).as_deref(), Some("s-1"));
+    std::fs::write(&transcript, "{}\n").unwrap();
+    let start = hook(&host, &again, "claude", event("SessionStart"));
+    assert_eq!(start, Outcome::Noted);
+    assert_eq!(session_of(&host, &again).as_deref(), Some("s-1"));
+
+    let shells: Vec<_> = client
+        .list()
+        .into_iter()
+        .filter_map(|info| ProcessIdentity::of(info.pid))
+        .collect();
+    host.kill();
+    let started = Instant::now();
+    while shells.iter().any(ProcessIdentity::is_alive) {
+        assert!(started.elapsed() < TIMEOUT, "a shell outlived its host");
+        thread::sleep(Duration::from_millis(20));
+    }
+    host.restart();
+    let resumable: Vec<_> = host.client().resumable();
+    let ids: Vec<_> = resumable.into_iter().map(|one| one.id).collect();
+    assert_eq!(ids, vec![prompted, again]);
+    drop(host);
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
 /// Grok ends its session with the same reason at a logout as at `/exit`, so
 /// the record stays for the reboot to resume, until the terminal is closed
 /// (LC-299b 1).
