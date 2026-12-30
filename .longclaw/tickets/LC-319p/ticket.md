@@ -2920,3 +2920,23 @@ actor:
 
 The desktop gate failed once in CI on this PR, on a terminal host test that timed out on the runner. Nothing under `apps/desktop` is changed here. It is recorded on LC-338e, with the counts.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5014a4e3
+kind: comment
+occurred_at: 2026-12-30T15:45:06.591Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**Step 1.4d, after review round 3** (PR #268). Three more decisions:
+
+- **An AppImage with an access list is left alone.** With a list, the permissions a file shows for its group are the most the list may give, and a new file with those permissions and no list would give them to the group itself. The spec does not speak to it, the list is not carried over, and refusing is the simpler rule.
+- **Where the old group cannot be given, everyone else keeps only what the old group had as well.** The old group's members are among everyone else on the new file. So nobody but the owner can do to the new file what they could not do to the old one.
+- **The group is not changed when the new file already has it,** which is the usual case.
+
+Tests now hold the order: the group first, then every byte, the permissions last, and the rename after that. The set-user and set-group marks are shown not to be carried over. The access list is shown through the module's seam everywhere, and with a real list on Linux.
+<!-- /longclaw:event -->

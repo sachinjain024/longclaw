@@ -115,6 +115,9 @@ old version stays as it was, when:
 - the AppImage belongs to someone else, even in a folder both may write to. A
   new file belongs to whoever makes it, so replacing it would change its
   owner. This holds for the administrator too;
+- the AppImage has an access list (`setfacl`). With one, the permissions the
+  file shows for its group are the most the list may give, and a new file
+  with those permissions and no list would give them to the group itself;
 - the file is no longer at its path, or is no longer an AppImage.
 
 A read-only AppImage that the person owns is replaced, and the new one is
@@ -123,9 +126,11 @@ puts a new file at the name without writing into the old one.
 
 The new file has the old one's owner, its group, and its permissions for the
 owner, the group and everyone else. Where the person is not in the old file's
-group, the new file is in another group and that group is given no permission
-at all. Access lists, extended attributes, and the set-user, set-group and
-sticky marks are not carried over.
+group, the new file is in another group. That group is given no permission at
+all, and everyone else keeps only what the old group had as well, so nobody
+but the owner can do to the new file what they could not do to the old one.
+Extended attributes and the set-user, set-group and sticky marks are not
+carried over.
 
 ## Tests
 

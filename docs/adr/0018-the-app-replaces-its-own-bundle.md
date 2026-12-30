@@ -186,7 +186,8 @@ one at its path, so a write cut short leaves part of a file where the app was.
   a folder the person cannot write to, a read-only volume, no room for a
   second copy, a volume that cannot hold the permissions, an AppImage that
   is no longer at its path, a file there that no longer starts as an AppImage
-  does, or an AppImage that belongs to someone else. There is no administrator
+  does, an AppImage that belongs to someone else, or one with an access
+  list. There is no administrator
   prompt on Linux, and the privileged module is still compiled for macOS alone.
 - **Someone else's AppImage is left alone** (added in review). A new file
   belongs to whoever makes it. In a folder two people may both write to,
@@ -203,11 +204,22 @@ one at its path, so a write cut short leaves part of a file where the app was.
   Its permissions for the owner, the group and everyone else, without the
   set-user, set-group and sticky marks. A new file is given the group of the
   process or of its folder, so without this the group's permissions would
-  land on another group. Where the old group cannot be given, every
-  permission of the group is taken off the new file, reading and running as
-  well as writing: the group it has is one the old file gave nothing to, and
-  the owner is not held by them. Access lists and extended attributes are not
-  carried over.
+  land on another group. It is given before any byte is written, while only
+  its owner can read the file, and the permissions are set last. Where the
+  old group cannot be given, every permission of the group is taken off the
+  new file, reading and running as well as writing: the group it has is one
+  the old file gave nothing to. Everyone else then keeps only what the old
+  group had as well, because the old group's members are now among everyone
+  else. So nobody but the owner can do to the new file what they could not do
+  to the old one. Extended attributes are not carried over.
+- **An AppImage with an access list is left alone** (added in review). With a
+  list, the permissions a file shows for its group are the most the list may
+  give: a `0755` file on which one more user may write reads `0775`. A new
+  file with those permissions and no list would let the group itself write
+  to the program. The list is not carried over, and no smaller permission is
+  certainly the group's own without reading the list, so the plugin refuses.
+  A folder that gives every new file a list of its own gives the new
+  AppImage one too. That is the folder's rule and is not looked at.
 - **Which copy.** A process is an installed AppImage only if `APPIMAGE` names
   an AppImage file and the process is running from inside `APPDIR`. Both are
   handed on to child processes, so a development build started from another
