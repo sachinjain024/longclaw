@@ -1,0 +1,27 @@
+---
+/**
+ * One terminal pane: dark in both appearances, as the app's is.
+ *
+ * The lines are joined into one string because Astro trims whitespace between
+ * elements, which would break a `white-space: pre` block apart.
+ */
+export interface TerminalLine {
+  text: string;
+  tone?: 'prompt' | 'muted' | 'agent' | 'ask';
+}
+interface Props {
+  lines: readonly TerminalLine[];
+  /** The pane the keyboard is in, which has the solid cursor. */
+  focused?: boolean;
+}
+const { lines, focused = false } = Astro.props;
+
+const escape = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const html =
+  lines
+    .map(({ text, tone }) => (tone ? `<span class="tpane__${tone}">${escape(text)}</span>` : escape(text)))
+    .join('\n') + `<span class="tpane__cursor${focused ? ' tpane__cursor--on' : ''}"></span>`;
+---
+
+<pre class="tpane" set:html={html} />

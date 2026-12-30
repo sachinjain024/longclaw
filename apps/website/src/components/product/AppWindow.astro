@@ -1,6 +1,7 @@
 ---
 import ProductGlyph from './ProductGlyph.astro';
 import ProjectRail from './ProjectRail.astro';
+import TerminalPane from './TerminalPane.astro';
 import TerminalRows from './TerminalRows.astro';
 import TicketPanelBody from './TicketPanelBody.astro';
 import '../../styles/product.css';
@@ -8,9 +9,9 @@ import '../../styles/product.css';
 /**
  * The LongClaw window, recreated in HTML from design tokens.
  *
- * Four stages live in one frame — the project rail, the board, the ticket
- * panel and the ⌘K palette — and `data-stage` on the root
- * decides which is showing. Rendering all four server-side means the frame is
+ * Five stages live in one frame — the project rail, the board, the ticket
+ * panel, a ticket's terminal and the ⌘K palette — and `data-stage` on the root
+ * decides which is showing. Rendering all five server-side means the frame is
  * complete and correct before any script runs; HeroTour only ever rewrites
  * that one attribute.
  *
@@ -21,7 +22,7 @@ import '../../styles/product.css';
  */
 interface Props {
   /** Stage rendered before the script takes over. */
-  stage?: 'projects' | 'board' | 'panel' | 'search';
+  stage?: 'projects' | 'board' | 'panel' | 'terminals' | 'search';
 }
 
 const { stage = 'projects' } = Astro.props;
@@ -134,6 +135,29 @@ const paletteRows: { glyph: string; label: string; key?: string; active?: boolea
   { glyph: '☾', label: 'Toggle appearance (dark)' },
   { glyph: '≡', label: 'Switch to board view' },
 ];
+
+const agentLines = [
+  { text: '~/repo/longclaw $ claude', tone: 'prompt' },
+  { text: '' },
+  { text: '> Work on LC-275n' },
+  { text: '' },
+  { text: '● Read tickets/LC-275n/ticket.md', tone: 'agent' },
+  { text: '● Updated README.md', tone: 'agent' },
+  { text: '● Checked 1 item in LC-275n', tone: 'agent' },
+  { text: '' },
+  { text: 'Run npm run verify?', tone: 'ask' },
+  { text: '❯ 1. Yes' },
+  { text: '  2. No, and say what to change', tone: 'muted' },
+  { text: '' },
+] as const;
+
+const shellLines = [
+  { text: '~/repo/longclaw $ npm run site:dev', tone: 'prompt' },
+  { text: '' },
+  { text: 'astro ready in 412 ms', tone: 'muted' },
+  { text: 'Local  http://localhost:4321/' },
+  { text: '' },
+] as const;
 
 const toneClass = (tone: string) =>
   tone === 'accent'
@@ -253,6 +277,22 @@ const toneClass = (tone: string) =>
               <div class="palette__foot">↑↓ navigate · ↵ run · esc close</div>
             </div>
           </div>
+        </div>
+
+        {/* A ticket's terminal, split, with the ticket docked beside it. */}
+        <div class="stage-layer stage-layer--terminal">
+          <div class="tstage">
+            <div class="tstage__head">
+              <ProductGlyph name="claude" size={14} />
+              <span class="tstage__name">{agentTicket.key} · {agentTicket.title}</span>
+              <span class="terms__mark terms__mark--needs"><ProductGlyph name="needs" size={13} /></span>
+            </div>
+            <div class="tstage__panes">
+              <TerminalPane focused lines={agentLines} />
+              <TerminalPane lines={shellLines} />
+            </div>
+          </div>
+          <div class="tstage__ticket"><TicketPanelBody ticket={agentTicket} /></div>
         </div>
       </div>
     </div>

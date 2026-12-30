@@ -284,6 +284,104 @@
   }
 }
 
+/* --------------------------------------------------------- terminal panes */
+
+.tpane {
+  margin: 0;
+  min-width: 0;
+  padding: 14px;
+  overflow: hidden;
+  background: var(--terminal-surface);
+  color: var(--terminal-text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.65;
+  white-space: pre;
+}
+
+.tpane__prompt,
+.tpane__ask {
+  color: var(--terminal-prompt);
+}
+
+.tpane__muted {
+  color: var(--terminal-muted);
+}
+
+.tpane__agent {
+  color: var(--lc-agent-400);
+}
+
+.tpane__cursor {
+  display: inline-block;
+  width: 7px;
+  height: 13px;
+  vertical-align: -2px;
+  border: 1px solid var(--terminal-muted);
+}
+
+.tpane__cursor--on {
+  background: var(--terminal-text);
+  border-color: var(--terminal-text);
+}
+
+.stage-layer--terminal {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  background: var(--surface-base);
+}
+
+.tstage {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tstage__head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 51px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tstage__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: var(--weight-semibold);
+}
+
+.tstage__panes {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--terminal-surface);
+}
+
+.tstage__panes .tpane + .tpane {
+  border-left: 1px solid var(--terminal-border);
+}
+
+/* Docked, the panel is too narrow for the key and the whole path. */
+.tstage__ticket .panel__path {
+  display: none;
+}
+
+.tstage__ticket {
+  width: 290px;
+  flex: none;
+  padding: 16px;
+  overflow: hidden;
+  border-left: 1px solid var(--border-strong);
+  background: var(--surface-card);
+}
+
 /* --------------------------------------------------------- content header */
 
 .appwin__content {
@@ -988,6 +1086,12 @@
   .appwin__sidebar {
     display: none;
   }
+  .tstage__panes {
+    grid-template-columns: 1fr;
+  }
+  .tstage__panes .tpane + .tpane {
+    display: none;
+  }
 }
 
 @media (max-width: 720px) {
@@ -1372,6 +1476,7 @@
 }
 
 .appwin[data-stage='panel'] .stage-layer--panel,
+.appwin[data-stage='terminals'] .stage-layer--terminal,
 .appwin[data-stage='search'] .stage-layer--palette {
   opacity: 1;
   visibility: visible;
@@ -1381,7 +1486,17 @@
   outline-color: var(--accent);
 }
 
+/* The column marks what is open: Board, or the ticket's terminal. */
 .appwin__viewtab--board {
   background: var(--surface-sunken);
   color: var(--text-body);
+}
+
+.appwin[data-stage='terminals'] .appwin__tab {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.appwin[data-stage='terminals'] .appwin__sidebar .terms__row--needs {
+  font-weight: var(--weight-semibold);
 }
