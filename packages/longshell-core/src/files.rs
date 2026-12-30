@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock};
 
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -41,7 +41,42 @@ pub fn content_hash(bytes: &[u8]) -> String {
 /// [`ErrorCode::Restarting`], before it writes anything.
 pub fn atomic_write(app: &AppNames, action: &str, path: &Path, bytes: &[u8]) -> Result<()> {
     let _save = Save::begin(app, action, Some(path))?;
+    if let Some(inside) = inside_write_seam() {
+        inside(path);
+    }
     write_whole(app, action, path, bytes)
+}
+
+/// What runs inside [`atomic_write`], once the write is counted as running and
+/// before it has written anything, given the path being written.
+pub type InsideWrite = Arc<dyn Fn(&Path) + Send + Sync>;
+
+/// The hook a test has installed for [`atomic_write`]. Production never
+/// installs one.
+static INSIDE_WRITE: RwLock<Option<InsideWrite>> = RwLock::new(None);
+
+fn inside_write_seam() -> Option<InsideWrite> {
+    INSIDE_WRITE
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+/// Installs a hook that runs inside every [`atomic_write`] in the process,
+/// with no lock held. A test reads from it what is running at that moment:
+/// [`writes_in_flight`](crate::writes_in_flight) there counts the write and
+/// every marked save around it.
+///
+/// Unlike [`ReplaceSeams`] it is not the calling thread's alone, because a
+/// write handed to a worker has nothing to carry it there. So the test that
+/// installs it needs the process's writes to itself, as a test of the
+/// [`RestartHold`](crate::RestartHold) does.
+pub fn install_inside_write(inside: InsideWrite) {
+    *INSIDE_WRITE.write().unwrap_or_else(PoisonError::into_inner) = Some(inside);
+}
+
+pub fn clear_inside_write() {
+    *INSIDE_WRITE.write().unwrap_or_else(PoisonError::into_inner) = None;
 }
 
 /// [`atomic_write`] for the app's last writes, which a

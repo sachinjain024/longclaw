@@ -10,7 +10,7 @@ pub mod github;
 mod github_client;
 pub mod platform;
 mod preferences;
-mod registry;
+pub mod registry;
 pub mod terminal;
 pub mod update;
 mod update_plugin;

@@ -333,6 +333,82 @@ mod tests {
         );
     }
 
+    /// Set for the one run of this test binary that may take the hold.
+    const ALONE: &str = "LONGSHELL_WINDOW_TEST_ALONE";
+
+    /// The app takes the hold to restart while a move is still waiting to be
+    /// written. The worker's write is refused, as any save is, and the record
+    /// is left for the exit write, which lands.
+    ///
+    /// The hold belongs to the process, and taken here it would refuse the
+    /// writes of the tests beside this one. So the test runs this binary
+    /// again, with only the test below in it, and that run takes the hold.
+    #[test]
+    fn a_write_the_hold_refuses_is_left_for_the_exit_write_which_saves_it() {
+        let alone = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "record::tests::alone_a_refused_write_is_left_for_the_exit_write",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env(ALONE, "1")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&alone.stdout);
+        assert!(
+            alone.status.success() && said.contains("1 passed"),
+            "{said}\n{}",
+            String::from_utf8_lossy(&alone.stderr)
+        );
+    }
+
+    /// The body of the test above. It does nothing unless that test started
+    /// it, so asking for the ignored tests beside the others takes no hold.
+    #[test]
+    #[ignore = "takes the hold: run by a_write_the_hold_refuses_is_left_for_the_exit_write_which_saves_it"]
+    fn alone_a_refused_write_is_left_for_the_exit_write() {
+        if std::env::var_os(ALONE).is_none() {
+            return;
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let app_data = temp.path().join("app-support");
+        let launched = record(frame(120.0, 80.0, 1100.0, 760.0));
+        let store = WindowStateStore::load(APP, &app_data);
+        store.write(launched.clone()).unwrap();
+        let recording = Recording::start("main", store, Some(launched.clone()), None);
+        let on_disk = || WindowStateStore::load(APP, &app_data).record();
+        let files = || -> Vec<String> {
+            std::fs::read_dir(&app_data)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect()
+        };
+
+        let left_at = frame(300.0, 90.0, 1100.0, 760.0);
+        recording.observe(moved_to(left_at), &[laptop()]);
+        let _hold = longshell_core::RestartHold::try_take().expect("nothing is being saved");
+
+        // The worker's own write, made here as it makes it, at a moment when
+        // the move is due. Its thread makes the same one when the debounce
+        // has passed, and is refused the same way.
+        let due = Instant::now() + DEBOUNCE * 2;
+        let mut taken = false;
+        recording.write(WindowStateStore::write, |recorder| {
+            let record = recorder.take_due(due);
+            taken = record.is_some();
+            record
+        });
+        assert!(taken, "the move was due, and was handed to the write");
+        assert_eq!(on_disk(), Some(launched), "the hold refused the write");
+        assert_eq!(files(), ["window-state.json"]);
+
+        recording.write_at_exit();
+
+        assert_eq!(on_disk().map(|saved| saved.frame), Some(left_at));
+        assert_eq!(files(), ["window-state.json"]);
+    }
+
     /// A system that says "maximized" only after the resize, and sends no
     /// event when it does: the worker reads the window once more before it
     /// writes, and saves the frame from before as the one to return to.

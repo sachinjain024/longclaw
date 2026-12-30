@@ -2714,3 +2714,17 @@ changes:
 - **The race test runs 256 rounds.** Two threads are let go by a barrier, one saves and one asks for the hold, and each side is set back by eight amounts in turn so the rounds do not all fall one way. Every outcome is checked for what it left on disk. It fails if every round fell the same way.
 - **The release audit reads comments.** A comment in `core/storage.rs` that named the update path's type failed it, correctly by its rule. The comment was reworded.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_0193b72a
+kind: comment
+occurred_at: 2026-12-30T05:48:01.456Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**Step 1.4b, for 1.4c, from the first review of PR #264:** the update path's `installed` flag is never cleared and its status does not read it. Nobody can reach "installed, waiting to restart" today, because LongClaw registers no restart check and its restart never returns. Once 1.4c lets an app say no, a scheduled check in that state can set a new pending release while the next press still skips the install, so 1.4c settles what that state shows in the pane and what a newer release does to it.
+<!-- /longclaw:event -->

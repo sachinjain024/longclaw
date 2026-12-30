@@ -624,9 +624,10 @@ fn attachment_state(ticket_path: &Path, ticket: &Ticket) -> (Vec<String>, Vec<Or
 // (`RestartHold`). The restart to update is the only thing that takes it, and
 // nothing in this module does.
 pub use longshell_core::{
-    clear_hold_seams, clear_replace_seams, content_hash, install_hold_seams, install_replace_seams,
-    replace_seams_for_worker, writes_in_flight, BeforePutBack, BeforeSwap, ForcedRefusal,
-    HoldSeams, InsideExchange, PutBack, ReplaceSeams, RestartHold, Save, WhichExchange,
+    clear_hold_seams, clear_inside_write, clear_replace_seams, content_hash, install_hold_seams,
+    install_inside_write, install_replace_seams, replace_seams_for_worker, writes_in_flight,
+    BeforePutBack, BeforeSwap, ForcedRefusal, HoldSeams, InsideExchange, PutBack, ReplaceSeams,
+    RestartHold, Save, WhichExchange,
 };
 pub(crate) use longshell_core::{is_unsupported, swap_paths, volume_declares_swap};
 

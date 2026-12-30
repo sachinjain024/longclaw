@@ -13,8 +13,9 @@ use std::thread;
 
 use longshell_core::{
     atomic_replace, atomic_write, atomic_write_at_exit, begin_save, clear_hold_seams,
-    clear_replace_seams, content_hash, install_hold_seams, install_replace_seams, writes_in_flight,
-    AppNames, ErrorCode, HoldSeams, ReplaceSeams, RestartHold,
+    clear_inside_write, clear_replace_seams, content_hash, install_hold_seams,
+    install_inside_write, install_replace_seams, writes_in_flight, AppNames, ErrorCode, HoldSeams,
+    ReplaceSeams, RestartHold,
 };
 
 const APP: AppNames = AppNames {
@@ -244,6 +245,43 @@ fn the_hold_wanted_between_the_two_writes_of_one_save_waits_for_both() {
     release.send(()).unwrap();
     restart.join().unwrap();
     assert_eq!(writes_in_flight(), 0);
+}
+
+/// The hook inside a write, which an app's tests read its marks through: it
+/// runs once the write is counted and before it has written, and it sees the
+/// marked save around the write as one more.
+#[test]
+fn the_hook_inside_a_write_sees_the_write_and_the_save_around_it() {
+    let _turn = serially();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("list.txt");
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let record = seen.clone();
+    install_inside_write(Arc::new(move |path| {
+        record.lock().unwrap().push((
+            path.to_path_buf(),
+            path.exists(),
+            writes_in_flight(),
+            RestartHold::try_take().is_some(),
+        ));
+    }));
+
+    atomic_write(&APP, SAVING, &path, b"first").unwrap();
+    let save = begin_save(&APP, SAVING).unwrap();
+    atomic_write(&APP, SAVING, &path, b"second").unwrap();
+    drop(save);
+    clear_inside_write();
+    atomic_write(&APP, SAVING, &path, b"third").unwrap();
+
+    assert_eq!(
+        *seen.lock().unwrap(),
+        [
+            (path.clone(), false, 1, false),
+            (path.clone(), true, 2, false)
+        ],
+        "once for each write while it was installed, and no hold was to be had inside one"
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"third");
 }
 
 /// A save that begins while the hold waits for another is not refused, and is

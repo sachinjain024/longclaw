@@ -29,6 +29,7 @@ use longclaw_desktop_lib::core::storage::{
 use longclaw_desktop_lib::core::ticket::TicketEdit;
 use longclaw_desktop_lib::core::{AppError, AppResult, ErrorCode, TicketRow};
 use longclaw_desktop_lib::engine::ProjectEngine;
+use longclaw_desktop_lib::registry::RegistryStore;
 use longclaw_desktop_lib::update::{
     Clock, Release, RestartCheck, UpdateFault, UpdatePath, Updater,
 };
@@ -438,6 +439,151 @@ fn an_attachment_made_during_the_install_is_whole_before_the_restart() {
         "the ticket registers the file that is on disk"
     );
     assert_eq!(updater.restarts(), 1);
+}
+
+/// Every file LongClaw writes with `atomic_write` during `operation`, by name
+/// and in order, with how many saves were counted as running inside that
+/// write: the write itself, and one for each mark around it.
+fn saves_counted_in(operation: impl FnOnce()) -> Vec<(String, usize)> {
+    let seen: Arc<Mutex<Vec<(String, usize)>>> = Arc::new(Mutex::new(Vec::new()));
+    let record = seen.clone();
+    storage::install_inside_write(Arc::new(move |path| {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        // An attachment's name begins with an id minted for it.
+        let name = match name.split_once("-notes.txt") {
+            Some(_) => "notes.txt".to_owned(),
+            None => name,
+        };
+        record.lock().unwrap().push((name, writes_in_flight()));
+    }));
+    operation();
+    storage::clear_inside_write();
+    let seen = seen.lock().unwrap().clone();
+    seen
+}
+
+fn counted(files: &[(&str, usize)]) -> Vec<(String, usize)> {
+    files
+        .iter()
+        .map(|(name, count)| ((*name).to_owned(), *count))
+        .collect()
+}
+
+/// Every operation that writes more than one file is one save, so a restart
+/// to update cannot fall between two of its files.
+///
+/// Each mark is read from inside the writes it is around: a file written
+/// under one mark counts two saves there, itself and the mark, and a file
+/// under two marks counts three. Each number below falls by one if a mark
+/// around that file is taken away, and for each mark there is a row that only
+/// it accounts for:
+///
+/// - attaching bytes, and attaching a file from disk: the attachment;
+/// - creating a ticket: `ticket.md`;
+/// - saving the registry: starring a project, where it is the only mark;
+/// - saving project settings: `longclaw.yaml` on a rename;
+/// - the agent instructions: `AGENTS.md`, one deeper than `longclaw.yaml`
+///   beside it, on a rename and on a create;
+/// - creating a project's files: `longclaw.yaml` on a create, against the
+///   registry's files in the same create, which are outside that mark;
+/// - creating a project, files and registry together: every file of a
+///   create, each one deeper than the same file on a rename.
+///
+/// The ticket that registers an attachment is replaced and not written, so
+/// this hook does not see it: the attachment test above reads the mark there.
+#[test]
+fn every_operation_of_several_files_is_counted_as_one_save_around_its_writes() {
+    let _serial = serially();
+    let (_temp, root) = copy_representative_project();
+    let (engine, _events) = start_engine(&root);
+    let hash = hash_of(&engine, "LC-2");
+
+    assert_eq!(
+        saves_counted_in(|| {
+            engine
+                .attach_bytes("LC-2", b"what was seen", "notes.txt", &hash)
+                .expect("attached");
+        }),
+        counted(&[("notes.txt", 2)]),
+        "attaching bytes"
+    );
+
+    let source = _temp.path().join("notes.txt");
+    fs::write(&source, "what was seen, from a file").unwrap();
+    let hash = hash_of(&engine, "LC-2");
+    assert_eq!(
+        saves_counted_in(|| {
+            engine
+                .attach_path("LC-2", &source, &hash)
+                .expect("attached");
+        }),
+        counted(&[("notes.txt", 2)]),
+        "attaching a file from disk"
+    );
+
+    assert_eq!(
+        saves_counted_in(|| {
+            engine
+                .create_ticket(&NewTicket {
+                    title: "One save of a folder and a file".to_owned(),
+                    ..NewTicket::default()
+                })
+                .expect("created");
+        }),
+        counted(&[("ticket.md", 2)]),
+        "creating a ticket"
+    );
+
+    let app_data = tempfile::tempdir().unwrap();
+    let registry = RegistryStore::load(app_data.path()).expect("an empty registry");
+    let folder = tempfile::tempdir().unwrap();
+    let mut created = None;
+    assert_eq!(
+        saves_counted_in(|| {
+            created = Some(
+                registry
+                    .create(folder.path(), "Field notes", "FN", "indigo")
+                    .expect("created"),
+            );
+        }),
+        counted(&[
+            ("longclaw.yaml", 3),
+            ("AGENTS.md", 4),
+            ("CLAUDE.md", 4),
+            ("project-registry.json", 3),
+            ("project-registry.backup.json", 3),
+        ]),
+        "creating a project: its files, then a first registry and its backup"
+    );
+    let project = created.expect("the project");
+
+    assert_eq!(
+        saves_counted_in(|| {
+            registry
+                .update_name(&project.id, "Field notes, renamed")
+                .expect("renamed");
+        }),
+        counted(&[
+            ("longclaw.yaml", 2),
+            ("AGENTS.md", 3),
+            ("CLAUDE.md", 3),
+            ("project-registry.backup.json", 3),
+            ("project-registry.json", 3),
+        ]),
+        "saving project settings: the settings, the instructions made from them, the registry"
+    );
+
+    assert_eq!(
+        saves_counted_in(|| {
+            registry.set_starred(&project.id, true).expect("starred");
+        }),
+        counted(&[
+            ("project-registry.backup.json", 2),
+            ("project-registry.json", 2),
+        ]),
+        "saving the registry: the backup, then the file"
+    );
+    assert_eq!(writes_in_flight(), 0);
 }
 
 /// The hold is taken, then a save starts: it is refused, its file is

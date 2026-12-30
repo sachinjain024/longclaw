@@ -98,8 +98,9 @@ pub use exchange::{
 };
 pub use files::{
     atomic_replace, atomic_replace_with_seams, atomic_write, atomic_write_at_exit,
-    clear_replace_seams, content_hash, install_replace_seams, replace_seams_for_worker,
-    BeforePutBack, BeforeSwap, ForcedRefusal, InsideExchange, PutBack, ReplaceSeams, WhichExchange,
+    clear_inside_write, clear_replace_seams, content_hash, install_inside_write,
+    install_replace_seams, replace_seams_for_worker, BeforePutBack, BeforeSwap, ForcedRefusal,
+    InsideExchange, InsideWrite, PutBack, ReplaceSeams, WhichExchange,
 };
 pub use saves::{
     begin_save, clear_hold_seams, install_hold_seams, writes_in_flight, HoldSeams, RestartHold,
