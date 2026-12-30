@@ -383,13 +383,17 @@ before(
     if (!updatesItself) return;
     const built = newFolder("built");
     if (onLinux) {
-      mkdirSync(join(built, "older"));
-      mkdirSync(join(built, "newer"));
-      older = appImageOf(join(built, "older"), binary);
+      // `buildNewer` keeps two files in `built`, so the AppImage files are
+      // made in folders of their own.
+      const made = {
+        older: join(built, "as-older"),
+        newer: join(built, "as-newer"),
+      };
+      mkdirSync(made.older);
+      mkdirSync(made.newer);
+      older = appImageOf(made.older, binary);
       // An update of an AppImage is the newer AppImage, whole.
-      archive = readFileSync(
-        appImageOf(join(built, "newer"), buildNewer(built)),
-      );
+      archive = readFileSync(appImageOf(made.newer, buildNewer(built)));
     } else {
       const newer = bundleOf(
         join(built, "bundle"),
