@@ -29,6 +29,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 
+import { ALLOWED_UPDATE_HOSTS, onAllowedUpdateHost } from "./update-hosts.mjs";
+
 import {
   CATEGORIES,
   ReleaseNotesRefusal,
@@ -210,6 +212,13 @@ export function updateManifest({
   }
   if (!archiveUrl.startsWith("https://")) {
     throw new Error(`the archive URL must be https, got ${archiveUrl}`);
+  }
+  // The app downloads from its allowed hosts only, and answers "blocked" to
+  // a manifest that names any other. Such a release would update nobody.
+  if (!onAllowedUpdateHost(archiveUrl)) {
+    throw new Error(
+      `the archive URL must be on a host the app downloads from (${ALLOWED_UPDATE_HOSTS.join(", ")}), got ${archiveUrl}`,
+    );
   }
   const complaints = notesComplaints(notes);
   if (complaints.length > 0) {
@@ -539,7 +548,7 @@ if (process.argv.includes("--self-test")) {
       version: "0.2.0",
       notes: "The board remembers its scroll.\n\nMore prose.",
       signature: "x",
-      archiveUrl: "https://x/v0.2.0/a.tar.gz",
+      archiveUrl: "https://github.com/v0.2.0/a.tar.gz",
       pubDate: "now",
     });
   } catch {
@@ -621,7 +630,7 @@ if (process.argv.includes("--self-test")) {
       version: "v0.2.0",
       notes,
       signature: "x",
-      archiveUrl: "https://x/a.tar.gz",
+      archiveUrl: "https://github.com/a.tar.gz",
       pubDate: "now",
     }),
   );
@@ -630,16 +639,49 @@ if (process.argv.includes("--self-test")) {
       version: "0.2.0",
       notes,
       signature: "x",
-      archiveUrl: "http://x/a.tar.gz",
+      archiveUrl: "http://github.com/a.tar.gz",
       pubDate: "now",
     }),
+  );
+  /* The app refuses a download on a host outside its list, so a manifest
+     that names one is refused here, before it is published. */
+  const onHost = (archiveUrl) => () =>
+    updateManifest({
+      version: "0.2.0",
+      notes,
+      signature: "x",
+      archiveUrl,
+      pubDate: "now",
+    });
+  for (const host of ALLOWED_UPDATE_HOSTS) {
+    try {
+      onHost(`https://${host}/v0.2.0/a.tar.gz`)();
+    } catch (error) {
+      failures.push(`an archive on ${host} is accepted: ${error.message}`);
+    }
+  }
+  refuses(
+    "an archive on a host the app does not allow is refused",
+    onHost("https://downloads.example.com/v0.2.0/a.tar.gz"),
+  );
+  refuses(
+    "an archive on a subdomain of an allowed host is refused",
+    onHost("https://cdn.github.com/v0.2.0/a.tar.gz"),
+  );
+  refuses(
+    "an archive on a host that only starts like an allowed one is refused",
+    onHost("https://github.com.example.com/v0.2.0/a.tar.gz"),
+  );
+  refuses(
+    "an archive whose allowed host is only its user name is refused",
+    onHost("https://github.com@example.com/v0.2.0/a.tar.gz"),
   );
   refuses("a missing signature is refused", () =>
     updateManifest({
       version: "0.2.0",
       notes,
       signature: "",
-      archiveUrl: "https://x/a.tar.gz",
+      archiveUrl: "https://github.com/a.tar.gz",
       pubDate: "now",
     }),
   );

@@ -58,6 +58,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 
+import { ALLOWED_UPDATE_HOSTS } from "./update-hosts.mjs";
+
 import {
   filesUnder,
   packageFiles,
@@ -281,6 +283,34 @@ function mayNameUpdatePath(path) {
   return (
     path.startsWith(`${UPDATER_PACKAGE}/src/`) || DEMO_UPDATE_FILES.has(path)
   );
+}
+
+/**
+ * Where the built app's update address and public key come from, over
+ * `{ path, text }` for LongClaw's shipped Rust.
+ *
+ * The plugin's builder can set both in Rust, and what it is given there wins
+ * over `tauri.conf.json`. This audit reads the address and the key in that
+ * file, so a call to either method would point the app somewhere the audit
+ * never looked, or give it a key nobody checked, and leave the run green.
+ * Neither may be called from LongClaw: the file is the one place for both.
+ * The hosts are still held a second time, by the plugin, whatever the
+ * address.
+ */
+function updateSettingFindings(sources) {
+  const found = [];
+  for (const { path, text } of sources) {
+    for (const [method, what] of [
+      ["update_address", "the update address"],
+      ["public_key", "the public key"],
+    ]) {
+      if (new RegExp(`\\b${method}\\b`).test(text))
+        found.push(
+          `${path} names \`${method}\` — ${what} is set in tauri.conf.json alone, where this audit reads it; set in Rust it would win, unread`,
+        );
+    }
+  }
+  return found;
 }
 
 /** What the source scan says about the terminal host, over `{ path, text }`. */
@@ -812,6 +842,59 @@ if (SELF_TEST) {
     },
   ];
 
+  const settingCases = [
+    {
+      what: "the plugin as LongClaw builds it: names, hosts, pages and a log",
+      sources: [
+        {
+          path: "src-tauri/src/update.rs",
+          text: "Builder::new(LONGCLAW, &ALLOWED_HOSTS)\n  .automatic_checks(true)\n  .leftovers(LEFTOVERS)\n  .links(Pages)",
+        },
+      ],
+      red: false,
+    },
+    {
+      what: "an update address set in Rust",
+      sources: [
+        {
+          path: "src-tauri/src/update.rs",
+          text: 'Builder::new(LONGCLAW, &ALLOWED_HOSTS)\n  .update_address("https://github.com/another/repo/releases/latest/download/latest.json")',
+        },
+      ],
+      red: true,
+    },
+    {
+      what: "a public key set in Rust",
+      sources: [
+        {
+          path: "src-tauri/src/update.rs",
+          text: 'Builder::new(LONGCLAW, &ALLOWED_HOSTS)\n  .public_key("YW5vdGhlciBrZXk=")',
+        },
+      ],
+      red: true,
+    },
+    {
+      what: "a public key set in Rust from another module, across a line break",
+      sources: [
+        {
+          path: "src-tauri/src/lib.rs",
+          text: "update::plugin()\n  .\n  public_key (KEY)",
+        },
+      ],
+      red: true,
+    },
+    {
+      what: "an update address set through the method's path",
+      sources: [
+        {
+          path: "src-tauri/src/settings.rs",
+          text: "let builder = Builder::update_address(builder, address);",
+        },
+      ],
+      red: true,
+    },
+  ];
+
   const tests = '#[cfg(test)]\nmod tests {\n  Command::new("/bin/sleep");\n}\n';
   const hostCases = [
     {
@@ -1041,6 +1124,12 @@ if (SELF_TEST) {
       packageCases.filter(
         (probe) => packageFindings(probe.sources).length > 0 !== probe.red,
       ),
+    )
+    .concat(
+      settingCases.filter(
+        (probe) =>
+          updateSettingFindings(probe.sources).length > 0 !== probe.red,
+      ),
     );
   if (wrong.length > 0) {
     console.error(
@@ -1055,7 +1144,7 @@ if (SELF_TEST) {
     process.exit(1);
   }
   console.log(
-    `release-audit --self-test: the allowlist accepts ${cases.filter((probe) => !probe.red).length} narrow graphs and rejects ${cases.filter((probe) => probe.red).length} broad ones; the frozen set accepts ${frozenCases.filter((probe) => !probe.red).length} and rejects ${frozenCases.filter((probe) => probe.red).length}; the privileged rule accepts ${privilegedCases.filter((probe) => !probe.red).length} and rejects ${privilegedCases.filter((probe) => probe.red).length}; the host rule accepts ${hostCases.filter((probe) => !probe.red).length} and rejects ${hostCases.filter((probe) => probe.red).length}; the package rule accepts ${packageCases.filter((probe) => !probe.red).length} and rejects ${packageCases.filter((probe) => probe.red).length}; the permission list accepts ${permissionCases.filter((probe) => !probe.red).length} and rejects ${permissionCases.filter((probe) => probe.red).length}`,
+    `release-audit --self-test: the allowlist accepts ${cases.filter((probe) => !probe.red).length} narrow graphs and rejects ${cases.filter((probe) => probe.red).length} broad ones; the frozen set accepts ${frozenCases.filter((probe) => !probe.red).length} and rejects ${frozenCases.filter((probe) => probe.red).length}; the privileged rule accepts ${privilegedCases.filter((probe) => !probe.red).length} and rejects ${privilegedCases.filter((probe) => probe.red).length}; the host rule accepts ${hostCases.filter((probe) => !probe.red).length} and rejects ${hostCases.filter((probe) => probe.red).length}; the package rule accepts ${packageCases.filter((probe) => !probe.red).length} and rejects ${packageCases.filter((probe) => probe.red).length}; the permission list accepts ${permissionCases.filter((probe) => !probe.red).length} and rejects ${permissionCases.filter((probe) => probe.red).length}; the update setting rule accepts ${settingCases.filter((probe) => !probe.red).length} and rejects ${settingCases.filter((probe) => probe.red).length}`,
   );
   process.exit(0);
 }
@@ -1425,10 +1514,11 @@ if (!/media-src[^;]*longclaw-attachment:/.test(csp)) {
  * The key is deliberately allowed to be empty. It is empty until the release
  * engineer generates the pair, and a build with no key reports the update path
  * unavailable rather than offering a download it could never verify — so an
- * empty key is a state, not a misconfiguration. `binary-audit.mjs`, which only
+ * empty key is a state, not a misconfiguration. The hosts are
+ * `ALLOWED_UPDATE_HOSTS` in `update-hosts.mjs`, which the manifest tool reads
+ * too, and `updateSettingFindings` holds the app to this file for both. `binary-audit.mjs`, which only
  * ever reads a release bundle, is where a real key is required.
  */
-const ALLOWED_UPDATE_HOSTS = ["github.com", "objects.githubusercontent.com"];
 
 /* Every GitHub host this app may name, the update path's and the star count's
    together (ADR 0014, ADR 0015). `api.github.com` is not an update endpoint and
@@ -1640,6 +1730,11 @@ for (const file of shippedRustFiles) {
       `${path} names Tauri's updater plugin — it is reached through the Longshell updater plugin alone (LC-319p 1.4c)`,
     );
 }
+
+/* The address and the key the built app uses are the ones read above, from
+   `tauri.conf.json`: nothing in LongClaw's Rust may set either. */
+for (const finding of updateSettingFindings(shippedRustFiles.map(readSource)))
+  fail(finding);
 
 /**
  * The hosts the plugin is given, which are the hosts it will speak to: an
