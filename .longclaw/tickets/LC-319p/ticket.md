@@ -2882,3 +2882,23 @@ changes:
 - **The driver now reports a program that could not be started.** Such a program never exits, and the tests waited on it without end.
 - **Two CI rounds failed before the one that passed.** In the first the job spent 27 minutes downloading system packages from a slow mirror and was cancelled; nothing of this step had run. In the second the update test failed in its own setup, where a folder and a file were given one name.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d4973083
+kind: comment
+occurred_at: 2026-12-30T14:38:39.815Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**Step 1.4d, after review round 1** (PR #268). Three things were added to the decisions above:
+
+- **An AppImage that belongs to someone else is left alone,** even in a folder both people may write to, and the administrator is refused too. A new file belongs to whoever makes it, so replacing it would change its owner and drop its group, its access list and its extended attributes. The spec does not speak to this case, so the plugin refuses and changes nothing.
+- **A file at the path that no longer starts as an AppImage does is left alone.** It was read once at launch, and is now read again at the install.
+- **A read-only AppImage of the person's own is replaced, and the new one has the same permissions.** A file's write permission guards what is in it, and nothing is written into the old file.
+
+Tests now hold that the file beside the AppImage is made only if its name is free and is its owner's alone until it is whole. The owner case is shown through the module's seam, since the runner cannot make a file owned by someone else without `sudo`.
+<!-- /longclaw:event -->
