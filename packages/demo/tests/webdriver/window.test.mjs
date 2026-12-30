@@ -843,9 +843,6 @@ function themeDrawn(session) {
        checkedPresets: [...document.querySelectorAll('input[name="preset"]:checked')].map((radio) => radio.value),
        checkedAppearances: [...document.querySelectorAll('input[name="appearance"]:checked')].map((radio) => radio.value),
        marked: [...document.querySelectorAll(".ls-theme-option-chosen")].map((card) => card.dataset.preset),
-       tabStops: [...document.querySelectorAll('input[name="preset"]')].filter((radio) => radio.tabIndex === 0).map((radio) => radio.value),
-       appearanceStops: [...document.querySelectorAll('input[name="appearance"]')].filter((radio) => radio.tabIndex === 0).map((radio) => radio.value),
-       checkedAppearances: [...document.querySelectorAll('input[name="appearance"]:checked')].map((radio) => radio.value),
        focused: document.activeElement?.value ?? null,
        swatches: [...document.querySelectorAll(".ls-theme-swatch")].map((swatch) => ({
          preset: swatch.getAttribute("data-ls-theme"),
@@ -888,11 +885,6 @@ function assertDrawn(drawn, preset, appearance) {
   assert.equal(drawn.accent, accentOf(preset, appearance));
   assert.deepEqual(drawn.checkedPresets, [preset]);
   assert.deepEqual(drawn.marked, [preset]);
-  // Tab stops on the chosen card and on no other.
-  assert.deepEqual(drawn.tabStops, [preset]);
-  // And on the one appearance that is chosen.
-  assert.equal(drawn.checkedAppearances.length, 1);
-  assert.deepEqual(drawn.appearanceStops, drawn.checkedAppearances);
   assert.deepEqual(
     drawn.swatches,
     PRESET_IDS.map((id) => ({
@@ -1018,15 +1010,14 @@ test("the page switches between light, dark and the system's appearance", async 
 // for a person's arrow key. So this shows that the picker is one radio group
 // the keys move through, and that a move switches the theme. It does not
 // show the system delivering a key, and it does not show Tab reaching the
-// picker: the test puts the keyboard on the chosen card itself. What it reads
-// is that the chosen card is the one card with a tab index of 0.
+// picker: the test puts the keyboard on the chosen card itself.
 test("the arrow keys move the choice through the picker, and the theme follows", async (t) => {
   const dataFolder = newFolder();
   const app = await openThemed(dataFolder);
   const { session } = app;
   const appearance = systemAppearance(await themeDrawn(session));
 
-  // The keyboard is put on the chosen card, where Tab would stop.
+  // The keyboard is put on the chosen card; Tab is not what brings it here.
   await session.run(
     `document.querySelector('input[name="preset"]:checked').focus(); return true;`,
   );

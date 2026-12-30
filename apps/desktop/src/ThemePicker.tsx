@@ -13,9 +13,9 @@ export type ThemeOption = { id: string; label: string };
  * here can mint one.
  *
  * The picker is Longshell's (`@longshell/theme`, LC-319p 1.3b), with its
- * styles: native radios in a fieldset, so the group label, the arrow-key
- * behavior, and the roving tab stop are the platform's rather than
- * re-implemented. What LongClaw gives it is the group's name, its preset
+ * styles: native radios in a fieldset, so the group label and the arrow-key
+ * behavior are the platform's rather than re-implemented, and so is whether
+ * Tab stops on it. What LongClaw gives it is the group's name, its preset
  * attribute, and its own swatch, which adds the agent third.
  */
 export function ThemePicker(props: {

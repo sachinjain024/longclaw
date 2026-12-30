@@ -123,39 +123,6 @@ describe("the theme picker", () => {
     expect([...first][0]).not.toBe([...second][0]);
   });
 
-  // A WebKit window leaves a radio button with no tab index out of the Tab
-  // order, so the stop is written out: the chosen card, and no other.
-  it("is one stop for Tab, at the chosen card", () => {
-    const view = render(createElement(Held, { first: "plum" }));
-    const stops = () =>
-      radios(view)
-        .filter((radio) => radio.tabIndex === 0)
-        .map((radio) => radio.value);
-
-    expect(stops()).toEqual(["plum"]);
-    for (const radio of radios(view))
-      expect(radio.getAttribute("tabindex")).toBe(
-        radio.value === "plum" ? "0" : "-1",
-      );
-
-    fireEvent.click(view.getByRole("radio", { name: "Clay" }));
-
-    expect(stops()).toEqual(["clay"]);
-  });
-
-  it("is still reached by Tab where the chosen preset is not one it offers", () => {
-    const view = render(
-      createElement(ThemePicker, { value: "ember", onPick: () => {} }),
-    );
-
-    expect(
-      radios(view)
-        .filter((radio) => radio.tabIndex === 0)
-        .map((radio) => radio.value),
-    ).toEqual([PRESETS[0].id]);
-    expect(chosen(view)).toEqual([]);
-  });
-
   it("can be chosen from by the keyboard: a radio button takes focus and a pick", () => {
     const view = render(createElement(Held));
     const slate = view.getByRole("radio", { name: "Slate" });

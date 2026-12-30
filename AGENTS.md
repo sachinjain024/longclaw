@@ -437,17 +437,14 @@ entry point without the import would draw the picker with no styles;
 `themeStyles.test.ts` fails on a script at the top of `src` or `perf` that
 imports `styles.css` and not the package's file before it. LongClaw's
 `ThemePicker.tsx` and `ThemeSwatch.tsx` are thin: they pass `data-lc-theme` and
-add the agent third to the swatch. The picker's radio buttons carry a roving
-`tabIndex` (0 on the chosen card, -1 on the rest), because the audit's WebKit
-skips a radio button without one as it skips a button; `a11y:audit` A25 walks to
-the picker by Tab, in Settings. The package has no `node_modules`, so both vite
-configs `dedupe` React, `tsconfig.json` maps `react` to the app's types, and its
-component tests (`tests/dom/`) run from `apps/desktop` through
+add the agent third to the swatch. The package has no `node_modules`, so both
+vite configs `dedupe` React, `tsconfig.json` maps `react` to the app's types,
+and its component tests (`tests/dom/`) run from `apps/desktop` through
 `vitest.theme.config.ts`, also inside `test:theme`. The package is plain
 JavaScript with hand-written `.d.ts` files, because the demo's page loads it
 with no build step: `packages/demo/build.rs` copies five of its files into
-`ui/theme/`, which is ignored by git. `tokens.css` there is generated — run `npm
---prefix packages/longshell-theme run tokens` after editing `base.json`.
+`ui/theme/`, which is ignored by git. `tokens.css` there is generated — run
+`npm --prefix packages/longshell-theme run tokens` after editing `base.json`.
 
 **A `<button>` or a checkbox needs an explicit `tabIndex`, and `npm run check`
 enforces it.** WebKit follows the macOS _Keyboard navigation_ setting, which is

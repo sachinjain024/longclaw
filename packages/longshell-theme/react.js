@@ -72,9 +72,10 @@ export function ThemeSwatch({
  * and a mark on the one that is chosen.
  *
  * The cards are radio buttons in a fieldset. So the arrow keys move the
- * choice and a screen reader hears the group's label, both from the browser.
- * Tab reaches the group once, at the chosen card: that card has a tab index
- * of 0 and the others -1.
+ * choice and a screen reader hears the group's label, both from the browser
+ * and neither written here. The cards have no tab index, so whether Tab
+ * stops on the group is the window's to decide: a WebKit window can leave a
+ * radio button out of the Tab order.
  *
  * The picker stores nothing. `value` is the chosen preset and `onPick` is
  * told the next one. `label` is the group's name, and `swatch` draws a
@@ -89,10 +90,6 @@ export function ThemePicker({
   swatch,
 }) {
   const name = useId();
-  // Tab stops on one card: the chosen one, or the first where none is chosen.
-  const stop = presets.some((preset) => preset.id === value)
-    ? value
-    : presets[0]?.id;
   return createElement(
     "fieldset",
     { className: "ls-theme-picker" },
@@ -116,9 +113,6 @@ export function ThemePicker({
             name,
             value: preset.id,
             checked: chosen,
-            // Written out, since a WebKit window leaves a radio button with no
-            // tab index out of the Tab order, as it does a button.
-            tabIndex: preset.id === stop ? 0 : -1,
             onChange: () => onPick(preset.id),
           }),
           swatch

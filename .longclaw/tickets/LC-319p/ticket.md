@@ -2613,3 +2613,17 @@ actor:
 
 1.3b, after the first review of PR 262. (1) The picker's radio buttons now carry a roving tab index: 0 on the chosen card, -1 on the rest, in the package's component and in the demo's hand-written picker. The first run of a new audit row (a11y:audit A25, Settings → Theme) walked from Dark straight past the picker: the audit's WebKit leaves a radio button with no tab index out of the Tab order, as it does a button. This changes the app for a person using the keyboard: Tab now stops on the picker, in Settings and in the create form (same component; the create form is not walked by the audit). Where the stored theme is not one of the presets, the first card is the stop. A25's self-test removes only the tab index and the row goes red. (2) The package's stylesheet is imported by the four entry points, not by styles.css; AGENTS.md said otherwise and is corrected, and themeStyles.test.ts fails on a script at the top of src or perf that imports styles.css without the package's file before it. (3) One change outside the step: App.rail.test.tsx waits for the focus on Try Again (LC-300i's test). It read the focus once, straight after the button was found, while the pane takes the focus in an effect; CI's quality gate failed on it once on this branch. Not reproduced here: 8 runs under heavy CPU load and every verify run passed. Test only; no terminal code changed. (4) The audit's stub now answers update_project_theme, which A25's arrow keys need.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b5cf5e57
+kind: comment
+occurred_at: 2026-12-30T01:05:55.610Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+1.3b, after the second review of PR 262: the roving tab index on the picker's radio buttons, the audit row A25 and the stub that row needed are taken out again. Tab stopping on the picker is a change a person can notice, and the spec lists four corrections as the only deliberate ones (docs/specs/LC-319p-longshell.md:112); a fifth is the maintainer's decision and is not made here. The picker behaves under the keyboard as it does on the longshell branch: its cards have no tab index. The package's comment and README now say that, and no longer say Tab reaches the group. The question is LC-337d. Kept from the first review: the wait in App.rail.test.tsx, the corrected AGENTS.md paragraph and themeStyles.test.ts.
+<!-- /longclaw:event -->

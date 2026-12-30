@@ -94,11 +94,7 @@ function show() {
   for (const card of options.children) {
     const chosen = card.dataset.preset === choice.preset;
     card.classList.toggle("ls-theme-option-chosen", chosen);
-    const radio = card.querySelector("input");
-    radio.checked = chosen;
-    // Tab stops on the chosen card alone. A WebKit window leaves a radio
-    // button with no tab index out of the Tab order, as it does a button.
-    radio.tabIndex = chosen ? 0 : -1;
+    card.querySelector("input").checked = chosen;
     card
       .querySelector(".ls-theme-option-name")
       .classList.toggle("ls-theme-option-name-chosen", chosen);
@@ -107,10 +103,8 @@ function show() {
       .querySelector(".ls-theme-swatch")
       .setAttribute(APPEARANCE_ATTRIBUTE, appearance);
   }
-  for (const radio of document.querySelectorAll('input[name="appearance"]')) {
+  for (const radio of document.querySelectorAll('input[name="appearance"]'))
     radio.checked = radio.value === choice.appearance;
-    radio.tabIndex = radio.checked ? 0 : -1;
-  }
 
   const label =
     PRESETS.find((preset) => preset.id === choice.preset)?.label ??

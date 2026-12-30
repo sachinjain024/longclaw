@@ -68,10 +68,10 @@ import "@longshell/theme/styles.css";
 
 The picker is a group of radio buttons, one card for each preset. The arrow
 keys move the choice, and a screen reader hears the group's name and each
-preset's. Tab reaches the group once, at the chosen card, which has a tab index
-of 0 where the others have -1: a WebKit window leaves a radio button with no
-tab index out of the Tab order. It keeps nothing: `value` is the chosen preset
-and `onPick` is told the next one.
+preset's. The radio buttons have no tab index, so whether Tab stops on the
+group is the window's to decide: a WebKit window can leave a radio button out
+of the Tab order. It keeps nothing: `value` is the chosen preset and `onPick`
+is told the next one.
 
 | Prop              | What it is                                                 |
 | ----------------- | ---------------------------------------------------------- |
