@@ -1214,10 +1214,10 @@ fn groks_session_end_keeps_its_record_until_the_terminal_is_closed() {
     let host = Host::start();
     let mut client = host.client();
     let id = client.create();
-    let start = json!({ "sessionId": "g-1", "cwd": "/w", "hookEventName": "SessionStart" });
+    let start = json!({ "sessionId": "g-1", "cwd": "/w", "hookEventName": "session_start", "hook_event_name": "SessionStart" });
     assert_eq!(hook(&host, &id, "grok", start), Outcome::Noted);
 
-    let end = json!({ "sessionId": "g-1", "hookEventName": "SessionEnd", "reason": "shutdown" });
+    let end = json!({ "sessionId": "g-1", "hookEventName": "session_end", "hook_event_name": "SessionEnd", "reason": "shutdown" });
     assert_eq!(hook(&host, &id, "grok", end), Outcome::Ignored);
     assert_eq!(
         Records::open(&host.dir)
@@ -1229,6 +1229,178 @@ fn groks_session_end_keeps_its_record_until_the_terminal_is_closed() {
     client.send(Request::Close { id: id.clone() });
     assert!(matches!(client.recv(), (Message::Closed { .. }, _)));
     assert!(Records::open(&host.dir).get(&id).is_none());
+}
+
+/// Grok runs Claude Code's hooks beside its own, so each of its events comes
+/// twice, in either order, with both agents' keys. Only its own hook's counts,
+/// whether or not the host can name what is in front (LC-299b 3, 6).
+#[test]
+fn a_grok_event_through_claudes_hook_never_touches_a_record() {
+    let host = Host::start();
+    let mut client = host.client();
+    let recorded = |id: &TerminalId| {
+        Records::open(&host.dir)
+            .get(id)
+            .map(|record| (record.agent, record.session_id.clone(), record.status))
+    };
+    let mut wrong = Vec::new();
+    for (front, runs) in [
+        ("sleep 30", "sleep 30"),
+        ("grok 30", "bash -c 'exec -a grok sleep 30'"),
+    ] {
+        for order in [["grok", "claude"], ["claude", "grok"]] {
+            let id = client.create();
+            let mut typing = host.client();
+            typing.attach(&id);
+            typing.type_line(&id, runs);
+            listed_when(&host, &id, |info| info.command.as_deref() == Some(front));
+            let mut status = None;
+            // As Grok's hooks guide documents them, both names included.
+            for (own, name, extra, after) in [
+                ("session_start", "SessionStart", None, None),
+                (
+                    "user_prompt_submit",
+                    "UserPromptSubmit",
+                    None,
+                    Some(AgentStatus::Working),
+                ),
+                (
+                    "notification",
+                    "Notification",
+                    Some(("notificationType", "permission_prompt")),
+                    Some(AgentStatus::NeedsYou),
+                ),
+                (
+                    "post_tool_use",
+                    "PostToolUse",
+                    None,
+                    Some(AgentStatus::Working),
+                ),
+                ("stop", "Stop", None, Some(AgentStatus::Done)),
+                (
+                    "session_end",
+                    "SessionEnd",
+                    Some(("reason", "shutdown")),
+                    Some(AgentStatus::Done),
+                ),
+            ] {
+                let mut event = json!({
+                    "hookEventName": own, "hook_event_name": name,
+                    "sessionId": "g-1", "session_id": "g-1", "cwd": "/w",
+                });
+                if let Some((key, value)) = extra {
+                    event[key] = json!(value);
+                }
+                for agent in order {
+                    let before = recorded(&id);
+                    hook(&host, &id, agent, event.clone());
+                    if agent == "grok" {
+                        status = after;
+                    }
+                    let expected = if agent == "grok" {
+                        Some((Agent::Grok, Some("g-1".to_owned()), status))
+                    } else {
+                        before
+                    };
+                    let found = recorded(&id);
+                    if found != expected {
+                        wrong.push(format!(
+                            "{front}, {order:?}, {name} through {agent}: \
+                             {found:?}, not {expected:?}"
+                        ));
+                    }
+                }
+            }
+            close(&mut client, &id);
+            assert_eq!(recorded(&id), None, "closing it retires the record");
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Grok sends no `Stop` for an interrupted turn, so its `idle_prompt` ends one
+/// still working. It comes a minute late, so it must not touch a session that
+/// came after, or a prompt a background subagent has open (LC-299b 3).
+#[test]
+fn groks_idle_prompt_only_ends_its_own_sessions_working_turn() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    let mut typing = host.client();
+    typing.attach(&id);
+    typing.type_line(&id, "sleep 30");
+    listed_when(&host, &id, |info| {
+        info.command.as_deref() == Some("sleep 30")
+    });
+    let send = |payload: serde_json::Value| {
+        hook(&host, &id, "grok", payload);
+        Records::open(&host.dir).get(&id).cloned().unwrap()
+    };
+    let start = |session: &str| {
+        send(json!({
+            "hookEventName": "session_start", "hook_event_name": "SessionStart",
+            "sessionId": session, "cwd": "/w",
+        }))
+    };
+    let submit = |session: &str| {
+        send(json!({
+            "hookEventName": "user_prompt_submit", "hook_event_name": "UserPromptSubmit",
+            "sessionId": session, "cwd": "/w",
+        }))
+    };
+    let stop = |session: &str| {
+        send(json!({
+            "hookEventName": "stop", "hook_event_name": "Stop",
+            "sessionId": session, "cwd": "/w",
+        }))
+    };
+    let notification = |session: &str, kind: &str| {
+        json!({
+            "hookEventName": "notification", "hook_event_name": "Notification",
+            "sessionId": session, "cwd": "/w", "notificationType": kind,
+        })
+    };
+    let idle = |session: &str| send(notification(session, "idle_prompt"));
+
+    start("g-1");
+    assert_eq!(submit("g-1").status, Some(AgentStatus::Working));
+    assert_eq!(idle("g-1").status, Some(AgentStatus::Done), "interrupted");
+
+    submit("g-1");
+    let done = stop("g-1");
+    assert_eq!(idle("g-1"), done, "already done");
+
+    // A background subagent asks after the main turn ended.
+    let mut asked = notification("child", "permission_prompt");
+    asked["subagentType"] = json!("explore");
+    let asked = send(asked);
+    assert_eq!(asked.status, Some(AgentStatus::NeedsYou));
+    assert_eq!(asked.session_id.as_deref(), Some("g-1"));
+    assert_eq!(idle("g-1"), asked, "a subagent's prompt is open");
+
+    // Another session starts within the minute.
+    stop("g-1");
+    start("g-2");
+    let working = submit("g-2");
+    assert_eq!(working.session_id.as_deref(), Some("g-2"));
+    assert_eq!(idle("g-1"), working, "another session is working");
+
+    // One that does not say its session is not taken for the current one.
+    let mut unnamed = notification("", "idle_prompt");
+    unnamed.as_object_mut().unwrap().remove("sessionId");
+    let socket = host.socket.display().to_string();
+    let outcome = hook::run(
+        &["--agent".to_owned(), "grok".to_owned()],
+        |name| match name {
+            "LONGCLAW_TERMINAL_ID" => Some(id.0.clone()),
+            "LONGCLAW_TERMINAL_SOCKET" => Some(socket.clone()),
+            "GROK_SESSION_ID" => Some("g-2".to_owned()),
+            _ => None,
+        },
+        || Some(unnamed.to_string().into_bytes()),
+    );
+    assert_eq!(outcome, Outcome::Ignored);
+    assert_eq!(Records::open(&host.dir).get(&id), Some(&working));
 }
 
 #[test]
