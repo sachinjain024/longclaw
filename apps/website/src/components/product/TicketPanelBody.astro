@@ -1,0 +1,62 @@
+---
+/** The ticket panel's contents: over the board, and docked beside a terminal. */
+interface Props {
+  ticket: { key: string; title: string; priority: string; label: { name: string } };
+}
+const { ticket } = Astro.props;
+---
+
+<div class="panel__head">
+  <span class="panel__key">{ticket.key}</span>
+  <span class="panel__path">tickets/{ticket.key}/ticket.md</span>
+  <span class="panel__spacer"></span>
+  <span class="panel__action">Terminal</span>
+<span class="panel__action">Archive</span>
+  <span class="panel__close">✕</span>
+</div>
+<div class="panel__title">{ticket.title}</div>
+<div class="fieldgrid">
+  <span>Status</span>
+  <span
+    ><span class="field-pill"
+      ><span class="field-pill__dot"></span>In Progress <span class="field-pill__caret"
+        >›</span
+      ></span
+    ></span
+  >
+  <span>Priority</span>
+  <span
+    ><span class="field-pill"
+      >{ticket.priority} <span class="field-pill__caret"
+        >›</span
+      ></span
+    ></span
+  >
+  <span>Labels</span>
+  <span style="display:flex;gap:6px;">
+    <span class="chip"><span class="chip__dot"></span>{ticket.label.name}</span>
+    <span class="chip chip--add">+ add</span>
+  </span>
+</div>
+<div class="panel__block">
+  <div class="panel__block-label">Description</div>
+  <div class="panel__desc">
+    Explain the first workflow, verify product claims, and refresh the examples before
+    sharing LongClaw with developer communities.
+  </div>
+</div>
+<div class="panel__block" style="margin-bottom:0;">
+  <div class="panel__tabs">
+    <span class="panel__tab panel__tab--active"
+      >Activity <span class="mono">4</span></span
+    >
+    <span class="panel__tab">Comments <span class="mono">2</span></span>
+  </div>
+  <div class="event">
+    <strong>You</strong> created this ticket <span class="event__age">· 2d</span>
+  </div>
+  <div class="event event--agent">
+    <strong>Claude Code</strong> <span class="agent-tag agent-tag--solid">AGENT</span> moved
+    this to In Progress <span class="event__age">· 17h · via file edit</span>
+  </div>
+</div>

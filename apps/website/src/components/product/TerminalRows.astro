@@ -1,0 +1,35 @@
+---
+import ProductGlyph from './ProductGlyph.astro';
+
+/** A project's terminals, as the column under Board lists them. */
+export interface TerminalRow {
+  name: string;
+  agent?: 'claude' | 'gemini' | 'grok';
+  status?: 'needs' | 'working' | 'done';
+  /** The row whose terminal is open. */
+  open?: boolean;
+}
+interface Props {
+  rows: readonly TerminalRow[];
+}
+const { rows } = Astro.props;
+---
+
+<div class="terms">
+  <span class="terms__head">Terminals <span class="terms__add">+</span></span>
+  {
+    rows.map((row) => (
+      <span
+        class:list={['terms__row', row.status === 'needs' && 'terms__row--needs', row.open && 'terms__row--open']}
+      >
+        <span class="terms__glyph">{row.agent ? <ProductGlyph name={row.agent} size={13} /> : '›_'}</span>
+        <span class="terms__name">{row.name}</span>
+        {row.status && (
+          <span class={`terms__mark terms__mark--${row.status}`}>
+            <ProductGlyph name={row.status} size={13} />
+          </span>
+        )}
+      </span>
+    ))
+  }
+</div>

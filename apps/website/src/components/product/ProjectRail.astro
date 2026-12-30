@@ -1,0 +1,20 @@
+---
+/** The rail of project tiles (0.5.0). A badge counts the agents waiting there. */
+interface Props {
+  tiles: readonly { letter: string; active?: boolean; waiting?: number }[];
+}
+const { tiles } = Astro.props;
+---
+
+<div class="rail">
+  {
+    tiles.map((tile) => (
+      <span class:list={['rail__item', tile.active && 'rail__item--active']}>
+        <span class="rail__tile">{tile.letter}</span>
+        {tile.waiting && <span class="rail__badge">{tile.waiting}</span>}
+      </span>
+    ))
+  }
+  <span class="rail__rule"></span>
+  <span class="rail__item"><span class="rail__tile rail__tile--add">+</span></span>
+</div>

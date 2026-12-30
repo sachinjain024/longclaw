@@ -3,7 +3,7 @@ import AppWindow from './AppWindow.astro';
 
 /**
  * The hero's product tour: the recreated window plus the pills that walk it
- * through five stages, auto-advancing until someone takes over.
+ * through four stages, auto-advancing until someone takes over.
  *
  * The window itself is a recreation of a UI, not information — a screen reader
  * reading forty invented ticket titles would be noise, so it is hidden from
@@ -12,9 +12,12 @@ import AppWindow from './AppWindow.astro';
  * they moved to.
  */
 const stages = [
-  { key: 'projects', label: 'Projects', caption: 'Multiple projects, all local. Star the ones you live in.' },
-  { key: 'board', label: 'Board view', caption: 'The board, grouped by status.' },
-  { key: 'list', label: 'List view', caption: 'The dense list. Readable at a few thousand rows.' },
+  {
+    key: 'projects',
+    label: 'Projects',
+    caption: 'Work on multiple projects and run a fleet of coding agents together.',
+  },
+  { key: 'board', label: 'Board view', caption: 'Your tickets board.' },
   { key: 'panel', label: 'Ticket panel', caption: 'The ticket panel edits in place.' },
   { key: 'search', label: 'Quick search', caption: '⌘K opens a palette over every action.' },
 ] as const;
