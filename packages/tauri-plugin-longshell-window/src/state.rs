@@ -1665,7 +1665,8 @@ mod tests {
 
         let again = refused_at + DEBOUNCE * 3;
         recorder.observe(plain(frame(310.0, 90.0, 1100.0, 760.0)), &[laptop()], again);
-        recorder.refused(again);
+        // The worker was refused the earlier write while this move waited.
+        recorder.refused(again + DEBOUNCE / 2);
         assert_eq!(
             recorder.due(),
             Some(again + DEBOUNCE),

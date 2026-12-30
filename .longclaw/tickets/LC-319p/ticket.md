@@ -2728,3 +2728,17 @@ actor:
 
 **Step 1.4b, for 1.4c, from the first review of PR #264:** the update path's `installed` flag is never cleared and its status does not read it. Nobody can reach "installed, waiting to restart" today, because LongClaw registers no restart check and its restart never returns. Once 1.4c lets an app say no, a scheduled check in that state can set a new pending release while the next press still skips the install, so 1.4c settles what that state shows in the pane and what a newer release does to it.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c882f62f
+kind: comment
+occurred_at: 2026-12-30T06:48:47.152Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**Step 1.4b, a correction to its decision record, from the reviews of PR #264:** a debounced window write that the hold refuses is not only left for the exit write. Since the second review it is also due again one debounce later, so an app that lets the restart go and stays open still writes the window's place. The exit write is as the record says.
+<!-- /longclaw:event -->
