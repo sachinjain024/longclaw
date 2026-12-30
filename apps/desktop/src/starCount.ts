@@ -18,7 +18,7 @@
  * **The preference gates this the way it gates the update check.** ADR 0014
  * forbids a request before the choice that governs it is read, and ADR 0015
  * inherits that unchanged for the second caller; `isFetchDue` therefore asks
- * the same question in the same order `isCheckDue` does, rather than leaving
+ * the same question in the same order the update check's rule did, rather than leaving
  * the effect to remember. The first shipped draft of this file did leave it to
  * the effect, and the answer was a `GET api.github.com` on every launch of a
  * machine that had turned automatic checks off — the one thing the runtime
@@ -50,8 +50,8 @@ import { STAR_INTERVAL_MS } from "./github";
  * honest reading of an unreadable timestamp is that nothing is known about when
  * the number came from.
  *
- * The argument order is `isCheckDue`'s on purpose. Two functions that answer
- * *should I ask* about the same road should not read differently.
+ * The argument order is the one the update check's rule had, when the
+ * frontend held it (it is the updater plugin's since LC-319p 1.4c).
  */
 export function isFetchDue(
   automatic: boolean,

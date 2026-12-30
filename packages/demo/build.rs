@@ -15,11 +15,15 @@ const THEME_FILES: [&str; 5] = [
     "tokens.css",
 ];
 
-fn copy_theme() {
-    let package = Path::new("../longshell-theme");
-    let page = Path::new("ui/theme");
-    fs::create_dir_all(page).expect("make ui/theme");
-    for name in THEME_FILES {
+/// The files of the updater package that the page loads, copied into
+/// `ui/updater` for the same reason.
+const UPDATER_FILES: [&str; 2] = ["index.js", "styles.css"];
+
+fn copy(package: &str, page: &str, files: &[&str]) {
+    let package = Path::new(package);
+    let page = Path::new(page);
+    fs::create_dir_all(page).unwrap_or_else(|error| panic!("make {}: {error}", page.display()));
+    for name in files {
         let from = package.join(name);
         println!("cargo:rerun-if-changed={}", from.display());
         let wanted =
@@ -35,6 +39,7 @@ fn copy_theme() {
 }
 
 fn main() {
-    copy_theme();
+    copy("../longshell-theme", "ui/theme", &THEME_FILES);
+    copy("../longshell-updater", "ui/updater", &UPDATER_FILES);
     tauri_build::build()
 }

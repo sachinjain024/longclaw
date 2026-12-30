@@ -58,6 +58,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 
+import { ALLOWED_UPDATE_HOSTS } from "./update-hosts.mjs";
+
 import {
   filesUnder,
   packageFiles,
@@ -105,6 +107,17 @@ const ALLOWED_PERMISSIONS = [
   "dialog:allow-open",
   "longshell-window:allow-zoom",
   "longshell-window:allow-restore-zoom",
+  // The updater plugin's seven commands (LC-319p 1.4c), which are the six
+  // update commands LongClaw's own `lib.rs` declared until then, and the one
+  // that says when the next automatic check is due. None takes an address, a
+  // key or a file from the webview.
+  "longshell-updater:allow-status",
+  "longshell-updater:allow-check",
+  "longshell-updater:allow-next-check",
+  "longshell-updater:allow-download",
+  "longshell-updater:allow-install",
+  "longshell-updater:allow-open-download-page",
+  "longshell-updater:allow-open-release-notes",
 ];
 
 /**
@@ -244,7 +257,110 @@ function shippedPart(text) {
 
 /** Any name the update path goes by. */
 const UPDATE_PATH =
-  /\btauri_plugin_updater\b|\bupdate_plugin\b|\bUpdatePath\b|\bbundle_replace\b/;
+  /\btauri_plugin_updater\b|\btauri_plugin_longshell_updater\b|\bupdate_plugin\b|\bUpdatePath\b|\bbundle_replace\b/;
+
+/**
+ * The one package that is the update path (LC-319p 1.4c): the Longshell
+ * updater plugin, where `update.rs`, `update_plugin.rs` and
+ * `bundle_replace.rs` went. Its Rust files alone may name the path, and they
+ * are held to every other line `packageFindings` draws: no HTTP client of
+ * their own, no process, no script executor. The request is still made by
+ * Tauri's updater, which arrives under this plugin and nowhere else.
+ */
+const UPDATER_PACKAGE = join(PACKAGES, "tauri-plugin-longshell-updater");
+
+/**
+ * The demo app's two files that add the plugin. The demo is not compiled
+ * into LongClaw, and it is read here all the same, so the exemption is these
+ * two paths and not the folder.
+ */
+const DEMO_UPDATE_FILES = new Set([
+  join(PACKAGES, "demo/src/lib.rs"),
+  join(PACKAGES, "demo/src/update.rs"),
+]);
+
+function mayNameUpdatePath(path) {
+  return (
+    path.startsWith(`${UPDATER_PACKAGE}/src/`) || DEMO_UPDATE_FILES.has(path)
+  );
+}
+
+/**
+ * Where the built app's update address and public key come from, over
+ * `{ path, text }` for LongClaw's shipped Rust.
+ *
+ * The plugin's builder can set both in Rust, and what it is given there wins
+ * over `tauri.conf.json`. This audit reads the address and the key in that
+ * file, so a call to either method would point the app somewhere the audit
+ * never looked, or give it a key nobody checked, and leave the run green.
+ * Neither may be called from LongClaw: the file is the one place for both.
+ * The hosts are still held a second time, by the plugin, whatever the
+ * address.
+ */
+function updateSettingFindings(sources) {
+  const found = [];
+  for (const { path, text } of sources) {
+    for (const [method, what] of [
+      ["update_address", "the update address"],
+      ["public_key", "the public key"],
+    ]) {
+      if (new RegExp(`\\b${method}\\b`).test(text))
+        found.push(
+          `${path} names \`${method}\` — ${what} is set in tauri.conf.json alone, where this audit reads it; set in Rust it would win, unread`,
+        );
+    }
+  }
+  return found;
+}
+
+/** The one file of LongClaw's that builds the updater plugin. */
+const UPDATE_RS = "src-tauri/src/update.rs";
+
+/**
+ * Whether the plugin the app adds is the one built from the audited hosts,
+ * over `{ path, text }` for LongClaw's shipped Rust.
+ *
+ * That `update.rs` declares the hosts and holds a builder made from them
+ * says nothing about which builder is added. So the plugin's crate is named
+ * in `update.rs` and in no other file, `lib.rs` included, which adds what
+ * `update::plugin()` gives it: no other file can then build the plugin, or
+ * reach its builder. And `update.rs` builds it once, from the hosts, under
+ * the builder's own name: a second builder there could be the one in use,
+ * with the audited one left in a function nothing calls.
+ */
+function updaterBuilderFindings(sources) {
+  const found = [];
+  let updateRs;
+  for (const { path, text } of sources) {
+    if (path === UPDATE_RS) updateRs = text;
+    else if (/\btauri_plugin_longshell_updater\b/.test(text))
+      found.push(
+        `${path} names the updater plugin's crate — ${UPDATE_RS} alone builds the plugin, from the audited hosts, and every other file takes it from there`,
+      );
+  }
+  if (updateRs === undefined) {
+    found.push(`${UPDATE_RS} is missing — nothing builds the updater plugin`);
+    return found;
+  }
+  const builders = updateRs.match(/\bBuilder\s*::\s*new\s*\(/g) ?? [];
+  if (builders.length !== 1)
+    found.push(
+      `${UPDATE_RS} builds the updater plugin ${builders.length} times — it is built once, so the builder the app adds is the audited one`,
+    );
+  if (
+    !/\bBuilder\s*::\s*new\s*\(\s*LONGCLAW\s*,\s*&ALLOWED_HOSTS\s*,?\s*\)/.test(
+      updateRs,
+    )
+  )
+    found.push(
+      `${UPDATE_RS} does not build the updater plugin from ALLOWED_HOSTS — the hosts it may speak to are not the audited ones`,
+    );
+  if (/\bBuilder\s+as\b|\bBuilder\s*;|=\s*Builder\b/.test(updateRs))
+    found.push(
+      `${UPDATE_RS} gives the plugin's builder another name — a builder made under it would not be counted`,
+    );
+  return found;
+}
 
 /** What the source scan says about the terminal host, over `{ path, text }`. */
 function hostFindings(sources) {
@@ -288,10 +404,11 @@ function shippedPackageFiles() {
  * every other rule reads. So they are held to all of the same lines. One file
  * is exempt from one of them: the foundation's privileged module is where the
  * administrator prompt lives since LC-319p 1.4a, so it alone may name `osakit`,
- * and it is still held to every other line here. No package has a request, a
- * process or an update path of its own yet, and the one that brings the first
- * is the one that names it here. A `privileged.rs` in any other package, or in
- * another folder of the foundation, is not that file.
+ * and it is still held to every other line here. No package has a request or
+ * a process of its own yet, and the one that brings the first is the one that
+ * names it here. The update path is one package's since LC-319p 1.4c
+ * (`mayNameUpdatePath`), and no other may name it. A `privileged.rs` in any
+ * other package, or in another folder of the foundation, is not that file.
  */
 function packageFindings(sources) {
   const findings = [];
@@ -302,8 +419,10 @@ function packageFindings(sources) {
       if (/\bCommand::new\s*\(/.test(shippedPart(text)))
         say("launches a process");
       if (namesScriptExecutor({ path, text })) say(SECOND_EXECUTOR);
-      if (UPDATE_PATH.test(text))
-        say("names the update path — no package has one yet (ADR 0014)");
+      if (UPDATE_PATH.test(text) && !mayNameUpdatePath(path))
+        say(
+          "names the update path — only the updater plugin's own source may (ADR 0014)",
+        );
     } else {
       for (const [pattern, label] of FRONTEND_NETWORK)
         if (pattern.test(text)) say(`uses ${label}`);
@@ -325,6 +444,15 @@ function packageFindings(sources) {
  */
 /** The one arrival ADR 0014 sanctions. Almost everything below rides under it. */
 const SANCTIONED_ROOT = "tauri-plugin-updater";
+
+/**
+ * Where that arrival now comes from (LC-319p 1.4c): the Longshell updater
+ * plugin, which adds Tauri's updater to the app itself. LongClaw declares
+ * this plugin and no longer declares Tauri's, so Tauri's may arrive directly
+ * under this one and nowhere else — not declared by the app beside it, and
+ * not under any other crate.
+ */
+const UPDATER_PLUGIN = "tauri-plugin-longshell-updater";
 
 /**
  * The app's own crate, and the second place a client may now arrive
@@ -493,8 +621,9 @@ if (SELF_TEST) {
       rows: rows(
         [1, "rustls", provider],
         [2, "rustls-webpki"],
-        [1, SANCTIONED_ROOT],
-        [2, "rustls", provider],
+        [1, UPDATER_PLUGIN],
+        [2, SANCTIONED_ROOT],
+        [3, "rustls", provider],
       ),
       red: false,
     },
@@ -502,8 +631,9 @@ if (SELF_TEST) {
       what: "a second rustls version",
       rows: rows(
         [1, "rustls", "rustls v0.23.44|ring,std,tls12"],
-        [1, SANCTIONED_ROOT],
-        [2, "rustls", provider],
+        [1, UPDATER_PLUGIN],
+        [2, SANCTIONED_ROOT],
+        [3, "rustls", provider],
       ),
       red: true,
     },
@@ -511,19 +641,21 @@ if (SELF_TEST) {
       what: "an additional TLS provider even on the shared version",
       rows: rows(
         [1, "rustls", "rustls v0.23.45|aws_lc_rs,ring,std,tls12"],
-        [1, SANCTIONED_ROOT],
-        [2, "rustls", "rustls v0.23.45|aws_lc_rs,ring,std,tls12"],
+        [1, UPDATER_PLUGIN],
+        [2, SANCTIONED_ROOT],
+        [3, "rustls", "rustls v0.23.45|aws_lc_rs,ring,std,tls12"],
       ),
       red: true,
     },
     {
       what: "the narrow shape ADR 0014 describes",
       rows: rows(
-        [1, SANCTIONED_ROOT],
-        [2, "reqwest"],
-        [3, "hyper"],
-        [3, "rustls"],
-        [3, "tokio"],
+        [1, UPDATER_PLUGIN],
+        [2, SANCTIONED_ROOT],
+        [3, "reqwest"],
+        [4, "hyper"],
+        [4, "rustls"],
+        [4, "tokio"],
       ),
       red: false,
     },
@@ -534,12 +666,22 @@ if (SELF_TEST) {
     },
     {
       what: "a second network-capable crate arriving on its own",
-      rows: rows([1, SANCTIONED_ROOT], [2, "reqwest"], [1, "ureq"]),
+      rows: rows(
+        [1, UPDATER_PLUGIN],
+        [2, SANCTIONED_ROOT],
+        [3, "reqwest"],
+        [1, "ureq"],
+      ),
       red: true,
     },
     {
       what: "a sanctioned crate arriving under something else",
-      rows: rows([1, SANCTIONED_ROOT], [1, "some-other-crate"], [2, "rustls"]),
+      rows: rows(
+        [1, UPDATER_PLUGIN],
+        [2, SANCTIONED_ROOT],
+        [1, "some-other-crate"],
+        [2, "rustls"],
+      ),
       red: true,
     },
     {
@@ -548,18 +690,20 @@ if (SELF_TEST) {
         [1, APP_CLIENT],
         [2, "hyper"],
         [2, "rustls"],
-        [1, SANCTIONED_ROOT],
-        [2, APP_CLIENT],
-        [3, "hyper"],
-        [3, "rustls"],
+        [1, UPDATER_PLUGIN],
+        [2, SANCTIONED_ROOT],
+        [3, APP_CLIENT],
+        [4, "hyper"],
+        [4, "rustls"],
       ),
       red: false,
     },
     {
       what: "the client arriving under neither root",
       rows: rows(
-        [1, SANCTIONED_ROOT],
-        [2, APP_CLIENT],
+        [1, UPDATER_PLUGIN],
+        [2, SANCTIONED_ROOT],
+        [3, APP_CLIENT],
         [1, "some-other-crate"],
         [2, APP_CLIENT],
       ),
@@ -567,7 +711,41 @@ if (SELF_TEST) {
     },
     {
       what: "a provider the updater does not declare",
-      rows: rows([1, SANCTIONED_ROOT], [2, APP_CLIENT], [1, "rustls"]),
+      rows: rows(
+        [1, UPDATER_PLUGIN],
+        [2, SANCTIONED_ROOT],
+        [3, APP_CLIENT],
+        [1, "rustls"],
+      ),
+      red: true,
+    },
+    {
+      // The graph as it was until LC-319p 1.4c, which is now a second way to
+      // the update path.
+      what: "Tauri's updater declared by the app itself",
+      rows: rows([1, SANCTIONED_ROOT], [2, "reqwest"], [3, "hyper"]),
+      red: true,
+    },
+    {
+      what: "Tauri's updater declared by the app beside the Longshell plugin",
+      rows: rows(
+        [1, UPDATER_PLUGIN],
+        [2, SANCTIONED_ROOT],
+        [3, "reqwest"],
+        [1, SANCTIONED_ROOT],
+        [2, "reqwest"],
+      ),
+      red: true,
+    },
+    {
+      what: "Tauri's updater arriving under some other crate",
+      rows: rows(
+        [1, UPDATER_PLUGIN],
+        [2, SANCTIONED_ROOT],
+        [1, "some-other-crate"],
+        [2, SANCTIONED_ROOT],
+        [3, "reqwest"],
+      ),
       red: true,
     },
   ];
@@ -624,6 +802,30 @@ if (SELF_TEST) {
       permissions: granted("updater:allow-check"),
       red: true,
       names: /Tauri's own updater plugin/,
+    },
+    {
+      what: "Tauri's own updater plugin's default set",
+      permissions: granted("updater:default"),
+      red: true,
+      names: /Tauri's own updater plugin/,
+    },
+    {
+      what: "the Longshell updater plugin's default set",
+      permissions: granted("longshell-updater:default"),
+      red: true,
+      names: /a plugin's default set/,
+    },
+    {
+      what: "a permission of the Longshell updater plugin that it does not have",
+      permissions: granted("longshell-updater:allow-set-address"),
+      red: true,
+    },
+    {
+      what: "one of the updater plugin's commands no longer granted",
+      permissions: granted().filter(
+        (permission) => permission !== "longshell-updater:allow-install",
+      ),
+      red: true,
     },
     {
       what: "a listed permission that has gone",
@@ -685,6 +887,139 @@ if (SELF_TEST) {
       sources: [
         { path: `${APP_ROOT}/core/privileged.rs`, text: "osakit::Script::new" },
       ],
+      red: true,
+    },
+  ];
+
+  const settingCases = [
+    {
+      what: "the plugin as LongClaw builds it: names, hosts, pages and a log",
+      sources: [
+        {
+          path: "src-tauri/src/update.rs",
+          text: "Builder::new(LONGCLAW, &ALLOWED_HOSTS)\n  .automatic_checks(true)\n  .leftovers(LEFTOVERS)\n  .links(Pages)",
+        },
+      ],
+      red: false,
+    },
+    {
+      what: "an update address set in Rust",
+      sources: [
+        {
+          path: "src-tauri/src/update.rs",
+          text: 'Builder::new(LONGCLAW, &ALLOWED_HOSTS)\n  .update_address("https://github.com/another/repo/releases/latest/download/latest.json")',
+        },
+      ],
+      red: true,
+    },
+    {
+      what: "a public key set in Rust",
+      sources: [
+        {
+          path: "src-tauri/src/update.rs",
+          text: 'Builder::new(LONGCLAW, &ALLOWED_HOSTS)\n  .public_key("YW5vdGhlciBrZXk=")',
+        },
+      ],
+      red: true,
+    },
+    {
+      what: "a public key set in Rust from another module, across a line break",
+      sources: [
+        {
+          path: "src-tauri/src/lib.rs",
+          text: "update::plugin()\n  .\n  public_key (KEY)",
+        },
+      ],
+      red: true,
+    },
+    {
+      what: "an update address set through the method's path",
+      sources: [
+        {
+          path: "src-tauri/src/settings.rs",
+          text: "let builder = Builder::update_address(builder, address);",
+        },
+      ],
+      red: true,
+    },
+  ];
+
+  const audited =
+    "use tauri_plugin_longshell_updater::{Builder, Leftovers, Links};\npub fn plugin() -> Builder {\n  Builder::new(LONGCLAW, &ALLOWED_HOSTS)\n    .automatic_checks(true)\n}\n";
+  const adds = "update::plugin()\n  .add_to(builder)";
+  const builderCases = [
+    {
+      what: "the plugin as LongClaw adds it: built once in update.rs, added in lib.rs",
+      sources: [
+        { path: UPDATE_RS, text: audited },
+        { path: "src-tauri/src/lib.rs", text: adds },
+      ],
+      red: false,
+    },
+    {
+      what: "lib.rs building the plugin itself, with a third host",
+      sources: [
+        { path: UPDATE_RS, text: audited },
+        {
+          path: "src-tauri/src/lib.rs",
+          text: 'tauri_plugin_longshell_updater::Builder::new(LONGCLAW, &["github.com", "objects.githubusercontent.com", "example.com"]).add_to(builder)',
+        },
+      ],
+      red: true,
+    },
+    {
+      what: "another module naming the plugin's crate",
+      sources: [
+        { path: UPDATE_RS, text: audited },
+        {
+          path: "src-tauri/src/settings.rs",
+          text: "use tauri_plugin_longshell_updater as updates;",
+        },
+      ],
+      red: true,
+    },
+    {
+      what: "update.rs keeping the audited call in an unused function while plugin() uses another list",
+      sources: [
+        {
+          path: UPDATE_RS,
+          text: `${audited}fn unused() -> Builder {\n  Builder::new(LONGCLAW, &ALLOWED_HOSTS)\n}\npub fn real() -> Builder {\n  Builder::new(LONGCLAW, &OTHER_HOSTS)\n}\n`,
+        },
+        {
+          path: "src-tauri/src/lib.rs",
+          text: "update::real().add_to(builder)",
+        },
+      ],
+      red: true,
+    },
+    {
+      what: "update.rs building the plugin from another list only",
+      sources: [
+        {
+          path: UPDATE_RS,
+          text: audited.replace("&ALLOWED_HOSTS", "&OTHER_HOSTS"),
+        },
+        { path: "src-tauri/src/lib.rs", text: adds },
+      ],
+      red: true,
+    },
+    {
+      what: "a second builder in update.rs under another name for the type",
+      sources: [
+        {
+          path: UPDATE_RS,
+          text: `${audited}use tauri_plugin_longshell_updater::Builder as Other;\npub fn real() -> Other {\n  Other::new(LONGCLAW, &OTHER_HOSTS)\n}\n`,
+        },
+        {
+          path: "src-tauri/src/lib.rs",
+          text: "update::real().add_to(builder)",
+        },
+      ],
+      red: true,
+    },
+    {
+      what: "no update.rs at all",
+      sources: [{ path: "src-tauri/src/lib.rs", text: adds }],
       red: true,
     },
   ];
@@ -801,8 +1136,62 @@ if (SELF_TEST) {
       red: true,
     },
     {
-      what: "the update path named from a package",
-      sources: inPackage("src/lib.rs", "use tauri_plugin_updater::Update;"),
+      what: "the update path named from a package that is not the updater plugin",
+      sources: inPackage(
+        "src/lib.rs",
+        "use tauri_plugin_updater::Update;",
+        "tauri-plugin-longshell-window",
+      ),
+      red: true,
+    },
+    {
+      what: "the Longshell updater plugin named from the foundation",
+      sources: inPackage(
+        "src/lib.rs",
+        "use tauri_plugin_longshell_updater::UpdatePath;",
+        "longshell-core",
+      ),
+      red: true,
+    },
+    {
+      what: "the update path named from a file of the demo that does not add the plugin",
+      sources: inPackage("src/note.rs", "use tauri_plugin_updater::Update;"),
+      red: true,
+    },
+    {
+      what: "the updater plugin's own source, which is the update path",
+      sources: inPackage(
+        "src/adapter.rs",
+        "use tauri_plugin_updater::Update;\nuse crate::bundle_replace;",
+        "tauri-plugin-longshell-updater",
+      ),
+      red: false,
+    },
+    {
+      what: "an HTTP client of the updater plugin's own, beside Tauri's updater",
+      sources: inPackage(
+        "src/adapter.rs",
+        "reqwest::get(url)",
+        "tauri-plugin-longshell-updater",
+      ),
+      red: true,
+    },
+    {
+      what: "a process launched from the updater plugin",
+      sources: inPackage(
+        "src/bundle_replace.rs",
+        'Command::new("/usr/bin/touch")',
+        "tauri-plugin-longshell-updater",
+      ),
+      red: true,
+    },
+    {
+      what: "a second script executor in the updater plugin",
+      sources: inPackage(
+        "src/bundle_replace.rs",
+        "osakit::Script::new",
+        "tauri-plugin-longshell-updater",
+      ),
       red: true,
     },
     {
@@ -864,6 +1253,18 @@ if (SELF_TEST) {
       packageCases.filter(
         (probe) => packageFindings(probe.sources).length > 0 !== probe.red,
       ),
+    )
+    .concat(
+      builderCases.filter(
+        (probe) =>
+          updaterBuilderFindings(probe.sources).length > 0 !== probe.red,
+      ),
+    )
+    .concat(
+      settingCases.filter(
+        (probe) =>
+          updateSettingFindings(probe.sources).length > 0 !== probe.red,
+      ),
     );
   if (wrong.length > 0) {
     console.error(
@@ -878,7 +1279,7 @@ if (SELF_TEST) {
     process.exit(1);
   }
   console.log(
-    `release-audit --self-test: the allowlist accepts ${cases.filter((probe) => !probe.red).length} narrow graphs and rejects ${cases.filter((probe) => probe.red).length} broad ones; the frozen set accepts ${frozenCases.filter((probe) => !probe.red).length} and rejects ${frozenCases.filter((probe) => probe.red).length}; the privileged rule accepts ${privilegedCases.filter((probe) => !probe.red).length} and rejects ${privilegedCases.filter((probe) => probe.red).length}; the host rule accepts ${hostCases.filter((probe) => !probe.red).length} and rejects ${hostCases.filter((probe) => probe.red).length}; the package rule accepts ${packageCases.filter((probe) => !probe.red).length} and rejects ${packageCases.filter((probe) => probe.red).length}; the permission list accepts ${permissionCases.filter((probe) => !probe.red).length} and rejects ${permissionCases.filter((probe) => probe.red).length}`,
+    `release-audit --self-test: the allowlist accepts ${cases.filter((probe) => !probe.red).length} narrow graphs and rejects ${cases.filter((probe) => probe.red).length} broad ones; the frozen set accepts ${frozenCases.filter((probe) => !probe.red).length} and rejects ${frozenCases.filter((probe) => probe.red).length}; the privileged rule accepts ${privilegedCases.filter((probe) => !probe.red).length} and rejects ${privilegedCases.filter((probe) => probe.red).length}; the host rule accepts ${hostCases.filter((probe) => !probe.red).length} and rejects ${hostCases.filter((probe) => probe.red).length}; the package rule accepts ${packageCases.filter((probe) => !probe.red).length} and rejects ${packageCases.filter((probe) => probe.red).length}; the permission list accepts ${permissionCases.filter((probe) => !probe.red).length} and rejects ${permissionCases.filter((probe) => probe.red).length}; the update setting rule accepts ${settingCases.filter((probe) => !probe.red).length} and rejects ${settingCases.filter((probe) => probe.red).length}; the one-builder rule accepts ${builderCases.filter((probe) => !probe.red).length} and rejects ${builderCases.filter((probe) => probe.red).length}`,
   );
   process.exit(0);
 }
@@ -954,9 +1355,17 @@ if (reqwestDeclaration) {
    Every crate in the allowlist below is permitted *because* it arrives under
    this one, so a graph that no longer has it is a graph this gate has nothing
    to say about — and would pass while asserting nothing. */
-if (!new RegExp(`^${SANCTIONED_ROOT}\\s*=`, "m").test(cargoToml)) {
+if (!new RegExp(`^${UPDATER_PLUGIN}\\s*=`, "m").test(cargoToml)) {
   fail(
-    `${SANCTIONED_ROOT} is not a direct Cargo dependency — the update path ADR 0014 sanctions is gone, and the allowlist below is asserting nothing`,
+    `${UPDATER_PLUGIN} is not a direct Cargo dependency — the update path ADR 0014 sanctions is gone, and the allowlist below is asserting nothing`,
+  );
+}
+/* And Tauri's own updater is that plugin's to add (LC-319p 1.4c). Declared
+   here as well, the app could register it a second time or call it past the
+   plugin's rules: the allowed hosts, the one day between checks, the hold. */
+if (new RegExp(`^${SANCTIONED_ROOT}\\s*=`, "m").test(cargoToml)) {
+  fail(
+    `${SANCTIONED_ROOT} is a direct Cargo dependency — it arrives under ${UPDATER_PLUGIN}, and the app may not declare it beside that`,
   );
 }
 
@@ -1022,17 +1431,34 @@ function networkArrivalFindings(rows) {
   // appear directly under the app. Cargo unifies features, so compare the
   // resolved package and freeze the union, regardless of declaration order.
   const updaterTls = new Set();
-  let direct;
+  const above = [];
   for (const [depth, crate, build] of rows) {
-    if (depth === 1) direct = crate;
-    if (depth === 2 && direct === SANCTIONED_ROOT && crate === "rustls")
+    above.length = depth;
+    above[depth] = crate;
+    if (above[depth - 1] === SANCTIONED_ROOT && crate === "rustls")
       updaterTls.add(build);
   }
 
   for (const [depth, crate, build] of rows) {
     ancestry.length = depth;
     ancestry[depth] = crate;
-    if (crate === SANCTIONED_ROOT) sanctionedSeen = true;
+    if (crate === SANCTIONED_ROOT) {
+      sanctionedSeen = true;
+      // Tauri's updater is the Longshell plugin's to add, and no one else's.
+      if (
+        !(depth === 2 && ancestry[1] === UPDATER_PLUGIN) &&
+        !reported.has(crate)
+      ) {
+        reported.add(crate);
+        found.push(
+          `${SANCTIONED_ROOT} arrives outside ${UPDATER_PLUGIN}: ${ancestry
+            .slice(0, depth + 1)
+            .join(
+              " > ",
+            )} — the update path is that plugin's, and a second way to it is a second update path`,
+        );
+      }
+    }
     const permitted = NETWORK_CAPABLE.get(crate);
     if (!permitted || reported.has(crate)) continue;
     const through = ancestry.slice(0, depth);
@@ -1223,20 +1649,22 @@ if (!/media-src[^;]*longclaw-attachment:/.test(csp)) {
  * The key is deliberately allowed to be empty. It is empty until the release
  * engineer generates the pair, and a build with no key reports the update path
  * unavailable rather than offering a download it could never verify — so an
- * empty key is a state, not a misconfiguration. `binary-audit.mjs`, which only
- * ever reads a release bundle, is where a real key is required.
+ * empty key is a state, not a misconfiguration. `binary-audit.mjs`, which
+ * only ever reads a release bundle, is where a real key is required. The hosts
+ * are `ALLOWED_UPDATE_HOSTS` in `update-hosts.mjs`, which the manifest tool
+ * reads too. `updateSettingFindings` fails a call in LongClaw's Rust that
+ * would set the address or the key over this file's.
  */
-const ALLOWED_UPDATE_HOSTS = ["github.com", "objects.githubusercontent.com"];
+const updaterConfig = tauriConfig.plugins?.updater;
 
 /* Every GitHub host this app may name, the update path's and the star count's
    together (ADR 0014, ADR 0015). `api.github.com` is not an update endpoint and
    never appears in `tauri.conf.json`; it is a constant in `github.rs`, which is
    why the check below reads source rather than configuration. */
 const ALLOWED_GITHUB_HOSTS = [...ALLOWED_UPDATE_HOSTS, "api.github.com"];
-const updaterConfig = tauriConfig.plugins?.updater;
 if (!updaterConfig) {
   fail(
-    "tauri.conf.json configures no updater — the plugin's setup needs the section, and without it the app fails to launch rather than reporting the update path unavailable",
+    "tauri.conf.json configures no updater — it is where the update address and the public key are, and without it the update path is unavailable in every build",
   );
 } else {
   if (typeof updaterConfig.pubkey !== "string") {
@@ -1397,28 +1825,26 @@ const packageSources = shippedPackageFiles();
 packageFindings(packageSources.map(readSource)).forEach(fail);
 
 /**
- * The update path is reached from three files and no others, and the bundle
- * replacement it hands verified bytes to is one more of its own (ADR 0018).
+ * The update path is reached from two of LongClaw's files and no others.
  *
  * ADR 0014's offline invariant is that no existing code path calls into the
  * updater — project open, ticket read and write, the watcher, the index,
  * search, settings and the CLI never wait on it. That is a claim about the
- * *shape* of the source, so a guard can hold it: `update.rs` decides,
- * `update_plugin.rs` carries it out, `lib.rs` registers the plugin and declares
- * the four intent commands, and nothing else may name any of it.
+ * *shape* of the source, so a guard can hold it. The path itself is the
+ * Longshell updater plugin's since LC-319p 1.4c: it decides, carries the
+ * decision out and replaces the bundle (ADR 0018), in `packages/`, where
+ * `packageFindings` reads it. What is left here is `update.rs`, which gives
+ * the plugin LongClaw's names, hosts and pages, and `lib.rs`, which adds it.
+ * Nothing else may name any of it, and `lib.rs` may not name the plugin's
+ * crate either (`updaterBuilderFindings`).
  */
-const UPDATE_MODULES = new Set([
-  "update.rs",
-  "update_plugin.rs",
-  "lib.rs",
-  // The replacement is part of the path, and reached from it alone (ADR 0018).
-  "bundle_replace.rs",
-]);
+const UPDATE_MODULES = new Set(["update.rs", "lib.rs"]);
 for (const file of shippedRustFiles) {
   const { path, text } = readSource(file);
   if (UPDATE_MODULES.has(path.split("/").pop())) continue;
   for (const [pattern, what] of [
-    [/\btauri_plugin_updater\b/, "the updater plugin"],
+    [/\btauri_plugin_updater\b/, "Tauri's updater plugin"],
+    [/\btauri_plugin_longshell_updater\b/, "the updater plugin"],
     [/\bupdate_plugin\b/, "the updater adapter"],
     [/\bUpdatePath\b/, "the update path"],
     [/\bbundle_replace\b/, "the bundle replacement"],
@@ -1429,6 +1855,51 @@ for (const file of shippedRustFiles) {
       );
     }
   }
+}
+
+/* Tauri's own updater is the plugin's to add and to call. LongClaw's source
+   names it nowhere, `update.rs` and `lib.rs` included: a call to it from here
+   would go round the plugin's rules. */
+for (const file of shippedRustFiles) {
+  const { path, text } = readSource(file);
+  if (/\btauri_plugin_updater\b/.test(text))
+    fail(
+      `${path} names Tauri's updater plugin — it is reached through the Longshell updater plugin alone (LC-319p 1.4c)`,
+    );
+}
+
+/* The address and the key the built app uses are the ones read above, from
+   `tauri.conf.json`: nothing in LongClaw's Rust may set either. */
+for (const finding of updateSettingFindings(shippedRustFiles.map(readSource)))
+  fail(finding);
+
+/**
+ * The hosts the plugin is given, which are the hosts it will speak to: an
+ * update address or a download on any other is refused before a request is
+ * made. They have to be the hosts this audit sanctions, in `update.rs`, as
+ * one constant, and `updaterBuilderFindings` holds the plugin the app adds to
+ * the one builder made from it.
+ */
+updaterBuilderFindings(shippedRustFiles.map(readSource)).forEach(fail);
+{
+  const updateRs = readFileSync(
+    join(appRoot, "src-tauri/src/update.rs"),
+    "utf8",
+  );
+  const declared =
+    /pub const ALLOWED_HOSTS: \[&str; \d+\] = \[([^\]]*)\];/.exec(updateRs);
+  const hosts = declared
+    ? [...declared[1].matchAll(/"([^"]+)"/g)].map((match) => match[1])
+    : null;
+  if (!hosts)
+    fail("update.rs declares no ALLOWED_HOSTS — the plugin is given no list");
+  else if (
+    JSON.stringify([...hosts].sort()) !==
+    JSON.stringify([...ALLOWED_UPDATE_HOSTS].sort())
+  )
+    fail(
+      `update.rs allows ${JSON.stringify(hosts)}, and ADR 0014 sanctions ${JSON.stringify(ALLOWED_UPDATE_HOSTS)}`,
+    );
 }
 
 report({

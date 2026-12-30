@@ -13,11 +13,19 @@ license = "MIT OR Apache-2.0"
 authors = ["The Longshell authors"]
 publish = false
 
-# The window plugin is built and tested with the demo, because a Tauri plugin
-# needs what a Tauri app needs to build. Every command here covers both.
+# The plugins are built and tested with the demo, because a Tauri plugin needs
+# what a Tauri app needs to build. Every command here covers all three.
 [workspace]
-members = [".", "../tauri-plugin-longshell-window"]
-default-members = [".", "../tauri-plugin-longshell-window"]
+members = [
+  ".",
+  "../tauri-plugin-longshell-window",
+  "../tauri-plugin-longshell-updater",
+]
+default-members = [
+  ".",
+  "../tauri-plugin-longshell-window",
+  "../tauri-plugin-longshell-updater",
+]
 
 [lib]
 name = "longshell_demo"
@@ -28,8 +36,8 @@ tauri-build = { version = "2", features = [] }
 [features]
 # The test build. It adds a WebDriver server inside the app, which the tests
 # in `tests/webdriver` drive, and lets the tests say where the app keeps its
-# data, that the system refuses to place a window, and which item in the menu
-# bar to choose. A build without this feature has none of these, and a release
+# data, that the system refuses to place a window, which item in the menu
+# bar to choose, and which update server on this machine to ask. A build without this feature has none of these, and a release
 # build with it does not compile.
 webdriver = ["dep:tauri-plugin-wdio-webdriver"]
 
@@ -37,6 +45,7 @@ webdriver = ["dep:tauri-plugin-wdio-webdriver"]
 longshell-core = { path = "../longshell-core" }
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = [] }
+tauri-plugin-longshell-updater = { path = "../tauri-plugin-longshell-updater" }
 tauri-plugin-longshell-window = { path = "../tauri-plugin-longshell-window" }
 tauri-plugin-wdio-webdriver = { version = "1", optional = true }
 

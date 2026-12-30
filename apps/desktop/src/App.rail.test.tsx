@@ -222,6 +222,7 @@ vi.mock("./api", () => ({
   showTerminalLog: vi.fn(async () => {}),
   writeTerminalStore: vi.fn(async () => {}),
   checkForUpdate: vi.fn(),
+  nextUpdateCheck: vi.fn(),
   chooseOpenFolder: vi.fn(),
   chooseProjectFolder: vi.fn(),
   searchTickets: vi.fn(),

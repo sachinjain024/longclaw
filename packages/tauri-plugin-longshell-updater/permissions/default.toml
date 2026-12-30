@@ -1,0 +1,18 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = """
+Lets a window ask whether a newer version of the app exists, download and
+verify it, install it and restart, and open the app's download page and its
+release notes in the browser. No command takes an address, a key or a file:
+the app sets those in Rust.
+"""
+permissions = [
+  "allow-status",
+  "allow-check",
+  "allow-next-check",
+  "allow-download",
+  "allow-install",
+  "allow-open-download-page",
+  "allow-open-release-notes",
+]

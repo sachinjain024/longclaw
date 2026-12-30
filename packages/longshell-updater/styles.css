@@ -1,0 +1,338 @@
+/* The styles of the update pane.
+
+   An app imports this file itself, after its tokens. Every rule reads tokens
+   only, and every rule is one class, so an app changes one by importing a
+   stylesheet of its own afterwards. Two rules add a state to their class,
+   `.ls-updater-notes:focus-visible` and `.ls-updater-open-failed:empty`, and
+   an app changes one of those by writing that selector again, in full. Each
+   button rule adds a state to its class in the same way.
+
+   The pane's parts are drawn straight into the element the app gives them,
+   with no box of their own around them. An app that wants the release notes
+   to scroll inside the pane makes that element a column that cannot grow, and
+   lets `.ls-updater-release` shrink in it. */
+
+/* The header row: the running version and when a check last succeeded, with
+   Check now opposite. */
+.ls-updater-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ls-space-3);
+}
+
+.ls-updater-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.ls-updater-version {
+  margin: 0;
+  color: var(--ls-ink);
+  font-size: var(--ls-type-ui-size);
+  font-weight: 500;
+}
+
+/* Under the version: when a check last succeeded. */
+.ls-updater-subhead {
+  margin: 0 0 16px;
+  color: var(--ls-ink-2);
+  font-size: var(--ls-type-small-size);
+  line-height: 1.55;
+}
+
+.ls-updater-state {
+  margin-top: var(--ls-space-2);
+  color: var(--ls-ink-2);
+  font-size: var(--ls-type-small-size);
+  line-height: 1.55;
+}
+
+/* A check that failed, a download that would not verify, or one that did not
+   arrive. A warning and not an error: nothing broke, and the installed app
+   was never touched. */
+.ls-updater-refusal {
+  margin-top: var(--ls-space-2);
+  border: 1px solid var(--ls-warn-border);
+  border-radius: var(--ls-radius-control);
+  padding: var(--ls-space-2) var(--ls-space-3);
+  color: var(--ls-warn-ink);
+  background: var(--ls-warn-surface);
+  font-size: var(--ls-type-small-size);
+  line-height: 1.55;
+}
+
+/* The version on offer, its date, what changed in it, and the presses. It
+   ends where its content ends, so a short release is a short card. It is a
+   column whose notes give way: in a pane that cannot grow, the card shrinks
+   to the room it has and the notes scroll inside it. */
+.ls-updater-release {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 18px;
+  border: var(--ls-border-hairline) solid var(--ls-line);
+  border-radius: var(--ls-radius-card);
+  padding: 14px 16px;
+  background: var(--ls-surface);
+  box-shadow: var(--ls-shadow-card);
+}
+
+/* The title row: the release on the left, the one action its state allows on
+   the right. What the pane has to say about that action sits under it, above
+   the notes. */
+.ls-updater-release-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ls-updater-release-text {
+  min-width: 0;
+}
+
+/* The action on the title row, beside the class that draws the button. */
+.ls-updater-action {
+  flex: none;
+}
+
+.ls-updater-title {
+  margin: 0;
+  color: var(--ls-ink);
+  font: var(--ls-type-heading-weight) var(--ls-type-heading-size) /
+    var(--ls-type-heading-leading) var(--ls-type-heading-font);
+}
+
+.ls-updater-date {
+  margin: 2px 0 0;
+  color: var(--ls-ink-3);
+  font-size: 11.5px;
+}
+
+/* The release notes. A region and a tab stop that scrolls inside itself once
+   it has grown to the room left: a browser scrolls a box from the keyboard
+   only once it can take focus. What is inside it is the app's to draw. */
+.ls-updater-notes {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 12px 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--ls-radius-control);
+  color: var(--ls-ink-2);
+  font-size: var(--ls-type-small-size);
+  line-height: 1.55;
+}
+
+.ls-updater-notes:focus-visible {
+  outline: none;
+  box-shadow: var(--ls-focus-ring);
+}
+
+/* The notes as the pane draws them when the app does not: the text as it
+   came. */
+.ls-updater-notes-text {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+}
+
+.ls-updater-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ls-space-2);
+  margin-top: 14px;
+}
+
+/* After a failure inside the card: the sentence and the way out that always
+   works, under the title. Try again is on the title row. */
+.ls-updater-refusal-group {
+  flex: none;
+  margin-top: 12px;
+}
+
+.ls-updater-refusal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ls-space-2);
+  margin-top: 8px;
+}
+
+/* When the browser would not open: beside the press, in the ink of the
+   pane's other refusals. It is always in the page, so the status region is
+   there before its sentence arrives. Empty, it hands back the row's gap, so
+   it takes no room. Both rows it sits in use `--ls-space-2` as their gap. */
+.ls-updater-open-failed {
+  align-self: center;
+  color: var(--ls-warn-ink);
+  font-size: var(--ls-type-small-size);
+}
+
+.ls-updater-open-failed:empty {
+  margin-left: calc(-1 * var(--ls-space-2));
+}
+
+/* The way out to the full notes, under them. */
+.ls-updater-links {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--ls-space-2);
+  margin: 12px 0 0;
+}
+
+.ls-updater-progress {
+  display: grid;
+  flex: none;
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.ls-updater-bar {
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--ls-radius-full);
+  background: var(--ls-line);
+}
+
+/* The one thing here that moves, and it moves because the number behind it
+   moved. */
+.ls-updater-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--ls-accent);
+  transition: width var(--ls-motion-state) var(--ls-motion-ease);
+}
+
+.ls-updater-frame {
+  margin: 0;
+  color: var(--ls-ink-2);
+  font-size: var(--ls-type-small-size);
+}
+
+/* Downloaded and verified, in the accent: what it reports is that a person
+   pressed a button and it worked. */
+.ls-updater-ready {
+  margin: 0;
+  color: var(--ls-accent-text);
+  font-size: var(--ls-type-small-size);
+}
+
+.ls-updater-status {
+  flex: none;
+  margin-top: 10px;
+}
+
+/* The reason Restart to update is being held, under the ready line. */
+.ls-updater-why {
+  margin: 2px 0 0;
+  color: var(--ls-ink-3);
+  font-size: var(--ls-type-small-size);
+}
+
+/* The person's choice: whether checks are made automatically. */
+.ls-updater-auto {
+  margin-top: 18px;
+}
+
+.ls-updater-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ls-space-2);
+  margin-top: var(--ls-space-4);
+}
+
+.ls-updater-toggle-label {
+  color: var(--ls-ink-2);
+  font-size: var(--ls-type-small-size);
+  line-height: 1.4;
+}
+
+/* Indented to clear the checkbox, so the sentence hangs under the label and
+   not under the box. */
+.ls-updater-auto-note {
+  margin: 6px 0 0 23px;
+  color: var(--ls-ink-3);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+/* Said to a screen reader and not drawn. */
+.ls-updater-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* The pane's buttons, for an app that has none of its own to give it. */
+.ls-updater-button {
+  min-height: var(--ls-size-control);
+  border: var(--ls-border-hairline) solid var(--ls-line-strong);
+  border-radius: var(--ls-radius-control);
+  padding: 0 var(--ls-space-3);
+  color: var(--ls-ink);
+  background: var(--ls-surface);
+  font: var(--ls-type-ui-weight) var(--ls-type-ui-size) /
+    var(--ls-type-ui-leading) var(--ls-type-ui-font);
+  cursor: pointer;
+}
+
+.ls-updater-button:focus-visible {
+  outline: none;
+  box-shadow: var(--ls-focus-ring);
+}
+
+.ls-updater-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* The press that moves the update on: Update, and Restart to update. */
+.ls-updater-button-primary {
+  min-height: var(--ls-size-control);
+  border: 0;
+  border-radius: var(--ls-radius-control);
+  padding: 0 var(--ls-space-3);
+  color: var(--ls-on-accent);
+  background: var(--ls-accent);
+  font: var(--ls-type-ui-weight) var(--ls-type-ui-size) /
+    var(--ls-type-ui-leading) var(--ls-type-ui-font);
+  cursor: pointer;
+}
+
+.ls-updater-button-primary:focus-visible {
+  outline: none;
+  box-shadow: var(--ls-focus-ring);
+}
+
+/* Held while a save finishes. It keeps its place in the Tab order, so a
+   press can say why. */
+.ls-updater-button-primary[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* A press that opens a page in the browser. */
+.ls-updater-button-quiet {
+  min-height: var(--ls-size-control);
+  border: var(--ls-border-hairline) solid transparent;
+  border-radius: var(--ls-radius-control);
+  padding: 0 var(--ls-space-3);
+  color: var(--ls-ink-2);
+  background: transparent;
+  font: var(--ls-type-ui-weight) var(--ls-type-ui-size) /
+    var(--ls-type-ui-leading) var(--ls-type-ui-font);
+  cursor: pointer;
+}
+
+.ls-updater-button-quiet:focus-visible {
+  outline: none;
+  box-shadow: var(--ls-focus-ring);
+}

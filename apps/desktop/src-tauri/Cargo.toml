@@ -42,9 +42,10 @@ path = "src/bin/longclaw-host.rs"
 tauri-build = { version = "2", features = [] }
 
 [features]
-# Exposes `bundle_replace::probe`, which lets `npm run probe:update` refuse the
-# swap on a real built bundle (LC-267r). Never enabled by a build.
-update-probe = []
+# Exposes the updater plugin's `bundle_replace::probe`, which lets
+# `npm run probe:update` refuse the swap on a real built bundle (LC-267r).
+# Never enabled by a build.
+update-probe = ["tauri-plugin-longshell-updater/probe"]
 
 [dependencies]
 # The terminal host's protocol, for the host client (LC-291a).
@@ -57,6 +58,11 @@ longshell-core = { path = "../../../packages/longshell-core", features = ["admin
 # The Longshell window plugin (LC-319p 1.2b): `main` restored at launch and
 # its place written as it moves (LC-279b).
 tauri-plugin-longshell-window = { path = "../../../packages/tauri-plugin-longshell-window" }
+# The Longshell updater plugin (LC-319p 1.4c): the check, the download, the
+# bundle replacement (LC-267r, ADR 0018) and the restart that waits for saves.
+# It is what depends on `tauri-plugin-updater`, the one sanctioned network
+# root (ADR 0014), and adds it to the app; LongClaw no longer names that crate.
+tauri-plugin-longshell-updater = { path = "../../../packages/tauri-plugin-longshell-updater" }
 chrono = { version = "0.4", features = ["serde"] }
 notify = "8"
 parking_lot = "0.12"
@@ -79,7 +85,6 @@ serde_json = "1"
 serde_yaml = "0.9"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
-tauri-plugin-updater = "2"
 thiserror = "2"
 uuid = { version = "1", features = ["v4"] }
 walkdir = "2"
@@ -92,15 +97,10 @@ libc = "0.2"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSBitmapImageRep", "NSDragging", "NSGraphics", "NSImageRep", "NSPasteboard", "NSPasteboardItem", "NSRunningApplication", "NSWorkspace", "block2"] }
 objc2 = { version = "0.6", default-features = false }
 objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSEnumerator", "NSError", "NSGeometry", "NSNotification", "NSOperation", "NSString", "NSURL", "block2"] }
-# The bundle replacement (LC-267r, ADR 0018): the release archive's two
-# formats. Both are what `tauri-plugin-updater` already compiles in, declared
-# at its own features so the resolved graph is unchanged — the plugin keeps
-# fetching and verifying, and only putting the verified bytes in place moved
-# here. The administrator prompt's AppleScript crate, which the plugin also
-# compiles in, is declared by `longshell-core` since LC-319p 1.4a, at the same
-# features, and is not named here: no file of LongClaw's may call it.
-flate2 = "1"
-tar = "0.4"
 
 [dev-dependencies]
+# The archive `tests/update_probe.rs` makes of a built bundle, in the release
+# layout. The updater plugin unpacks it; LongClaw's shipped code does not.
+flate2 = "1"
+tar = "0.4"
 tempfile = "3"

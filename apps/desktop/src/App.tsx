@@ -44,7 +44,6 @@ import {
   updateProjectName,
   updateProjectTheme,
   updateStatus,
-  checkForUpdate,
   type TerminalSummary,
 } from "./api";
 import { THEME_ATTRIBUTE } from "./appearance";
@@ -105,15 +104,12 @@ import { CreateProjectForm, type ProjectDraft } from "./CreateProjectForm";
 import { DEV_CHROME } from "./devChrome";
 import {
   readActiveProjectId,
-  readAutomaticUpdateCheck,
   readCommandLinePrompted,
-  readLastUpdateCheck,
   readProjectWorkspaces,
   rememberActiveProject,
   rememberAppearance,
   rememberCommandLinePrompted,
   rememberProjectWorkspaces,
-  rememberUpdateCheck,
   type ProjectWorkspace,
   type ProjectWorkspacePatch,
   type ViewMode,
@@ -161,7 +157,7 @@ import {
   ticketPath,
 } from "./tickets";
 import { UNREAD_UPDATE_STATUS } from "./UpdatesPane";
-import { CHECK_INTERVAL_MS, isCheckDue } from "./updates";
+import { startUpdateSchedule } from "./updateSchedule";
 import { StatusBar } from "./StatusBar";
 import { useStarCount } from "./starCount";
 import { automaticFor, useTerminalLifecycle } from "./terminalLifecycle";
@@ -1733,33 +1729,22 @@ export function App() {
    * is not an installed bundle, so a dev window, the perf harness and a
    * `vitest` render never reach the timer below.
    *
-   * **The preference is read before the request, not after it.** `isCheckDue`
-   * is what ADR 0014 means by the choice being honoured before anything is
-   * asked, and the runtime audit's `automatic-off` phase is what records it.
+   * **The preference is read before the request, not after it.** A scheduled
+   * check carries it to Rust, which reads it before it decides whether to ask
+   * anything: that is what ADR 0014 means by the choice being honoured before
+   * a request, and the runtime audit's `automatic-off` phase records it.
    *
-   * The frontend schedules and Rust performs, because ADR 0012 keeps Rust out
-   * of the preferences document and the preference lives there. Rust refuses a
-   * second request inside a slot anyway: the same rule held at both ends, so a
-   * reload cannot turn one check into two.
+   * **The frontend asks and Rust decides** (LC-319p, correction 3). ADR 0012
+   * keeps Rust out of the preferences document, so the frontend passes the
+   * choice and the time of the last success, and the updater plugin says when
+   * the next check is due: a day after the later of that success and the last
+   * attempt in this run. The timer is set for that moment, not counted from
+   * when the app opened, so a check cannot fall just short of a day and be
+   * skipped.
    */
   useEffect(() => {
     let active = true;
-    let timer: ReturnType<typeof setInterval> | undefined;
-
-    const runScheduled = async () => {
-      if (!isCheckDue(readAutomaticUpdateCheck(), readLastUpdateCheck()))
-        return;
-      try {
-        const status = await checkForUpdate(false);
-        if (!active) return;
-        rememberUpdateCheck();
-        setUpdate(status);
-      } catch {
-        // Quiet, and quiet everywhere but the pane. A failed check leaves no
-        // mark, no toast and no banner — a machine that has never checked and
-        // one that is up to date look the same from out here (D10).
-      }
-    };
+    let stop: undefined | (() => void);
 
     void (async () => {
       let current: UpdateStatus;
@@ -1772,19 +1757,19 @@ export function App() {
       setUpdate(current);
       if (current.state === "unavailable") return;
 
-      // After paint, and after the frame has gone quiet. `requestIdleCallback`
-      // where the engine has it; a plain delay is the honest fallback rather
-      // than a polyfill that claims to know when the frame is idle.
-      const idle = window.requestIdleCallback?.bind(window);
-      if (idle) idle(() => void runScheduled(), { timeout: 5_000 });
-      else setTimeout(() => void runScheduled(), 2_000);
-
-      timer = setInterval(() => void runScheduled(), CHECK_INTERVAL_MS);
+      // After the first paint and the first idle moment, and from then on at
+      // the moment the plugin says the next check is due. A check that fails
+      // is quiet, and quiet everywhere but the pane: no mark, no toast and no
+      // banner — a machine that has never checked and one that is up to date
+      // look the same from out here (D10).
+      stop = startUpdateSchedule((status) => {
+        if (active) setUpdate(status);
+      });
     })();
 
     return () => {
       active = false;
-      if (timer !== undefined) clearInterval(timer);
+      stop?.();
     };
   }, []);
 

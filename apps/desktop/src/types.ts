@@ -781,6 +781,17 @@ export interface UpdateStatus {
   available: UpdateRelease | null;
   /** Whether the pending version is downloaded and verified — the second press. */
   downloaded: boolean;
+  /**
+   * Whether the app turned automatic checks on (LC-319p 1.4c). LongClaw
+   * does, so the pane shows a person their own choice.
+   */
+  automatic: boolean;
+  /**
+   * When a check last succeeded in this run of the app, in milliseconds
+   * since 1970, or null if none has. A failed check never changes it; the
+   * frontend stores it as *Last checked*.
+   */
+  lastSuccessAt: number | null;
 }
 
 /**

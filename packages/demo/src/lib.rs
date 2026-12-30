@@ -5,11 +5,13 @@
 //! through `tauri-plugin-longshell-window`, which also zooms its page. The
 //! level is stored beside the note. The page switches theme with the theme
 //! package, which has no Rust half: `build.rs` puts its files in the page, and
-//! the choice is stored beside the note too. Each Longshell plugin adds its
-//! part here as it arrives.
+//! the choice is stored beside the note too. It updates itself through
+//! `tauri-plugin-longshell-updater`, which `update.rs` sets up. Each Longshell
+//! plugin adds its part here as it arrives.
 
 mod note;
 mod theme;
+mod update;
 mod zoom;
 
 // The WebDriver server lets any program on the machine drive the window, so
@@ -154,7 +156,8 @@ fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
 
 /// Opens the window and runs until it is closed.
 pub fn run() {
-    let builder = tauri::Builder::default().plugin(
+    // The updater plugin adds itself, and Tauri's own updater with it.
+    let builder = update::plugin().add_to(tauri::Builder::default()).plugin(
         tauri_plugin_longshell_window::Builder::new(APP)
             .placing(placing())
             .build(),

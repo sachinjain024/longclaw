@@ -8,6 +8,8 @@
          copies into theme/, and then the app's own, which read the tokens. -->
     <link rel="stylesheet" href="theme/tokens.css" />
     <link rel="stylesheet" href="theme/styles.css" />
+    <!-- The update pane's styles, copied into updater/ in the same way. -->
+    <link rel="stylesheet" href="updater/styles.css" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -50,8 +52,33 @@
         <div class="ls-theme-picker-options"></div>
       </fieldset>
       <p id="theme" role="status"></p>
+      <h2>Updates</h2>
+      <!-- update.js writes every word here, from the updater package's. -->
+      <div class="ls-updater-head">
+        <div class="ls-updater-head-text">
+          <p id="update-version" class="ls-updater-version"></p>
+        </div>
+        <button type="button" id="update-check" tabindex="0" hidden></button>
+      </div>
+      <div id="update-release" class="ls-updater-release" hidden>
+        <div class="ls-updater-release-head">
+          <div class="ls-updater-release-text">
+            <h3 id="update-title" class="ls-updater-title"></h3>
+            <p id="update-date" class="ls-updater-date"></p>
+          </div>
+          <button
+            type="button"
+            id="update-action"
+            class="ls-updater-action"
+            tabindex="0"
+          ></button>
+        </div>
+        <pre id="update-notes" class="ls-updater-notes" tabindex="0"></pre>
+      </div>
+      <p id="update-state" class="ls-updater-state" role="status"></p>
     </main>
     <script src="main.js"></script>
     <script type="module" src="theme.js"></script>
+    <script type="module" src="update.js"></script>
   </body>
 </html>

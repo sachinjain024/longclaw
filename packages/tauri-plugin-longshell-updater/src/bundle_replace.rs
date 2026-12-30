@@ -1,16 +1,17 @@
-//! Putting a verified update where the installed bundle is (LC-267r, ADR 0018).
+//! Putting a verified update where the installed app is, on macOS.
 //!
-//! **One rule: at every instant, a complete bundle is at the path the person
-//! installed it to.** The updater plugin's own install moved the current bundle
-//! into a `TempDir` and then moved the new one into place, and nothing put the
-//! first back: a failed second move, a process that died between the two, or
-//! the administrator path's `rm -rf` before its `mv` all left no LongClaw at
+//! **One rule: at every instant, a complete app is at the path the person
+//! installed it to.** Tauri's updater moves the current bundle into a
+//! temporary folder and then moves the new one into place, and nothing puts
+//! the first back: a failed second move, a process that dies between the two,
+//! or the administrator path's `rm -rf` before its `mv` all leave no app at
 //! all. Here the new version is unpacked beside the old one, on the same
 //! volume, and the two exchange names in one `renamex_np(RENAME_SWAP)`. The old
 //! version is deleted only once the exchange has happened.
 //!
-//! The plugin still fetches and verifies. This module is handed bytes that have
-//! already passed the signature check and never looks at a signature itself.
+//! Tauri's updater still fetches and verifies. This module is handed bytes
+//! that have already passed the signature check and never looks at a signature
+//! itself.
 
 use std::ffi::{CString, OsString};
 use std::fs;
@@ -18,11 +19,12 @@ use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
-use crate::core::storage;
+use crate::Leftovers;
+use longshell_core as storage;
 use longshell_core::privileged::{Privileged, PromptError, Script};
 
 /// Which movement failed. Carried in the error so a report can say where,
-/// which is the detail LC-265y's diagnosis did not have.
+/// which a sentence about a failed install alone cannot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     /// Creating the staging directory beside the bundle.
@@ -64,9 +66,10 @@ impl std::error::Error for ReplaceError {}
 pub fn replace(
     archive: &[u8],
     bundle: &Path,
+    names: Leftovers,
     privileged: &dyn Privileged,
 ) -> Result<(), ReplaceError> {
-    replace_on(&System, archive, bundle, privileged)
+    replace_on(&System, archive, bundle, names, privileged)
 }
 
 /// Deletes what an interrupted replacement left beside `bundle`, and nothing
@@ -75,7 +78,7 @@ pub fn replace(
 /// Only names this module derives from the bundle's own name are touched: a
 /// hidden prefix, the bundle's name, one of the two kinds, and a 32-digit
 /// lowercase token. A folder that cannot be read is a sweep that found nothing.
-pub fn sweep(bundle: &Path) -> usize {
+pub fn sweep(bundle: &Path, names: Leftovers) -> usize {
     let (Some(parent), Some(name)) = (bundle.parent(), bundle.file_name()) else {
         return 0;
     };
@@ -85,24 +88,24 @@ pub fn sweep(bundle: &Path) -> usize {
     };
     listing
         .flatten()
-        .filter(|entry| is_leftover(&name, &entry.file_name().to_string_lossy()))
+        .filter(|entry| is_leftover(names, &name, &entry.file_name().to_string_lossy()))
         .filter(|entry| System.remove_all(&entry.path()).is_ok())
         .count()
 }
 
 /// The directory a new version is unpacked into, beside the bundle.
-const STAGED: &str = "lc-update-";
+const STAGED: &str = "update-";
 /// Where the fallback and the prompt park the old version for a moment.
-const PREVIOUS: &str = "lc-previous-";
+const PREVIOUS: &str = "previous-";
 
-fn leftover_name(bundle_name: &str, kind: &str, token: &str) -> String {
-    format!(".{bundle_name}.{kind}{token}")
+fn leftover_name(names: Leftovers, bundle_name: &str, kind: &str, token: &str) -> String {
+    format!(".{bundle_name}.{}-{kind}{token}", names.beside)
 }
 
-fn is_leftover(bundle_name: &str, entry: &str) -> bool {
+fn is_leftover(names: Leftovers, bundle_name: &str, entry: &str) -> bool {
     [STAGED, PREVIOUS].iter().any(|kind| {
         entry
-            .strip_prefix(&leftover_name(bundle_name, kind, ""))
+            .strip_prefix(&leftover_name(names, bundle_name, kind, ""))
             .is_some_and(|token| {
                 token.len() == 32
                     && token
@@ -180,18 +183,19 @@ fn replace_on(
     disk: &dyn Disk,
     archive: &[u8],
     bundle: &Path,
+    names: Leftovers,
     privileged: &dyn Privileged,
 ) -> Result<(), ReplaceError> {
     let (parent, name) = parts_of(bundle).map_err(fail(Step::Stage))?;
     let token = uuid::Uuid::new_v4().simple().to_string();
-    let container = parent.join(leftover_name(&name, STAGED, &token));
+    let container = parent.join(leftover_name(names, &name, STAGED, &token));
 
     match fs::create_dir(&container) {
         Ok(()) => {}
         // The folder holding the bundle is not ours to write — a standard
         // user, an `/Applications` they do not own. Nothing has been touched.
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-            return replace_privileged(archive, bundle, &token, privileged);
+            return replace_privileged(archive, bundle, &token, names, privileged);
         }
         Err(error) => return Err(fail(Step::Stage)(error)),
     }
@@ -217,7 +221,7 @@ fn replace_on(
             disk,
             &staged,
             bundle,
-            &parent.join(leftover_name(&name, PREVIOUS, &token)),
+            &parent.join(leftover_name(names, &name, PREVIOUS, &token)),
             &container,
         ),
         Err(error) => {
@@ -262,12 +266,14 @@ fn replace_privileged(
     archive: &[u8],
     bundle: &Path,
     token: &str,
+    names: Leftovers,
     privileged: &dyn Privileged,
 ) -> Result<(), ReplaceError> {
-    let scratch = std::env::temp_dir().join(format!("longclaw-update-{token}"));
+    let scratch = std::env::temp_dir().join(format!("{}-update-{token}", names.scratch));
     fs::create_dir(&scratch).map_err(fail(Step::Stage))?;
     let outcome = unpack_and_check(archive, &scratch).and_then(|staged| {
-        let script = replacement_script(&staged, bundle, token).map_err(fail(Step::Stage))?;
+        let script =
+            replacement_script(&staged, bundle, token, names).map_err(fail(Step::Stage))?;
         // No sentence: the sheet keeps macOS's own wording for an update, as
         // it always has.
         privileged
@@ -281,15 +287,20 @@ fn replace_privileged(
 /// The script the prompt runs: the bundle's own replacement, with the copy and
 /// the old version named beside it under this replacement's token, so the
 /// launch-time sweep recognises whatever an interrupted one leaves.
-fn replacement_script(staged: &Path, bundle: &Path, token: &str) -> io::Result<Script> {
+fn replacement_script(
+    staged: &Path,
+    bundle: &Path,
+    token: &str,
+    names: Leftovers,
+) -> io::Result<Script> {
     // A path with no folder or no name is refused, never guessed at: a script
     // run as root must not invent the directory it writes in.
     let (parent, name) = parts_of(bundle)?;
     Ok(Script::ReplaceBundle {
         staged: staged.to_path_buf(),
         bundle: bundle.to_path_buf(),
-        copy: parent.join(leftover_name(&name, STAGED, token)),
-        previous: parent.join(leftover_name(&name, PREVIOUS, token)),
+        copy: parent.join(leftover_name(names, &name, STAGED, token)),
+        previous: parent.join(leftover_name(names, &name, PREVIOUS, token)),
     })
 }
 
@@ -309,8 +320,7 @@ fn parts_of(bundle: &Path) -> io::Result<(PathBuf, String)> {
 ///
 /// The plugin's layout rule is kept — one top-level directory, which is the
 /// bundle — and a boundary is added: every entry must be plain path
-/// components below that directory, no AppleDouble twin is unpacked (LC-265y's
-/// 0.3.0 archive), and a link may not point outside the bundle.
+/// components below that directory, no AppleDouble twin is unpacked, and a link may not point outside the bundle.
 fn unpack_and_check(archive: &[u8], into: &Path) -> Result<PathBuf, ReplaceError> {
     let top = unpack(archive, into).map_err(fail(Step::Unpack))?;
     let staged = into.join(top);
@@ -420,7 +430,7 @@ fn check(staged: &Path) -> io::Result<()> {
 /// What `npm run probe:update` needs and nothing ships: `replace`, with the
 /// exchange refused the way a volume refuses it, so a failed swap can be shown
 /// to leave a real built bundle intact. Behind a feature no build enables.
-#[cfg(feature = "update-probe")]
+#[cfg(feature = "probe")]
 pub mod probe {
     use super::*;
 
@@ -446,9 +456,10 @@ pub mod probe {
         archive: &[u8],
         bundle: &Path,
         errno: i32,
+        names: Leftovers,
         privileged: &dyn Privileged,
     ) -> Result<(), ReplaceError> {
-        replace_on(&Refusing(errno), archive, bundle, privileged)
+        replace_on(&Refusing(errno), archive, bundle, names, privileged)
     }
 }
 
@@ -459,25 +470,29 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
 
-    const BUNDLE: &str = "LongClaw.app";
+    const BUNDLE: &str = "Notes.app";
+    const NAMES: Leftovers = Leftovers {
+        beside: "nt",
+        scratch: "notes",
+    };
 
     /// A bundle as small as one can be and still be one: an `Info.plist` that
     /// says which version this is, and an executable.
     fn write_bundle(at: &Path, version: &str) {
         fs::create_dir_all(at.join("Contents/MacOS")).unwrap();
         fs::write(at.join("Contents/Info.plist"), format!("version {version}")).unwrap();
-        fs::write(at.join("Contents/MacOS/longclaw-desktop"), b"#!/bin/sh\n").unwrap();
+        fs::write(at.join("Contents/MacOS/notes"), b"#!/bin/sh\n").unwrap();
     }
 
     fn version_at(bundle: &Path) -> Option<String> {
         let plist = fs::read_to_string(bundle.join("Contents/Info.plist")).ok()?;
         bundle
-            .join("Contents/MacOS/longclaw-desktop")
+            .join("Contents/MacOS/notes")
             .is_file()
             .then(|| plist.trim_start_matches("version ").to_string())
     }
 
-    /// An archive in the release layout: one top-level `LongClaw.app/`.
+    /// An archive in the release layout: one top-level `Notes.app/`.
     fn archive_of(version: &str) -> Vec<u8> {
         let source = tempfile::tempdir().unwrap();
         write_bundle(&source.path().join(BUNDLE), version);
@@ -625,7 +640,7 @@ mod tests {
     /// would leave the disk.
     fn die_during(disk: &Faulty, archive: &[u8], bundle: &Path) {
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            replace_on(disk, archive, bundle, &NoPrompt)
+            replace_on(disk, archive, bundle, NAMES, &NoPrompt)
         }));
         assert!(outcome.is_err(), "the planted death did not happen");
     }
@@ -636,7 +651,7 @@ mod tests {
     fn a_good_archive_replaces_the_bundle_and_leaves_nothing_beside_it() {
         let (folder, bundle) = installed();
 
-        replace_on(&System, &archive_of("2.0"), &bundle, &NoPrompt).unwrap();
+        replace_on(&System, &archive_of("2.0"), &bundle, NAMES, &NoPrompt).unwrap();
 
         assert_eq!(version_at(&bundle).as_deref(), Some("2.0"));
         assert_eq!(entries(folder.path()), vec![BUNDLE]);
@@ -648,7 +663,7 @@ mod tests {
         let mut archive = archive_of("2.0");
         archive.truncate(archive.len() / 2);
 
-        let error = replace_on(&System, &archive, &bundle, &NoPrompt).unwrap_err();
+        let error = replace_on(&System, &archive, &bundle, NAMES, &NoPrompt).unwrap_err();
 
         assert_eq!(error.step, Step::Unpack);
         assert_eq!(version_at(&bundle).as_deref(), Some("1.0"));
@@ -659,17 +674,14 @@ mod tests {
     fn an_archive_that_is_not_a_bundle_is_refused_before_anything_moves() {
         let (folder, bundle) = installed();
         let source = tempfile::tempdir().unwrap();
-        fs::create_dir_all(source.path().join("LongClaw.app/Contents")).unwrap();
-        fs::write(
-            source.path().join("LongClaw.app/Contents/readme"),
-            b"no plist",
-        )
-        .unwrap();
+        fs::create_dir_all(source.path().join("Notes.app/Contents")).unwrap();
+        fs::write(source.path().join("Notes.app/Contents/readme"), b"no plist").unwrap();
 
         let error = replace_on(
             &System,
             &archive_from(source.path(), &[BUNDLE]),
             &bundle,
+            NAMES,
             &NoPrompt,
         )
         .unwrap_err();
@@ -684,12 +696,12 @@ mod tests {
         let (folder, bundle) = installed();
         let archive = archive_with_entry(
             "2.0",
-            "LongClaw.app/../../escaped",
+            "Notes.app/../../escaped",
             tar::EntryType::Regular,
             None,
         );
 
-        let error = replace_on(&System, &archive, &bundle, &NoPrompt).unwrap_err();
+        let error = replace_on(&System, &archive, &bundle, NAMES, &NoPrompt).unwrap_err();
 
         assert_eq!(error.step, Step::Unpack);
         assert_eq!(version_at(&bundle).as_deref(), Some("1.0"));
@@ -702,12 +714,12 @@ mod tests {
         let (_folder, bundle) = installed();
         let archive = archive_with_entry(
             "2.0",
-            "LongClaw.app/Contents/out",
+            "Notes.app/Contents/out",
             tar::EntryType::Symlink,
             Some("../../../etc"),
         );
 
-        let error = replace_on(&System, &archive, &bundle, &NoPrompt).unwrap_err();
+        let error = replace_on(&System, &archive, &bundle, NAMES, &NoPrompt).unwrap_err();
 
         assert_eq!(error.step, Step::Unpack);
         assert_eq!(version_at(&bundle).as_deref(), Some("1.0"));
@@ -718,12 +730,12 @@ mod tests {
         let (_folder, bundle) = installed();
         let archive = archive_with_entry(
             "2.0",
-            "LongClaw.app/Contents/Current",
+            "Notes.app/Contents/Current",
             tar::EntryType::Symlink,
             Some("MacOS"),
         );
 
-        replace_on(&System, &archive, &bundle, &NoPrompt).unwrap();
+        replace_on(&System, &archive, &bundle, NAMES, &NoPrompt).unwrap();
 
         assert_eq!(
             fs::read_link(bundle.join("Contents/Current")).unwrap(),
@@ -731,13 +743,13 @@ mod tests {
         );
     }
 
-    /// LC-265y's 0.3.0 archive: an AppleDouble twin of the bundle beside it.
+    /// An archive made with macOS's own `tar`: an AppleDouble twin of the bundle beside it.
     #[test]
     fn an_appledouble_entry_is_refused_rather_than_unpacked() {
         let (folder, bundle) = installed();
-        let archive = archive_with_entry("2.0", "._LongClaw.app", tar::EntryType::Regular, None);
+        let archive = archive_with_entry("2.0", "._Notes.app", tar::EntryType::Regular, None);
 
-        let error = replace_on(&System, &archive, &bundle, &NoPrompt).unwrap_err();
+        let error = replace_on(&System, &archive, &bundle, NAMES, &NoPrompt).unwrap_err();
 
         assert_eq!(error.step, Step::Unpack);
         assert_eq!(version_at(&bundle).as_deref(), Some("1.0"));
@@ -752,6 +764,7 @@ mod tests {
             &Faulty::fail(Op::Swap, 1, libc::EIO),
             &archive_of("2.0"),
             &bundle,
+            NAMES,
             &NoPrompt,
         )
         .unwrap_err();
@@ -769,6 +782,7 @@ mod tests {
             &Faulty::fail(Op::Swap, 1, libc::ENOTSUP),
             &archive_of("2.0"),
             &bundle,
+            NAMES,
             &NoPrompt,
         )
         .unwrap();
@@ -777,7 +791,7 @@ mod tests {
         assert_eq!(entries(folder.path()), vec![BUNDLE]);
     }
 
-    /// Window 1 of the ticket, on the fallback: the second rename fails after
+    /// The first way to lose the app, on the fallback: the second rename fails after
     /// the first moved the bundle aside. The plugin lost the app here.
     #[test]
     fn a_failed_second_rename_in_the_fallback_puts_the_old_version_back() {
@@ -791,7 +805,8 @@ mod tests {
         };
         let unsupported = SwapUnsupported(disk);
 
-        let error = replace_on(&unsupported, &archive_of("2.0"), &bundle, &NoPrompt).unwrap_err();
+        let error =
+            replace_on(&unsupported, &archive_of("2.0"), &bundle, NAMES, &NoPrompt).unwrap_err();
 
         assert_eq!(error.step, Step::Fallback);
         assert_eq!(version_at(&bundle).as_deref(), Some("1.0"));
@@ -825,6 +840,7 @@ mod tests {
             &Faulty::fail(Op::RemoveAll, 1, libc::EBUSY),
             &archive_of("2.0"),
             &bundle,
+            NAMES,
             &NoPrompt,
         )
         .unwrap();
@@ -835,7 +851,7 @@ mod tests {
             2,
             "the old version is left for the sweep"
         );
-        assert_eq!(sweep(&bundle), 1);
+        assert_eq!(sweep(&bundle, NAMES), 1);
         assert_eq!(entries(folder.path()), vec![BUNDLE]);
     }
 
@@ -847,6 +863,7 @@ mod tests {
             &Faulty::fail(Op::MarkChanged, 1, libc::EPERM),
             &archive_of("2.0"),
             &bundle,
+            NAMES,
             &NoPrompt,
         )
         .unwrap();
@@ -854,7 +871,7 @@ mod tests {
         assert_eq!(version_at(&bundle).as_deref(), Some("2.0"));
     }
 
-    /// Window 3 of the ticket: the process dies mid-update. Wherever it dies,
+    /// The third way to lose the app: the process dies mid-update. Wherever it dies,
     /// a bundle is at the path, and the sweep leaves the folder as it was.
     #[test]
     fn a_process_that_dies_after_any_movement_leaves_a_bundle_and_the_sweep_tidies() {
@@ -867,7 +884,7 @@ mod tests {
             die_during(&Faulty::die_after(op, nth), &archive_of("2.0"), &bundle);
 
             assert_eq!(version_at(&bundle).as_deref(), Some(expect), "after {op:?}");
-            sweep(&bundle);
+            sweep(&bundle, NAMES);
             assert_eq!(
                 entries(folder.path()),
                 vec![BUNDLE],
@@ -882,16 +899,16 @@ mod tests {
         let disk = SwapUnsupported(Faulty::die_after(Op::Rename, 1));
 
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            replace_on(&disk, &archive_of("2.0"), &bundle, &NoPrompt)
+            replace_on(&disk, &archive_of("2.0"), &bundle, NAMES, &NoPrompt)
         }));
         assert!(outcome.is_err());
 
-        // The residual window ADR 0018 names: no bundle at the path, the old
+        // The one window that is left: no bundle at the path, the old
         // version beside it under a name the sweep knows.
         assert!(version_at(&bundle).is_none());
         let backups: Vec<String> = entries(folder.path())
             .into_iter()
-            .filter(|name| name.contains(".lc-previous-"))
+            .filter(|name| name.contains(".nt-previous-"))
             .collect();
         assert_eq!(backups.len(), 1);
         assert_eq!(
@@ -929,7 +946,8 @@ mod tests {
     fn a_cancelled_prompt_changes_nothing() {
         let (_root, folder, bundle) = locked();
 
-        let error = replace_on(&System, &archive_of("2.0"), &bundle, &Cancelled).unwrap_err();
+        let error =
+            replace_on(&System, &archive_of("2.0"), &bundle, NAMES, &Cancelled).unwrap_err();
 
         assert_eq!(error.step, Step::Privileged);
         assert_eq!(version_at(&bundle).as_deref(), Some("1.0"));
@@ -942,21 +960,22 @@ mod tests {
     #[test]
     fn the_prompt_names_its_leftovers_the_way_the_sweep_reads_them() {
         let script = replacement_script(
-            Path::new("/tmp/staged/LongClaw.app"),
-            Path::new("/Applications/LongClaw.app"),
+            Path::new("/tmp/staged/Notes.app"),
+            Path::new("/Applications/Notes.app"),
             "0123456789abcdef0123456789abcdef",
+            NAMES,
         )
         .unwrap();
         assert_eq!(
             script,
             Script::ReplaceBundle {
-                staged: PathBuf::from("/tmp/staged/LongClaw.app"),
-                bundle: PathBuf::from("/Applications/LongClaw.app"),
+                staged: PathBuf::from("/tmp/staged/Notes.app"),
+                bundle: PathBuf::from("/Applications/Notes.app"),
                 copy: PathBuf::from(
-                    "/Applications/.LongClaw.app.lc-update-0123456789abcdef0123456789abcdef"
+                    "/Applications/.Notes.app.nt-update-0123456789abcdef0123456789abcdef"
                 ),
                 previous: PathBuf::from(
-                    "/Applications/.LongClaw.app.lc-previous-0123456789abcdef0123456789abcdef"
+                    "/Applications/.Notes.app.nt-previous-0123456789abcdef0123456789abcdef"
                 ),
             }
         );
@@ -965,7 +984,7 @@ mod tests {
         };
         for leftover in [copy, previous] {
             let name = leftover.file_name().unwrap().to_string_lossy();
-            assert!(is_leftover("LongClaw.app", &name), "{name}");
+            assert!(is_leftover(NAMES, "Notes.app", &name), "{name}");
         }
     }
 
@@ -973,11 +992,12 @@ mod tests {
     /// beside the bundle: on its volume, where the rename is atomic.
     #[test]
     fn the_leftovers_sit_beside_the_bundle_whatever_its_folder_is_called() {
-        let bundle = Path::new("/Apps it's 'quoted' $HOME/LongClaw.app");
+        let bundle = Path::new("/Apps it's 'quoted' $HOME/Notes.app");
         let Script::ReplaceBundle { copy, previous, .. } = replacement_script(
-            Path::new("/tmp/staged/LongClaw.app"),
+            Path::new("/tmp/staged/Notes.app"),
             bundle,
             "0123456789abcdef0123456789abcdef",
+            NAMES,
         )
         .unwrap() else {
             panic!("the bundle replacement made another script");
@@ -992,9 +1012,10 @@ mod tests {
         for bundle in ["/", ""] {
             assert!(
                 replacement_script(
-                    Path::new("/tmp/staged/LongClaw.app"),
+                    Path::new("/tmp/staged/Notes.app"),
                     Path::new(bundle),
-                    "abc"
+                    "abc",
+                    NAMES,
                 )
                 .is_err(),
                 "{bundle:?} must be refused, not written under /"
@@ -1019,31 +1040,31 @@ mod tests {
     fn the_sweep_removes_its_own_leftovers_and_nothing_else() {
         let (folder, bundle) = installed();
         for name in [
-            ".LongClaw.app.lc-update-0123456789abcdef0123456789abcdef",
-            ".LongClaw.app.lc-previous-0123456789abcdef0123456789abcdef",
+            ".Notes.app.nt-update-0123456789abcdef0123456789abcdef",
+            ".Notes.app.nt-previous-0123456789abcdef0123456789abcdef",
         ] {
             write_bundle(&folder.path().join(name), "0.9");
         }
         for name in [
-            ".Other.app.lc-update-0123456789abcdef0123456789abcdef",
-            ".LongClaw.app.lc-update-not-hex",
-            ".LongClaw.app.lc-update-",
+            ".Other.app.nt-update-0123456789abcdef0123456789abcdef",
+            ".Notes.app.nt-update-not-hex",
+            ".Notes.app.nt-update-",
             ".DS_Store",
-            "LongClaw copy.app",
+            "Notes copy.app",
         ] {
             fs::write(folder.path().join(name), b"keep").unwrap();
         }
 
-        assert_eq!(sweep(&bundle), 2);
+        assert_eq!(sweep(&bundle, NAMES), 2);
 
         assert_eq!(
             entries(folder.path()),
             vec![
                 ".DS_Store",
-                ".LongClaw.app.lc-update-",
-                ".LongClaw.app.lc-update-not-hex",
-                ".Other.app.lc-update-0123456789abcdef0123456789abcdef",
-                "LongClaw copy.app",
+                ".Notes.app.nt-update-",
+                ".Notes.app.nt-update-not-hex",
+                ".Other.app.nt-update-0123456789abcdef0123456789abcdef",
+                "Notes copy.app",
                 BUNDLE,
             ]
         );
@@ -1052,6 +1073,6 @@ mod tests {
 
     #[test]
     fn a_sweep_of_a_folder_it_cannot_read_removes_nothing_and_does_not_panic() {
-        assert_eq!(sweep(Path::new("/nonexistent/LongClaw.app")), 0);
+        assert_eq!(sweep(Path::new("/nonexistent/Notes.app"), NAMES), 0);
     }
 }

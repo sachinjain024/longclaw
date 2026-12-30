@@ -2,7 +2,6 @@
 mod administrator;
 mod app_state;
 #[cfg(target_os = "macos")]
-pub mod bundle_replace;
 pub mod cli;
 pub mod core;
 pub mod engine;
@@ -13,7 +12,6 @@ mod preferences;
 pub mod registry;
 pub mod terminal;
 pub mod update;
-mod update_plugin;
 mod window;
 mod zoom;
 
@@ -35,7 +33,6 @@ use preferences::PreferenceDocument;
 use serde::Deserialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
-use update::{UpdatePath, UpdateProgress, UpdateStatus};
 
 const PROJECT_EVENT_NAME: &str = "longclaw://project-event";
 static PROCESS_STARTED: OnceLock<Instant> = OnceLock::new();
@@ -512,123 +509,6 @@ async fn install_command_line_as_admin(
     run_off_thread(move || platform::command_line::install_as_admin(app)).await
 }
 
-/// Whether a newer LongClaw exists ([ADR 0014](../../../docs/adr/0014-one-optional-check-for-a-newer-longclaw.md)).
-///
-/// The one request this app makes, and it names nothing: no URL crosses the
-/// wire, the same way none does for `open_ticket_file` or
-/// `install_command_line`. Rust owns the host, the key and the budget.
-///
-/// `async` and then `spawn_blocking`, because a plain Tauri command runs on the
-/// main thread and this one can wait on a socket. `force` is *Check now*; a
-/// scheduled check makes at most one request per slot, and a failed one is not
-/// retried until the next (D10).
-#[tauri::command]
-async fn check_for_update(
-    force: bool,
-    updates: State<'_, Arc<UpdatePath>>,
-) -> AppResult<UpdateStatus> {
-    let updates = Arc::clone(&updates);
-    run_off_thread(move || updates.check(force)).await
-}
-
-/// What the pane draws, without asking the network anything.
-///
-/// Read on every render of the pane and by the sidebar footer, so it must stay
-/// free of requests: a pane that is merely open is not a second schedule.
-#[tauri::command]
-fn update_status(updates: State<'_, Arc<UpdatePath>>) -> UpdateStatus {
-    updates.status()
-}
-
-/// The first press. Fetches and verifies the pending version, reporting
-/// progress on a channel per ADR 0007.
-///
-/// A failure leaves the installed bundle untouched and keeps no partial file,
-/// which is why losing the network halfway costs the download and nothing else.
-#[tauri::command]
-async fn download_update(
-    on_progress: Channel<UpdateProgress>,
-    updates: State<'_, Arc<UpdatePath>>,
-) -> AppResult<UpdateStatus> {
-    let updates = Arc::clone(&updates);
-    let version = updates
-        .status()
-        .available
-        .map(|release| release.version)
-        .unwrap_or_default();
-    let started = version.clone();
-    run_off_thread(move || {
-        let _ = on_progress.send(UpdateProgress::Started {
-            version: started.clone(),
-            total: None,
-        });
-        let outcome = updates.download(&mut |received, total| {
-            let _ = on_progress.send(UpdateProgress::Progress { received, total });
-        });
-        if outcome.is_ok() {
-            let _ = on_progress.send(UpdateProgress::Finished { version: started });
-        }
-        outcome
-    })
-    .await
-}
-
-/// The second press. Refuses while a ticket write is outstanding.
-///
-/// The frontend disables the button and says why; this is the guarantee, and it
-/// reads the count kept around the atomic write seams rather than anything the
-/// webview told it (ADR 0009). A save that begins once the install is under
-/// way is waited for, and one that begins as the app exits is refused whole:
-/// see `UpdatePath::install_and_restart`.
-#[tauri::command]
-async fn install_update(updates: State<'_, Arc<UpdatePath>>) -> AppResult<()> {
-    let updates = Arc::clone(&updates);
-    run_off_thread(move || updates.install_and_restart()).await
-}
-
-/// The way out when the in-app update cannot finish: the site's download page,
-/// in the default browser. The webview names no URL.
-#[tauri::command]
-fn open_download_page() -> AppResult<()> {
-    if update_plugin::open_download_page() {
-        return Ok(());
-    }
-    // Spelled from the constant rather than beside it. The two were written out
-    // separately and then drifted from the site: both named a `/download` page
-    // that does not exist, so the one way out of a failed update was a 404
-    // (LC-265y). A sentence that quotes the URL cannot disagree with it. The
-    // Updates pane shows it beside the button as it is (LC-271h,
-    // `pane.downloadPage.failed`).
-    Err(core::AppError::new(
-        core::ErrorCode::Io,
-        format!(
-            "macOS would not open the download page. Visit {} in your browser.",
-            update::DOWNLOAD_PAGE_DISPLAY
-        ),
-        true,
-    ))
-}
-
-/// *Full release notes* (LC-271h, D10): the pending release's entry on
-/// longclaw.io/changelog, in the default browser. The webview names neither a
-/// URL nor a version; the version is the one the last check left pending.
-#[tauri::command]
-fn open_release_notes(updates: State<'_, Arc<UpdatePath>>) -> AppResult<()> {
-    if update_plugin::open_release_notes(&updates.release_notes_url()) {
-        return Ok(());
-    }
-    // Shown beside *Full release notes* as it is (`pane.fullNotes.failed`), and
-    // spelled from the constant for the reason `open_download_page` gives.
-    Err(core::AppError::new(
-        core::ErrorCode::Io,
-        format!(
-            "macOS would not open the release notes. Visit {} in your browser.",
-            update::CHANGELOG_DISPLAY
-        ),
-        true,
-    ))
-}
-
 /// Opens the LongClaw repository on GitHub, in the default browser.
 ///
 /// The webview names no URL: it asks for *the repository* and `github.rs` holds
@@ -1082,9 +962,15 @@ fn attachment_response(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let _ = PROCESS_STARTED.set(Instant::now());
-    tauri::Builder::default()
+    // The update path (LC-256a, ADR 0014), by the Longshell updater plugin
+    // (LC-319p 1.4c). It adds Tauri's own updater with it, which makes the
+    // request and checks the signature, and grants none of that one's
+    // commands. A build with no bundle to replace, or no key to verify with,
+    // has no update path, which is a state the pane reads as `unavailable`
+    // and never a reason to refuse to launch (D10).
+    update::plugin()
+        .add_to(tauri::Builder::default())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         // Where `main` is, restored at launch and written as it moves
         // (LC-279b), by the Longshell window plugin (LC-319p 1.2b).
         .plugin(window::plugin())
@@ -1110,14 +996,6 @@ pub fn run() {
         .setup(|app| {
             let app_data_dir = app.path().app_data_dir()?;
             let state = AppState::new(&app_data_dir)?;
-            // A build with no bundle to replace, or no key to verify with, has
-            // no update path — which is a state the pane reads as `unavailable`
-            // and never a reason to refuse to launch (ADR 0014, D10).
-            app.manage(Arc::new(UpdatePath::new(
-                update_plugin::PluginUpdater::attach(app.handle()),
-                Arc::new(update::SystemClock),
-                app.package_info().version.to_string(),
-            )));
             // The second caller on the same road (LC-257s, ADR 0015). It is
             // managed unconditionally, unlike the update path: a window with no
             // bundle to replace can still open a browser and can still read a
@@ -1269,13 +1147,7 @@ pub fn run() {
             write_preferences,
             home_dir,
             open_repository,
-            star_count,
-            check_for_update,
-            update_status,
-            download_update,
-            install_update,
-            open_download_page,
-            open_release_notes
+            star_count
         ])
         .build(tauri::generate_context!())
         .expect("LongClaw desktop should build")

@@ -312,6 +312,51 @@ mod tests {
         assert!(!error.context.contains_key("cause"));
     }
 
+    /// The updater plugin's commands answer the webview in a package's
+    /// codes, without passing through this file, so `src/errors.ts` holds the
+    /// same table. The fixture pins the two together, and the match has no
+    /// catch-all, so a code the package adds has to be given a row.
+    #[test]
+    fn a_packages_codes_join_longclaws_as_the_ipc_contract_pins() {
+        use longshell_core::ErrorCode as Package;
+
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/ipc-contract.json"))
+                .expect("IPC contract fixture must be valid JSON");
+        let all = [
+            Package::Conflict,
+            Package::PermissionDenied,
+            Package::Io,
+            Package::Unsupported,
+            Package::Restarting,
+        ];
+        let mut joined = serde_json::Map::new();
+        for code in all {
+            match code {
+                Package::Conflict
+                | Package::PermissionDenied
+                | Package::Io
+                | Package::Unsupported
+                | Package::Restarting => {}
+            }
+            let ours = AppError::from(longshell_core::Error::new(code, "A sentence.", true));
+            joined.insert(
+                serde_json::to_value(code)
+                    .expect("a code serializes")
+                    .as_str()
+                    .expect("as a string")
+                    .to_owned(),
+                serde_json::to_value(ours.code).expect("a code serializes"),
+            );
+        }
+
+        assert_eq!(
+            serde_json::Value::Object(joined),
+            fixture["packageErrorCodes"],
+            "how a package's codes join LongClaw's changed; `src/errors.ts` holds the same table"
+        );
+    }
+
     #[test]
     fn the_cause_set_is_the_one_the_ipc_contract_pins() {
         let fixture: serde_json::Value =

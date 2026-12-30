@@ -52,6 +52,7 @@ vi.mock("./api", () => ({
   chooseOpenFolder: vi.fn(),
   chooseProjectFolder: vi.fn(),
   checkForUpdate: vi.fn(),
+  nextUpdateCheck: vi.fn(),
   openDownloadPage: vi.fn(),
   openReleaseNotes: vi.fn(),
   commandLineStatus: vi.fn(),
@@ -7744,6 +7745,8 @@ describe("a failed update check (LC-256a, ADR 0014)", () => {
     currentVersion: "0.1.0",
     available: null,
     downloaded: false,
+    automatic: true,
+    lastSuccessAt: null,
   };
 
   const AVAILABLE: UpdateStatus = {
@@ -7751,6 +7754,8 @@ describe("a failed update check (LC-256a, ADR 0014)", () => {
     currentVersion: "0.1.0",
     available: { version: "0.2.0", date: "2026-09-19", notes: null },
     downloaded: false,
+    automatic: true,
+    lastSuccessAt: null,
   };
 
   /** The tagged shape ADR 0010 sends, with the reason the pane switches on. */
@@ -7773,6 +7778,16 @@ describe("a failed update check (LC-256a, ADR 0014)", () => {
         return 1;
       },
     });
+  });
+
+  beforeEach(() => {
+    // The updater plugin says when the next check is due (LC-319p 1.4c): at
+    // once on a machine that has never checked, and then not again — a day
+    // away, which no test here waits for.
+    let asked = 0;
+    vi.mocked(api.nextUpdateCheck).mockImplementation(async () =>
+      asked++ === 0 ? 0 : null,
+    );
   });
 
   afterEach(() => {
@@ -7808,7 +7823,12 @@ describe("a failed update check (LC-256a, ADR 0014)", () => {
     await openBoard();
     await waitFor(() => expect(api.checkForUpdate).toHaveBeenCalledTimes(1));
     // The scheduled check, not a forced one: `force` is the pane's button.
-    expect(api.checkForUpdate).toHaveBeenCalledWith(false);
+    // It carries the person's choice and the time of the last success, which
+    // Rust reads before it decides whether to ask anything.
+    expect(api.checkForUpdate).toHaveBeenCalledWith(false, {
+      automatic: true,
+      lastSuccessAt: null,
+    });
 
     // No banner, no toast, no dialog, and nothing in the store to raise one.
     expect(screen.queryByRole("alert")).toBeNull();
@@ -7836,6 +7856,59 @@ describe("a failed update check (LC-256a, ADR 0014)", () => {
     // The thing a reader would be misled by: a failure that moved the record
     // reads afterwards as a check that worked.
     expect(readLastUpdateCheck()).toBeUndefined();
+  });
+
+  /**
+   * ADR 0014: startup has one job, and a check is not it. Counting requests
+   * would not notice one sent too early, so this holds the first paint and
+   * the first idle callback in turn and sees nothing asked of the updater —
+   * neither when a check is due nor a check — before both have happened
+   * (LC-319p 1.4c).
+   */
+  it("makes no check before both its first paint and its first idle moment", async () => {
+    vi.mocked(api.updateStatus).mockResolvedValue(UP_TO_DATE);
+    vi.mocked(api.checkForUpdate).mockResolvedValue(UP_TO_DATE);
+    const held: { paint: FrameRequestCallback[]; idle: (() => void)[] } = {
+      paint: [],
+      idle: [],
+    };
+    const paint = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((run) => held.paint.push(run));
+    Object.defineProperty(window, "requestIdleCallback", {
+      configurable: true,
+      writable: true,
+      value: (run: () => void) => held.idle.push(run),
+    });
+    const asked = () =>
+      vi.mocked(api.nextUpdateCheck).mock.calls.length +
+      vi.mocked(api.checkForUpdate).mock.calls.length;
+
+    try {
+      await openBoard();
+      // The status is read at once, and it asks the network nothing.
+      await waitFor(() => expect(api.updateStatus).toHaveBeenCalled());
+      await waitFor(() => expect(held.paint.length).toBeGreaterThan(0));
+      expect(asked()).toBe(0);
+      expect(held.idle).toHaveLength(0);
+
+      // The first paint, and no idle moment yet.
+      await act(async () => {
+        for (const run of held.paint.splice(0)) run(0);
+      });
+      await waitFor(() => expect(held.idle).toHaveLength(1));
+      expect(asked()).toBe(0);
+
+      // Idle: only now is the plugin asked when a check is due, and the
+      // check that is due is made.
+      await act(async () => {
+        for (const run of held.idle.splice(0)) run();
+      });
+      await waitFor(() => expect(api.checkForUpdate).toHaveBeenCalledTimes(1));
+      expect(api.nextUpdateCheck).toHaveBeenCalled();
+    } finally {
+      paint.mockRestore();
+    }
   });
 
   it("says so in the pane when asked there, and still says nothing outside it", async () => {
@@ -7930,6 +8003,8 @@ describe("the status bar", () => {
     currentVersion: "0.1.0",
     available: null,
     downloaded: false,
+    automatic: true,
+    lastSuccessAt: null,
   };
 
   async function openBoard() {

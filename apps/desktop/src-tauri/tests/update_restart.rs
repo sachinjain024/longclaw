@@ -31,7 +31,7 @@ use longclaw_desktop_lib::core::{AppError, AppResult, ErrorCode, TicketRow};
 use longclaw_desktop_lib::engine::ProjectEngine;
 use longclaw_desktop_lib::registry::RegistryStore;
 use longclaw_desktop_lib::update::{
-    Clock, Release, RestartCheck, UpdateFault, UpdatePath, Updater,
+    self, Clock, Release, RestartCheck, UpdateFault, UpdatePath, Updater,
 };
 use tauri_plugin_longshell_window::{
     Frame, SavedDisplay, WindowRecord, WindowStateStore, RECORD_VERSION,
@@ -124,8 +124,9 @@ impl Clock for FrozenClock {
 /// The update path with a version found, downloaded and verified: where the
 /// pane's second press, restart, is offered.
 fn ready_to_restart(updater: &Arc<ScriptedUpdater>) -> UpdatePath {
-    let path = UpdatePath::new(Some(updater.clone()), Arc::new(FrozenClock), "0.1.0");
-    path.check(false).expect("a version is available");
+    let path = update::path_over(Some(updater.clone()), Arc::new(FrozenClock), "0.1.0");
+    path.check_scheduled(&update::FIRST_SCHEDULED)
+        .expect("a version is available");
     path.download(&mut |_, _| {}).expect("downloaded");
     path
 }
@@ -150,6 +151,11 @@ fn retitle(title: &str) -> TicketEdit {
 }
 
 fn reason(error: &AppError) -> Option<&str> {
+    error.context.get("reason").map(String::as_str)
+}
+
+/// The same, for an error the updater plugin answered with.
+fn update_reason(error: &longshell_core::Error) -> Option<&str> {
     error.context.get("reason").map(String::as_str)
 }
 
@@ -242,8 +248,8 @@ fn a_ticket_being_saved_refuses_the_restart_and_nothing_is_installed() {
         .install_and_restart()
         .expect_err("the ticket is being saved");
 
-    assert_eq!(refused.code, ErrorCode::Conflict);
-    assert_eq!(reason(&refused), Some("writeInFlight"));
+    assert_eq!(refused.code, longshell_core::ErrorCode::Conflict);
+    assert_eq!(update_reason(&refused), Some("writeInFlight"));
     assert_eq!(
         refused.context.get("savesRunning").map(String::as_str),
         Some("1")
@@ -687,7 +693,7 @@ fn a_save_in_the_instant_of_the_restart_is_refused_with_a_message_and_writes_not
 /// The install fails, or the password prompt is declined: the old version
 /// keeps running, and the next save succeeds.
 ///
-/// Both reach the update path as the same refusal (`update_plugin.rs` turns
+/// Both reach the update path as the same refusal (the plugin's adapter turns
 /// every step of the bundle replacement into it, the declined prompt
 /// included). The app's window is the running process's own: nothing here
 /// closes or hides one, and the one call that ends the process is never made.
@@ -703,7 +709,7 @@ fn a_failed_install_leaves_the_app_running_and_the_next_save_succeeds() {
 
     let failed = path.install_and_restart().expect_err("the install failed");
 
-    assert_eq!(reason(&failed), Some("installFailed"));
+    assert_eq!(update_reason(&failed), Some("installFailed"));
     assert_eq!(updater.installs(), 1);
     assert_eq!(updater.restarts(), 0, "the app is never asked to end");
     assert!(
@@ -739,15 +745,26 @@ fn the_app_saying_no_after_the_install_holds_the_restart_until_it_says_yes() {
     let updater = ScriptedUpdater::new();
     let asked = Arc::new(AtomicUsize::new(0));
     let says_no = Arc::new(AtomicBool::new(true));
+    // Whether each ask after the install was made under the hold (LC-319p
+    // 9.7): asked ahead of it, the app could say yes, a save could begin, and
+    // the answer would be stale by the time the hold was taken.
+    let under_the_hold = Arc::new(Mutex::new(Vec::new()));
     let check: RestartCheck = {
         let (asked, says_no) = (asked.clone(), says_no.clone());
+        let under_the_hold = under_the_hold.clone();
         Arc::new(move || {
             // Yes to the first ask, which lets the install go ahead. After
             // that, whatever the test has set.
             let ask = asked.fetch_add(1, Ordering::SeqCst);
+            if ask > 0 {
+                under_the_hold
+                    .lock()
+                    .unwrap()
+                    .push(RestartHold::try_take().is_none());
+            }
             if ask > 0 && says_no.load(Ordering::SeqCst) {
-                return Err(AppError::new(
-                    ErrorCode::Conflict,
+                return Err(longshell_core::Error::new(
+                    longshell_core::ErrorCode::Conflict,
                     "An import is still running.",
                     true,
                 ));
@@ -755,9 +772,10 @@ fn the_app_saying_no_after_the_install_holds_the_restart_until_it_says_yes() {
             Ok(())
         })
     };
-    let path = UpdatePath::new(Some(updater.clone()), Arc::new(FrozenClock), "0.1.0")
+    let path = update::path_over(Some(updater.clone()), Arc::new(FrozenClock), "0.1.0")
         .with_restart_check(check);
-    path.check(false).expect("a version is available");
+    path.check_scheduled(&update::FIRST_SCHEDULED)
+        .expect("a version is available");
     path.download(&mut |_, _| {}).expect("downloaded");
 
     let first = path.install_and_restart().expect_err("the app said no");
@@ -774,7 +792,7 @@ fn the_app_saying_no_after_the_install_holds_the_restart_until_it_says_yes() {
     // nothing again.
     let second = path.install_and_restart().expect_err("still no");
     assert_eq!(second.message, "An import is still running.");
-    assert_eq!(reason(&second), None, "not a failure of the update");
+    assert_eq!(update_reason(&second), None, "not a failure of the update");
     assert_eq!((updater.installs(), updater.restarts()), (1, 0));
     engine
         .edit_ticket("LC-2", &retitle("Saved again"), saved.ticket.content_hash())
@@ -784,6 +802,11 @@ fn the_app_saying_no_after_the_install_holds_the_restart_until_it_says_yes() {
     path.install_and_restart()
         .expect("the app said yes, and the restart happened");
     assert_eq!((updater.installs(), updater.restarts()), (1, 1));
+    assert_eq!(
+        *under_the_hold.lock().unwrap(),
+        [true, true, true],
+        "every ask after the install comes with new saves held off"
+    );
 }
 
 /// A no from the app before anything is installed refuses the press, as a
@@ -792,11 +815,17 @@ fn the_app_saying_no_after_the_install_holds_the_restart_until_it_says_yes() {
 fn the_app_saying_no_when_restart_is_pressed_installs_nothing() {
     let _serial = serially();
     let updater = ScriptedUpdater::new();
-    let check: RestartCheck =
-        Arc::new(|| Err(AppError::new(ErrorCode::Conflict, "Not now.", true)));
-    let path = UpdatePath::new(Some(updater.clone()), Arc::new(FrozenClock), "0.1.0")
+    let check: RestartCheck = Arc::new(|| {
+        Err(longshell_core::Error::new(
+            longshell_core::ErrorCode::Conflict,
+            "Not now.",
+            true,
+        ))
+    });
+    let path = update::path_over(Some(updater.clone()), Arc::new(FrozenClock), "0.1.0")
         .with_restart_check(check);
-    path.check(false).expect("a version is available");
+    path.check_scheduled(&update::FIRST_SCHEDULED)
+        .expect("a version is available");
     path.download(&mut |_, _| {}).expect("downloaded");
 
     let refused = path.install_and_restart().expect_err("the app said no");
@@ -814,8 +843,9 @@ fn a_restart_with_no_verified_download_installs_nothing() {
     let _serial = serially();
     let updater = ScriptedUpdater::new();
     *updater.download.lock().unwrap() = Err(UpdateFault::BadSignature);
-    let path = UpdatePath::new(Some(updater.clone()), Arc::new(FrozenClock), "0.1.0");
-    path.check(false).expect("a version is available");
+    let path = update::path_over(Some(updater.clone()), Arc::new(FrozenClock), "0.1.0");
+    path.check_scheduled(&update::FIRST_SCHEDULED)
+        .expect("a version is available");
     path.download(&mut |_, _| {})
         .expect_err("the download did not verify");
 
@@ -823,7 +853,7 @@ fn a_restart_with_no_verified_download_installs_nothing() {
         .install_and_restart()
         .expect_err("nothing verified to install");
 
-    assert_eq!(reason(&refused), Some("corruptDownload"));
+    assert_eq!(update_reason(&refused), Some("corruptDownload"));
     assert_eq!(updater.installs(), 0, "no half-applied update exists");
     assert_eq!(updater.restarts(), 0);
 }

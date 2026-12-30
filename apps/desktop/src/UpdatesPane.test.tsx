@@ -75,6 +75,8 @@ function status(over: Partial<UpdateStatus> = {}): UpdateStatus {
     currentVersion: "0.1.0",
     available: null,
     downloaded: false,
+    automatic: true,
+    lastSuccessAt: null,
     ...over,
   };
 }
@@ -345,7 +347,7 @@ function titleRow() {
   const heading = screen.getByRole("heading", {
     name: UPDATE_COPY.pane.availableTitle(GROUPED.version),
   });
-  const row = heading.closest(".upd-card-head");
+  const row = heading.closest(".ls-updater-release-head");
   if (!row) throw new Error("the release title is not on a title row");
   return row as HTMLElement;
 }
@@ -393,7 +395,9 @@ it("after a failure, Try again takes the title row and the way out stays with th
   // Not a primary action: it stays beside the failure, under the title.
   expect(row.contains(page)).toBe(false);
   const sentence = screen.getByText(UPDATE_COPY.pane.downloadFailed);
-  expect(sentence.closest(".upd-refusal-group")?.contains(page)).toBe(true);
+  expect(sentence.closest(".ls-updater-refusal-group")?.contains(page)).toBe(
+    true,
+  );
   // Status text precedes the notes, so a long release cannot cover it.
   expect(precedes(sentence, notesRegion())).toBe(true);
 });
@@ -534,7 +538,7 @@ it("a failure that is not Rust's refusal is said plainly, not in its own words",
 it("the status beside a browser press is there before it has anything to say", () => {
   paneFor(status({ state: "available", available: GROUPED }));
 
-  const links = document.querySelector(".upd-links");
+  const links = document.querySelector(".ls-updater-links");
   const region = links?.querySelector("[role='status']");
   expect(region).toBeTruthy();
   expect(region?.textContent).toBe("");
@@ -562,7 +566,7 @@ it("Tab goes Check now, the action, the notes, Full release notes, the checkbox"
 it("the foot is the setting and one short note, with no star-count line", () => {
   paneFor(status({ state: "available", available: GROUPED }));
 
-  const notes = [...document.querySelectorAll(".upd-auto-note")];
+  const notes = [...document.querySelectorAll(".ls-updater-auto-note")];
   expect(notes.map((note) => note.textContent)).toEqual([
     UPDATE_COPY.pane.automaticNote,
   ]);

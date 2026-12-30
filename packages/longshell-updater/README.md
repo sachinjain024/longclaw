@@ -1,0 +1,114 @@
+# @longshell/updater
+
+The window's half of updates for a desktop app. The other half is the Tauri
+plugin `tauri-plugin-longshell-updater`, which asks the update server, checks
+the signature and installs. There are three parts here, and an app takes the
+ones it wants:
+
+- **Typed calls** to the plugin's commands.
+- **The schedule** for automatic checks.
+- **An update pane** for React, with its styles.
+
+No call takes an address, a key or a file. The app sets those in Rust.
+
+## Set up the plugin
+
+```rust
+tauri_plugin_longshell_updater::Builder::new(APP, &["updates.example.com"])
+    .update_address("https://updates.example.com/latest.json")
+    .public_key("…")
+    .automatic_checks(true)
+    .add_to(tauri::Builder::default())
+```
+
+The hosts given to `new` are every host an update may be asked of or
+downloaded from. `add_to` adds Tauri's own updater as well, so do not add that
+yourself. Then grant the commands the window calls, each by name, in the
+app's capability: `longshell-updater:allow-status`, `allow-check`,
+`allow-next-check`, `allow-download`, `allow-install`,
+`allow-open-download-page` and `allow-open-release-notes`.
+
+## Call it
+
+```js
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { createUpdater } from "@longshell/updater";
+
+const updater = createUpdater({ invoke, Channel });
+
+const status = await updater.status(); // makes no request
+const checked = await updater.checkNow(); // always makes one
+await updater.download((frame) => {}); // the first press: fetch and verify
+await updater.install(); // the second press: install and restart
+```
+
+A call that fails rejects with the plugin's error. `failureReason(error)` gives
+one of `UPDATE_FAILURE_REASONS`, and `isUnsupported(error)` is true for a copy
+of the app that cannot install an update: on Windows and Linux so far, and in
+a development build on every system. A development build also reports its
+state as `unavailable` and makes no request.
+
+## Check automatically
+
+Automatic checks are off unless the app turned them on in Rust. When it has,
+a person can still turn them off, and the app stores that choice and the time
+of the last successful check wherever it stores its settings:
+
+```js
+import { createSchedule } from "@longshell/updater";
+
+const store = {
+  readAutomatic: () => settings.automatic,
+  writeAutomatic: (on) => (settings.automatic = on),
+  readLastSuccess: () => settings.lastSuccess, // milliseconds, or undefined
+  writeLastSuccess: (at) => (settings.lastSuccess = at),
+};
+
+const schedule = createSchedule({ updater, store, onStatus: show });
+schedule.start();
+```
+
+`start()` waits for the first paint and then the first idle moment before it
+asks the plugin anything. The plugin decides whether a check is due: a day
+after the later of the last success and the last attempt since the app
+opened. The schedule sets a timer for that moment. A check that fails is quiet.
+Call `schedule.reschedule()` when the person changes their choice.
+
+The schedule also asks the plugin again each time the window is shown again
+or takes the keyboard, since a timer may not count the time a machine was
+asleep. Asking makes no request. A check is made only if one is due.
+
+## The pane
+
+```js
+import "@longshell/updater/styles.css";
+import { UpdatePane } from "@longshell/updater/react";
+
+<UpdatePane
+  updater={updater}
+  status={status}
+  onStatus={setStatus}
+  store={store}
+  onScheduleChange={schedule.reschedule}
+/>;
+```
+
+The styles read the tokens of `@longshell/theme`, so import them after it.
+Every rule is one class that starts with `ls-updater-`.
+
+The pane's words are English by default. Pass `wording` to change them,
+`classes` to draw its buttons as the app's own, and `renderNotes` to draw the
+release notes, as Markdown for example. Pass `savesRunning` and the pane holds
+_Restart to update_ while a save is running, and says why. The plugin refuses
+that restart whatever the pane is told.
+
+The checkbox for automatic checks is shown only when the app turned them on.
+
+## Tests
+
+```sh
+npm test                 # the calls, the schedule and the words
+```
+
+The pane's tests need React and a page. They are in `tests/dom`, and an app
+that has both runs them with Vitest.

@@ -161,3 +161,9 @@ set, and nobody hands it a shell string.
   a name the sweep collects, not an empty Applications folder.
 - A pull request restoring the backup in the plugin's second rename is offered
   upstream as a courtesy. LongClaw does not wait for it.
+
+**Amended 2026-12-30, for LC-319p step 1.4c.** `bundle_replace.rs` is the
+Longshell updater plugin's file now (`packages/tauri-plugin-longshell-updater`),
+with its tests. Its order and its rules did not change. The names of what an
+interrupted install leaves are the app's to give, and LongClaw gives the ones it
+has always used, so a launch still sweeps what an older version left.

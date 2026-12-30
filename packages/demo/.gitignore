@@ -4,3 +4,5 @@ gen/
 logs/
 # The theme package's files, which `build.rs` copies in for the page to load.
 ui/theme/
+# The updater package's files, copied in the same way.
+ui/updater/

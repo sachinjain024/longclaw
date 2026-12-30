@@ -27,6 +27,7 @@ import {
 import { ICON_CARD, ICON_CELLS } from "./promptIcons";
 // As in `src/main.tsx`: the theme picker's rules, before LongClaw's own.
 import "@longshell/theme/styles.css";
+import "@longshell/updater/styles.css";
 import "../src/styles.css";
 
 /** Columns of each colour's background block at the start of its row. */
