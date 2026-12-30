@@ -3,13 +3,13 @@ format: longclaw.ticket/v1
 id: de24f5f4-798f-4a42-9697-80d1c09c440e
 key: LC-303m
 title: "Terminals fast-follow: the v0.5.0 changelog, blog post, landing page and terminals docs page"
-status: todo
+status: in_progress
 priority: p2
 labels:
   - product
   - frontend
 created_at: 2026-12-20T02:40:47.369Z
-updated_at: 2026-12-30T08:41:40.842Z
+updated_at: 2026-12-30T08:48:37.076Z
 ---
 
 Fast follow-up to LC-291a (terminals), moved out of its checklist item 8.2 so that terminals can launch with 8.1 and 8.4 and without waiting on the public write-up.
@@ -28,11 +28,11 @@ Write the v0.5.0 release up on longclaw.io with the website's own skills (`chang
 - [x] v0.5.0 release notes: drop the Phase 2 terminals bullet from What is not here (it opens with Unchanged in v0.4.0), and say that ⌘-click opens a terminal's http or https link in the browser <!-- longclaw:item=ck_dc8e1f4c -->
 - [ ] 1.1 Docs page /docs/terminals (product-docs skill, one DOCS_NAV line after Working with agents): open a terminal, start one from a ticket, split and move between panes, links, dropped files and pasted images, and what quitting, updating and a reboot each do to a shell. Done when every claim traces to docs/user-guide.md or the v0.5.0 release notes, Working with agents links to the page, and site:verify passes <!-- longclaw:item=ck_0ce522ff -->
 - [ ] 1.2 Agent hooks section on that page: what a hook is, what each agent reports (working, done, waiting for you, resume after a reboot) in one table, the file it is added to, the backup, and how Settings → Agents switches it off. Done when Codex is marked as not reaching LongClaw, Grok as not resuming, Antigravity as status only and Cursor as having no hook, matching /docs/known-limitations word for sense, and the project-folder and backups pages link here <!-- longclaw:item=ck_6f177c8b -->
-- [ ] 2.0 Phone menu and footer, from the landing page review: at 720px and below the header links sit behind a three-bar menu on every page, and at 520px and below Download joins them. The Proudly built with line leaves the footer, and the docs header gets the side padding the docs body has. Done when the menu opens and closes by keyboard and pointer from 320px to 720px with nothing wider than the screen <!-- longclaw:item=ck_6a98381b -->
-- [ ] 2.1 Landing page, the recreated window (website-change skill): replace the Starred and Local project list in AppWindow with the v0.5.0 rail of project tiles and the sidebar that lists Board and the terminals, and bring the cards to v0.5.0 (type icon, 3pt, checklist pie). Update the Projects caption, which still says to star projects. Done when no stage shows UI that v0.5.0 removed, checked in light, dark and at phone width <!-- longclaw:item=ck_934faf58 -->
-- [ ] 2.2 Landing page, a Terminals stage in the hero tour: a split terminal with its ticket docked beside it and a row that shows its agent is waiting for you, built from the existing --terminal-* tokens, with no raw colour and no screenshot. Done when the stage works by keyboard and with reduced motion, checked in light, dark and at phone width <!-- longclaw:item=ck_95347385 -->
-- [ ] 2.3 Landing page, the terminals section: heading and copy for terminals beside the board, start from a ticket, see which agent needs you, and shells that survive a quit, with a link to /docs/terminals. The user settles the copy before it is built. Done when it claims nothing the known limitations contradict, and names no agent for a feature that agent lacks <!-- longclaw:item=ck_e90b3e6c -->
-- [ ] 2.4 README hero image: assets/readme/hero.png is made from the landing page window and still shows the old sidebar. Run npm run readme:hero after 2.1 and rewrite its alt text. Done when the README shows the 0.5.0 window <!-- longclaw:item=ck_ee0c1f48 -->
+- [x] 2.0 Phone menu and footer, from the landing page review: at 720px and below the header links sit behind a three-bar menu on every page, and at 520px and below Download joins them. The Proudly built with line leaves the footer, and the docs header gets the side padding the docs body has. Done when the menu opens and closes by keyboard and pointer from 320px to 720px with nothing wider than the screen <!-- longclaw:item=ck_6a98381b -->
+- [x] 2.1 Landing page, the recreated window (website-change skill): replace the Starred and Local project list in AppWindow with the v0.5.0 rail of project tiles and the sidebar that lists Board and the terminals, and bring the cards to v0.5.0 (type icon, 3pt, checklist pie). Update the Projects caption, which still says to star projects. Done when no stage shows UI that v0.5.0 removed, checked in light, dark and at phone width <!-- longclaw:item=ck_934faf58 -->
+- [x] 2.2 Landing page, a Terminals stage in the hero tour: a split terminal with its ticket docked beside it and a row that shows its agent is waiting for you, built from the existing --terminal-* tokens, with no raw colour and no screenshot. Done when the stage works by keyboard and with reduced motion, checked in light, dark and at phone width <!-- longclaw:item=ck_95347385 -->
+- [x] 2.3 Landing page, the terminals section: heading and copy for terminals beside the board, start from a ticket, see which agent needs you, and shells that survive a quit, with a link to /docs/terminals. The user settles the copy before it is built. Done when it claims nothing the known limitations contradict, and names no agent for a feature that agent lacks <!-- longclaw:item=ck_e90b3e6c -->
+- [x] 2.4 README hero image: assets/readme/hero.png is made from the landing page window and still shows the old sidebar. Run npm run readme:hero after 2.1 and rewrite its alt text. Done when the README shows the 0.5.0 window <!-- longclaw:item=ck_ee0c1f48 -->
 - [ ] 3.1 Blog post announcing terminals in v0.5.0: why agents belong beside the board, what shipped, that LongClaw adds a hook to agent settings without asking and how to turn it off, and the known limitations including Codex and Grok (LC-299b). Links to /docs/terminals and the changelog. Done when the user has approved the text, and the post, its social card and the RSS entry all render <!-- longclaw:item=ck_8d16636c -->
 - [ ] 3.2 Stale mentions: the 0.1.0 announcement post says terminals are Phase 2, so add a dated since-0.5.0 line as it has for 0.2.0, and the unpublished /roadmap lists integrated terminals as Next, so move them to Shipped (roadmap-update skill) without linking the page. Done when a search of apps/website for terminals and Phase 2 finds no claim that they are still to come <!-- longclaw:item=ck_66323873 -->
 - [ ] 3.3 Live check after the last deploy: open the landing page, /docs/terminals and the blog post on longclaw.io, and check the canonical tags, the sitemap, the social card, both appearances and phone width. No PR unless something fails <!-- longclaw:item=ck_408fa934 -->
@@ -424,4 +424,37 @@ The user approved the landing page on 2026-12-30, after two review rounds on the
 - `closing.heading`: Product Development Environment you & your Agents will love
 
 Decisions: LongClaw is a PDE, a category name like IDE and ADE, so its capitals are deliberate. The list stage is out of the tour. Terminals sits between Your tickets are files and Built for agents. The status line does not say "get notified", because 0.5.0 sends no macOS notification (LC-293w). 2.3 links to /docs/terminals, so 1.1 merges before it.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_242d02a8
+kind: update
+occurred_at: 2026-12-30T08:48:37.076Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: todo
+    to: in_progress
+  - field: checklist.ck_6a98381b.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_934faf58.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_95347385.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_e90b3e6c.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_ee0c1f48.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+The landing page steps 2.0 to 2.4 ship as one PR, because the user reviewed and approved the page as a whole. It merges after 1.1, which adds the /docs/terminals page it links to.
 <!-- /longclaw:event -->

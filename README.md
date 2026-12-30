@@ -30,7 +30,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/readme/hero.png" alt="The LongClaw board: projects in a sidebar, tickets in To do, In progress and Done columns, and a card an agent edited, marked claude-code via file edit." width="1160">
+  <img src="assets/readme/hero.png" alt="The LongClaw board: a rail of project tiles, the project's terminals with one agent waiting for input, tickets in Todo, In Progress and Done columns, and a card marked updated by Claude Code." width="1160">
 </p>
 
 Built for developers who hand work to coding agents such as Claude Code and
