@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-30T14:01:14.241Z
+updated_at: 2026-12-30T16:16:14.203Z
 ---
 
 ## The idea
@@ -125,6 +125,8 @@ All carry the `longshell` label.
 - [ ] 9.9 #266 Optional: the release audit's one-builder rule (apps/desktop/scripts/release-audit.mjs:331, updaterBuilderFindings) stays green on four shapes where the plugin the app adds is not built from the audited hosts: update.rs:23 re-exporting the builder (pub use) so lib.rs:971 can call update::Builder::new with another list; <Builder>::new(…) in plugin(); (Builder::new)(…) in plugin(); and a const ALLOWED_HOSTS declared inside plugin() above the audited call. Not confirmed with a built app. Suggested fix: hold the value and not the text. Give the plugin's Builder a getter for its hosts, add a test in update.rs that plugin() holds exactly ALLOWED_HOSTS, and make the audit require one .add_to( in shipped Rust, following update::plugin(). May be done with 9.8 <!-- longclaw:item=ck_554c10a7 -->
 - [ ] 9.10 #266 Optional: no test holds that plugin() gives the plugin LongClaw's leftover names (apps/desktop/src-tauri/src/update.rs:154). With .leftovers(LEFTOVERS) deleted every test, clippy and the audit stay green, the builder falls back to the file tag for both names (packages/tauri-plugin-longshell-updater/src/lib.rs:196), and a launch would leave an older version's .LongClaw.app.lc-update-<token> where it is. Suggested fix: the getter of 9.9, for the leftover names too, and one assertion in a_launch_sweeps_what_an_older_version_left_beside_the_bundle that plugin() holds LEFTOVERS <!-- longclaw:item=ck_2ce25b29 -->
 - [ ] 9.11 #266 Nit: the release audit still says tauri.conf.json is the one place the update address and the public key come from: the comment at apps/desktop/scripts/release-audit.mjs:296 ("the one place for both") and the message at :309 ("set in tauri.conf.json alone"). Item 9.8 records why that is not held. Suggested fix: reword both when 9.8 is done <!-- longclaw:item=ck_84f581a5 -->
+- [ ] 9.12 #268 Optional: in a folder with a default access list the file made beside the AppImage inherits that list, so the permissions set on it for its group are the most the list may give and the list's named entries apply to the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:234, where the permissions are set, and :316, where the file is made). The module's docs at :46 and packages/longshell-updater/README.md:129-131 say nobody but the owner can do to the new file what they could not do to the old one, which does not hold there. ADR 0018 says the case is not looked at. Suggested fix, one of: ask has_access_list of the staged file after it is made, remove it and refuse; or add ADR 0018's sentence to the module's docs and the README. <!-- longclaw:item=ck_678758c7 -->
+- [ ] 9.13 #268 Nit: no test holds that the sticky mark is dropped from the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:879, the_set_user_and_set_group_marks_are_not_carried_over). With the mask widened to & 0o1777 every test passes. Suggested fix: a test of the mask alone, since macOS refuses the sticky mark on a file to anyone but the administrator. <!-- longclaw:item=ck_addd4ca2 -->
 
 ## Ticket References
 
@@ -2939,4 +2941,34 @@ actor:
 - **The group is not changed when the new file already has it,** which is the usual case.
 
 Tests now hold the order: the group first, then every byte, the permissions last, and the rename after that. The set-user and set-group marks are shown not to be carried over. The access list is shown through the module's seam everywhere, and with a real list on Linux.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a5b3996b
+kind: update
+occurred_at: 2026-12-30T16:16:14.140Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_678758c7.added
+    to: "9.12 #268 Optional: in a folder with a default access list the file made beside the AppImage inherits that list, so the permissions set on it for its group are the most the list may give and the list's named entries apply to the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:234, where the permissions are set, and :316, where the file is made). The module's docs at :46 and packages/longshell-updater/README.md:129-131 say nobody but the owner can do to the new file what they could not do to the old one, which does not hold there. ADR 0018 says the case is not looked at. Suggested fix, one of: ask has_access_list of the staged file after it is made, remove it and refuse; or add ADR 0018's sentence to the module's docs and the README."
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f6210e56
+kind: update
+occurred_at: 2026-12-30T16:16:14.203Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_addd4ca2.added
+    to: "9.13 #268 Nit: no test holds that the sticky mark is dropped from the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:879, the_set_user_and_set_group_marks_are_not_carried_over). With the mask widened to & 0o1777 every test passes. Suggested fix: a test of the mask alone, since macOS refuses the sticky mark on a file to anyone but the administrator."
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
