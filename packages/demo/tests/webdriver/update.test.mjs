@@ -538,7 +538,7 @@ test(
 test(
   "the app updates itself to a newer build, and comes back with its note",
   { skip: !updatesItself && NOT_HERE },
-  async () => {
+  async (t) => {
     const server = await updateServer({
       version: NEWER,
       archive,
@@ -588,9 +588,12 @@ test(
       await reads(newer, "#update-version", WORDS.version(NEWER));
       assert.equal(await newer.value("#note"), "kept across the update");
       // The window is where it was left when the restart was pressed.
-      await until(
+      const back = await until(
         "the window to come back where it was",
-        async () => sameFrame(await newer.frame(), placed),
+        async () => {
+          const now = await newer.frame();
+          return sameFrame(now, placed) ? now : undefined;
+        },
         { within: 10_000 },
       ).catch(async (error) => {
         const now = await newer.frame();
@@ -605,6 +608,11 @@ test(
         assert.ok(readFileSync(program).equals(archive), "the newer AppImage");
       // The newer app asks nothing by itself: nobody pressed.
       assert.deepEqual(server.requests, ["/latest.json", "/app.tar.gz"]);
+      t.diagnostic(
+        `on ${process.platform}, ${program} updated itself from ${OLDER} to ${NEWER} ` +
+          `with ${archive.length} bytes from ${server.manifest}, and its window, ` +
+          `left ${say(placed)}, came back ${say(back)}`,
+      );
 
       // It ends when its window is closed, as a person would end it.
       await newer.close().catch(() => {});
@@ -624,7 +632,7 @@ test(
 test(
   "an AppImage in a folder that cannot be written to is not replaced: the app keeps running with its window, saves, and still launches",
   { skip: !onLinux && "only an AppImage is refused this way" },
-  async () => {
+  async (t) => {
     const server = await updateServer({
       version: NEWER,
       archive,
@@ -691,6 +699,11 @@ test(
       assert.equal(
         await app.session.value("#note"),
         "saved after the install failed",
+      );
+      t.diagnostic(
+        `on ${process.platform}, ${program} (${asItWas.length} bytes) could not be replaced ` +
+          `in a folder with no write permission: the app kept running with a window ` +
+          `${say(frame)}, saved a note, and launched again as ${OLDER}`,
       );
     } finally {
       chmodSync(folder, 0o755);

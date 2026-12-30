@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-30T11:38:01.201Z
+updated_at: 2026-12-30T14:01:14.241Z
 ---
 
 ## The idea
@@ -92,7 +92,7 @@ All carry the `longshell` label.
 - [x] 1.4a Administrator prompt: the privileged module moves into longshell-core behind a Cargo feature, and the bundle replacement and the command install both call it there (ADR 0018). Done when: the audit allows only the new file, its self-test rejects a second script executor in each place the spec lists, probe:update passes, LongClaw's tests show that the command install still works through the shared prompt, and the PR lists where every moved test went <!-- longclaw:item=ck_f21049f1 -->
 - [x] 1.4b Restart hold in longshell-core, with one save of several writes, used by LongClaw's current updater (the spec's correction 4). Done when: every macOS row of the spec's save and restart table passes; the hold's own rows (a save after the hold, a save and the hold attempted at the same moment many times over, with never both and never half a save, and two writes of one marked save) pass in longshell-core on all three systems; and LongClaw's tests show that a ticket being saved refuses the restart, and that a ticket saved during the install is on disk after it <!-- longclaw:item=ck_f241b252 -->
 - [x] 1.4c Updater plugin: check, download, verify, install on macOS and the update pane, with the rule for when a check is due (the spec's correction 3); LongClaw runs on it. Checks work on all three systems. Until 1.4d and 1.4f, download and install on Linux and Windows return unsupported and install, and change nothing. Done when: every automatic-check case passes on all three systems; a development build on each reports unavailable, the server sees no request, and calling download or install directly returns unsupported and install; LongClaw makes no check before both its first paint and its first idle moment; the demo app updates itself on macOS; every macOS row of the save and restart table, and 1.4b's two ticket-save tests, still pass through the plugin; probe:update and the release audit pass; and the PR lists where every moved test went <!-- longclaw:item=ck_be640ff8 -->
-- [ ] 1.4d Updating on Linux. Done when, on the Linux runner: the demo app, as an AppImage, updates itself, every Linux row of the save and restart table passes, and after a failed install the old version still launches <!-- longclaw:item=ck_ad2e1d08 -->
+- [x] 1.4d Updating on Linux. Done when, on the Linux runner: the demo app, as an AppImage, updates itself, every Linux row of the save and restart table passes, and after a failed install the old version still launches <!-- longclaw:item=ck_ad2e1d08 -->
 - [ ] 1.4e Settle the Windows installer tests, before any are built: decide the three points in the comment "Deferred to step 1.4" and correct the spec. Done when: the spec gives a method for every case, for NSIS and for MSI, that a trial on the Windows runner, from a throwaway branch, has shown to work; the spec says where the app is asked the second time, and the trial shows that a no there starts no installer; the PR gives the evidence for both and changes only the spec and this ticket <!-- longclaw:item=ck_1ac26388 -->
 - [ ] 1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under "A Windows installer that fails late" passes for each installer type it applies to, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens <!-- longclaw:item=ck_c4bb6cd9 -->
 - [ ] 1.5 Merge longshell into main as AGENTS.md (Git workflow) says, once LongClaw and the demo app run on all three plugins <!-- longclaw:item=ck_d5f85cd7 -->
@@ -2851,4 +2851,34 @@ changes:
     to: "9.11 #266 Nit: the release audit still says tauri.conf.json is the one place the update address and the public key come from: the comment at apps/desktop/scripts/release-audit.mjs:296 (\"the one place for both\") and the message at :309 (\"set in tauri.conf.json alone\"). Item 9.8 records why that is not held. Suggested fix: reword both when 9.8 is done"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ac235248
+kind: update
+occurred_at: 2026-12-30T14:01:14.241Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_ad2e1d08.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+**Step 1.4d: updating on Linux.** An app that runs out of an AppImage updates itself, and the Linux runner shows it on the demo (PR #268). Decisions made while building it:
+
+- **The plugin replaces the AppImage itself, and Tauri's own install is not used.** The spec said Linux installs through Tauri's updater. That install renames the AppImage into a temporary folder and then writes the new one at its path, so a write that is cut short leaves part of a file where the app was. `appimage_replace.rs` writes the verified file beside the old one, in the same folder, gives it the old one's permissions, makes it durable, and puts it at the path with one rename. The path never holds part of a file and never none. The spec's sentence and ADR 0018 and 0014 are amended.
+- **Where it refuses,** leaving the old file byte for byte and nothing beside it: a download that is not an AppImage, an AppImage that is no longer at its path, a folder the person cannot write to, a read-only volume, no room for a second copy, and a volume that cannot hold the permissions. Linux has no administrator prompt here. So an AppImage in a folder owned by someone else finds the update, downloads it, and then says it could not be installed. Finding that out at launch, and saying `unavailable`, is possible and was not built.
+- **Which copy is installed.** Only a process that `APPIMAGE` and `APPDIR` describe and that runs from inside `APPDIR`, with `APPIMAGE` naming a file that starts as an AppImage does. Both values are handed on to child processes, so a development build started from another app's AppImage is not taken for one.
+- **Other package kinds cannot update themselves.** A copy from a `.deb`, an `.rpm` or a bare binary reports `unavailable` and makes no request, as the spec says of a copy a package manager owns. Before this step a release build on Linux could check and not install. That state is now Windows's alone.
+- **The update a server holds for Linux is the new AppImage file, whole,** which is what Tauri makes with `createUpdaterArtifacts`. An archive with an AppImage inside it, Tauri's older form, is refused as not an AppImage.
+- **The demo's AppImage is made by the test,** as its `.app` is on macOS: the test build and a start script, packed by `mksquashfs` behind AppImage's own runtime (type2-runtime, release 20251108). CI downloads that runtime and checks its SHA-256. It mounts through FUSE on the runner. It holds none of the program's libraries, so it runs only where it was built. An AppImage made by Tauri's bundler was not tried: the difference for an update is the start script and the libraries it carries, and whether a restart into a new one of those works is not shown.
+- **The Linux rows of the save and restart table** run with the real replacement in `tests/appimage_restart.rs` (Linux only), beside `tests/restart.rs`, which runs them on every system with an install that does nothing. The module's own tests run on every Unix, macOS included, because it is plain file handling. LongClaw's build does not compile the module.
+- **The window's place across a real restart to update** is now read in the demo's update test, on macOS and Linux: the window is moved, restart is pressed at once, and the newer app's window is read. Before, only the note was read.
+- **Two workflow changes,** both in the Demo app job: `squashfs-tools` and `fuse3` are named in the install line (the runner already has both), and a step downloads the runtime. The update step on Linux went from about 30 seconds to about 3.5 minutes.
+- **The driver now reports a program that could not be started.** Such a program never exits, and the tests waited on it without end.
+- **Two CI rounds failed before the one that passed.** In the first the job spent 27 minutes downloading system packages from a slow mirror and was cancelled; nothing of this step had run. In the second the update test failed in its own setup, where a folder and a file were given one name.
 <!-- /longclaw:event -->
