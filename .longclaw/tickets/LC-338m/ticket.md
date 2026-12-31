@@ -3,21 +3,21 @@ format: longclaw.ticket/v1
 id: b665badd-dc09-4739-ab2a-d926f0a2c9d9
 key: LC-338m
 title: Keep macOS CI running when GitHub is short of ARM Mac runners
-status: todo
+status: in_progress
 priority: none
 labels:
   - platform
   - ready-for-agent
 type: chore
 created_at: 2026-12-31T05:50:05.907Z
-updated_at: 2026-12-31T11:51:57.701Z
+updated_at: 2026-12-31T12:02:38.372Z
 ---
 
 GitHub is short of ARM Mac runners, and our CI asks for more Mac time than it needs. In 60 CI runs (29 to 31 December 2026), 112 of 268 macOS jobs never got a runner; GitHub cancels such a job after about 15 minutes, and it has to run again. A pull request asks for 2 macOS jobs on `main` and 4 on `longshell`, and the longest, the desktop gate, holds its Mac for about 16 minutes. Some of that work does not need a Mac, and most of the rest is compiling Rust from nothing each time.
 
 ## Checklist
 
-- [ ] 1 Run every check that does not need a Mac in a Linux job, and only the rest in the macOS gate; npm run verify still runs all of them <!-- longclaw:item=ck_d3840dc7 -->
+- [x] 1 Run every check that does not need a Mac in a Linux job, and only the rest in the macOS gate; npm run verify still runs all of them <!-- longclaw:item=ck_d3840dc7 -->
 - [ ] 2 Keep compiled Rust dependencies between CI runs, saved from main only, and let the watcher test reuse the build of the Rust tests <!-- longclaw:item=ck_200b56b8 -->
 - [ ] 3 Give the theme matrix no macOS runner of its own on a pull request: Linux if its results match, otherwise a step of the macOS gate <!-- longclaw:item=ck_e35780cd -->
 - [ ] 4 Bring steps 1 to 3 to longshell, and drop its separate macOS package job, whose lint and tests the gate already runs <!-- longclaw:item=ck_dc2ba55a -->
@@ -256,6 +256,25 @@ changes:
   - field: checklist.ck_2b3db309.text
     from: 5 Measure 10 green runs against the spec's targets, then decide whether every pull request still builds the app and whether GitHub's Intel Macs are worth trying
     to: "5 Record every CI attempt, retries included, until 10 runs pass: times from those 10, runner shortages over all macOS job attempts, replaced runs counted apart. Then decide whether every pull request still builds the app and whether GitHub's Intel Macs are worth trying"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_86aeb650
+kind: update
+occurred_at: 2026-12-31T12:02:38.372Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: todo
+    to: in_progress
+  - field: checklist.ck_d3840dc7.checked
+    from: "false"
+    to: "true"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

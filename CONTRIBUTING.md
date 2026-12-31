@@ -147,8 +147,11 @@ Run the full local gate before committing:
 npm run verify
 ```
 
-`verify` is `check` plus the watcher integration round trip. `check` runs, in
-order and stopping at the first failure:
+`verify` is `check` plus the watcher integration round trip. `check` is
+`check:portable`, which needs no Mac and which CI runs on Linux, and then
+`check:mac`. Put a new check in `check:portable` unless it needs macOS or Rust.
+CI calls these scripts by name, so it runs there without a change to the
+workflow. Between them they run the following, stopping at the first failure:
 
 1. **Tokens** (`tokens:check`) — regenerates `src/tokens/design-tokens.css` and
    fails if the committed file differs, then the colour, token, stacking,
@@ -166,12 +169,15 @@ order and stopping at the first failure:
    `skill-links-guard.mjs`, which holds every skill in `.agents/skills/` to a
    link in `.claude/skills/` and `.grok/skills/` and to first-party or
    `skills-lock.json` status (LC-297b).
-3. **Release audit** — the privacy and filesystem boundary.
-4. **Formatting** — Prettier over the frontend, `cargo fmt` over the Rust.
-5. **Lint and types** — ESLint, then `tsc`.
-6. **Tests** — Vitest, then `cargo test` (which is where Clippy-adjacent Rust
-   coverage and the integration tests live).
-7. **Build** — the Vite production build.
+3. **Release files** — the self-tests of the update manifest and the release
+   notes.
+4. **Formatting, lint and types** — Prettier, ESLint, then `tsc`.
+5. **Frontend tests and build** — Vitest, then the Vite production build. This
+   ends `check:portable`.
+6. **Release audit** — the privacy and filesystem boundary. It starts
+   `check:mac`, because it reads the dependency graph of the system it runs on.
+7. **Rust** — `cargo fmt`, Clippy, then `cargo test`, which is where the
+   integration tests live.
 
 The guards are the part that surprises people: a change can be correct, typed
 and green in tests and still be rejected for a literal radius outside
