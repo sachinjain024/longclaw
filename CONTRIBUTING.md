@@ -147,8 +147,11 @@ Run the full local gate before committing:
 npm run verify
 ```
 
-`verify` is `check` plus the watcher integration round trip. `check` runs, in
-order and stopping at the first failure:
+`verify` is `check` plus the watcher integration round trip. `check` is
+`check:portable`, which needs no Mac and which CI runs on Linux, and then
+`check:mac`. Put a new check in `check:portable` unless it needs macOS or Rust.
+CI calls these scripts by name, so it runs there without a change to the
+workflow. Between them they run the following, stopping at the first failure:
 
 1. **Tokens** (`tokens:check`) — merges `src/tokens/design-tokens.json` with
    Longshell's base tokens (`packages/longshell-theme/tokens/base.json`),
@@ -169,12 +172,15 @@ order and stopping at the first failure:
    `skill-links-guard.mjs`, which holds every skill in `.agents/skills/` to a
    link in `.claude/skills/` and `.grok/skills/` and to first-party or
    `skills-lock.json` status (LC-297b).
-3. **Release audit** — the privacy and filesystem boundary.
-4. **Formatting** — Prettier over the frontend, `cargo fmt` over the Rust.
-5. **Lint and types** — ESLint, then `tsc`.
-6. **Tests** — Vitest, then `cargo test` (which is where Clippy-adjacent Rust
-   coverage and the integration tests live).
-7. **Build** — the Vite production build.
+3. **Release files** — the self-tests of the update manifest and the release
+   notes.
+4. **Formatting, lint and types** — Prettier, ESLint, then `tsc`.
+5. **Frontend tests and build** — Vitest, the tests of the theme and updater
+   packages, then the Vite production build. This ends `check:portable`.
+6. **Release audit** — the privacy and filesystem boundary. It starts
+   `check:mac`, because it reads the dependency graph of the system it runs on.
+7. **Rust** — `cargo fmt`, Clippy, then `cargo test`, which is where the
+   integration tests live. Each covers LongClaw and the Longshell packages.
 
 The guards are the part that surprises people: a change can be correct, typed
 and green in tests and still be rejected for a literal radius outside
@@ -244,7 +250,7 @@ first board paint.
 
 `a11y:audit`, `matrix`, `probe:header`, `probe:drag` and `probe:checklist` are
 not in `verify` for the same reason — all five drive WebKit — but none of them
-measures time, so all five hold on a CI runner and `matrix` already runs as one. **Run `a11y:audit` when you touch
+measures time, so all five hold on a CI runner, and `matrix` already runs there, inside the macOS job. **Run `a11y:audit` when you touch
 focus, a key handler, a modal, or a control's tab position**, and run
 `a11y:audit -- --self-test` after adding a probe: it breaks the build on purpose
 and fails if any row still passes, which is how two blind probes were caught the
