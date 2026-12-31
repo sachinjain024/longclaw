@@ -39,6 +39,10 @@
  * below, and it — not the dependency list — is the filesystem boundary. Deleting
  * that assertion would open the plugin without adding a dependency.
  *
+ * **It guards against an honest later change and not a hostile author.** It
+ * reads the text of the tree, and someone set on it can write round a text
+ * rule. Where a rule is known to miss a shape, its own comment says which.
+ *
  * What none of this sees is the compiled artefact. `scripts/binary-audit.mjs`
  * reads the built binary's symbols and linked frameworks; run it after
  * `build:app`. And neither can see the **webview**, which is network-capable by
@@ -423,10 +427,9 @@ function buildFiles() {
  * which a script could pass, or in `TAURI_CONFIG`, which a script, Cargo's own
  * configuration or `build.rs` could set. None of those files does either.
  *
- * This guards against an honest later change and not a hostile author. It
- * reads text in the tree and not the built app, so it does not see a person
- * typing `--config` or `TAURI_CONFIG` at the command line, a macro that writes
- * one of these calls, or another crate that is handed a context.
+ * It does not see a person typing `--config` or `TAURI_CONFIG` at the command
+ * line, a macro that writes one of these calls, or another crate that is
+ * handed a context.
  */
 function configFindings(names, sources, builtFrom) {
   const found = names
@@ -508,10 +511,11 @@ const HOSTS_TEST =
  * and no other, which builds it once, from the one list, under the builder's
  * own name, and hands the builder on to nobody.
  *
- * All of it reads code and not comments. As with `configFindings`, it guards
- * against an honest later change and not a hostile author, who can still
- * write round text, by a macro for one. The test does not see a `plugin()`
- * that differs between the test build and the shipped one (`cfg`).
+ * All of it reads code and not comments. It does not see a builder or an
+ * `add_to` that a macro writes, or another module's own `update` brought in by
+ * a plain `use` inside the function that adds the plugin. The test does not
+ * see a `plugin()` that differs between the test build and the shipped one
+ * (`cfg`).
  */
 function updaterBuilderFindings(sources) {
   const found = [];
