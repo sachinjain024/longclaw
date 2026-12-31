@@ -11,10 +11,10 @@ Today it has one window with a note in it. The note is saved through
 and never half of either. Each plugin adds its part here as it arrives.
 
 The window comes back where you left it: its size, its place, its display, and
-whether it was maximized. That is `tauri-plugin-longshell-window`, and the
-window says under _This window_ what the launch gave back. On a system that
-does not let an app place its window, such as Wayland, the size comes back and
-the system chooses the place.
+whether it was maximized. That is `tauri-plugin-longshell-window`, with
+`@longshell/window` for the calls to it. The window says under _This window_
+what the launch gave back. On a system that does not let an app place its
+window, such as Wayland, the size comes back and the system chooses the place.
 
 The page zooms, from 50% to 200%, by the buttons under _Zoom_ and by _Actual
 Size_, _Zoom In_ and _Zoom Out_ in the View menu. The plugin decides the
@@ -30,9 +30,10 @@ picker can be used with the arrow keys. The demo stores the choice in
 
 The theme package has no Rust half, and this page has no build step and takes
 nothing from npm. So `build.rs` copies the package's files into `ui/theme`, and
-the page loads them from there. The picker's markup is written by hand in
-`ui/theme.js`, with the package's class names. An app with a bundler imports
-`@longshell/theme` and its React picker instead, and needs neither.
+the page loads them from there. It does the same for the other two packages.
+The picker's markup is written by hand in `ui/theme.js`, with the package's
+class names. An app with a bundler imports `@longshell/theme` and its React
+picker instead, and needs neither.
 
 The app updates itself, under _Updates_: it says which version is running,
 _Check now_ asks whether a newer one exists, _Update_ downloads and verifies

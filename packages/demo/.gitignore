@@ -6,3 +6,5 @@ logs/
 ui/theme/
 # The updater package's files, copied in the same way.
 ui/updater/
+# The window package's file, copied in the same way.
+ui/window/

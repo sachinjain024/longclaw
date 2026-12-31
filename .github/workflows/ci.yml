@@ -189,11 +189,15 @@ jobs:
       - name: Test the demo app
         run: cargo test --locked --manifest-path packages/demo/Cargo.toml
 
-      # The updater's calls and its schedule, which need Node and nothing
-      # from npm. Its pane needs React and runs in the desktop job.
-      - name: Test the updater package
-        run: node --test tests/updater.test.mjs
-        working-directory: packages/longshell-updater
+      # The npm packages, whose own tests need Node and nothing from npm
+      # (LC-319p 9.3). They run in this job because it has Node and a Mac
+      # already. Linux is not here because `check:portable` runs them there,
+      # with the tests of the React components, which need the desktop app's
+      # `node_modules` and run on that one system.
+      - name: Test the npm packages
+        if: runner.os != 'Linux'
+        run: npm run test:packages:node
+        working-directory: apps/desktop
 
       - name: Build the test build
         run: cargo build --locked --manifest-path packages/demo/Cargo.toml --features webdriver

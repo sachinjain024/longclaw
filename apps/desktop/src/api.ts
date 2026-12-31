@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { createUpdater, type UpdateSchedule } from "@longshell/updater";
+import { createWindowCalls, type ZoomIntent } from "@longshell/window";
 import type { AttachSource } from "./attaching";
 import type { FilePosition } from "./terminalPaths";
 import type { TerminalStoreDocument } from "./terminalStore";
@@ -754,15 +755,16 @@ export async function writePreferences(
 /**
  * What the webview may ask of the zoom: never a level (LC-258c). The ladder
  * and the step are the window plugin's (`tauri-plugin-longshell-window`,
- * LC-319p 1.2c), and so are the two commands and the event below.
+ * LC-319p 1.2c). `@longshell/window` holds the typed calls and the event's
+ * name, and this module re-exports them under the names the app has used.
  */
-export type ZoomIntent = "in" | "out" | "reset";
+export type { ZoomIntent };
 
-const ZOOM_EVENT_NAME = "longshell-window://zoom";
+const windowCalls = createWindowCalls({ invoke, listen });
 
 /** One step of zoom, answered with the level now in force, as a percentage. */
 export async function zoomApp(intent: ZoomIntent): Promise<number> {
-  return invoke("plugin:longshell-window|zoom", { intent });
+  return windowCalls.zoom(intent);
 }
 
 /**
@@ -770,14 +772,14 @@ export async function zoomApp(intent: ZoomIntent): Promise<number> {
  * have, and nothing was applied for it.
  */
 export async function restoreZoomLevel(level: number): Promise<number | null> {
-  return invoke("plugin:longshell-window|restore_zoom", { level });
+  return windowCalls.restoreZoom(level);
 }
 
 /** What the View menu's zoom items ask for — the intent, as a chord names it. */
 export async function listenForZoomRequests(
   handler: (intent: ZoomIntent) => void,
 ): Promise<UnlistenFn> {
-  return listen<ZoomIntent>(ZOOM_EVENT_NAME, ({ payload }) => handler(payload));
+  return windowCalls.onZoomRequest(handler);
 }
 
 /** The current user's home directory, for tilde-abbreviating paths in the UI. */

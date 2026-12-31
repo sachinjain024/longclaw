@@ -389,8 +389,14 @@ a ticket or a project** (LC-319p). LongClaw points at them by path and keeps its
 own lockfile; they have theirs. The app supplies its names, `core/storage.rs` and
 `core/error.rs` turn a package's generic errors into LongClaw's, and
 `package-name-guard` reads names, strings, imports and comments alike. The
-Rust packages' tests also run on Windows and Linux, in CI only; the theme
-package's run inside `check:portable`, so on Linux in CI and on your Mac.
+Rust packages' tests also run on Windows and Linux, in CI only. **The npm
+packages' own tests run on all three systems in CI** (LC-319p 9.3): on Linux
+inside `check:portable`, and on Windows and macOS as one step of the demo job,
+`test:packages:node`, which needs Node and no `npm ci`. **Their component tests
+(`tests/dom/`) need this app's `node_modules`, so in CI they run on Linux
+alone**, inside `check:portable`. On your Mac `verify` runs both kinds. A new npm
+package gets a `test:` script that `check:portable` names, and joins
+`test:packages:node`.
 
 **`packages/demo` is the demo app, and it is the one window the tests open on
 all three systems** (LC-319p 1.2a). It is an app, so it has its own lockfile and
@@ -408,6 +414,14 @@ runner does not have, so the plugin is a member of the demo's workspace and not
 of the packages': `cargo test --manifest-path packages/demo/Cargo.toml` runs
 its tests with the demo's, and `test:packages` and `lint:packages` name it.
 The demo's WebDriver test moves, maximizes and relaunches the window.
+**`packages/longshell-window` (`@longshell/window`) is the window's half**
+(LC-319p 9.1): the typed calls for `restored`, `zoom` and `restore_zoom`, the
+zoom menu items' event, and the levels. `api.ts` re-exports the calls under
+LongClaw's names and spells none of the plugin's, and the demo's page loads it as `ui/window/`. **What the two
+halves agree on is one file, `tests/contract.json` in the package**: the
+package's `node --test` run (`npm run test:window`) and the plugin's
+`tests/contract.rs` are each held to it, permission names included, so change
+that file first.
 **`packages/tauri-plugin-longshell-updater` is the update path** (LC-319p 1.4c),
 a member of the demo's workspace for the same reason, with
 `packages/longshell-updater` (`@longshell/updater`) as the window's half: the
@@ -449,8 +463,8 @@ root alone gives a theme swatch or a rail dot the open project's accent. Read
 tokens through `readTokens()` in `tokens.mjs`, which is the merged set, and not
 from either file; only a reader of a token the base cannot hold, such as the
 terminal's, may read LongClaw's file. The package is a `file:` dependency of the app, its tests are
-`npm run test:theme` (inside `check:portable`, so inside `verify`, and on
-Linux in CI), Prettier formats it, and no linter reads it.
+`npm run test:theme` (inside `check:portable`, so inside `verify`), Prettier
+formats it, and no linter reads it.
 
 **The theme picker, its swatch and the switch between light, dark and system are
 the package's too** (LC-319p 1.3b). `@longshell/theme` is the plain half

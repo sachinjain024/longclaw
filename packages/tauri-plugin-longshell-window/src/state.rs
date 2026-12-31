@@ -343,7 +343,7 @@ fn launch_frame_where(
 /// `(x, y, width, height)` in physical pixels at the monitor's own scale.
 /// Dividing by that scale gives back the points the arrangement is laid out
 /// in.
-pub fn display_from_physical(
+pub(crate) fn display_from_physical(
     name: String,
     scale: f64,
     frame: (i32, i32, u32, u32),
@@ -383,7 +383,13 @@ const SAME_SIZE: f64 = 0.5;
 /// put on after the window is sized. `built_outer` and `built_content` are
 /// the window as it was built, and what lies between them is what the
 /// decided size has to hold.
-pub fn content_to_fit(decided: Size, built_outer: Size, built_content: Size) -> Option<Size> {
+// Only a window that is fitted to its size needs this, and only Windows does.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn content_to_fit(
+    decided: Size,
+    built_outer: Size,
+    built_content: Size,
+) -> Option<Size> {
     let off = (built_outer.width - decided.width)
         .abs()
         .max((built_outer.height - decided.height).abs());
@@ -409,7 +415,9 @@ pub fn content_to_fit(decided: Size, built_outer: Size, built_content: Size) -> 
 /// app configured is the content. Windows takes the app's menu bar out of
 /// the content after the window is sized, and the content comes out short by
 /// the menu bar's depth.
-pub fn content_as_asked(asked: Size, built_content: Size) -> Option<Size> {
+// Only a window that is fitted to its size needs this, and only Windows does.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn content_as_asked(asked: Size, built_content: Size) -> Option<Size> {
     let off = (built_content.width - asked.width)
         .abs()
         .max((built_content.height - asked.height).abs());
@@ -422,7 +430,7 @@ pub fn content_as_asked(asked: Size, built_content: Size) -> Option<Size> {
 
 /// The record for a window whose outer frame is `outer`, saved against the
 /// display that holds most of it. `None` only with no display at all.
-pub fn record_for(
+pub(crate) fn record_for(
     outer: Frame,
     title_bar: f64,
     side_borders: f64,
