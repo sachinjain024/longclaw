@@ -62,6 +62,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install frontend dependencies
+        id: packages
         run: npm ci
         working-directory: apps/desktop
 
@@ -71,38 +72,29 @@ jobs:
       - name: Build desktop application
         run: npm run build:app
 
-  theme-matrix:
-    # The V0-37 visual regression matrix: every theme preset × appearance over
-    # the core screens, checking rendered contrast and actor distinction from
-    # computed styles. Unlike the removed interaction-budget job below, nothing
-    # here measures time, so a shared runner's speed cannot fail it.
-    name: Theme matrix
-    runs-on: macos-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: apps/desktop/package-lock.json
-
-      - name: Install frontend dependencies
-        run: npm ci
-        working-directory: apps/desktop
-
+      # The V0-37 visual regression matrix: every theme preset × appearance over
+      # the core screens, checking rendered contrast and actor distinction from
+      # computed styles. Unlike the removed interaction-budget job below, nothing
+      # here measures time, so a shared runner's speed cannot fail it.
+      #
+      # It is a step here rather than a job, so that it asks for no Mac of its
+      # own. It is not on Linux because it was tried there and failed three runs
+      # of three, each in different places (LC-338m). It runs even when a step
+      # above has failed, as it did when it was a job.
       - name: Install WebKit
+        id: webkit
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         run: npx playwright-core install webkit
         working-directory: apps/desktop
 
-      - name: Run the matrix
+      - name: Run the theme matrix
+        id: matrix
+        if: ${{ !cancelled() && steps.webkit.outcome == 'success' }}
         run: npm run matrix
         working-directory: apps/desktop
 
       - name: Upload renders
-        if: always()
+        if: ${{ !cancelled() && steps.matrix.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
         with:
           name: theme-matrix-renders

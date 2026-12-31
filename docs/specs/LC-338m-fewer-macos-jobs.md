@@ -121,6 +121,10 @@ to avoid that, tried in this order:
 
 No check in the matrix is loosened to make Linux pass.
 
+**Outcome, 2026-12-31: option B.** On Linux the matrix failed three runs of
+three on the same commit, with 1, 4 and 10 failures. The missing terminal icons
+came up every time; the wrong colours and contrasts changed from run to run.
+
 ### 4. The `longshell` branch
 
 Steps 1 to 3 go to `main` first, and then to `longshell` in a pull request of
@@ -189,9 +193,8 @@ app.
 
 ## Decisions
 
-1. **Theme matrix, settled 2026-12-31:** Linux on pull requests and macOS on
-   `main`, if it passes the trial in step 3. If it does not, it becomes a step
-   of the macOS gate.
+1. **Theme matrix, settled 2026-12-31:** a step of the macOS gate. Linux on pull
+   requests was tried first, as step 3 says, and failed its trial.
 2. **App build on every pull request, settled 2026-12-31:** keep it through
    steps 1 to 4, and let the cache shorten it. It is the only check that the app
    bundles, so a bad icon path or Tauri setting shows up before the merge.
