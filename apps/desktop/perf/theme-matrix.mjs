@@ -1367,7 +1367,7 @@ try {
       await page.waitForFunction(
         () => document.querySelectorAll(".ticket-row").length > 0,
       );
-      // The two attributes `App` actually stamps (`App.tsx:745,782`), in the
+      // The two attributes `App` actually stamps (`App.tsx:1649,1678`), in the
       // right order: the preset is `data-lc-theme` and the appearance is
       // `data-theme`, and the accent blocks are published on the **compound**
       // `[data-theme][data-lc-theme]` selector (`appearance.ts:9-13`).
