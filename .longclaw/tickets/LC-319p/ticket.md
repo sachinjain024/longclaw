@@ -3137,3 +3137,23 @@ Step 1.4f, review round 1 (PR #270).
 - The pane's note now says to open the app yourself before installing it again. LongClaw does not show this note.
 - The spec, the README and ADR 0018 now say what a program that already runs as the same person could do to an installer for an app in `Program Files`. Item 9.14 holds what is left to do.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7f5d783f
+kind: comment
+occurred_at: 2026-12-31T04:52:15.717Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Step 1.4f, review round 1: the full counts for the press that did not end the app, all from GitHub's Windows machine.
+
+- **Pressed as the test used to:** 8 of 582 first presses did not end the app. The comment above says 8 of 382, from before the last 200 were run.
+- **Pressed on purpose about half a second after a move,** when the window's place is being saved: 22 of 200 were refused, 16 for NSIS and 6 for MSI. Each time the pane said "Waiting for a save to finish.", a save made just after succeeded, and the next press ended the app. So no hold or count of saves was left behind.
+- **Pressed once the app has saved nothing for a second and a half, as the test does now:** 0 of 400 failed.
+
+The window plugin now registers its exit write where it starts recording the window, and not in the plugin's setup, so a test without a window covers it on every system.
+<!-- /longclaw:event -->

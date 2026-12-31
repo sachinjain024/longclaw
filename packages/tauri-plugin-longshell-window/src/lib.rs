@@ -172,9 +172,6 @@ impl Builder {
             .setup(move |app, _api| {
                 app.manage(settings);
                 app.manage(Zoom::default());
-                // An update on Windows ends the app with no exit event.
-                let exiting = app.clone();
-                longshell_core::on_last_writes(move || record::on_exit(&exiting));
                 Ok(())
             })
             .on_event(|app, event| match event {
@@ -184,7 +181,8 @@ impl Builder {
                     ..
                 } => record::on_moved_or_resized(app, label),
                 // Every way of quitting passes through this event, except an
-                // update on Windows, which makes the last writes instead.
+                // update on Windows, which makes the last writes instead. The
+                // recording registers its own among them.
                 RunEvent::Exit => record::on_exit(app),
                 _ => {}
             })

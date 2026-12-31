@@ -31,6 +31,4 @@ tauri = { version = "2", features = [] }
 dispatch2 = "0.3"
 
 [dev-dependencies]
-# Its test runtime, for an app with the plugin added and no window.
-tauri = { version = "2", features = ["test"] }
 tempfile = "3"
