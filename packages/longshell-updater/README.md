@@ -123,12 +123,15 @@ is less than the plugin does on macOS and Linux.
 What is there after an update that failed, for each installer type. Each row
 is what the demo app's tests see on Windows with real installers:
 
-| What happened                                                                              | NSIS (`-setup.exe`)                         | MSI                                                              |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------- | ---------------------------------------------------------------- |
-| Windows did not start the installer                                                        | The app is still open, and saves            | The same                                                         |
-| The installer stopped before it changed anything, as when it is cancelled                  | The old version opens                       | The old version opens                                            |
-| The installer failed with some files replaced                                              | **No version opens.** Install the app again | The old version opens: Windows Installer puts the old files back |
-| The same, on a computer whose administrator turned that off (the `DisableRollback` policy) | Does not arise                              | **No version may be left.** Install the app again                |
+| What happened                                                                              | NSIS (`-setup.exe`)                                          | MSI                                                                                                     |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| Windows did not start the installer                                                        | The app is still open, and saves                             | The same                                                                                                |
+| The installer stopped before it changed anything, as when it is cancelled                  | The old version is there, and opens when the person opens it | The same                                                                                                |
+| The installer failed with some files replaced                                              | **No version opens.** Install the app again                  | The old version is there, and opens when the person opens it: Windows Installer puts the old files back |
+| The same, on a computer whose administrator turned that off (the `DisableRollback` policy) | Does not arise                                               | **No version may be left.** Install the app again                                                       |
+
+**The app does not come back by itself after a failure.** The tests open it by
+hand, and the pane says to try that before installing again.
 
 Everything that was saved before the restart is on disk in every row, and is
 there when the app is installed again.
@@ -160,11 +163,19 @@ An update can also be refused before anything is installed:
 - **The person's folder for temporary files must be inside their own
   folder,** as it is unless somebody moved it. The installer is written there
   after its signature is checked and before Windows runs it, and in a folder
-  that other people can write to, one of them could change it in between. A
-  program that runs as the same person still could.
+  that other people can write to, one of them could change it in between.
 - **A save that is running refuses the restart,** and so does the app if it
   says no. New saves are refused from then until the app ends, so a save made
   while Windows asks for permission is refused.
+
+**A program that already runs as the same person can still change the
+installer** after its signature is checked and before Windows runs it. For an
+app installed for one person this gives it nothing new, since it could change
+the app itself. For an app installed for everybody, such as one from an MSI, it
+could not: that app is in `Program Files`. There it could put its own installer
+in the place of the real one, and if the person says yes to Windows' permission
+prompt, that installer runs with an administrator's rights. The plugin does not
+prevent this, because Tauri's updater writes the file and starts it.
 
 A window that is moved while Windows asks for permission may come back at its
 earlier place.

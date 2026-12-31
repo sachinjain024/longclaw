@@ -137,6 +137,18 @@ fn placing() -> Placing {
     Placing::AsTheSystemAnswers
 }
 
+/// A test build can be told to save the window's place only as it ends, so a
+/// test can tell that write from the one a moved window makes by itself.
+#[cfg(feature = "webdriver")]
+fn saves_only_at_exit() -> bool {
+    std::env::var_os("LONGSHELL_DEMO_SAVES_ONLY_AT_EXIT").is_some()
+}
+
+#[cfg(not(feature = "webdriver"))]
+fn saves_only_at_exit() -> bool {
+    false
+}
+
 fn data_folder(app: &tauri::App) -> Result<PathBuf> {
     if let Some(folder) = data_folder_for_tests() {
         return Ok(folder);
@@ -181,6 +193,7 @@ pub fn run() {
     let builder = update::plugin().add_to(tauri::Builder::default()).plugin(
         tauri_plugin_longshell_window::Builder::new(APP)
             .placing(placing())
+            .saves_only_at_exit(saves_only_at_exit())
             .build(),
     );
 

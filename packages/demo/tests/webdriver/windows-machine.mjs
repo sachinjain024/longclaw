@@ -413,6 +413,10 @@ const startedByAnUpdate = (programs) =>
       /\\(msiexec|[^\\]*installer)\.exe$/i.test(one.name),
   );
 
+/** The installers an update started since `since`, and what each returned. */
+export const installersStarted = (since) =>
+  startedByAnUpdate(programsSince(since));
+
 /**
  * What the installer an update started returned, once it has ended. An NSIS
  * installer may start itself again; the first is the one that was asked for.
@@ -423,7 +427,7 @@ export async function installerReturned(since) {
     "the update's installer to end",
     async () => {
       await pause(2_000);
-      found = startedByAnUpdate(programsSince(since));
+      found = installersStarted(since);
       return found.length > 0 && found.every((one) => "returned" in one);
     },
     { within: 180_000 },

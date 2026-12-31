@@ -19,9 +19,12 @@ import assert from "node:assert/strict";
 import {
   copyFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
+  statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -31,6 +34,7 @@ import { DEFAULT_WORDING as WORDS } from "../../../longshell-updater/index.js";
 import { attach, binary, gone, launch, until } from "./driver.mjs";
 import { skippedHere } from "./runner-only.mjs";
 import {
+  invoke,
   newKey,
   reads,
   sameFrame,
@@ -49,6 +53,7 @@ import {
   installerFolders,
   installerReturned,
   Installers,
+  installersStarted,
   listedVersions,
   noInstallerStarted,
   openInstalled,
@@ -205,19 +210,99 @@ async function download({ session }) {
 async function ready(kind, bytes, env) {
   const run = await openOlder(kind, bytes, env);
   await download(run);
+  await savesAreQuiet(run);
   return run;
 }
 
 /**
- * The second press, where an installer starts: waits for the app to end and
- * then for its installer, and gives what the installer returned.
+ * Waits until the app has saved nothing for a while. It saves the window's
+ * place by itself, half a second after the window opens or moves, and it
+ * refuses a restart that is pressed during any save, as it has to. A test
+ * that is about something else presses once that save has passed.
  */
-async function restart({ session, app }) {
+async function savesAreQuiet({ dataFolder }) {
+  const saved = () =>
+    JSON.stringify(
+      readdirSync(dataFolder).map((name) => [
+        name,
+        statSync(join(dataFolder, name), { throwIfNoEntry: false })?.mtimeMs,
+      ]),
+    );
+  let last = saved();
+  let since = Date.now();
+  await until("the app's saves to end", () => {
+    const now = saved();
+    if (now !== last) [last, since] = [now, Date.now()];
+    return Date.now() - since > 1_500;
+  });
+}
+
+/**
+ * The second press, where an installer starts: waits for the app to end and
+ * then for its installer, and gives what the installer returned. It presses
+ * once. If the app does not end, the error says what the app was doing.
+ */
+async function restart(run) {
+  const { session, app } = run;
+  await savesAreQuiet(run);
+  const before = await session.text("#update-state");
   const since = Date.now() - 1000;
-  // The app may end before it answers the click.
-  await session.click("#update-action").catch(() => {});
-  await until("the app to end", () => app.ended(), { within: 60_000 });
+  let click = "answered";
+  await session.click("#update-action").catch((error) => {
+    // The app may end before it answers the click.
+    click = `${error.message} ${error.cause?.message ?? ""}`;
+  });
+  let answer;
+  try {
+    await until(
+      "the app to end",
+      async () => {
+        if (app.ended()) return true;
+        const says = await session.text("#update-state");
+        // Before the press is received it reads as it did, and then that it
+        // is restarting. Anything else is an answer, and the app stays open.
+        if (![before, WORDS.restarting].includes(says)) answer = says;
+        return false;
+      },
+      {
+        within: 60_000,
+        unless: () =>
+          answer !== undefined &&
+          !app.ended() &&
+          `The restart was refused: "${answer}"`,
+      },
+    );
+  } catch (error) {
+    throw new Error(
+      `${error.message}\n${await stateOf(run, { since, click, before })}`,
+      {
+        cause: error,
+      },
+    );
+  }
   return installerReturned(since);
+}
+
+/** What an app that should have ended is doing, for the error to say. */
+async function stateOf({ session, app }, { since, click, before }) {
+  const ask = (read) =>
+    Promise.resolve()
+      .then(read)
+      .catch((error) => `no answer: ${error.message}`);
+  // A save that is refused as `restarting` says that the hold is taken.
+  const save = await ask(() =>
+    invoke(session, "still", "save_note", '{ text: "still running" }'),
+  );
+  return [
+    `the click: ${click}`,
+    `the pane before: ${before}`,
+    `the pane: ${await ask(() => session.text("#update-state"))}`,
+    `the button: ${await ask(() => session.text("#update-action"))}`,
+    `a save now: ${JSON.stringify(save)}`,
+    `installers started: ${JSON.stringify(await ask(() => installersStarted(since)))}`,
+    `installers on disk: ${JSON.stringify(installerFolders())}`,
+    `its windows: ${JSON.stringify(await ask(() => windowsOf(app.pid)))}`,
+  ].join("\n");
 }
 
 /** Runs one test, and ends whatever it left running. */
@@ -291,7 +376,9 @@ for (const [kind, type] of Object.entries(TYPES)) {
   installed(
     `${type}: the app updates itself, shows the download page's address before the restart is pressed, and comes back in its place with its note`,
     async (t) => {
-      const run = await openOlder(kind, readFileSync(made.newer[kind]));
+      const run = await openOlder(kind, readFileSync(made.newer[kind]), {
+        LONGSHELL_DEMO_SAVES_ONLY_AT_EXIT: "1",
+      });
       const { session, app, server } = run;
       assert.equal(await shown(session, "#update-closes"), false);
 
@@ -307,9 +394,14 @@ for (const [kind, type] of Object.entries(TYPES)) {
       assert.equal(app.ended(), false);
       assert.deepEqual(installerFolders(), []);
 
-      // Where it is now is one of the last things the app writes.
+      // Where it is now is one of the last things the app writes. This copy
+      // was told not to save it as the window moves, and it has not, so only
+      // the last writes can.
       await session.setFrame({ x: 72, y: 96, width: 540, height: 420 });
       const placed = await settledFrame(session);
+      await savesAreQuiet(run);
+      const place = join(run.dataFolder, "window-state.json");
+      assert.equal(existsSync(place), false, "the place is not saved yet");
       assert.equal(await restart(run), 0, "the installer succeeded");
 
       // The installer starts the newer app, with the older one's arguments.
@@ -390,12 +482,54 @@ for (const [kind, type] of Object.entries(TYPES)) {
       await session.click("#update-action");
       // The app's own reason, in the pane.
       await reads(session, "#update-state", "The demo is still busy.");
-      assert.match(app.said(), /safe to restart: 1\s[^]*safe to restart: 2\s/);
+      // Asked exactly twice by this one press, so the no was the second.
+      assert.deepEqual(app.said().match(/(?<=safe to restart: )\d+/g), [
+        "1",
+        "2",
+      ]);
       await noInstallerStarted(since);
       await carriesOn(run, windows);
 
       // Asked twice more, and answered yes. This also shows that the search
       // above finds an installer when there is one.
+      assert.equal(await restart(run), 0);
+      assert.deepEqual(listedVersions(), [NEWER]);
+    },
+  );
+
+  installed(
+    `${type}: an update whose signature does not match is thrown away, nothing is started, and the app carries on`,
+    async () => {
+      const run = await openOlder(kind, readFileSync(made.newer[kind]));
+      const { session, app, server } = run;
+      const windows = windowsOf(app.pid);
+      const since = Date.now() - 1000;
+      // The right installer, signed with a key that is not the app's.
+      const good = server.offer.signature;
+      server.offer.signature = signatureOf(server.offer.archive, newKey());
+      await find(run);
+
+      await session.click("#update-action");
+      await reads(session, "#update-state", WORDS.verifyFailed, 60_000);
+
+      assert.deepEqual(server.requests.slice(-1), ["/app.tar.gz"]);
+      // The press on offer is still the first one, and an install asked for
+      // directly has nothing to use.
+      assert.equal(await session.text("#update-action"), WORDS.download);
+      const install = await invoke(
+        session,
+        "install",
+        "plugin:longshell-updater|install",
+      );
+      assert.equal(install.error?.context.reason, "corruptDownload");
+      await noInstallerStarted(since);
+      await carriesOn(run, windows);
+
+      // The same file with the app's own signature is installed, which also
+      // shows that the search above finds an installer when there is one.
+      server.offer.signature = good;
+      await find(run);
+      await download(run);
       assert.equal(await restart(run), 0);
       assert.deepEqual(listedVersions(), [NEWER]);
     },
@@ -431,6 +565,38 @@ for (const [kind, type] of Object.entries(TYPES)) {
     },
   );
 }
+
+installed(
+  "an installer is not written to a folder outside the person's own, and the app carries on",
+  async () => {
+    // As it is where somebody pointed the temporary files at a shared folder.
+    const shared = join(process.env.PUBLIC, `longshell-shared-${process.pid}`);
+    mkdirSync(shared);
+    try {
+      const run = await ready("nsis", readFileSync(made.newer.nsis), {
+        TEMP: shared,
+        TMP: shared,
+      });
+      const { session, app } = run;
+      const windows = windowsOf(app.pid);
+      const since = Date.now() - 1000;
+
+      await session.click("#update-action");
+      await reads(session, "#update-state", WORDS.installFailed);
+
+      assert.match(app.said(), /is not inside the person's own folder/);
+      const written = readdirSync(shared).filter((name) =>
+        name.includes("-updater-"),
+      );
+      assert.deepEqual(written, []);
+      await noInstallerStarted(since);
+      await carriesOn(run, windows);
+      await app.quit();
+    } finally {
+      rmSync(shared, { recursive: true, force: true, maxRetries: 10 });
+    }
+  },
+);
 
 // --- What differs between the two ---
 

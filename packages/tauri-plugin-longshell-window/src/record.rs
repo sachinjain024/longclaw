@@ -54,15 +54,8 @@ impl Recording {
         launched: Option<WindowRecord>,
         reader: Option<Reader>,
     ) -> Arc<Self> {
-        let tag = store.names().file_tag;
-        let recording = Arc::new(Self {
-            label: label.to_owned(),
-            recorder: Mutex::new(Recorder::new(launched, store.record())),
-            wake: Condvar::new(),
-            store,
-            writing: Mutex::new(()),
-            reader,
-        });
+        let recording = Self::at_exit_only(label, store, launched, reader);
+        let tag = recording.store.names().file_tag;
         let worker = recording.clone();
         std::thread::Builder::new()
             .name("window-state".into())
@@ -72,6 +65,23 @@ impl Recording {
             })
             .ok();
         recording
+    }
+
+    /// The same with no worker: nothing is written until the app exits.
+    pub fn at_exit_only(
+        label: &str,
+        store: WindowStateStore,
+        launched: Option<WindowRecord>,
+        reader: Option<Reader>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            label: label.to_owned(),
+            recorder: Mutex::new(Recorder::new(launched, store.record())),
+            wake: Condvar::new(),
+            store,
+            writing: Mutex::new(()),
+            reader,
+        })
     }
 
     fn run(&self) {
@@ -334,6 +344,41 @@ mod tests {
                 .record()
                 .map(|saved| saved.frame),
             Some(frame(300.0, 90.0, 1100.0, 760.0))
+        );
+    }
+
+    /// An update on Windows ends the app with no exit event, and makes the
+    /// registered last writes instead. The plugin has to have registered its
+    /// own. The recording has no worker, so nothing else can write the move.
+    #[test]
+    fn the_plugin_saves_the_windows_place_among_the_last_writes() {
+        use tauri::test::{mock_builder, mock_context, noop_assets};
+        use tauri::Manager;
+
+        let temp = tempfile::tempdir().unwrap();
+        let app_data = temp.path().join("app-support");
+        let app = mock_builder()
+            .plugin(crate::Builder::new(APP).build())
+            .build(mock_context(noop_assets()))
+            .expect("the app starts");
+        let recording = Recording::at_exit_only(
+            "main",
+            WindowStateStore::load(APP, &app_data),
+            Some(record(frame(120.0, 80.0, 1100.0, 760.0))),
+            None,
+        );
+        app.manage(recording.clone());
+        let moved = frame(300.0, 90.0, 1100.0, 760.0);
+        recording.observe(moved_to(moved), &[laptop()]);
+        assert_eq!(WindowStateStore::load(APP, &app_data).record(), None);
+
+        longshell_core::make_last_writes();
+
+        assert_eq!(
+            WindowStateStore::load(APP, &app_data)
+                .record()
+                .map(|saved| saved.frame),
+            Some(moved)
         );
     }
 

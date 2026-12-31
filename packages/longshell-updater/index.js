@@ -291,7 +291,7 @@ export const DEFAULT_WORDING = Object.freeze({
   restart: "Restart to update",
   // Followed by the address, on its own line.
   closesNote:
-    "The app closes while it updates. If it doesn’t open again, install it from:",
+    "The app closes while it updates. If it doesn’t come back, open it yourself. If it won’t open, install it from:",
   restartBlocked: "Waiting for a save to finish.",
   restarting: "Restarting…",
   checkFailed: "Couldn’t check for updates.",

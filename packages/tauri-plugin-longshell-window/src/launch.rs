@@ -97,6 +97,7 @@ pub struct Settings {
     pub first_launch_maximized: bool,
     pub placing: Placing,
     pub on_shown: Option<OnShown>,
+    pub saves_only_at_exit: bool,
 }
 
 /// Loads the record kept in `folder`, decides the frame and builds the window
@@ -121,6 +122,11 @@ pub fn open<R: Runtime>(app: &App<R>, label: &str, folder: &Path) -> tauri::Resu
                 "the window plugin is not registered with the app",
             ))
         })?;
+    let record = if settings.saves_only_at_exit {
+        Recording::at_exit_only
+    } else {
+        Recording::start
+    };
     let tag = settings.names.file_tag;
 
     let config = app
@@ -179,7 +185,7 @@ pub fn open<R: Runtime>(app: &App<R>, label: &str, folder: &Path) -> tauri::Resu
                 // until it moves, so even a first launch quit untouched leaves
                 // a record.
                 let launched = record_as_built(&window, &launch, &displays);
-                app.manage(Recording::start(label, store, launched, Some(reader)));
+                app.manage(record(label, store, launched, Some(reader)));
                 let restored = Restored::from_launch(&launch, placed);
                 app.manage(restored.clone());
                 show_when_placed(window, launch, placed, settings);
@@ -197,7 +203,7 @@ pub fn open<R: Runtime>(app: &App<R>, label: &str, folder: &Path) -> tauri::Resu
     // Built first: if it cannot be, nothing is kept that would tell a later
     // call a window had been opened.
     WebviewWindowBuilder::from_config(app, &config)?.build()?;
-    app.manage(Recording::start(label, store, None, Some(reader)));
+    app.manage(record(label, store, None, Some(reader)));
     let restored = Restored::nothing();
     app.manage(restored.clone());
     Ok(restored)

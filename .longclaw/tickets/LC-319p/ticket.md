@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-31T04:03:03.725Z
+updated_at: 2026-12-31T04:34:44.032Z
 ---
 
 ## The idea
@@ -127,6 +127,7 @@ All carry the `longshell` label.
 - [ ] 9.11 #266 Nit: the release audit still says tauri.conf.json is the one place the update address and the public key come from: the comment at apps/desktop/scripts/release-audit.mjs:296 ("the one place for both") and the message at :309 ("set in tauri.conf.json alone"). Item 9.8 records why that is not held. Suggested fix: reword both when 9.8 is done <!-- longclaw:item=ck_84f581a5 -->
 - [ ] 9.12 #268 Optional: in a folder with a default access list the file made beside the AppImage inherits that list, so the permissions set on it for its group are the most the list may give and the list's named entries apply to the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:234, where the permissions are set, and :316, where the file is made). The module's docs at :46 and packages/longshell-updater/README.md:129-131 say nobody but the owner can do to the new file what they could not do to the old one, which does not hold there. ADR 0018 says the case is not looked at. Suggested fix, one of: ask has_access_list of the staged file after it is made, remove it and refuse; or add ADR 0018's sentence to the module's docs and the README. <!-- longclaw:item=ck_678758c7 -->
 - [ ] 9.13 #268 Nit: no test holds that the sticky mark is dropped from the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:879, the_set_user_and_set_group_marks_are_not_carried_over). With the mask widened to & 0o1777 every test passes. Suggested fix: a test of the mask alone, since macOS refuses the sticky mark on a file to anyone but the administrator. <!-- longclaw:item=ck_addd4ca2 -->
+- [ ] 9.14 #270 Optional: on Windows a program that already runs as the same person can change the verified installer between its write and its launch (packages/tauri-plugin-longshell-updater/src/adapter.rs, replace_bundle). For an app in Program Files that would run its own installer as an administrator once the person says yes to Windows' prompt. The write and the launch are Tauri's; closing it needs the plugin to do both itself, or a change in Tauri's updater <!-- longclaw:item=ck_bc2085a2 -->
 
 ## Ticket References
 
@@ -3095,4 +3096,44 @@ changes:
 - **A refused permission was not tested,** which the spec leaves optional. The docs promise nothing about it, nor about a power cut or an installer that somebody ends.
 
 On the runner every case came out as the trial in step 1.4e had it, so no promise in the spec changed.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b8e59345
+kind: update
+occurred_at: 2026-12-31T04:34:44.032Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_bc2085a2.added
+    to: "9.14 #270 Optional: on Windows a program that already runs as the same person can change the verified installer between its write and its launch (packages/tauri-plugin-longshell-updater/src/adapter.rs, replace_bundle). For an app in Program Files that would run its own installer as an administrator once the person says yes to Windows' prompt. The write and the launch are Tauri's; closing it needs the plugin to do both itself, or a change in Tauri's updater"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1b0b2cd0
+kind: comment
+occurred_at: 2026-12-31T04:42:50.401Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Step 1.4f, review round 1 (PR #270).
+
+**The app that did not end was not hanging.** One Windows run failed because the app was still open 60 seconds after the restart was pressed. Repeating that press on GitHub's Windows machine, before any change: 8 of 382 first presses did not end the app. In those that were read, the pane said "Waiting for a save to finish.", the app answered, and a second press ended it. The demo saves its window's place by itself about half a second after the window opens, and a press during a save is refused, as the first row of the save and restart table requires. So the fault was the test's: it pressed while that save could be running.
+
+**What changed in the test.** It waits until the app has saved nothing for a second and a half, and then presses once. It never presses again. If the app answers with anything but a restart, or does not end, the error gives the click's own error, what the pane says, whether a save is refused, which installers started and the app's windows. With the wait, 200 of 200 first presses ended the app, 100 for each installer type.
+
+**Other changes.**
+
+- The window plugin can be told to save the window's place only as the app exits (`saves_only_at_exit`), so the Windows test shows that the last writes saved it. A test in the plugin fails if the plugin does not register that write.
+- A wrongly signed installer is tested on Windows too, for both types, and so is a temporary folder outside the person's own.
+- The pane's note now says to open the app yourself before installing it again. LongClaw does not show this note.
+- The spec, the README and ADR 0018 now say what a program that already runs as the same person could do to an installer for an app in `Program Files`. Item 9.14 holds what is left to do.
 <!-- /longclaw:event -->

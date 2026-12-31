@@ -108,9 +108,6 @@ fn the_last_writes_land_while_the_hold_is_held() {
     assert_eq!(names_in(temp.path()), ["window.json"]);
 }
 
-/// A save is running when the hold is wanted. Asked once, the answer is no.
-/// Asked to wait, the hold comes only after the save has finished, with its
-/// bytes on disk.
 /// Where the process is ended with no exit event, the registered last writes
 /// are made in order, under the hold, and again if the app carried on.
 #[test]
@@ -140,6 +137,9 @@ fn registered_last_writes_are_made_in_order_under_the_hold_each_time_they_are_as
     assert_eq!(fs::read(&path).unwrap(), b"second");
 }
 
+/// A save is running when the hold is wanted. Asked once, the answer is no.
+/// Asked to wait, the hold comes only after the save has finished, with its
+/// bytes on disk.
 #[test]
 fn the_hold_is_not_granted_while_a_save_runs_and_waits_for_it_to_finish() {
     let _turn = serially();
