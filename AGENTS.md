@@ -389,8 +389,9 @@ until Step 17, and why its checklist rows still were until LC-185. Write
 `tabIndex={0}`, or `tabIndex={-1}` where a roving group owns the stop;
 `scripts/tab-order-guard.mjs` fails on an absent one.
 
-`npm run verify` must pass before you commit. CI additionally runs
-`npm run build:app` (the full macOS bundle), which the local gate skips.
+`npm run verify` must pass before you commit. CI runs the same checks as two
+jobs, `check:portable` on Linux and `verify:mac` on macOS (LC-338m), and
+additionally `npm run build:app` (the full macOS bundle), which the local gate skips.
 
 The interaction budgets are **enforced locally and nowhere else.** They are not in
 `verify` — each trace is minutes of WebKit over 5,000 tickets, the wrong price for

@@ -6,7 +6,32 @@ on:
     branches:
       - main
 
+# The gate is two jobs, because GitHub is short of Macs and not of Linux
+# (LC-338m). Each calls one script and lists no checks of its own, so a check
+# added to `check:portable` or `check:mac` runs here too, and `npm run verify`
+# is both of them on a developer's Mac.
 jobs:
+  portable:
+    name: Portable checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: apps/desktop
+
+      - name: Run the checks that do not need a Mac
+        run: npm run check:portable
+
   desktop:
     name: Desktop quality gate
     runs-on: macos-latest
@@ -30,8 +55,8 @@ jobs:
         run: npm ci
         working-directory: apps/desktop
 
-      - name: Run quality gate
-        run: npm run verify
+      - name: Run the checks that need a Mac
+        run: npm run verify:mac
 
       - name: Build desktop application
         run: npm run build:app
