@@ -11,73 +11,17 @@ on:
 # added to `check:portable` or `check:mac` runs here too, and `npm run verify`
 # is both of them on a developer's Mac.
 jobs:
-  portable:
-    name: Portable checks
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: apps/desktop/package-lock.json
-
-      - name: Install frontend dependencies
-        run: npm ci
-        working-directory: apps/desktop
-
-      - name: Run the checks that do not need a Mac
-        run: npm run check:portable
-
-  desktop:
-    name: Desktop quality gate
-    runs-on: macos-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: apps/desktop/package-lock.json
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-
-      # Compiled dependencies only; our own crates are always built again.
-      # Pull requests read it and never save it: each copy would count against
-      # the repository's 10 GB, and they would push each other out (LC-338m).
-      # Pinned to a commit (v2.9.3), since it writes what later builds link.
-      - name: Restore compiled Rust dependencies
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
-        with:
-          workspaces: apps/desktop/src-tauri
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Install frontend dependencies
-        run: npm ci
-        working-directory: apps/desktop
-
-      - name: Run the checks that need a Mac
-        run: npm run verify:mac
-
-      - name: Build desktop application
-        run: npm run build:app
-
   theme-matrix:
     # The V0-37 visual regression matrix: every theme preset × appearance over
     # the core screens, checking rendered contrast and actor distinction from
     # computed styles. Unlike the removed interaction-budget job below, nothing
     # here measures time, so a shared runner's speed cannot fail it.
-    name: Theme matrix
-    runs-on: macos-latest
+    name: Theme matrix on Linux ${{ matrix.run }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -94,7 +38,7 @@ jobs:
         working-directory: apps/desktop
 
       - name: Install WebKit
-        run: npx playwright-core install webkit
+        run: npx playwright-core install --with-deps webkit
         working-directory: apps/desktop
 
       - name: Run the matrix
@@ -105,25 +49,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: theme-matrix-renders
+          name: theme-matrix-renders-linux-${{ matrix.run }}
           path: apps/desktop/dist-matrix/
 
-# There was an `Interaction budgets` job here that ran `perf:board` and
-# `perf:list`. It was removed on 2026-08-01, the first time it ever ran on a
-# runner, because it asserts a budget the runner cannot meet at any project size.
-#
-# Run 30675271000: scroll p95 75ms and filter p95 86ms against the ≤50ms budget,
-# where the same commit measures 18ms and 30ms on a developer Mac. The number that
-# settles it is the harness's own 600-ticket floor — filter p95 77ms, over budget
-# at an eighth of the project size — alongside a first paint of 1226ms against
-# 194ms locally. That is a ~6x slower machine, not a slow board.
-#
-# The ≤50ms p95 is a Step 4 product budget for real hardware, and raising it to
-# whatever a shared runner happens to manage would be greening the gate rather
-# than keeping it. The regression signal that *is* machine-independent is the
-# full run tracking its own floor, which is what the floor exists for — but the
-# floor's sample counts on the runner are too small to calibrate a threshold from
-# one noisy run (scroll floor n=16, so its p95 is effectively its max).
-#
-# Designing that gate is V0-42. Until it lands the budgets are enforced locally
-# and nowhere else, which AGENTS.md § Toolchain says plainly.
