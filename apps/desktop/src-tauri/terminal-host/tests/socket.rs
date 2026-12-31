@@ -511,9 +511,9 @@ fn a_title_names_the_terminal_while_the_program_that_set_it_runs() {
     // A job of its own sets the title, as vim does, then keeps running.
     client.type_line(
         &id,
-        "sh -c 'printf \"\\033]2;my title\\007\"; echo titled; sleep 30'",
+        "sh -c 'printf \"\\033]2;my title\\007\"; echo titled-$((1+1)); sleep 30'",
     );
-    client.output_until("titled");
+    client.output_until("titled-2");
     let info = listed_when(&host, &id, |info| info.title.is_some());
     assert_eq!(info.title.as_deref(), Some("my title"));
 
