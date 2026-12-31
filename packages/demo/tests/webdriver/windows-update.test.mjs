@@ -33,14 +33,16 @@ import { DEFAULT_WORDING as WORDS } from "../../../longshell-updater/index.js";
 import { attach, binary, gone, launch, until } from "./driver.mjs";
 import { skippedHere } from "./runner-only.mjs";
 import {
+  findUpdate,
   invoke,
+  movedFrame,
   newKey,
+  pressButton,
   pressRestart,
   reads,
   sameFrame,
   savesAreQuiet,
   say,
-  settledFrame,
   shown,
   signatureOf,
   updateServer,
@@ -187,6 +189,8 @@ async function openOlder(kind, bytes, env = {}) {
   started.push(run);
   const { session } = run;
   await reads(session, "#update-version", WORDS.version(OLDER));
+  // The page has read the saved note, and will not write over what is typed.
+  await reads(session, "#status", "No note saved yet.");
   await session.type("#note", NOTE);
   await session.click("#save");
   await reads(session, "#status", "Saved.");
@@ -195,15 +199,11 @@ async function openOlder(kind, bytes, env = {}) {
 }
 
 /** _Check now_, up to the offer of the first press. */
-async function find({ session }) {
-  await session.click("#update-check");
-  await reads(session, "#update-title", WORDS.availableTitle(NEWER));
-  await reads(session, "#update-action", WORDS.download);
-}
+const find = (run) => findUpdate(run, NEWER);
 
 /** The first press, up to the offer of the second. */
 async function download({ session }) {
-  await session.click("#update-action");
+  await pressButton(session, "#update-action");
   await reads(session, "#update-state", WORDS.ready, 60_000);
   await reads(session, "#update-action", WORDS.restart);
 }
@@ -325,8 +325,9 @@ for (const [kind, type] of Object.entries(TYPES)) {
       // Where it is now is one of the last things the app writes. This copy
       // was told not to save it as the window moves, and it has not, so only
       // the last writes can.
-      await session.setFrame({ x: 72, y: 96, width: 540, height: 420 });
-      const placed = await settledFrame(session);
+      const placed = await movedFrame(session, () =>
+        session.setFrame({ x: 72, y: 96, width: 540, height: 420 }),
+      );
       await savesAreQuiet(run);
       const place = join(run.dataFolder, "window-state.json");
       assert.equal(existsSync(place), false, "the place is not saved yet");
@@ -339,11 +340,19 @@ for (const [kind, type] of Object.entries(TYPES)) {
         "the note",
         async () => (await newer.value("#note")) === NOTE,
       );
-      const back = await settledFrame(newer);
-      assert.ok(
-        sameFrame(back, placed),
-        `the window was left ${say(placed)} and came back ${say(back)}`,
-      );
+      const back = await until(
+        "the window to come back where it was",
+        async () => {
+          const now = await newer.frame();
+          return sameFrame(now, placed) ? now : undefined;
+        },
+        { within: 10_000 },
+      ).catch(async (error) => {
+        const now = await newer.frame();
+        assert.fail(
+          `the window was left ${say(placed)} and came back ${say(now)} (${error.message})`,
+        );
+      });
       assert.deepEqual(listedVersions(), [NEWER]);
       assert.deepEqual(server.requests, ["/latest.json", "/app.tar.gz"]);
       // What the docs say of the file: it is left where Tauri wrote it.
@@ -371,7 +380,7 @@ for (const [kind, type] of Object.entries(TYPES)) {
       const { session, app } = run;
       const windows = windowsOf(app.pid);
 
-      await session.click("#update-action");
+      await pressButton(session, "#update-action");
       await reads(session, "#update-state", WORDS.installFailed);
 
       assert.match(app.said(), /the installer did not start/);
@@ -407,7 +416,7 @@ for (const [kind, type] of Object.entries(TYPES)) {
       const windows = windowsOf(app.pid);
       const since = Date.now() - 1000;
 
-      await session.click("#update-action");
+      await pressButton(session, "#update-action");
       // The app's own reason, in the pane.
       await reads(session, "#update-state", "The demo is still busy.");
       // Asked exactly twice by this one press, so the no was the second.
@@ -437,7 +446,7 @@ for (const [kind, type] of Object.entries(TYPES)) {
       server.offer.signature = signatureOf(server.offer.archive, newKey());
       await find(run);
 
-      await session.click("#update-action");
+      await pressButton(session, "#update-action");
       await reads(session, "#update-state", WORDS.verifyFailed, 60_000);
 
       assert.deepEqual(server.requests.slice(-1), ["/app.tar.gz"]);
@@ -471,7 +480,7 @@ for (const [kind, type] of Object.entries(TYPES)) {
       const windows = windowsOf(app.pid);
       const since = Date.now() - 1000;
 
-      await session.click("#update-action");
+      await pressButton(session, "#update-action");
       await reads(session, "#update-state", WORDS.installFailed, 60_000);
 
       // It was downloaded and verified, and then discarded: the press on
@@ -509,7 +518,7 @@ installed(
       const windows = windowsOf(app.pid);
       const since = Date.now() - 1000;
 
-      await session.click("#update-action");
+      await pressButton(session, "#update-action");
       await reads(session, "#update-state", WORDS.installFailed);
 
       assert.match(app.said(), /is not inside the person's own folder/);

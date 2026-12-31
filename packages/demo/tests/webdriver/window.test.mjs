@@ -22,6 +22,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import { launch, until } from "./driver.mjs";
+import { movedFrame } from "./updates.mjs";
 
 let dataFolder;
 let app;
@@ -228,8 +229,9 @@ test("a window left at a size and place comes back there, on its display", async
   }
 
   // A person drags the window and resizes it. This place fits on any screen.
-  await app.session.setFrame({ x: 72, y: 96, width: 540, height: 420 });
-  const placed = await settledFrame(app.session);
+  const placed = await movedFrame(app.session, () =>
+    app.session.setFrame({ x: 72, y: 96, width: 540, height: 420 }),
+  );
   assert.ok(
     !sameFrame(placed, first),
     `the window did not move: it is ${say(placed)}, and was ${say(first)}`,
@@ -324,8 +326,7 @@ test("a window left maximized comes back maximized, with the frame to return to 
   const { dataFolder, placed } = left;
   let { app } = left;
 
-  await app.session.maximize();
-  const maximized = await settledFrame(app.session);
+  const maximized = await movedFrame(app.session, () => app.session.maximize());
   assert.ok(
     maximized.width > placed.width && maximized.height > placed.height,
     `the window did not grow: it is ${say(maximized)}`,
@@ -359,7 +360,9 @@ test("a window left maximized comes back maximized, with the frame to return to 
     await app.session.text("#window"),
     "It came back maximized, as it was left.",
   );
-  // Coming back maximized did not replace the frame to return to.
+  // Coming back maximized did not replace the frame to return to, once a
+  // write it caused has had the time to land.
+  await new Promise((done) => setTimeout(done, 1_500));
   const kept = record(dataFolder);
   assert.ok(kept.zoomed && sameFrame(kept.frame, placed), JSON.stringify(kept));
   t.diagnostic(
@@ -477,8 +480,9 @@ test("where the system refuses to place a window, the size comes back and the ap
 test("a minimized window is not saved as a move, and the window comes back where it was", async (t) => {
   const dataFolder = newFolder();
   let app = await open(dataFolder);
-  await app.session.setFrame({ x: 72, y: 96, width: 540, height: 420 });
-  const placed = await settledFrame(app.session);
+  const placed = await movedFrame(app.session, () =>
+    app.session.setFrame({ x: 72, y: 96, width: 540, height: 420 }),
+  );
   await until("the app to save where the window is", () => {
     const now = record(dataFolder);
     return now && sameFrame(now.frame, placed) ? now : undefined;

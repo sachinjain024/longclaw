@@ -1,6 +1,7 @@
 // What the tests of updates share: a key made for the run and what it signs,
 // an update server on this machine, and what is read from the page.
 
+import assert from "node:assert/strict";
 import {
   createHash,
   generateKeyPairSync,
@@ -135,7 +136,66 @@ export function reads(session, selector, words, within = 30_000) {
   });
 }
 
-// --- The press that restarts ---
+// --- The presses ---
+
+/** Fails, with what the page shows, if a press on the button would do nothing. */
+async function pressable(session, selector) {
+  const now = await session.run(
+    `const button = document.querySelector(${JSON.stringify(selector)});
+     return {
+       words: button.textContent,
+       disabled: button.disabled,
+       shown: button.getClientRects().length > 0,
+       pane: document.querySelector("#update-state").textContent,
+     };`,
+  );
+  if (now.disabled || !now.shown)
+    throw new Error(
+      `${selector} cannot be pressed: it reads "${now.words}" and is ` +
+        `${now.shown ? "disabled" : "not shown"}, and the pane says "${now.pane}"`,
+    );
+}
+
+/**
+ * Presses a button of the pane, once. The page holds its buttons while a
+ * check, a download or an install runs, and a press on a held button does
+ * nothing. A test would then wait for something nobody started, so this
+ * fails at once and says what the button and the pane showed.
+ */
+export async function pressButton(session, selector) {
+  await pressable(session, selector);
+  await session.click(selector);
+}
+
+/**
+ * Presses _Check now_, waits for that check to end, and reads its offer of
+ * `version`. A second check starts with the first one's offer on the page,
+ * so the words alone do not say that it has ended: the server has to have
+ * been asked once more, and the page has to have let go of its buttons.
+ */
+export async function findUpdate({ session, server }, version) {
+  const asked = () =>
+    server.requests.filter((one) => one === "/latest.json").length;
+  const before = asked();
+  await pressButton(session, "#update-check");
+  await until(
+    "the check to end",
+    async () =>
+      asked() > before &&
+      !(await session.run(
+        `return document.querySelector("#update-check").disabled ||
+           document.querySelector("#update-action").disabled;`,
+      )),
+  );
+  // Empty where a version is on offer. A check that failed says so here, and
+  // leaves the earlier offer on the page.
+  assert.equal(await session.text("#update-state"), "");
+  assert.equal(
+    await session.text("#update-title"),
+    WORDS.availableTitle(version),
+  );
+  assert.equal(await session.text("#update-action"), WORDS.download);
+}
 
 /**
  * Waits until the app has saved nothing for a while. It saves the window's
@@ -168,6 +228,7 @@ export async function savesAreQuiet({ dataFolder }) {
 export async function pressRestart({ session, app }, { within, alsoSay = {} }) {
   const before = await session.text("#update-state");
   let click = "answered";
+  await pressable(session, "#update-action");
   await session.click("#update-action").catch((error) => {
     // The app may end before it answers the click.
     click = `${error.message} ${error.cause?.message ?? ""}`;
@@ -235,4 +296,19 @@ export async function settledFrame(session) {
     last = now;
     return still ? now : undefined;
   });
+}
+
+/**
+ * Has `move` move or resize the window, and gives the frame it then settles
+ * at. Two readings that agree can both be of the window before it moved, so
+ * the frame has to have changed first.
+ */
+export async function movedFrame(session, move) {
+  const before = await settledFrame(session);
+  await move();
+  await until(
+    `the window to leave ${say(before)}`,
+    async () => !sameFrame(await session.frame(), before),
+  );
+  return settledFrame(session);
 }

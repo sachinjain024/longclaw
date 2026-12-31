@@ -50,15 +50,17 @@ import { fileURLToPath } from "node:url";
 import { DEFAULT_WORDING as WORDS } from "../../../longshell-updater/index.js";
 import { attach, binary, gone, launch, until } from "./driver.mjs";
 import {
+  findUpdate,
   invoke,
+  movedFrame,
   newKey,
   NOTES,
+  pressButton,
   pressRestart,
   reads,
   sameFrame,
   savesAreQuiet,
   say,
-  settledFrame,
   shown,
   signatureOf,
   updateServer,
@@ -380,12 +382,11 @@ test(
       assert.equal(await session.text("#update-version"), WORDS.version(OLDER));
       assert.deepEqual(server.requests, [], "nothing is asked before a press");
 
-      await session.click("#update-check");
-      await reads(session, "#update-title", WORDS.availableTitle(NEWER));
+      await findUpdate({ session, server }, NEWER);
       assert.equal(await session.text("#update-notes"), NOTES);
       assert.deepEqual(server.requests, ["/latest.json"]);
 
-      await session.click("#update-action");
+      await pressButton(session, "#update-action");
       await reads(session, "#update-state", WORDS.verifyFailed, 120_000);
       assert.deepEqual(server.requests, ["/latest.json", "/app.tar.gz"]);
       // Nothing was downloaded as far as the app goes: the press is still
@@ -434,15 +435,16 @@ test(
       assert.equal(await session.text("#update-version"), WORDS.version(OLDER));
 
       // Something to find again afterwards.
+      // The page has read the saved note, and will not write over this one.
+      await reads(session, "#status", "No note saved yet.");
       await session.type("#note", "kept across the update");
       await session.click("#save");
       await reads(session, "#status", "Saved.");
 
-      await session.click("#update-check");
-      await reads(session, "#update-title", WORDS.availableTitle(NEWER));
+      await findUpdate({ session, server }, NEWER);
 
       // The first press downloads and verifies, and installs nothing.
-      await session.click("#update-action");
+      await pressButton(session, "#update-action");
       await reads(session, "#update-state", WORDS.ready, 120_000);
       assert.equal(await session.text("#update-action"), WORDS.restart);
       assert.equal(await session.text("#update-version"), WORDS.version(OLDER));
@@ -450,8 +452,9 @@ test(
       // Where the window is now is one of the last things the app writes as
       // it ends. This copy was told not to save it as the window moves, and
       // it has not, so only the last writes can.
-      await session.setFrame({ x: 72, y: 96, width: 540, height: 420 });
-      const placed = await settledFrame(session);
+      const placed = await movedFrame(session, () =>
+        session.setFrame({ x: 72, y: 96, width: 540, height: 420 }),
+      );
 
       await savesAreQuiet({ dataFolder });
       const place = join(dataFolder, "window-state.json");
@@ -530,15 +533,14 @@ test(
     let app = await open(options);
     try {
       const { session } = app;
-      await session.click("#update-check");
-      await reads(session, "#update-title", WORDS.availableTitle(NEWER));
-      await session.click("#update-action");
+      await findUpdate({ session, server }, NEWER);
+      await pressButton(session, "#update-action");
       await reads(session, "#update-state", WORDS.ready, 120_000);
 
       // The folder stops being this person's to write to.
       chmodSync(folder, 0o555);
       await savesAreQuiet({ dataFolder });
-      await session.click("#update-action");
+      await pressButton(session, "#update-action");
       await reads(session, "#update-state", WORDS.installFailed, 120_000);
 
       // The older version is still running, and its window is still there.
