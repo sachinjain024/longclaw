@@ -1321,3 +1321,5 @@ pub fn run() {
             }
         });
 }
+
+// LC-338m cache trial: one changed Rust file.
