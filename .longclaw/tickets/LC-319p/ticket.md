@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-31T13:26:35.940Z
+updated_at: 2026-12-31T13:51:29.608Z
 ---
 
 ## The idea
@@ -134,6 +134,7 @@ All carry the `longshell` label.
 - [x] 9.18 #270 Consider: adds to 9.16. The same cause reaches the restart: if a check or a second download ends while Restart to update is working, the button comes back and can be pressed again; on macOS that press says "The download didn’t finish.", or starts a second replacement if a second download kept a file. Also, if a check finds a newer version during a download, the older signed one is still kept and offered. Nothing unverified can be installed and the restart hold is never left taken. Older than #270 (packages/longshell-updater/react.js) <!-- longclaw:item=ck_be5c397f -->
 - [ ] 9.19 #261 To look at: step 1.3a changed where the agent accent is set, not its colours. Before, each of the five presets set it, on [data-theme][data-lc-theme] (themes.<preset>.agent, agent-text and on-agent in apps/desktop/src/tokens/design-tokens.json). Now it is one token set by appearance alone, on [data-theme] (color.agent, apps/desktop/src/tokens/design-tokens.json:102-116, written at design-tokens.css:438-440 and :547-549). The values are the same before and after: accent #12946A light and #66D4A1 dark, text #0B7D59 and #66D4A1, ink on the accent #FFFFFF and #101116. One case differs: an element with data-theme and no data-lc-theme. With data-theme="dark" inside a light page it inherited #12946A before and takes #66D4A1 now. The app draws no such element: index.html:2, ThemeSwatch.tsx:46 and ProjectRail.tsx:253 set both attributes. Decide whether that is right, or whether the accent should need both attributes again <!-- longclaw:item=ck_2c2a31a7 -->
 - [ ] 9.20 #263 To look at: step 1.4a changed a phrase in ADR 0018 that nobody had asked it to change (docs/adr/0018-the-app-replaces-its-own-bundle.md:138-140, in the amendment of 2026-12-27). It says from when two statements of the earlier amendment are replaced. Before: "From the PR that extracts the updater, this replaces two statements in the amendment above:". After: "From the PR that moves the module (LC-319p step 1.4a, ahead of the updater's own extraction), this replaces two statements in the amendment above:". The reason given in #263 is that the plan moves the module in 1.4a, before the updater is extracted in 1.4c. Decide whether the new phrase stands <!-- longclaw:item=ck_c20c6df1 -->
+- [ ] 10.1 #282 Optional: with Settings closed and opened again during a download, the update pane forgets that work is running: Update is live, no progress shows and a press starts a second download; if the first download fails, nothing says so. The same during a restart (read, not tried), where a second press on macOS or Linux says "The download didn’t finish.". Nothing unverified can be installed. Keep the work state outside the component, or have the plugin refuse a second download or install (packages/longshell-updater/react.js, useUpdateWork) <!-- longclaw:item=ck_72b45a3d -->
 
 ## Ticket References
 
@@ -3328,4 +3329,19 @@ LongClaw's own copy and the package's English say the same.
 **One thing at a time.** While a check, a download or a restart runs, _Check now_ and the title row's button are held (`aria-disabled`), and a press on them does nothing. The spec does not say what happens when a check finds a newer version during a download. Decided: the version the person pressed for is kept and offered under its own name, and the next check offers the newer one. _Check now_ can no longer start during a download, so only an automatic check can find one then.
 
 **The plugin had a naming fault there.** After such a check it kept the older file and gave it the newer version's name when it was next asked. It now keeps the file and its version together.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8761267a
+kind: update
+occurred_at: 2026-12-31T13:51:29.608Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_72b45a3d.added
+    to: "10.1 #282 Optional: with Settings closed and opened again during a download, the update pane forgets that work is running: Update is live, no progress shows and a press starts a second download; if the first download fails, nothing says so. The same during a restart (read, not tried), where a second press on macOS or Linux says \"The download didn’t finish.\". Nothing unverified can be installed. Keep the work state outside the component, or have the plugin refuse a second download or install (packages/longshell-updater/react.js, useUpdateWork)"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
