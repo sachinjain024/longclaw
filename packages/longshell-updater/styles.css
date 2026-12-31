@@ -329,8 +329,8 @@
   box-shadow: var(--ls-focus-ring);
 }
 
-/* Held while a save finishes, or other work runs. It keeps its place in the Tab order, so a
-   press can say why. */
+/* Held while a save or other work runs. It keeps its place in the Tab
+   order. */
 .ls-updater-button-primary[aria-disabled="true"] {
   cursor: default;
   opacity: 0.6;
