@@ -186,8 +186,8 @@ one at its path, so a write cut short leaves part of a file where the app was.
   a folder the person cannot write to, a read-only volume, no room for a
   second copy, a volume that cannot hold the permissions, an AppImage that
   is no longer at its path, a file there that no longer starts as an AppImage
-  does, an AppImage that belongs to someone else, or one with an access
-  list. There is no administrator
+  does, an AppImage that belongs to someone else, one with an access list, or
+  a folder that gives the new file one. There is no administrator
   prompt on Linux, and the privileged module is still compiled for macOS alone.
 - **Someone else's AppImage is left alone** (added in review). A new file
   belongs to whoever makes it. In a folder two people may both write to,
@@ -218,8 +218,18 @@ one at its path, so a write cut short leaves part of a file where the app was.
   file with those permissions and no list would let the group itself write
   to the program. The list is not carried over, and no smaller permission is
   certainly the group's own without reading the list, so the plugin refuses.
-  A folder that gives every new file a list of its own gives the new
-  AppImage one too. That is the folder's rule and is not looked at.
+- **So is an AppImage in a folder that gives every new file an access list**
+  (amended 2026-12-31; until then the case was not looked at). The old file
+  may have no list, because it was moved in or the folder's list came later.
+  The new file would have one, and its permissions would be the most that list
+  may give, so a user the list names could write to a program they could not
+  write to before. The new file is asked for a list once it is whole and has
+  its permissions. If it has one, or cannot be asked, it is removed and the
+  update refused, before anything is put at the AppImage's path. A folder's
+  list of the owner, the group and everyone else alone gives a new file no
+  list and stops nothing. Taking the list off the new file
+  instead would set aside a rule the folder's owner made, so the plugin does
+  not.
 - **Which copy.** A process is an installed AppImage only if `APPIMAGE` names
   an AppImage file and the process is running from inside `APPDIR`. Both are
   handed on to child processes, so a development build started from another
