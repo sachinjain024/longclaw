@@ -1,12 +1,16 @@
 ---
-import Mark from '../Mark.astro';
+import ProductGlyph from './ProductGlyph.astro';
+import ProjectRail from './ProjectRail.astro';
+import TerminalPane from './TerminalPane.astro';
+import TerminalRows from './TerminalRows.astro';
+import TicketPanelBody from './TicketPanelBody.astro';
 import '../../styles/product.css';
 
 /**
  * The LongClaw window, recreated in HTML from design tokens.
  *
- * Five stages live in one frame — the project sidebar, the board, the dense
- * list, the ticket panel and the ⌘K palette — and `data-stage` on the root
+ * Five stages live in one frame — the project rail, the board, the ticket
+ * panel, a ticket's terminal and the ⌘K palette — and `data-stage` on the root
  * decides which is showing. Rendering all five server-side means the frame is
  * complete and correct before any script runs; HeroTour only ever rewrites
  * that one attribute.
@@ -18,15 +22,27 @@ import '../../styles/product.css';
  */
 interface Props {
   /** Stage rendered before the script takes over. */
-  stage?: 'projects' | 'board' | 'list' | 'panel' | 'search';
+  stage?: 'projects' | 'board' | 'panel' | 'terminals' | 'search';
+  /** For a text column: no project column, and one terminal pane. */
+  narrow?: boolean;
 }
 
-const { stage = 'projects' } = Astro.props;
+const { stage = 'projects', narrow = false } = Astro.props;
 
-const projects = {
-  starred: ['checkout-service'],
-  local: ['marketing-site', 'ios-app', 'checkout-service', 'LongClaw', 'infra-tooling'],
-};
+const tiles = [
+  { letter: 'C', waiting: 2 },
+  { letter: 'L', active: true, waiting: 1 },
+  { letter: 'M' },
+  { letter: 'I' },
+  { letter: 'T' },
+];
+
+const terminals = [
+  { name: 'LC-275n · Polish the README for launch', agent: 'claude', status: 'needs' },
+  { name: 'LC-258c · Zoom the app', agent: 'gemini', status: 'working' },
+  { name: 'LC-271h · Release notes', agent: 'claude', status: 'done' },
+  { name: 'dev server' },
+] as const;
 
 // A curated illustration of current work, not a live view of the backlog.
 const agentTicket = {
@@ -35,7 +51,9 @@ const agentTicket = {
   priority: 'P2',
   progress: { done: 7, total: 13 },
   label: { name: 'Product', tone: 'neutral' },
-  agentAck: 'claude-code · via file edit',
+  type: 'docs',
+  points: 3,
+  agentAck: '❯ updated by Claude Code · 2m',
 } as const;
 
 const board = [
@@ -46,18 +64,24 @@ const board = [
     cards: [
       {
         key: 'LC-162',
+        type: 'improvement',
+        points: 2,
         title: 'Open a folder from the command palette',
         priority: 'P2',
         label: { name: 'Product', tone: 'neutral' },
       },
       {
         key: 'LC-258c',
+        type: 'feature',
+        points: 3,
         title: 'Zoom the app with keyboard shortcuts',
         priority: 'P2',
         label: { name: 'Frontend', tone: 'agent' },
       },
       {
         key: 'LC-271h',
+        type: 'improvement',
+        points: 5,
         title: 'Improve in-app release notes',
         priority: 'P2',
         label: { name: 'Product', tone: 'neutral' },
@@ -77,6 +101,8 @@ const board = [
     cards: [
       {
         key: 'LC-47',
+        type: 'task',
+        points: 8,
         title: 'Signing and notarization',
         priority: 'P1',
         progress: { done: 1, total: 1 },
@@ -84,6 +110,8 @@ const board = [
       },
       {
         key: 'LC-233',
+        type: 'feature',
+        points: 5,
         title: 'Ship the CLI with the app',
         priority: 'P2',
         progress: { done: 1, total: 1 },
@@ -91,6 +119,8 @@ const board = [
       },
       {
         key: 'LC-256a',
+        type: 'feature',
+        points: 8,
         title: 'Check for updates from the app',
         priority: 'P2',
         progress: { done: 1, total: 1 },
@@ -100,12 +130,6 @@ const board = [
   },
 ] as const;
 
-const listGroups = board.map((group) => ({
-  status: group.status,
-  count: group.count,
-  rows: group.cards.map((card) => ({ ...card, age: '2d' })),
-}));
-
 const paletteRows: { glyph: string; label: string; key?: string; active?: boolean }[] = [
   { glyph: '+', label: 'Create ticket', key: 'C', active: true },
   { glyph: '→', label: 'Go to project…' },
@@ -113,6 +137,29 @@ const paletteRows: { glyph: string; label: string; key?: string; active?: boolea
   { glyph: '☾', label: 'Toggle appearance (dark)' },
   { glyph: '≡', label: 'Switch to board view' },
 ];
+
+const agentLines = [
+  { text: '~/repo/longclaw $ claude', tone: 'prompt' },
+  { text: '' },
+  { text: '> Work on LC-275n' },
+  { text: '' },
+  { text: '● Read tickets/LC-275n/ticket.md', tone: 'agent' },
+  { text: '● Updated README.md', tone: 'agent' },
+  { text: '● Checked 1 item in LC-275n', tone: 'agent' },
+  { text: '' },
+  { text: 'Run npm run verify?', tone: 'ask' },
+  { text: '❯ 1. Yes' },
+  { text: '  2. No, and say what to change', tone: 'muted' },
+  { text: '' },
+] as const;
+
+const shellLines = [
+  { text: '~/repo/longclaw $ npm run site:dev', tone: 'prompt' },
+  { text: '' },
+  { text: 'astro ready in 412 ms', tone: 'muted' },
+  { text: 'Local  http://localhost:4321/' },
+  { text: '' },
+] as const;
 
 const toneClass = (tone: string) =>
   tone === 'accent'
@@ -124,7 +171,7 @@ const toneClass = (tone: string) =>
         : '';
 ---
 
-<div class="appwin" data-stage={stage} data-appwin>
+<div class:list={['appwin', narrow && 'appwin--narrow']} data-stage={stage} data-appwin>
   <div class="appwin__titlebar">
     <span class="appwin__dot appwin__dot--close"></span>
     <span class="appwin__dot appwin__dot--min"></span>
@@ -134,50 +181,21 @@ const toneClass = (tone: string) =>
 
   <div class="appwin__scroller">
     <div class="appwin__body">
+      <div class="appwin__rail"><ProjectRail tiles={tiles} /></div>
       <div class="appwin__sidebar">
-        <div class="appwin__brand">
-          <Mark size={18} />
-          <span>LongClaw</span>
+        <div class="appwin__project">
+          <span class="appwin__project-tile">L</span>
+          <span class="appwin__header-name">
+            <span class="appwin__header-title">LongClaw</span>
+            <span class="appwin__header-path">~/repo/longclaw</span>
+          </span>
         </div>
-        <span class="appwin__cta">Create project</span>
-        <span class="appwin__cta-quiet">Open folder</span>
-
-        <div class="appwin__projects">
-          <div class="appwin__group">
-            <span class="appwin__group-label">STARRED</span>
-            {
-              projects.starred.map((name) => (
-                <span class="appwin__project">
-                  <span class="appwin__project-dot" />
-                  {name}
-                  <span class="appwin__star">★</span>
-                </span>
-              ))
-            }
-          </div>
-          <div class="appwin__group">
-            <span class="appwin__group-label">LOCAL</span>
-            {
-              projects.local.map((name) => (
-                <span
-                  class:list={['appwin__project', name === 'LongClaw' && 'appwin__project--current']}
-                >
-                  <span class="appwin__project-dot" />
-                  {name}
-                  {name === 'checkout-service' && <span class="appwin__star">★</span>}
-                </span>
-              ))
-            }
-          </div>
-        </div>
+        <span class="appwin__tab"><ProductGlyph name="board" size={11} /> Board</span>
+        <TerminalRows rows={terminals} />
       </div>
 
       <div class="appwin__content">
         <div class="appwin__header">
-          <div class="appwin__header-name">
-            <span class="appwin__header-title">LongClaw</span>
-            <span class="appwin__header-path">~/personal/repo/longclaw</span>
-          </div>
           <span class="appwin__filter">Filter tickets <span class="kbd">⌘F</span></span>
           <span class="appwin__viewtabs">
             <span class="appwin__viewtab appwin__viewtab--board">Board</span>
@@ -204,21 +222,19 @@ const toneClass = (tone: string) =>
                         <span class="prio">{card.priority}</span>
                       </div>
                       <div class="tcard__title">{card.title}</div>
-                      <div class="tcard__meta">
+                      <div class="tcard__meta tcard__status">
+                        <span class="tcard__type"><ProductGlyph name={card.type} /></span>
+                        <span>{card.points}pt</span>
                         {'progress' in card && card.progress && (
-                          <span class="progress">
+                          <span>
                             {card.progress.done}/{card.progress.total}
-                            <span class="progress__track">
-                              <span
-                                class:list={[
-                                  'progress__fill',
-                                  card.progress.done === card.progress.total && 'progress__fill--done',
-                                ]}
-                                style={`width:${(card.progress.done / card.progress.total) * 100}%`}
-                              />
-                            </span>
                           </span>
                         )}
+                        {'progress' in card && card.progress && card.progress.done < card.progress.total && (
+                          <ProductGlyph name="pie" share={card.progress.done / card.progress.total} />
+                        )}
+                      </div>
+                      <div class="tcard__meta">
                         <span class="chip">
                           <span class:list={['chip__dot', toneClass(card.label.tone)]} />
                           {card.label.name}
@@ -226,7 +242,6 @@ const toneClass = (tone: string) =>
                       </div>
                       {'agentAck' in card && (
                         <div class="tcard__ack">
-                          <span class="agent-tag">AGENT</span>
                           <span class="agent-note">{card.agentAck}</span>
                         </div>
                       )}
@@ -237,91 +252,9 @@ const toneClass = (tone: string) =>
             }
           </div>
 
-          {/* Dense list. */}
-          <div class="stage-layer stage-layer--overlay stage-layer--list">
-            {
-              listGroups.map((group) => (
-                <div class="list-group">
-                  <div class="list-group__head">
-                    <span class="col-head__dot" />
-                    {group.status} · {group.count}
-                  </div>
-                  <div class="list-rows">
-                    {group.rows.map((row) => (
-                      <div class="list-row">
-                        <span class="list-row__id">{row.key}</span>
-                        <span class="prio">{row.priority}</span>
-                        <span class="list-row__title">{row.title}</span>
-                        {'label' in row && row.label && (
-                          <span class="chip">
-                            <span class:list={['chip__dot', toneClass(row.label.tone)]} />
-                            {row.label.name}
-                          </span>
-                        )}
-                        <span class="list-row__age">{row.age}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))
-            }
-          </div>
-
           {/* Ticket panel. */}
           <div class="stage-layer stage-layer--panel panel">
-            <div class="panel__head">
-              <span class="panel__key">{agentTicket.key}</span>
-              <span class="panel__path">tickets/{agentTicket.key}/ticket.md</span>
-              <span class="panel__spacer"></span>
-              <span class="panel__action">Archive</span>
-              <span class="panel__close">✕</span>
-            </div>
-            <div class="panel__title">{agentTicket.title}</div>
-            <div class="fieldgrid">
-              <span>Status</span>
-              <span
-                ><span class="field-pill"
-                  ><span class="field-pill__dot"></span>In Progress <span class="field-pill__caret"
-                    >›</span
-                  ></span
-                ></span
-              >
-              <span>Priority</span>
-              <span
-                ><span class="field-pill"
-                  >{agentTicket.priority} <span class="field-pill__caret"
-                    >›</span
-                  ></span
-                ></span
-              >
-              <span>Labels</span>
-              <span style="display:flex;gap:6px;">
-                <span class="chip"><span class="chip__dot"></span>{agentTicket.label.name}</span>
-                <span class="chip chip--add">+ add</span>
-              </span>
-            </div>
-            <div class="panel__block">
-              <div class="panel__block-label">Description</div>
-              <div class="panel__desc">
-                Explain the first workflow, verify product claims, and refresh the examples before
-                sharing LongClaw with developer communities.
-              </div>
-            </div>
-            <div class="panel__block" style="margin-bottom:0;">
-              <div class="panel__tabs">
-                <span class="panel__tab panel__tab--active"
-                  >Activity <span class="mono">4</span></span
-                >
-                <span class="panel__tab">Comments <span class="mono">2</span></span>
-              </div>
-              <div class="event">
-                <strong>You</strong> created this ticket <span class="event__age">· 2d</span>
-              </div>
-              <div class="event event--agent">
-                <strong>Claude Code</strong> <span class="agent-tag agent-tag--solid">AGENT</span> moved
-                this to In Progress <span class="event__age">· 17h · via file edit</span>
-              </div>
-            </div>
+              <TicketPanelBody ticket={agentTicket} />
           </div>
 
           {/* ⌘K palette. */}
@@ -346,6 +279,22 @@ const toneClass = (tone: string) =>
               <div class="palette__foot">↑↓ navigate · ↵ run · esc close</div>
             </div>
           </div>
+        </div>
+
+        {/* A ticket's terminal, split, with the ticket docked beside it. */}
+        <div class="stage-layer stage-layer--terminal">
+          <div class="tstage">
+            <div class="tstage__head">
+              <ProductGlyph name="claude" size={14} />
+              <span class="tstage__name">{agentTicket.key} · {agentTicket.title}</span>
+              <span class="terms__mark terms__mark--needs"><ProductGlyph name="needs" size={13} /></span>
+            </div>
+            <div class="tstage__panes">
+              <TerminalPane focused lines={agentLines} />
+              <TerminalPane lines={shellLines} />
+            </div>
+          </div>
+          <div class="tstage__ticket"><TicketPanelBody ticket={agentTicket} /></div>
         </div>
       </div>
     </div>

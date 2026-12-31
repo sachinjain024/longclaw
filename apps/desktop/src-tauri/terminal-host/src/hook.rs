@@ -13,7 +13,8 @@
 //! treats some exit codes as a refusal. So the command prints nothing on
 //! standard output, exits 0 whatever happens, and waits on the host for at
 //! most [`PATIENCE`]. Only a usage mistake — a bad `--agent`, which is the
-//! installer's to fix — says anything, on standard error.
+//! installer's to fix — says anything, on standard error. Grok's
+//! `idle_prompt` asks the host a question first, and may wait that long twice.
 //!
 //! The event map (spec § Status), each agent's names into it:
 //!
@@ -21,8 +22,8 @@
 //! |--------------|-------------|------------------------------|----------------------------------------------------------|-------------------|-----------|
 //! | claude       | snake_case  | `SessionStart`, `SessionEnd` | `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure` | `Stop`            | `Notification` |
 //! | codex        | snake_case  | the same                     | `UserPromptSubmit`, `PostToolUse`                        | the same          | `PermissionRequest` (or `Notification`) |
-//! | grok         | camelCase   | the same                     | the same as claude                                       | the same          | `Notification` |
-//! | gemini       | snake_case  | the same                     | `BeforeAgent`, `AfterTool`                               | `AfterAgent`      | `Notification` of type `ToolPermission` |
+//! | grok         | camelCase   | `SessionStart` only          | the same as claude                                       | the same, or `Notification` of type `idle_prompt` | `Notification` |
+//! | gemini       | snake_case  | `SessionStart`, `SessionEnd` | `BeforeAgent`, `AfterTool`                               | `AfterAgent`      | `Notification` of type `ToolPermission` |
 //! | antigravity  | camelCase   | `SessionStart` only          | `PreInvocation`                                          | `Stop`            | none |
 //!
 //! **A tool that ran means working** (10.6): needs you is a tool waiting on
@@ -61,8 +62,24 @@
 //! `elicitation_response`, `agent_completed`, `quota_auto_resume_fired`,
 //! `quota_auto_resume_disabled` and `plugin_notification`. A type not known
 //! here is ignored; a payload with no type at all (a Claude Code from before
-//! the field) still rings. Grok documents no subtypes. Source: the
-//! `Notification` matcher table of `code.claude.com/docs/en/hooks`.
+//! the field) still rings. Source: the `Notification` matcher table of
+//! `code.claude.com/docs/en/hooks`. Grok's follow the same rule (LC-299b 3):
+//! it documents `permission_prompt`, which waits, and `idle_prompt` and
+//! `task_complete`, which do not.
+//!
+//! **Grok's `idle_prompt` ends a turn still said to be working** (LC-299b 3).
+//! Grok sends no `Stop` for a turn that was interrupted or failed, so it would
+//! say working until the next prompt. `idle_prompt` comes about a minute after
+//! any of its turns ends. That is late enough for another session to have
+//! started, or for a background subagent to be waiting on a permission, so it
+//! means done only while the terminal's record is Grok's, names the same
+//! session and says working. The command asks the host for its list first
+//! ([`still_working`]), which every host that takes `agentEvent` answers, so
+//! nothing on the socket changes. A needs you is left alone: the host cannot
+//! tell a subagent's open prompt from the main session's declined one, so a
+//! declined permission keeps its bell until the next event — again a bell that
+//! stays too long, never one that goes too soon. Claude Code's `idle_prompt`
+//! is still ignored.
 //!
 //! **A session that ended for no reason of its own is not retired** (10.3).
 //! Claude Code and Gemini CLI give `SessionEnd` a `reason`: `clear`,
@@ -78,6 +95,37 @@
 //! `other` keeps a record that a reboot would resume, as a Codex `exit`
 //! already does. What each agent sends on a hangup and on each way of
 //! quitting is checked on a real install (11.5), not here.
+//!
+//! **Grok's `SessionEnd` is never taken as an end** (LC-299b 1). Grok
+//! 1.0.116 gives the reason `shutdown` for `/exit`, Ctrl+D, Ctrl+C twice, a
+//! closed terminal and a logout alike (11.5), so no reason tells the hangup a
+//! reboot should resume from a quit. The trade is the one above: a Grok that
+//! was quit keeps its record until the terminal is closed or another session
+//! starts there, and a reboot before then resumes it.
+//!
+//! **Grok names each event twice** (LC-299b 3). Its hooks guide
+//! (`~/.grok/docs/user-guide/10-hooks.md`, Grok 1.0.116) gives
+//! `hook_event_name` Claude Code's name (`Stop`) and `hookEventName` its own
+//! (`stop`, `post_tool_use`). Either name is taken from either key, since no
+//! captured payload has settled it.
+//!
+//! **A Grok subagent's events are not the session's** (LC-299b 3). They carry
+//! a `subagentType`, and a session of their own that a resume must not take
+//! for the terminal's. Only a notification that waits on the person counts,
+//! and it leaves the recorded session as it is.
+//!
+//! **A Grok event through Claude Code's hook is dropped** (LC-299b 3). Grok
+//! runs the hooks in `~/.claude/settings.json` as well as its own, so each of
+//! its events also reaches `--agent claude`, and its payload carries Claude
+//! Code's snake_case keys beside its camelCase ones. The host refuses that
+//! copy when `grok` is in front ([`Agent::reports_on`]), but believes it when
+//! it cannot name what is, and the copy then took over Grok's record. So
+//! `--agent claude` ignores a payload with a `hookEventName` or `sessionId` of
+//! its own: Claude Code's reference (`code.claude.com/docs/en/hooks`) has
+//! neither at the top level of any hook's input. Inside a tool's input or
+//! output they are only that tool's data. A payload cut at [`MAX_INPUT`]
+//! before those keys is told by `GROK_SESSION_ID`, which Grok gives every
+//! hook: its session is that one, or was cut away too.
 //!
 //! **A payload over [`MAX_INPUT`] is still read** (11.1). A tool event
 //! carries the tool's input and its output, and a large file read or a long
@@ -103,7 +151,9 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use crate::protocol::{read_frame, write_frame, Agent, AgentEvent, Message, Request, TerminalId};
+use crate::protocol::{
+    read_frame, write_frame, Agent, AgentEvent, AgentStatus, Message, Request, TerminalId,
+};
 
 /// The longest the command waits on the host, to connect, write and hear
 /// back. A host slower than this loses the event, and the status catches up
@@ -222,6 +272,32 @@ pub struct Hook {
     pub event: AgentEvent,
     pub session_id: Option<String>,
     pub cwd: Option<PathBuf>,
+    /// Only for a turn of this session that is still working: Grok's
+    /// `idle_prompt` (LC-299b 3).
+    pub if_working: bool,
+}
+
+/// Grok's own name for an event it shares with Claude Code, as Claude Code's;
+/// any other name as it is.
+fn claudes_name(name: &str) -> &str {
+    match name {
+        "session_start" => "SessionStart",
+        "session_end" => "SessionEnd",
+        "user_prompt_submit" => "UserPromptSubmit",
+        "post_tool_use" => "PostToolUse",
+        "post_tool_use_failure" => "PostToolUseFailure",
+        "notification" => "Notification",
+        "stop" => "Stop",
+        other => other,
+    }
+}
+
+/// Whether Grok's `payload` comes from a subagent's session, not the
+/// terminal's.
+fn from_grok_subagent(payload: &Value) -> bool {
+    ["subagentType", "agent_type"]
+        .iter()
+        .any(|key| payload.get(key).is_some_and(|kind| !kind.is_null()))
 }
 
 /// The hook `payload` from `agent`, or `None` for an event the host has no
@@ -235,18 +311,38 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
             event: AgentEvent::Done,
             session_id: text("thread-id").map(str::to_owned),
             cwd: text("cwd").map(PathBuf::from),
+            if_working: false,
         });
     }
-    let (session_key, event_key) = match agent {
-        Agent::Grok => ("sessionId", "hookEventName"),
-        Agent::Antigravity => ("conversationId", "hookEventName"),
-        _ => ("session_id", "hook_event_name"),
+    // Grok runs Claude Code's hooks beside its own (LC-299b 3).
+    if agent == Agent::Claude
+        && ["hookEventName", "sessionId"]
+            .iter()
+            .any(|key| payload.get(key).is_some())
+    {
+        return None;
+    }
+    let (session_id, name) = match agent {
+        Agent::Grok => (
+            text("sessionId").or_else(|| text("session_id")),
+            text("hook_event_name")
+                .or_else(|| text("hookEventName"))
+                .map(claudes_name),
+        ),
+        Agent::Antigravity => (text("conversationId"), text("hookEventName")),
+        _ => (text("session_id"), text("hook_event_name")),
     };
-    let event = match (agent, text(event_key)?) {
+    let subagent = agent == Agent::Grok && from_grok_subagent(payload);
+    let mut if_working = false;
+    let event = match (agent, name?) {
+        // A subagent's turn is not the session's (LC-299b 3).
+        (Agent::Grok, name) if subagent && name != "Notification" => return None,
         (_, "SessionStart") => AgentEvent::SessionStart,
         (Agent::Antigravity, "PreInvocation") => AgentEvent::Working,
         (Agent::Antigravity, "Stop") => AgentEvent::Done,
         (Agent::Antigravity, _) => return None,
+        // Grok gives a hangup and a quit the same reason (LC-299b 1).
+        (Agent::Grok, "SessionEnd") => return None,
         // A session ended by a hangup is one a resume may want (10.3).
         (_, "SessionEnd") if text("reason") == Some("other") => return None,
         (_, "SessionEnd") => AgentEvent::SessionEnd,
@@ -269,24 +365,32 @@ pub fn parse(agent: Agent, payload: &Value) -> Option<Hook> {
         (Agent::Claude | Agent::Codex | Agent::Grok, "UserPromptSubmit") => AgentEvent::Working,
         (Agent::Claude | Agent::Codex | Agent::Grok, "Stop") => AgentEvent::Done,
         // Only a notification that waits on the person (10.3).
-        (Agent::Claude, "Notification") => match text("notification_type") {
-            None
-            | Some(
-                "permission_prompt"
-                | "elicitation_dialog"
-                | "elicitation_url_dialog"
-                | "agent_needs_input"
-                | "quota_auto_resume_stale",
-            ) => AgentEvent::NeedsYou,
-            Some(_) => return None,
-        },
-        (Agent::Codex | Agent::Grok, "Notification") => AgentEvent::NeedsYou,
+        (Agent::Claude | Agent::Grok, "Notification") => {
+            match text("notification_type").or_else(|| text("notificationType")) {
+                None
+                | Some(
+                    "permission_prompt"
+                    | "elicitation_dialog"
+                    | "elicitation_url_dialog"
+                    | "agent_needs_input"
+                    | "quota_auto_resume_stale",
+                ) => AgentEvent::NeedsYou,
+                // Its turn ended, with or without a `Stop` (LC-299b 3).
+                Some("idle_prompt") if agent == Agent::Grok && !subagent => {
+                    if_working = true;
+                    AgentEvent::Done
+                }
+                Some(_) => return None,
+            }
+        }
+        (Agent::Codex, "Notification") => AgentEvent::NeedsYou,
         _ => return None,
     };
     Some(Hook {
         event,
-        session_id: text(session_key).map(str::to_owned),
+        session_id: session_id.filter(|_| !subagent).map(str::to_owned),
         cwd: text("cwd").map(PathBuf::from),
+        if_working,
     })
 }
 
@@ -364,30 +468,67 @@ pub fn run(
         Some(argument) => Some(argument.into_bytes()),
         None => stdin.take().and_then(|read| read()),
     };
-    let Some(hook) = payload
-        .and_then(|bytes| read_payload(&bytes))
-        .and_then(|payload| parse(agent, &payload))
-    else {
+    let Some(payload) = payload.and_then(|bytes| read_payload(&bytes)) else {
         return Outcome::Ignored;
     };
-    let mut hook = hook;
-    // Grok also puts the session in its environment.
-    if hook.session_id.is_none() && agent == Agent::Grok {
-        hook.session_id = present("GROK_SESSION_ID");
+    let Some(mut hook) = parse(agent, &payload) else {
+        return Outcome::Ignored;
+    };
+    // Grok also puts the session in its environment. An `idle_prompt` must say
+    // its own: that one may be the session that came after it.
+    let grok_session = present("GROK_SESSION_ID");
+    if hook.session_id.is_none()
+        && agent == Agent::Grok
+        && !from_grok_subagent(&payload)
+        && !hook.if_working
+    {
+        hook.session_id = grok_session;
+    } else if agent == Agent::Claude
+        && grok_session.is_some()
+        && (hook.session_id.is_none() || hook.session_id == grok_session)
+    {
+        // Grok's own event, cut before the keys that say so (LC-299b 3).
+        return Outcome::Ignored;
     }
-    match deliver(Path::new(&socket), TerminalId(terminal), agent, hook) {
+    let (socket, id) = (Path::new(&socket), TerminalId(terminal));
+    if hook.if_working {
+        match still_working(socket, &id, agent, hook.session_id.as_deref()) {
+            Ok(true) => {}
+            Ok(false) => return Outcome::Ignored,
+            Err(error) => return Outcome::Undelivered(error.to_string()),
+        }
+    }
+    match deliver(socket, id, agent, hook) {
         Ok(()) => Outcome::Noted,
         Err(error) => Outcome::Undelivered(error.to_string()),
     }
 }
 
+/// Whether the host at `socket` has `agent` working on terminal `id` in
+/// `session`.
+fn still_working(
+    socket: &Path,
+    id: &TerminalId,
+    agent: Agent,
+    session: Option<&str>,
+) -> io::Result<bool> {
+    match exchange(socket, &Request::List)? {
+        Message::Terminals { terminals, .. } => Ok(terminals
+            .into_iter()
+            .find(|terminal| terminal.id == *id)
+            .and_then(|terminal| terminal.agent)
+            .is_some_and(|state| {
+                state.agent == agent
+                    && state.status == Some(AgentStatus::Working)
+                    && session.is_some()
+                    && state.session_id.as_deref() == session
+            })),
+        other => Err(unexpected(other)),
+    }
+}
+
 /// Write the event to the host at `socket` and wait for it to be noted.
 pub fn deliver(socket: &Path, id: TerminalId, agent: Agent, hook: Hook) -> io::Result<()> {
-    // A Unix socket connects at once or is refused, so only the exchange
-    // needs a time limit.
-    let mut stream = UnixStream::connect(socket)?;
-    stream.set_read_timeout(Some(PATIENCE))?;
-    stream.set_write_timeout(Some(PATIENCE))?;
     let request = Request::AgentEvent {
         id,
         agent,
@@ -395,14 +536,32 @@ pub fn deliver(socket: &Path, id: TerminalId, agent: Agent, hook: Hook) -> io::R
         session_id: hook.session_id,
         cwd: hook.cwd,
     };
-    write_frame(&mut stream, &request, b"")?;
+    match exchange(socket, &request)? {
+        Message::AgentNoted { .. } => Ok(()),
+        other => Err(unexpected(other)),
+    }
+}
+
+/// Send the host at `socket` one request, and read its answer.
+fn exchange(socket: &Path, request: &Request) -> io::Result<Message> {
+    // A Unix socket connects at once or is refused, so only the exchange
+    // needs a time limit.
+    let mut stream = UnixStream::connect(socket)?;
+    stream.set_read_timeout(Some(PATIENCE))?;
+    stream.set_write_timeout(Some(PATIENCE))?;
+    write_frame(&mut stream, request, b"")?;
     let frame = read_frame(&mut stream)?
         .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "the host hung up"))?;
-    match frame.decode::<Message>() {
-        Ok(Message::AgentNoted { .. }) => Ok(()),
-        Ok(Message::Error(error)) => Err(io::Error::other(error.message)),
-        Ok(other) => Err(io::Error::other(format!("the host said {other:?}"))),
-        Err(error) => Err(io::Error::new(io::ErrorKind::InvalidData, error)),
+    frame
+        .decode()
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
+/// An answer that is not the one asked for: a refusal, or something else.
+fn unexpected(answer: Message) -> io::Error {
+    match answer {
+        Message::Error(error) => io::Error::other(error.message),
+        other => io::Error::other(format!("the host said {other:?}")),
     }
 }
 
@@ -419,6 +578,7 @@ mod tests {
             event,
             session_id: session.map(str::to_owned),
             cwd: cwd.map(PathBuf::from),
+            if_working: false,
         })
     }
 
@@ -466,24 +626,46 @@ mod tests {
         );
         assert_eq!(subagent("Stop").unwrap().event, AgentEvent::Done);
 
-        // Grok's payload is camelCase, and snake_case means nothing to it.
-        assert_eq!(
-            parse(
-                Agent::Grok,
-                &json!({ "sessionId": "g", "cwd": "/p", "hookEventName": "Notification" })
+        // Grok names an event twice, as Claude Code does in the snake_case
+        // key and its own way in the camelCase one, and either will do.
+        for (claudes, own, event) in [
+            (
+                "SessionStart",
+                "session_start",
+                Some(AgentEvent::SessionStart),
             ),
-            hook(AgentEvent::NeedsYou, Some("g"), Some("/p"))
-        );
-        assert_eq!(
-            parse(Agent::Grok, &json!({ "hook_event_name": "Stop" })),
-            None
-        );
-        let grok = |name: &str| {
-            parse(Agent::Grok, &json!({ "hookEventName": name })).map(|hook| hook.event)
-        };
-        assert_eq!(grok("PostToolUse"), Some(AgentEvent::Working));
-        assert_eq!(grok("PostToolUseFailure"), Some(AgentEvent::Working));
-        assert_eq!(grok("PreToolUse"), None);
+            (
+                "UserPromptSubmit",
+                "user_prompt_submit",
+                Some(AgentEvent::Working),
+            ),
+            ("PostToolUse", "post_tool_use", Some(AgentEvent::Working)),
+            (
+                "PostToolUseFailure",
+                "post_tool_use_failure",
+                Some(AgentEvent::Working),
+            ),
+            ("Notification", "notification", Some(AgentEvent::NeedsYou)),
+            ("Stop", "stop", Some(AgentEvent::Done)),
+            ("SessionEnd", "session_end", None),
+            ("PreToolUse", "pre_tool_use", None),
+        ] {
+            for names in [
+                json!({ "hookEventName": own, "hook_event_name": claudes }),
+                json!({ "hookEventName": own }),
+                json!({ "hookEventName": claudes }),
+                json!({ "hook_event_name": claudes }),
+            ] {
+                let mut payload = names.clone();
+                payload["sessionId"] = json!("g");
+                payload["cwd"] = json!("/p");
+                assert_eq!(
+                    parse(Agent::Grok, &payload),
+                    event.and_then(|event| hook(event, Some("g"), Some("/p"))),
+                    "{names}"
+                );
+            }
+        }
 
         // Gemini CLI's turn is BeforeAgent and AfterAgent, and only a
         // permission request needs you.
@@ -571,15 +753,71 @@ mod tests {
         }
         // A Claude Code from before the field.
         assert_eq!(notification(None), Some(AgentEvent::NeedsYou));
-        // Grok documents no subtypes: every one needs you.
-        assert_eq!(
-            parse(
-                Agent::Grok,
-                &json!({ "hookEventName": "Notification", "notification_type": "idle_prompt" })
-            )
-            .map(|hook| hook.event),
-            Some(AgentEvent::NeedsYou)
-        );
+        // Grok's: idle_prompt says the turn ended, and does not ring
+        // (LC-299b 3).
+        for (kind, event) in [
+            ("permission_prompt", Some(AgentEvent::NeedsYou)),
+            ("idle_prompt", Some(AgentEvent::Done)),
+            ("task_complete", None),
+        ] {
+            for key in ["notificationType", "notification_type"] {
+                let mut payload =
+                    json!({ "hookEventName": "notification", "hook_event_name": "Notification" });
+                payload[key] = json!(kind);
+                assert_eq!(
+                    parse(Agent::Grok, &payload).map(|hook| hook.event),
+                    event,
+                    "{key}: {kind}"
+                );
+            }
+        }
+    }
+
+    /// A Grok subagent has a session of its own, which must not become the
+    /// one a resume names (LC-299b 3).
+    #[test]
+    fn a_grok_subagents_events_are_not_the_sessions() {
+        let payload = |own: &str, claudes: &str| {
+            json!({
+                "hookEventName": own, "hook_event_name": claudes,
+                "sessionId": "child", "session_id": "child", "subagentType": "explore",
+            })
+        };
+        for (own, claudes) in [
+            ("user_prompt_submit", "UserPromptSubmit"),
+            ("post_tool_use", "PostToolUse"),
+            ("post_tool_use_failure", "PostToolUseFailure"),
+            ("stop", "Stop"),
+        ] {
+            assert_eq!(parse(Agent::Grok, &payload(own, claudes)), None, "{own}");
+        }
+
+        // Nor is its idle_prompt the end of the main turn.
+        let mut prompt = payload("notification", "Notification");
+        prompt["notificationType"] = json!("idle_prompt");
+        assert_eq!(parse(Agent::Grok, &prompt), None);
+
+        // Its permission prompt waits on the person, whatever session asked.
+        prompt["notificationType"] = json!("permission_prompt");
+        let (socket, served) = stub();
+        let env = |name: &str| match name {
+            "LONGCLAW_TERMINAL_ID" => Some("t1".to_owned()),
+            "LONGCLAW_TERMINAL_SOCKET" => Some(socket.display().to_string()),
+            "GROK_SESSION_ID" => Some("child".to_owned()),
+            _ => None,
+        };
+        let outcome = run(&words(&["--agent", "grok"]), env, || {
+            Some(prompt.to_string().into_bytes())
+        });
+        assert_eq!(outcome, Outcome::Noted);
+        assert!(matches!(
+            &served.join().unwrap()[..],
+            [Request::AgentEvent {
+                event: AgentEvent::NeedsYou,
+                session_id: None,
+                ..
+            }]
+        ));
     }
 
     /// A session ended for no reason of its own — a hangup at logout — keeps
@@ -610,13 +848,85 @@ mod tests {
                 );
             }
         }
-        assert_eq!(
-            parse(
-                Agent::Grok,
-                &json!({ "hookEventName": "SessionEnd", "reason": "other" })
-            ),
-            None
+    }
+
+    /// Grok says `shutdown` for a hangup and for every way of quitting, so
+    /// none of its ends is taken as one (LC-299b 1).
+    #[test]
+    fn groks_session_end_is_never_an_end() {
+        for reason in [None, Some("shutdown"), Some("other"), Some("exit")] {
+            for name in ["session_end", "SessionEnd"] {
+                let mut payload = json!({
+                    "sessionId": "g", "hookEventName": name, "hook_event_name": "SessionEnd",
+                });
+                if let Some(reason) = reason {
+                    payload["reason"] = json!(reason);
+                }
+                assert_eq!(parse(Agent::Grok, &payload), None, "{name} {reason:?}");
+            }
+        }
+    }
+
+    /// Grok runs Claude Code's hooks beside its own, and its payload has both
+    /// agents' keys: only its own hook takes it (LC-299b 3).
+    #[test]
+    fn a_grok_payload_through_claudes_hook_is_ignored() {
+        for name in [
+            "SessionStart",
+            "UserPromptSubmit",
+            "PostToolUse",
+            "PostToolUseFailure",
+            "Notification",
+            "Stop",
+            "SessionEnd",
+        ] {
+            let mut payload = json!({ "session_id": "g", "hook_event_name": name });
+            assert!(parse(Agent::Claude, &payload).is_some(), "{name}");
+            // The same keys inside a tool's data are that tool's own.
+            let data = json!({ "sessionId": "x", "hookEventName": "x" });
+            payload["tool_input"] = data.clone();
+            payload["tool_response"] = data;
+            assert!(parse(Agent::Claude, &payload).is_some(), "{name}: nested");
+            for key in ["hookEventName", "sessionId"] {
+                let mut payload = payload.clone();
+                payload[key] = json!(name);
+                assert_eq!(parse(Agent::Claude, &payload), None, "{name}: {key}");
+            }
+        }
+    }
+
+    /// Cut before its camelCase keys, Grok's payload is told by its session,
+    /// or by having none.
+    #[test]
+    fn an_oversized_grok_payload_through_claudes_hook_is_ignored() {
+        let big = "x".repeat(MAX_INPUT as usize);
+        let named = format!(
+            r#"{{ "session_id": "g", "hook_event_name": "PostToolUse", "tool_response": "{big}", "sessionId": "g" }}"#
         );
+        let unnamed = format!(
+            r#"{{ "hook_event_name": "PostToolUse", "tool_response": "{big}", "session_id": "g" }}"#
+        );
+        let outcome = |payload: &str, grok_session: Option<&str>| {
+            run(
+                &words(&["--agent", "claude"]),
+                |name| match name {
+                    "LONGCLAW_TERMINAL_ID" => Some("t1".to_owned()),
+                    "LONGCLAW_TERMINAL_SOCKET" => Some("/nonexistent/longclaw.sock".to_owned()),
+                    "GROK_SESSION_ID" => grok_session.map(str::to_owned),
+                    _ => None,
+                },
+                || read_input(payload.as_bytes()).ok(),
+            )
+        };
+        assert_eq!(outcome(&named, Some("g")), Outcome::Ignored);
+        assert_eq!(outcome(&unnamed, Some("g")), Outcome::Ignored);
+        // A Claude Code started from inside Grok has a session of its own,
+        // and one outside it may have its session cut away.
+        assert!(matches!(
+            outcome(&named, Some("other")),
+            Outcome::Undelivered(_)
+        ));
+        assert!(matches!(outcome(&unnamed, None), Outcome::Undelivered(_)));
     }
 
     /// A tool event's output can be megabytes. Cut at MAX_INPUT, its name,

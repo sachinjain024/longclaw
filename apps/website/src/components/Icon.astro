@@ -18,7 +18,8 @@ export type IconName =
   | 'activity-off'
   | 'code'
   | 'rss'
-  | 'arrow-right';
+  | 'arrow-right'
+  | 'menu';
 
 interface Props {
   name: IconName;
@@ -100,6 +101,7 @@ const viewBox = name === 'github' ? '0 0 16 16' : name === 'apple' ? '0 0 384 51
       </>
     )
   }
+  {name === 'menu' && <path d="M4 6h16M4 12h16M4 18h16" />}
   {
     name === 'arrow-right' && (
       <>

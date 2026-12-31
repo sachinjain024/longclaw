@@ -7,11 +7,12 @@ import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import AgentTour from '../components/product/AgentTour.astro';
 import HeroTour from '../components/product/HeroTour.astro';
+import TerminalsPreview from '../components/product/TerminalsPreview.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { SITE, absolute } from '../lib/site';
 
 const description =
-  'Agents execute and write back context to the same ticket record, in plain files sitting alongside your code. A Markdown-based issue tracker for macOS. No account, no telemetry, open source.';
+  'A Markdown-based issue tracker and Product Development Environment (PDE) for macOS. Plan tickets and run coding agents in one app. No account, open source.';
 
 const jsonLd = [
   {
@@ -55,8 +56,8 @@ const claims = [
     <section class="hero container container--hero" id="top">
       <h1 class="h-display">{SITE.tagline}.</h1>
       <p class="hero__sub">
-        Agents execute and write back context to the same ticket record in the plain Markdown files
-        sitting along with the code.
+        The Product Development Environment (PDE) your agents need to plan, build and execute the
+        work.
       </p>
 
       <div class="cta-row">
@@ -116,7 +117,38 @@ const claims = [
       </div>
     </section>
 
-    <section class="section section--alt" aria-labelledby="agents-heading">
+    <section class="section section--alt" id="terminals" aria-labelledby="terminals-heading">
+      <div class="container section__inner split split--tree">
+        <div>
+          <div class="eyebrow">Terminals</div>
+          <h2 class="h-section" id="terminals-heading">
+            Run a fleet of coding agents across multiple projects
+          </h2>
+          <p class="lead">
+            Open a terminal, start your agent and keep it next to the ticket it is working on.
+          </p>
+          <ul class="dot-list dot-list--accent terms-points">
+            <li>
+              <span>
+                <strong>Start from a ticket.</strong> The terminal takes the ticket's name, and the
+                ticket stays docked beside it.
+              </span>
+            </li>
+            <li>
+              <span>
+                <strong>See which agents need your attention.</strong> A bell marks the terminal, and
+                the project's tile counts the agents waiting.
+              </span>
+            </li>
+          </ul>
+          <a href="/docs/terminals">How terminals and agent hooks work</a>
+        </div>
+
+        <TerminalsPreview />
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="agents-heading">
       <div class="container section__inner">
         <div class="section-head">
           <div class="eyebrow eyebrow--agent">Built for agents</div>
@@ -139,11 +171,11 @@ const claims = [
       </div>
     </section>
 
-    <section class="section" id="download" aria-labelledby="download-heading">
+    <section class="section section--alt" id="download" aria-labelledby="download-heading">
       <div class="container closing">
         <Mark size={44} />
         <h2 class="closing__title" id="download-heading">
-          An issue tracking system your AI agents will love.
+          Product Development Environment you &amp; your Agents will love
         </h2>
 
         <div class="cta-row">

@@ -17,6 +17,7 @@ Every claim on a docs page must be traceable to a file in this repository:
 |---|---|
 | Getting started | `docs/release-notes/<version>.md` |
 | Project folder, tickets, backups, agents, troubleshooting | `docs/user-guide.md` |
+| Terminals and agent hooks | `docs/user-guide.md` §4, `docs/release-notes/<version>.md`, and `docs/specs/LC-291a-terminals.md` for a detail those leave out |
 | File format reference | `docs/file_format.md` |
 | CLI | `README.md` CLI section, `docs/agents/issue-tracker.md`, ADR 0011 |
 
