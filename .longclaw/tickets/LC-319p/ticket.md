@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-31T15:47:44.571Z
+updated_at: 2026-12-31T16:53:38.337Z
 ---
 
 ## The idea
@@ -136,6 +136,7 @@ All carry the `longshell` label.
 - [ ] 9.20 #263 To look at: step 1.4a changed a phrase in ADR 0018 that nobody had asked it to change (docs/adr/0018-the-app-replaces-its-own-bundle.md:138-140, in the amendment of 2026-12-27). It says from when two statements of the earlier amendment are replaced. Before: "From the PR that extracts the updater, this replaces two statements in the amendment above:". After: "From the PR that moves the module (LC-319p step 1.4a, ahead of the updater's own extraction), this replaces two statements in the amendment above:". The reason given in #263 is that the plan moves the module in 1.4a, before the updater is extracted in 1.4c. Decide whether the new phrase stands <!-- longclaw:item=ck_c20c6df1 -->
 - [ ] 10.1 #282 Optional: with Settings closed and opened again during a download, the update pane forgets that work is running: Update is live, no progress shows and a press starts a second download; if the first download fails, nothing says so. The same during a restart (read, not tried), where a second press on macOS or Linux says "The download didn’t finish.". Nothing unverified can be installed. Keep the work state outside the component, or have the plugin refuse a second download or install (packages/longshell-updater/react.js, useUpdateWork). Having the plugin refuse also closes one more case: two downloads of different releases, with a check between them, that end together can leave the path offering one release as downloaded while the kept file is the other's (packages/tauri-plugin-longshell-updater/src/path.rs:509). The restart is then refused, which is right, but every Try again says "The download didn’t finish." until Check now is pressed <!-- longclaw:item=ck_72b45a3d -->
 - [ ] 10.2 #282 Optional: a check that ends during an install replaces the offer, although the installed version is already decided (packages/tauri-plugin-longshell-updater/src/path.rs:466). If the app's own restart check then says no, the older version is in place while the plugin offers the newer one as not downloaded. Try again still works while the pane stays open. A pane opened again (read, not tried) shows an Update button that does nothing until the app is closed. LongClaw sets no restart check, so it does not get stuck this way; another app can. When the install succeeds, set the offer to that release as downloaded, and have a check leave the offer alone from then on, both under the lock of the offer <!-- longclaw:item=ck_a590db82 -->
+- [ ] 10.3 #285 Optional: a type in packages/longshell-window/index.d.ts that is made looser still passes everything (apps/desktop/src/windowContract.test.ts:23). The test assigns a value to Required<Restored>, which removes the ? and accepts any wider type. Each of these, in index.d.ts alone, leaves the typecheck, Vitest and the package's tests green: maximized?: boolean; size: boolean | null; display: string, without the null the plugin can answer; saved: string; ZOOM_EVENT: string. Also, no test compares calls[].answers in packages/longshell-window/tests/contract.json with the types, so zoom's answer changed there from 110 to "110" is green on the TypeScript side. So AGENTS.md:426, which says the test holds the hand-written index.d.ts to the contract, says slightly too much. LongClaw does not call restored, so nothing breaks today. Suggested fix: add expectTypeOf<Restored>().toEqualTypeOf<…>() with the five fields written out, which the reviewer tried and which turns the typecheck red for the first four, and the same form for ZOOM_EVENT and the answers <!-- longclaw:item=ck_76dc0508 -->
 
 ## Ticket References
 
@@ -3441,6 +3442,21 @@ changes:
   - field: checklist.ck_99280e8e.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_160148f2
+kind: update
+occurred_at: 2026-12-31T16:53:38.337Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_76dc0508.added
+    to: "10.3 #285 Optional: a type in packages/longshell-window/index.d.ts that is made looser still passes everything (apps/desktop/src/windowContract.test.ts:23). The test assigns a value to Required<Restored>, which removes the ? and accepts any wider type. Each of these, in index.d.ts alone, leaves the typecheck, Vitest and the package's tests green: maximized?: boolean; size: boolean | null; display: string, without the null the plugin can answer; saved: string; ZOOM_EVENT: string. Also, no test compares calls[].answers in packages/longshell-window/tests/contract.json with the types, so zoom's answer changed there from 110 to \"110\" is green on the TypeScript side. So AGENTS.md:426, which says the test holds the hand-written index.d.ts to the contract, says slightly too much. LongClaw does not call restored, so nothing breaks today. Suggested fix: add expectTypeOf<Restored>().toEqualTypeOf<…>() with the five fields written out, which the reviewer tried and which turns the typecheck red for the first four, and the same form for ZOOM_EVENT and the answers"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
