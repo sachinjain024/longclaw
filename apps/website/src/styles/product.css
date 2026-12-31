@@ -67,7 +67,8 @@
 /* ------------------------------------------------------- project sidebar */
 
 .appwin__sidebar {
-  flex: 0 0 185px;
+  flex: 0 0 236px;
+  min-width: 0;
   border-right: 1px solid var(--border);
   padding: 14px 12px;
   display: flex;
@@ -76,94 +77,337 @@
   background: var(--surface-base);
 }
 
-.appwin__brand {
+.appwin__rail {
+  flex: none;
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-1);
-  font-size: 13px;
-  font-weight: var(--weight-semibold);
-}
-
-.appwin__brand .mark {
-  --mark-size: 18px;
-}
-
-.appwin__cta {
-  border: 1px solid var(--border-strong);
-  background: var(--surface-card);
-  border-radius: 6px;
-  padding: 5px 0;
-  text-align: center;
-  font-size: 11.5px;
-  font-weight: var(--weight-medium);
-}
-
-.appwin__cta-quiet {
-  text-align: center;
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
-
-.appwin__projects {
   outline: 2px solid transparent;
-  outline-offset: 3px;
-  border-radius: 6px;
+  outline-offset: -2px;
   transition: outline-color var(--duration-base) var(--ease-out);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 2px;
-}
-
-.appwin__group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.appwin__group-label {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: var(--tracking-wide);
-  color: var(--text-faint);
-  padding: 0 6px 4px;
 }
 
 .appwin__project {
   display: flex;
   align-items: center;
+  gap: 9px;
+  padding: 0 2px 6px;
+  min-width: 0;
+}
+
+.appwin__project-tile {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 7px;
+  background: var(--accent-wash);
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: var(--weight-semibold);
+}
+
+.appwin__tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--surface-sunken);
+  font-size: 12px;
+  font-weight: var(--weight-semibold);
+}
+
+/* ---------------------------------------------- project rail, terminal list */
+
+.rail {
+  width: 52px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 14px 0;
+  border-right: 1px solid var(--border);
+  background: var(--surface-sunken);
+}
+
+.rail__item {
+  position: relative;
+  width: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.rail__item--active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 5px;
+  bottom: 5px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--text-body);
+}
+
+.rail__tile {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: var(--weight-semibold);
+}
+
+.rail__item--active .rail__tile {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.rail__tile--add {
+  background: transparent;
+  border-color: var(--border-strong);
+  font-weight: var(--weight-medium);
+}
+
+.rail__badge {
+  position: absolute;
+  top: -4px;
+  right: 5px;
+  min-width: 15px;
+  height: 15px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  box-shadow: 0 0 0 2px var(--surface-sunken);
+  font-size: 9.5px;
+  font-weight: var(--weight-semibold);
+}
+
+.rail__rule {
+  width: 22px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.terms {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.terms__head {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  color: var(--text-faint);
+  padding: 4px 8px 5px;
+}
+
+.terms__row {
+  display: flex;
+  align-items: center;
   gap: 7px;
-  padding: 4px 6px;
-  border-radius: 5px;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
   font-size: 12px;
   color: var(--text-muted);
 }
 
-.appwin__project--current {
-  font-weight: var(--weight-semibold);
+/* As in the app, a waiting agent is drawn as a row and not only as a bell, so
+   it is found by eye down a long list. */
+.terms__row--needs {
+  border-color: var(--accent);
+  background: var(--accent-wash);
   color: var(--text-body);
-  background: var(--surface-sunken);
 }
 
-.appwin__project-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: var(--radius-pill);
-  background: var(--text-faint);
+.terms__row--open {
+  font-weight: var(--weight-semibold);
+}
+
+.terms__glyph {
+  width: 15px;
   flex: none;
-}
-
-.appwin__project--current .appwin__project-dot {
-  background: var(--accent);
-}
-
-/* --accent-text, not --accent: raw ochre is 4.26:1 on paper, and the design
-   system reserves the brand hue for marks, buttons and washes. */
-.appwin__star {
-  color: var(--accent-text);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
   font-size: 10px;
-  margin-left: auto;
+}
+
+.terms__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.terms__mark {
+  display: grid;
+  flex: none;
+  color: var(--text-faint);
+}
+
+.terms__mark--needs {
+  color: var(--accent-text);
+}
+
+.terms__mark--done {
+  color: var(--agent-text);
+}
+
+.glyph-working {
+  animation: glyph-turn 4s linear infinite;
+}
+
+@keyframes glyph-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glyph-working {
+    animation: none;
+  }
+}
+
+/* --------------------------------------------------------- terminal panes */
+
+.tpane {
+  margin: 0;
+  min-width: 0;
+  padding: 14px;
+  overflow: hidden;
+  background: var(--terminal-surface);
+  color: var(--terminal-text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.65;
+  white-space: pre;
+}
+
+.tpane__prompt,
+.tpane__ask {
+  color: var(--terminal-prompt);
+}
+
+.tpane__muted {
+  color: var(--terminal-muted);
+}
+
+.tpane__agent {
+  color: var(--lc-agent-400);
+}
+
+.tpane__cursor {
+  display: inline-block;
+  width: 7px;
+  height: 13px;
+  vertical-align: -2px;
+  border: 1px solid var(--terminal-muted);
+}
+
+.tpane__cursor--on {
+  background: var(--terminal-text);
+  border-color: var(--terminal-text);
+}
+
+.stage-layer--terminal {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  background: var(--surface-base);
+}
+
+.tstage {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tstage__head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 51px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tstage__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: var(--weight-semibold);
+}
+
+.tstage__panes {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--terminal-surface);
+}
+
+.tstage__panes .tpane + .tpane {
+  border-left: 1px solid var(--terminal-border);
+}
+
+/* Docked, the panel is too narrow for the key and the whole path. */
+.tstage__ticket .panel__path {
+  display: none;
+}
+
+.tstage__ticket {
+  width: 290px;
+  flex: none;
+  padding: 16px;
+  overflow: hidden;
+  border-left: 1px solid var(--border-strong);
+  background: var(--surface-card);
+}
+
+/* The Terminals section's close-up. */
+.terms-preview {
+  display: flex;
+  min-width: 0;
+  min-height: 330px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--surface-card);
+}
+
+.terms-preview__column {
+  flex: 1 1 46%;
+  min-width: 0;
+  padding: 12px 10px;
+}
+
+.terms-preview__pane {
+  border-left: 1px solid var(--border);
+  flex: 1 1 54%;
+  min-width: 0;
+  display: grid;
+}
+
+.dot-list.terms-points {
+  margin: var(--space-5) 0;
 }
 
 /* --------------------------------------------------------- content header */
@@ -173,6 +417,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
+  position: relative;
 }
 
 .appwin__header {
@@ -364,6 +609,21 @@
   line-height: 1.4;
 }
 
+.tcard__status {
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.tcard__status svg {
+  display: block;
+}
+
+.tcard__type {
+  color: var(--accent-text);
+}
+
 .tcard__meta {
   display: flex;
   align-items: center;
@@ -499,71 +759,6 @@
   white-space: nowrap;
 }
 
-/* ------------------------------------------------------------------ list */
-
-.list-group + .list-group {
-  margin-top: 14px;
-}
-
-.list-group__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: var(--tracking-wide);
-  color: var(--text-muted);
-  text-transform: uppercase;
-  padding: 2px 4px 8px;
-}
-
-.list-rows {
-  background: var(--surface-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-.list-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 12px;
-  font-size: 12.5px;
-}
-
-.list-row + .list-row {
-  border-top: 1px solid var(--border);
-}
-
-.list-row__id {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--text-faint);
-  width: 8ch;
-  white-space: nowrap;
-  flex: none;
-}
-
-.list-row__title {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.list-row__age {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--text-faint);
-  flex: none;
-}
-
-.list-row .prio {
-  margin-left: 0;
-}
-
 /* ---------------------------------------------------------- ticket panel */
 
 .panel {
@@ -586,6 +781,7 @@
 }
 
 .panel__key {
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 10.5px;
   background: var(--surface-sunken);
@@ -908,13 +1104,46 @@
   min-height: 1.55em;
 }
 
+.appwin--narrow {
+  margin-block: 0 var(--space-6);
+}
+
+.appwin--narrow .appwin__sidebar,
+.appwin--narrow .tstage__panes .tpane + .tpane {
+  display: none;
+}
+
+.appwin--narrow .tstage__panes {
+  grid-template-columns: 1fr;
+}
+
+/* Two panes need the window near its full width: any narrower and the longest
+   command in the second is cut off. */
+@media (max-width: 1180px) {
+  .tstage__panes {
+    grid-template-columns: 1fr;
+  }
+  .tstage__panes .tpane + .tpane {
+    display: none;
+  }
+}
+
 /*
  * The window is a fixed-geometry recreation: below its natural width the
  * columns would collapse into unreadable slivers. Rather than reflow it into
  * something the app never looks like, it scrolls horizontally inside its own
- * frame, and the project sidebar drops out first.
+ * frame. The project column drops out first and the rail stays.
  */
 @media (max-width: 1000px) {
+  .terms-preview {
+    flex-wrap: wrap;
+  }
+  .terms-preview__column {
+    flex: 1 1 calc(100% - 52px);
+  }
+  .terms-preview__pane {
+    flex: 1 1 100%;
+  }
   .appwin__sidebar {
     display: none;
   }
@@ -1301,25 +1530,28 @@
   pointer-events: none;
 }
 
-.appwin[data-stage='list'] .stage-layer--list,
 .appwin[data-stage='panel'] .stage-layer--panel,
+.appwin[data-stage='terminals'] .stage-layer--terminal,
 .appwin[data-stage='search'] .stage-layer--palette {
   opacity: 1;
   visibility: visible;
 }
 
-.appwin[data-stage='projects'] .appwin__projects {
+.appwin[data-stage='projects'] .appwin__rail {
   outline-color: var(--accent);
 }
 
-/* The Board/List segmented control follows the stage. */
-.appwin[data-stage='list'] .appwin__viewtab--board {
+/* The column marks what is open: Board, or the ticket's terminal. */
+.appwin__viewtab--board {
+  background: var(--surface-sunken);
+  color: var(--text-body);
+}
+
+.appwin[data-stage='terminals'] .appwin__tab {
   background: transparent;
   color: var(--text-muted);
 }
 
-.appwin:not([data-stage='list']) .appwin__viewtab--board,
-.appwin[data-stage='list'] .appwin__viewtab--list {
-  background: var(--surface-sunken);
-  color: var(--text-body);
+.appwin[data-stage='terminals'] .appwin__sidebar .terms__row--needs {
+  font-weight: var(--weight-semibold);
 }

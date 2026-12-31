@@ -1,0 +1,148 @@
+---
+title: Terminals
+description: Run your coding agents in terminals beside the board, start one from a ticket, and see which agent is waiting for you.
+eyebrow: Guide
+---
+
+import Callout from '../../components/Callout.astro';
+import CommandBlock from '../../components/CommandBlock.astro';
+
+Each project has its own terminals, listed under _Board_. A terminal is your
+usual shell, opened in the project's folder. You start an agent in it as you
+would anywhere else.
+
+## Open a terminal
+
+Press `⌘T`, or the **+** beside _Terminals_. Double-click a terminal's name to
+rename it, and drag terminals into the order you want.
+
+| Keys               | What they do                      |
+| ------------------ | --------------------------------- |
+| `⌘T`               | Open a terminal                   |
+| `⌘D`               | Split it side by side             |
+| `⇧⌘D`              | Split it one above the other      |
+| `⌥⌘` and an arrow  | Move to the pane on that side     |
+| `⌘F`               | Find text in the terminal         |
+| `⌘W`               | Close the pane you are in         |
+
+If something is still running in a pane, LongClaw asks before it closes it.
+
+**Settings → Terminal** sets the font, its size and what the Option key does.
+Each change applies to open terminals at once.
+
+## Start one from a ticket
+
+Press **Terminal** on a ticket. LongClaw opens a terminal named after the
+ticket and keeps the ticket open beside it.
+
+The ticket's key is in `LONGCLAW_TICKET`, so you can hand the ticket to an agent
+without typing it:
+
+<CommandBlock
+  id="ticket-terminal"
+  desc="In a terminal started from a ticket"
+  cmd={'claude "Work on $LONGCLAW_TICKET"'}
+/>
+
+LongClaw does not start the agent for you. The one time it does is to resume a
+conversation that a restart of your Mac ended.
+
+## See which agent needs you
+
+A terminal's row shows what its agent is doing:
+
+- **A turning circle:** the agent is working.
+- **A green check:** the agent is done.
+- **A bell:** the agent is waiting for you.
+
+A project's tile counts the agents waiting in it, so you can see that another
+project needs you without opening it. LongClaw does not send macOS
+notifications.
+
+These come from [a hook in the agent's own settings](#agent-hooks), and
+[not every agent reports all of them](#what-each-agent-reports).
+
+## Links, files and images
+
+- **Links:** `⌘`-click a web address to open it in your browser.
+- **File paths:** `⌘`-click a path that exists to open it in your code editor or
+  show it in Finder.
+- **Files and images:** drop a file on a terminal, or paste an image into it. It
+  arrives as a file path, which is how agents take them.
+
+## What happens when you quit
+
+| When you                                   | Your shells                              |
+| ------------------------------------------ | ---------------------------------------- |
+| Quit LongClaw with `⌘Q`                    | Keep running                             |
+| Update LongClaw                            | Keep running                             |
+| Choose **Quit and Stop All Terminals** (`⌥⌘Q`) | Stop                                 |
+| Log out of your Mac, or restart it         | Stop                                     |
+
+After a logout or restart, LongClaw opens your terminals again with new shells.
+If Claude Code was running in one, LongClaw resumes its conversation. It sends
+the agent nothing, so the agent waits for you.
+
+## Agent hooks
+
+A hook is a command that an agent runs when something happens, such as a turn
+ending. LongClaw's hook tells LongClaw which conversation is in which terminal,
+and whether the agent is working, done or waiting for you.
+
+<Callout tone="warning" label="Added without asking">
+  <p>LongClaw adds its hook to the settings of each supported agent it finds on your Mac, and does not ask first. The hook does nothing outside a LongClaw terminal, and nothing it reports leaves your Mac.</p>
+</Callout>
+
+### What each agent reports
+
+| Agent       | Working and done | Waiting for you | Resumes after a restart |
+| ----------- | ---------------- | --------------- | ----------------------- |
+| Claude Code | Yes              | Yes             | Yes                     |
+| Grok        | Yes              | Yes             | No                      |
+| Gemini CLI  | Yes              | Yes             | Not tested              |
+| Antigravity | Yes              | No              | No                      |
+| Codex       | No               | No              | No                      |
+| Cursor      | No               | No              | No                      |
+
+- **Codex:** LongClaw adds the hook, but in this release its reports do not
+  reach LongClaw. Its terminal shows only that Codex is running.
+- **Cursor:** LongClaw has no hook for Cursor's terminal agent, so its terminal
+  shows only that it is running.
+- **Claude Code:** a conversation with no prompt yet cannot be resumed.
+
+Any other agent runs in a terminal too, without a status.
+
+### Where the hook goes
+
+| Agent       | File                          |
+| ----------- | ----------------------------- |
+| Claude Code | `~/.claude/settings.json`     |
+| Codex       | `~/.codex/hooks.json`         |
+| Grok        | `~/.grok/hooks/longclaw.json` |
+| Gemini CLI  | `~/.gemini/settings.json`     |
+| Antigravity | `~/.gemini/config/hooks.json` |
+
+LongClaw keeps everything else in the file. Before its first change, it saves
+the original beside it as `<file>.longclaw-backup`.
+
+If LongClaw cannot read a file, it leaves the file alone and says so in
+**Settings → Agents**. Once the file is fixed, LongClaw adds the hook.
+
+Codex asks you to review the hook the first time it starts after the hook is
+added.
+
+### Turn a hook off
+
+Open **Settings → Agents** and turn the agent's switch off. LongClaw removes its
+hook and leaves the rest of the file as it is.
+
+Use the switch rather than deleting the hook by hand. While the switch is on,
+LongClaw puts a missing hook back.
+
+Without the hook, a terminal shows only that the agent is running, and comes
+back as a plain shell after a restart.
+
+## Known limitations
+
+[Known limitations](/docs/known-limitations#terminals-and-agents) lists what
+terminals do not do well yet.

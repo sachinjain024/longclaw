@@ -1,0 +1,43 @@
+---
+import '../../styles/product.css';
+import ProjectRail from './ProjectRail.astro';
+import TerminalPane from './TerminalPane.astro';
+import TerminalRows from './TerminalRows.astro';
+
+/**
+ * The Terminals section's visual: the rail, one project's terminals and the
+ * terminal that is waiting. A recreation, so it is hidden from assistive tech;
+ * the copy beside it says what it shows.
+ */
+---
+
+<div class="terms-preview" aria-hidden="true">
+  <ProjectRail
+    tiles={[{ letter: 'C', waiting: 2 }, { letter: 'L', active: true, waiting: 1 }, { letter: 'M' }, { letter: 'I' }]}
+  />
+  <div class="terms-preview__column">
+    <TerminalRows
+      rows={[
+        { name: 'LC-275n · Polish the README', agent: 'claude', status: 'needs', open: true },
+        { name: 'LC-258c · Zoom shortcuts', agent: 'gemini', status: 'working' },
+        { name: 'LC-271h · Release notes', agent: 'claude', status: 'done' },
+        { name: 'LC-162 · Open a folder', agent: 'claude', status: 'working' },
+        { name: 'dev server' },
+      ]}
+    />
+  </div>
+  <div class="terms-preview__pane">
+    <TerminalPane
+      focused
+      lines={[
+        { text: '● Updated README.md', tone: 'agent' },
+        { text: '● Checked 1 item in LC-275n', tone: 'agent' },
+        { text: '' },
+        { text: 'Run npm run verify?', tone: 'ask' },
+        { text: '❯ 1. Yes' },
+        { text: '  2. No, and say what to change', tone: 'muted' },
+        { text: '' },
+      ]}
+    />
+  </div>
+</div>

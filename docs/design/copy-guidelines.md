@@ -53,6 +53,21 @@ process. One sentence covers every case, and it cannot be wrong about which
 process is running. Quit and Stop is the exception: it stops every terminal at
 once, so its list shows what will stop. Settled in LC-291a's review, scene E.
 
+## Plain words
+
+**Copy is written in plain words: the ones a person would use to tell someone
+else what happened.** Use short sentences and common words. Say what happened
+and, where there is something to do, what to do next.
+
+- A name the code uses for a thing stays in the code, unless the person already
+  knows the thing by that name.
+- When a plainer word says the same thing, use it.
+- A message about a rare failure is held to this as much as a button is. It is
+  read by someone who has just been told something went wrong.
+
+Settled by the maintainer in LC-319p's review of step 1.1e, which added
+sentences about files kept during a save.
+
 ## Where else copy is ruled on
 
 - `AGENTS.md`, § UX prototypes: the copy deck's five rules (one object, ids,
