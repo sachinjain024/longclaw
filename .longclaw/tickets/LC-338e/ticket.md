@@ -97,3 +97,22 @@ Of the last 60 failed CI runs, 4 had a `Desktop quality gate` job that ran and f
 
 Nothing under `terminal-host` was changed for this.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_51639a0c
+kind: comment
+occurred_at: 2026-12-31T05:36:08.600Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+The resumed-agent test failed once more on a CI runner, at the same line.
+
+- 2026-12-31, PR #270 (LC-319p 1.4f), head `bc86c29b`, job https://github.com/sachinjain024/longclaw/actions/runs/52904395415/job/163786602162: `a_lost_terminals_agent_is_resumed_in_its_session_folder_and_its_record_follows` panicked at `terminal-host/tests/common/mod.rs:50:14`, "a frame before the timeout", `WouldBlock`. 43 passed, 1 failed, in 12.84 seconds.
+- **One rerun of the job on the same head passed:** https://github.com/sachinjain024/longclaw/actions/runs/52904395415/job/163794847241.
+
+That PR changes nothing under `terminal-host`. `npm run verify` passed on that head on a developer Mac, this test included.
+<!-- /longclaw:event -->

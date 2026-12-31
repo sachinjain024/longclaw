@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-31T04:34:44.032Z
+updated_at: 2026-12-31T05:36:08.678Z
 ---
 
 ## The idea
@@ -128,6 +128,7 @@ All carry the `longshell` label.
 - [ ] 9.12 #268 Optional: in a folder with a default access list the file made beside the AppImage inherits that list, so the permissions set on it for its group are the most the list may give and the list's named entries apply to the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:234, where the permissions are set, and :316, where the file is made). The module's docs at :46 and packages/longshell-updater/README.md:129-131 say nobody but the owner can do to the new file what they could not do to the old one, which does not hold there. ADR 0018 says the case is not looked at. Suggested fix, one of: ask has_access_list of the staged file after it is made, remove it and refuse; or add ADR 0018's sentence to the module's docs and the README. <!-- longclaw:item=ck_678758c7 -->
 - [ ] 9.13 #268 Nit: no test holds that the sticky mark is dropped from the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:879, the_set_user_and_set_group_marks_are_not_carried_over). With the mask widened to & 0o1777 every test passes. Suggested fix: a test of the mask alone, since macOS refuses the sticky mark on a file to anyone but the administrator. <!-- longclaw:item=ck_addd4ca2 -->
 - [ ] 9.14 #270 Optional: on Windows a program that already runs as the same person can change the verified installer between its write and its launch (packages/tauri-plugin-longshell-updater/src/adapter.rs, replace_bundle). For an app in Program Files that would run its own installer as an administrator once the person says yes to Windows' prompt. The write and the launch are Tauri's; closing it needs the plugin to do both itself, or a change in Tauri's updater <!-- longclaw:item=ck_bc2085a2 -->
+- [ ] 9.15 #270 Consider: after a refused press the pane says "Waiting for a save to finish." and reads out "Restart is waiting for a save to finish.", although nothing is waiting and the person has to press Try again (packages/longshell-updater/index.js:295, :308). LongClaw shows both too, from its own copy (apps/desktop/src/updates.ts:79, :104). The first sentence is also shown beside a restart button that is held back while a save runs, and there it is true, so the refusal needs a string of its own. Suggested wording: "A save was still running. Try again." <!-- longclaw:item=ck_b50644fa -->
 
 ## Ticket References
 
@@ -3156,4 +3157,33 @@ Step 1.4f, review round 1: the full counts for the press that did not end the ap
 - **Pressed once the app has saved nothing for a second and a half, as the test does now:** 0 of 400 failed.
 
 The window plugin now registers its exit write where it starts recording the window, and not in the plugin's setup, so a test without a window covers it on every system.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_74f4e66b
+kind: update
+occurred_at: 2026-12-31T05:36:08.678Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b50644fa.added
+    to: "9.15 #270 Consider: after a refused press the pane says \"Waiting for a save to finish.\" and reads out \"Restart is waiting for a save to finish.\", although nothing is waiting and the person has to press Try again (packages/longshell-updater/index.js:295, :308). LongClaw shows both too, from its own copy (apps/desktop/src/updates.ts:79, :104). The first sentence is also shown beside a restart button that is held back while a save runs, and there it is true, so the refusal needs a string of its own. Suggested wording: \"A save was still running. Try again.\""
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e7258dba
+kind: comment
+occurred_at: 2026-12-31T05:36:08.750Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Step 1.4f, review round 2 (PR #270, approved). The macOS and Linux update test now presses the restart as the Windows tests do, through one shared helper (`pressRestart` in `updates.mjs`): it waits for the app's own saves to end, presses once, stops at once if the pane shows a refusal, and says what the pane showed. It also saves the window's place only at exit, so it still shows that the last writes saved it. The wording after a refused press is left for item 9.15, because it is older than this step and LongClaw shows it.
 <!-- /longclaw:event -->

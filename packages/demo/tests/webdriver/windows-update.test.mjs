@@ -24,7 +24,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -36,8 +35,10 @@ import { skippedHere } from "./runner-only.mjs";
 import {
   invoke,
   newKey,
+  pressRestart,
   reads,
   sameFrame,
+  savesAreQuiet,
   say,
   settledFrame,
   shown,
@@ -215,94 +216,21 @@ async function ready(kind, bytes, env) {
 }
 
 /**
- * Waits until the app has saved nothing for a while. It saves the window's
- * place by itself, half a second after the window opens or moves, and it
- * refuses a restart that is pressed during any save, as it has to. A test
- * that is about something else presses once that save has passed.
- */
-async function savesAreQuiet({ dataFolder }) {
-  const saved = () =>
-    JSON.stringify(
-      readdirSync(dataFolder).map((name) => [
-        name,
-        statSync(join(dataFolder, name), { throwIfNoEntry: false })?.mtimeMs,
-      ]),
-    );
-  let last = saved();
-  let since = Date.now();
-  await until("the app's saves to end", () => {
-    const now = saved();
-    if (now !== last) [last, since] = [now, Date.now()];
-    return Date.now() - since > 1_500;
-  });
-}
-
-/**
  * The second press, where an installer starts: waits for the app to end and
- * then for its installer, and gives what the installer returned. It presses
- * once. If the app does not end, the error says what the app was doing.
+ * then for its installer, and gives what the installer returned.
  */
 async function restart(run) {
-  const { session, app } = run;
   await savesAreQuiet(run);
-  const before = await session.text("#update-state");
   const since = Date.now() - 1000;
-  let click = "answered";
-  await session.click("#update-action").catch((error) => {
-    // The app may end before it answers the click.
-    click = `${error.message} ${error.cause?.message ?? ""}`;
+  await pressRestart(run, {
+    within: 60_000,
+    alsoSay: {
+      "installers started": () => installersStarted(since),
+      "installers on disk": () => installerFolders(),
+      "its windows": () => windowsOf(run.app.pid),
+    },
   });
-  let answer;
-  try {
-    await until(
-      "the app to end",
-      async () => {
-        if (app.ended()) return true;
-        const says = await session.text("#update-state");
-        // Before the press is received it reads as it did, and then that it
-        // is restarting. Anything else is an answer, and the app stays open.
-        if (![before, WORDS.restarting].includes(says)) answer = says;
-        return false;
-      },
-      {
-        within: 60_000,
-        unless: () =>
-          answer !== undefined &&
-          !app.ended() &&
-          `The restart was refused: "${answer}"`,
-      },
-    );
-  } catch (error) {
-    throw new Error(
-      `${error.message}\n${await stateOf(run, { since, click, before })}`,
-      {
-        cause: error,
-      },
-    );
-  }
   return installerReturned(since);
-}
-
-/** What an app that should have ended is doing, for the error to say. */
-async function stateOf({ session, app }, { since, click, before }) {
-  const ask = (read) =>
-    Promise.resolve()
-      .then(read)
-      .catch((error) => `no answer: ${error.message}`);
-  // A save that is refused as `restarting` says that the hold is taken.
-  const save = await ask(() =>
-    invoke(session, "still", "save_note", '{ text: "still running" }'),
-  );
-  return [
-    `the click: ${click}`,
-    `the pane before: ${before}`,
-    `the pane: ${await ask(() => session.text("#update-state"))}`,
-    `the button: ${await ask(() => session.text("#update-action"))}`,
-    `a save now: ${JSON.stringify(save)}`,
-    `installers started: ${JSON.stringify(await ask(() => installersStarted(since)))}`,
-    `installers on disk: ${JSON.stringify(installerFolders())}`,
-    `its windows: ${JSON.stringify(await ask(() => windowsOf(app.pid)))}`,
-  ].join("\n");
 }
 
 /** Runs one test, and ends whatever it left running. */

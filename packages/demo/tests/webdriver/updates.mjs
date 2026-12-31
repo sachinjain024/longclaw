@@ -7,8 +7,11 @@ import {
   randomBytes,
   sign,
 } from "node:crypto";
+import { readdirSync, statSync } from "node:fs";
 import { createServer } from "node:http";
+import { join } from "node:path";
 
+import { DEFAULT_WORDING as WORDS } from "../../../longshell-updater/index.js";
 import { until } from "./driver.mjs";
 
 /** The release notes the update server sends. */
@@ -130,6 +133,84 @@ export function reads(session, selector, words, within = 30_000) {
   ).catch((error) => {
     throw new Error(`${error.message}. It reads "${last}"`, { cause: error });
   });
+}
+
+// --- The press that restarts ---
+
+/**
+ * Waits until the app has saved nothing for a while. It saves the window's
+ * place by itself, half a second after the window opens or moves, and it
+ * refuses a restart that is pressed during any save, as it has to. A test
+ * that is about something else presses once that save has passed.
+ */
+export async function savesAreQuiet({ dataFolder }) {
+  const saved = () =>
+    JSON.stringify(
+      readdirSync(dataFolder).map((name) => [
+        name,
+        statSync(join(dataFolder, name), { throwIfNoEntry: false })?.mtimeMs,
+      ]),
+    );
+  let last = saved();
+  let since = Date.now();
+  await until("the app's saves to end", () => {
+    const now = saved();
+    if (now !== last) [last, since] = [now, Date.now()];
+    return Date.now() - since > 1_500;
+  });
+}
+
+/**
+ * Presses the restart, once, and waits for the app to end. If the pane shows
+ * a refusal it stops at once. The error says what the app was doing, with
+ * what each question in `alsoSay` answers.
+ */
+export async function pressRestart({ session, app }, { within, alsoSay = {} }) {
+  const before = await session.text("#update-state");
+  let click = "answered";
+  await session.click("#update-action").catch((error) => {
+    // The app may end before it answers the click.
+    click = `${error.message} ${error.cause?.message ?? ""}`;
+  });
+  let answer;
+  try {
+    await until(
+      "the app to end",
+      async () => {
+        if (app.ended()) return true;
+        const says = await session.text("#update-state");
+        // Before the press is received it reads as it did, and then that it
+        // is restarting. Anything else is an answer, and the app stays open.
+        if (![before, WORDS.restarting].includes(says)) answer = says;
+        return false;
+      },
+      {
+        within,
+        unless: () =>
+          answer !== undefined &&
+          !app.ended() &&
+          `The restart was refused: "${answer}"`,
+      },
+    );
+  } catch (error) {
+    const questions = {
+      "the pane": () => session.text("#update-state"),
+      "the button": () => session.text("#update-action"),
+      // A save that is refused as `restarting` says that the hold is taken.
+      "a save now": () =>
+        invoke(session, "still", "save_note", '{ text: "still running" }'),
+      ...alsoSay,
+    };
+    const lines = [`the click: ${click}`, `the pane before: "${before}"`];
+    for (const [what, ask] of Object.entries(questions)) {
+      try {
+        lines.push(`${what}: ${JSON.stringify(await ask())}`);
+      } catch (unanswered) {
+        lines.push(`${what}: no answer: ${unanswered.message}`);
+      }
+    }
+    throw new Error(`${error.message}\n${lines.join("\n")}`, { cause: error });
+  }
 }
 
 // --- Where the window is ---

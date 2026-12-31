@@ -33,6 +33,7 @@ import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -52,8 +53,10 @@ import {
   invoke,
   newKey,
   NOTES,
+  pressRestart,
   reads,
   sameFrame,
+  savesAreQuiet,
   say,
   settledFrame,
   shown,
@@ -416,10 +419,12 @@ test(
       signature: signatureOf(archive, key),
     });
     const { folder, program } = install();
+    const dataFolder = newFolder("data");
     const app = await open({
-      dataFolder: newFolder("data"),
+      dataFolder,
       program,
       env: {
+        LONGSHELL_DEMO_SAVES_ONLY_AT_EXIT: "1",
         LONGSHELL_DEMO_UPDATE_ADDRESS: server.manifest,
         LONGSHELL_DEMO_UPDATE_KEY: key.publicKey,
       },
@@ -442,17 +447,19 @@ test(
       assert.equal(await session.text("#update-action"), WORDS.restart);
       assert.equal(await session.text("#update-version"), WORDS.version(OLDER));
 
-      // A person moves the window, and presses at once: where it is now is
-      // one of the last things the app writes as it ends.
+      // Where the window is now is one of the last things the app writes as
+      // it ends. This copy was told not to save it as the window moves, and
+      // it has not, so only the last writes can.
       await session.setFrame({ x: 72, y: 96, width: 540, height: 420 });
       const placed = await settledFrame(session);
 
+      await savesAreQuiet({ dataFolder });
+      const place = join(dataFolder, "window-state.json");
+      assert.equal(existsSync(place), false, "the place is not saved yet");
+
       // The second installs and restarts: this app ends, and the newer one
       // starts from the same place.
-      await session.click("#update-action");
-      await until("the older app to end", () => app.ended(), {
-        within: 120_000,
-      });
+      await pressRestart({ session, app }, { within: 120_000 });
       running.delete(app);
 
       const newer = await attach(app.origin);
@@ -530,6 +537,7 @@ test(
 
       // The folder stops being this person's to write to.
       chmodSync(folder, 0o555);
+      await savesAreQuiet({ dataFolder });
       await session.click("#update-action");
       await reads(session, "#update-state", WORDS.installFailed, 120_000);
 
