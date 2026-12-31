@@ -210,23 +210,25 @@ pub trait Updater: Send + Sync {
     /// One attempt. `Ok(None)` means the running version is the newest.
     fn check(&self) -> std::result::Result<Option<Release>, UpdateFault>;
 
-    /// Fetches and verifies the version on offer, reporting the bytes received
-    /// and, when the server said so, the total. A failure leaves the installed
-    /// app untouched and keeps no partial file.
+    /// Fetches and verifies `release`, which a check found, reporting the
+    /// bytes received and, when the server said so, the total. A failure
+    /// leaves the installed app untouched and keeps no partial file.
     fn download(
         &self,
+        release: &Release,
         progress: &mut dyn FnMut(u64, Option<u64>),
     ) -> std::result::Result<(), UpdateFault>;
 
-    /// Puts the new version in place, and leaves the app running the version
-    /// it was. A failure leaves the installed app as it was, and the verified
-    /// download ready for another try.
+    /// Puts `release` in place, and leaves the app running the version it
+    /// was. If the file it kept is of any other release it is refused as a
+    /// download that did not finish. A failure leaves the installed app as it
+    /// was, and the verified download ready for another try.
     ///
     /// Where [`install_ends_the_app`](Self::install_ends_the_app) says so it
     /// starts an installer instead, makes the app's last writes, and ends the
     /// process. It is then called with new saves held off, and returns only
     /// if the installer did not start.
-    fn install(&self) -> std::result::Result<(), UpdateFault>;
+    fn install(&self, release: &Release) -> std::result::Result<(), UpdateFault>;
 
     /// Whether [`install`](Self::install) ends this process, as it does on
     /// Windows. The saves are then held off and the app is asked again before
@@ -290,6 +292,14 @@ pub struct Schedule {
     pub last_success_at: Option<u64>,
 }
 
+/// The version on offer, and whether its file is downloaded and verified.
+/// Both are read and written under one lock, and the [`Updater`] is always
+/// told which release is meant, so no file goes by another version's name.
+struct Offer {
+    release: Release,
+    downloaded: bool,
+}
+
 /// The update, for one run of the app.
 ///
 /// `updater` is `None` in a copy that cannot update itself, which is the whole
@@ -312,8 +322,7 @@ pub struct UpdatePath {
     last_attempt: Mutex<Option<u64>>,
     /// When one last worked in this run.
     last_success: Mutex<Option<u64>>,
-    pending: Mutex<Option<Release>>,
-    downloaded: AtomicBool,
+    offer: Mutex<Option<Offer>>,
     /// The update is in place and the app has not restarted yet: the restart
     /// was refused after the install, and is waiting to be asked for again.
     /// From here on nothing is checked for, downloaded or installed, and a
@@ -341,8 +350,7 @@ impl UpdatePath {
             checking: Mutex::new(()),
             last_attempt: Mutex::new(None),
             last_success: Mutex::new(None),
-            pending: Mutex::new(None),
-            downloaded: AtomicBool::new(false),
+            offer: Mutex::new(None),
             installed: AtomicBool::new(false),
             restart_check: None,
             download_page: None,
@@ -382,13 +390,7 @@ impl UpdatePath {
         if self.updater.is_none() {
             return self.state(UpdateState::Unavailable, None);
         }
-        let pending = self.pending.lock().expect("update pending lock").clone();
-        match pending {
-            Some(release) => self.state(UpdateState::Available, Some(release)),
-            // Nothing newer and nothing checked read the same from here. The
-            // pane tells them apart by when a check last succeeded.
-            None => self.state(UpdateState::UpToDate, None),
-        }
+        self.state_of(self.offer.lock().expect("update offer lock").as_ref())
     }
 
     /// _Check now_: always one request. It counts as an attempt and, if it
@@ -461,18 +463,16 @@ impl UpdatePath {
         let found = updater.check().map_err(|fault| fault.error(&self.app))?;
         *self.last_success.lock().expect("update success lock") = Some(now);
 
-        let mut pending = self.pending.lock().expect("update pending lock");
+        let mut offer = self.offer.lock().expect("update offer lock");
         // A version that is no longer on offer takes its download with it:
         // what was verified was the old file.
-        if pending.as_ref() != found.as_ref() {
-            self.downloaded.store(false, Ordering::SeqCst);
+        if offer.as_ref().map(|offer| &offer.release) != found.as_ref() {
+            *offer = found.map(|release| Offer {
+                release,
+                downloaded: false,
+            });
         }
-        *pending = found.clone();
-        drop(pending);
-        Ok(match found {
-            Some(release) => self.state(UpdateState::Available, Some(release)),
-            None => self.state(UpdateState::UpToDate, None),
-        })
+        Ok(self.state_of(offer.as_ref()))
     }
 
     /// Fetches the version on offer, once someone has pressed for it.
@@ -485,22 +485,29 @@ impl UpdatePath {
         if self.installed.load(Ordering::SeqCst) {
             return Ok(self.status());
         }
-        let pending = self.pending.lock().expect("update pending lock").clone();
-        let Some(release) = pending else {
-            // Nothing to fetch is not a network failure.
-            return Ok(self.state(UpdateState::UpToDate, None));
+        let release = {
+            let mut offer = self.offer.lock().expect("update offer lock");
+            let Some(offer) = offer.as_mut() else {
+                // Nothing to fetch is not a network failure.
+                return Ok(self.state(UpdateState::UpToDate, None));
+            };
+            offer.downloaded = false;
+            offer.release.clone()
         };
 
-        self.downloaded.store(false, Ordering::SeqCst);
         updater
-            .download(progress)
+            .download(&release, progress)
             .map_err(|fault| fault.error(&self.app))?;
         // A check may have found another version meanwhile. What is kept is
         // the one that was pressed for, so that is the one on offer. The next
         // check finds the other again, and retires this download.
-        *self.pending.lock().expect("update pending lock") = Some(release.clone());
-        self.downloaded.store(true, Ordering::SeqCst);
-        Ok(self.state(UpdateState::Available, Some(release)))
+        let kept = Offer {
+            release,
+            downloaded: true,
+        };
+        let status = self.state_of(Some(&kept));
+        *self.offer.lock().expect("update offer lock") = Some(kept);
+        Ok(status)
     }
 
     /// The second press: install, then restart. A restart never interrupts a
@@ -531,13 +538,15 @@ impl UpdatePath {
         if !self.installed.load(Ordering::SeqCst) {
             restart_guard(&self.app, writes_in_flight())?;
             self.ask_the_app()?;
-            if !self.downloaded.load(Ordering::SeqCst) {
+            let Some(release) = self.downloaded_release() else {
                 return Err(UpdateFault::CorruptDownload.error(&self.app));
-            }
+            };
             if updater.install_ends_the_app() {
-                return self.install_and_end(updater.as_ref());
+                return self.install_and_end(updater.as_ref(), &release);
             }
-            updater.install().map_err(|fault| fault.error(&self.app))?;
+            updater
+                .install(&release)
+                .map_err(|fault| fault.error(&self.app))?;
             self.installed.store(true, Ordering::SeqCst);
         }
 
@@ -551,7 +560,7 @@ impl UpdatePath {
     }
 
     /// The rest of the second press where the install ends the app.
-    fn install_and_end(&self, updater: &dyn Updater) -> Result<()> {
+    fn install_and_end(&self, updater: &dyn Updater, release: &Release) -> Result<()> {
         let Some(hold) = RestartHold::try_take() else {
             // A save began after the first question. It is not waited for:
             // the person presses again.
@@ -562,7 +571,9 @@ impl UpdatePath {
         // No later than this. Once the install is called there is nowhere
         // left to put a no.
         self.ask_the_app()?;
-        let started = updater.install().map_err(|fault| fault.error(&self.app));
+        let started = updater
+            .install(release)
+            .map_err(|fault| fault.error(&self.app));
         // Reached only where the installer did not start.
         drop(hold);
         started
@@ -587,16 +598,35 @@ impl UpdatePath {
     /// The version on offer, if a check found one. The app uses it to choose
     /// where its release notes open.
     pub fn pending_version(&self) -> Option<String> {
-        let pending = self.pending.lock().expect("update pending lock");
-        pending.as_ref().map(|release| release.version.clone())
+        let offer = self.offer.lock().expect("update offer lock");
+        offer.as_ref().map(|offer| offer.release.version.clone())
     }
 
-    fn state(&self, state: UpdateState, available: Option<Release>) -> UpdateStatus {
+    /// The version on offer, if its file is downloaded and verified.
+    fn downloaded_release(&self) -> Option<Release> {
+        let offer = self.offer.lock().expect("update offer lock");
+        offer
+            .as_ref()
+            .filter(|offer| offer.downloaded)
+            .map(|offer| offer.release.clone())
+    }
+
+    /// What the pane draws for this offer. Nothing newer and nothing checked
+    /// read the same from here. The pane tells them apart by when a check
+    /// last succeeded.
+    fn state_of(&self, offer: Option<&Offer>) -> UpdateStatus {
+        match offer {
+            Some(_) => self.state(UpdateState::Available, offer),
+            None => self.state(UpdateState::UpToDate, None),
+        }
+    }
+
+    fn state(&self, state: UpdateState, offer: Option<&Offer>) -> UpdateStatus {
         UpdateStatus {
             state,
             current_version: self.current_version.clone(),
-            available,
-            downloaded: self.downloaded.load(Ordering::SeqCst),
+            available: offer.map(|offer| offer.release.clone()),
+            downloaded: offer.is_some_and(|offer| offer.downloaded),
             automatic: self.automatic,
             last_success_at: *self.last_success.lock().expect("update success lock"),
             download_page: self
@@ -636,6 +666,7 @@ pub fn restart_guard(app: &AppNames, saves_running: usize) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kept_file::KeptFile;
     use std::sync::atomic::AtomicUsize;
 
     const NAMES: AppNames = AppNames {
@@ -655,8 +686,13 @@ mod tests {
         download_result: Mutex<std::result::Result<(), UpdateFault>>,
         checks: AtomicUsize,
         downloads: AtomicUsize,
-        /// Run in the middle of a download, as a check that overlaps it is.
-        during_download: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+        /// The record the real updater keeps, with a version's own number as
+        /// its file.
+        files: KeptFile<()>,
+        /// Run once a download or a check is recorded in `files`, and before
+        /// the path has recorded it: the moment the other one can end in.
+        after_download: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+        after_check: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     }
 
     impl FakeUpdater {
@@ -666,7 +702,9 @@ mod tests {
                 download_result: Mutex::new(Ok(())),
                 checks: AtomicUsize::new(0),
                 downloads: AtomicUsize::new(0),
-                during_download: Mutex::new(None),
+                files: KeptFile::new(),
+                after_download: Mutex::new(None),
+                after_check: Mutex::new(None),
             })
         }
 
@@ -679,27 +717,45 @@ mod tests {
         }
     }
 
+    /// Runs a hook once. It is taken out first, since it calls back in here.
+    fn run(hook: &Mutex<Option<Box<dyn FnOnce() + Send>>>) {
+        let hook = hook.lock().unwrap().take();
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
+
     impl Updater for FakeUpdater {
         fn check(&self) -> std::result::Result<Option<Release>, UpdateFault> {
             self.checks.fetch_add(1, Ordering::SeqCst);
-            self.check_result.lock().unwrap().clone()
+            let found = self.check_result.lock().unwrap().clone()?;
+            self.files.found(found.clone().map(|release| (release, ())));
+            run(&self.after_check);
+            Ok(found)
         }
 
         fn download(
             &self,
+            release: &Release,
             progress: &mut dyn FnMut(u64, Option<u64>),
         ) -> std::result::Result<(), UpdateFault> {
             self.downloads.fetch_add(1, Ordering::SeqCst);
             progress(512, Some(1024));
-            let during = self.during_download.lock().unwrap().take();
-            if let Some(during) = during {
-                during();
-            }
-            *self.download_result.lock().unwrap()
+            (*self.download_result.lock().unwrap())?;
+            self.files
+                .update_for(release)
+                .ok_or(UpdateFault::CorruptDownload)?;
+            let file = release.version.clone().into_bytes();
+            self.files.keep(release.clone(), (), file);
+            run(&self.after_download);
+            Ok(())
         }
 
-        fn install(&self) -> std::result::Result<(), UpdateFault> {
-            Ok(())
+        fn install(&self, release: &Release) -> std::result::Result<(), UpdateFault> {
+            self.files.install(release, |(), file| {
+                assert_eq!(file, release.version.as_bytes(), "another version's file");
+                Ok(())
+            })
         }
 
         fn restart(&self) -> std::result::Result<(), UpdateFault> {
@@ -923,16 +979,23 @@ mod tests {
         );
     }
 
-    /// A check found 0.3.0 while 0.2.0 was downloading. What is kept is 0.2.0,
-    /// and it is never called by the other one's name.
-    #[test]
-    fn a_newer_version_found_during_a_download_never_lends_it_its_name() {
+    /// 0.2.0 on offer, and a server that has 0.3.0 from now on.
+    fn overtaken() -> (Arc<FakeUpdater>, Arc<UpdatePath>) {
         let updater = FakeUpdater::new(Ok(Some(release("0.2.0"))));
         let path = Arc::new(path_with(Some(updater.clone()), TestClock::new()));
         path.check_now().expect("a version is available");
         *updater.check_result.lock().unwrap() = Ok(Some(release("0.3.0")));
+        (updater, path)
+    }
+
+    /// A check finds 0.3.0 when the file of 0.2.0 is kept and the path has
+    /// not said so yet. What is kept is 0.2.0: it is offered under its own
+    /// name, and it is there to install.
+    #[test]
+    fn a_check_that_ends_as_a_download_does_leaves_the_file_and_its_name_together() {
+        let (updater, path) = overtaken();
         let checking = path.clone();
-        *updater.during_download.lock().unwrap() = Some(Box::new(move || {
+        *updater.after_download.lock().unwrap() = Some(Box::new(move || {
             checking.check_now().expect("a newer version is found");
         }));
 
@@ -941,11 +1004,38 @@ mod tests {
         assert_eq!(after.available, Some(release("0.2.0")));
         assert!(after.downloaded);
         assert_eq!(path.status(), after, "and it reads the same when asked");
+        assert_eq!(updater.install(&release("0.2.0")), Ok(()));
 
         // The next check offers the newer one, with nothing downloaded for it.
         let next = path.check_now().expect("Check now");
         assert_eq!(next.available, Some(release("0.3.0")));
         assert!(!next.downloaded, "0.2.0 is not 0.3.0 downloaded");
+    }
+
+    /// The other way round: the download ends when the check has its answer
+    /// and the path has not recorded it. The newer version is then on offer,
+    /// and a press fetches that one and not the file that is already there.
+    #[test]
+    fn a_download_that_ends_as_a_check_does_is_not_taken_for_the_newer_version() {
+        let (updater, path) = overtaken();
+        let (downloading, downloader) = (path.clone(), updater.clone());
+        // What a download of 0.2.0, started before the check, does as it ends.
+        *updater.after_check.lock().unwrap() = Some(Box::new(move || {
+            let file = b"0.2.0".to_vec();
+            downloader.files.keep(release("0.2.0"), (), file);
+            *downloading.offer.lock().unwrap() = Some(Offer {
+                release: release("0.2.0"),
+                downloaded: true,
+            });
+        }));
+
+        let after = path.check_now().expect("Check now");
+        assert_eq!(after.available, Some(release("0.3.0")));
+        assert!(!after.downloaded);
+
+        let after = path.download(&mut |_, _| {}).expect("downloaded");
+        assert_eq!(after.available, Some(release("0.3.0")));
+        assert_eq!(updater.install(&release("0.3.0")), Ok(()));
     }
 
     #[test]

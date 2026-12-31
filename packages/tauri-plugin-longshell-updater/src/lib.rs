@@ -55,6 +55,7 @@ mod adapter;
 pub mod appimage_replace;
 #[cfg(target_os = "macos")]
 pub mod bundle_replace;
+mod kept_file;
 mod path;
 // Compiled on every system, since [`ThisCopy`] names what it finds and its
 // decisions are plain ones. Only Windows acts on them.

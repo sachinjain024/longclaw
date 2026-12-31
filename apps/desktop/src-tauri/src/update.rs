@@ -249,11 +249,15 @@ mod tests {
             }))
         }
 
-        fn download(&self, _: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), UpdateFault> {
+        fn download(
+            &self,
+            _: &Release,
+            _: &mut dyn FnMut(u64, Option<u64>),
+        ) -> Result<(), UpdateFault> {
             Ok(())
         }
 
-        fn install(&self) -> Result<(), UpdateFault> {
+        fn install(&self, _: &Release) -> Result<(), UpdateFault> {
             Ok(())
         }
 
