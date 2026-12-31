@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-31T11:39:58.640Z
+updated_at: 2026-12-31T13:26:35.940Z
 ---
 
 ## The idea
@@ -128,10 +128,10 @@ All carry the `longshell` label.
 - [ ] 9.12 #268 Optional: in a folder with a default access list the file made beside the AppImage inherits that list, so the permissions set on it for its group are the most the list may give and the list's named entries apply to the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:234, where the permissions are set, and :316, where the file is made). The module's docs at :46 and packages/longshell-updater/README.md:129-131 say nobody but the owner can do to the new file what they could not do to the old one, which does not hold there. ADR 0018 says the case is not looked at. Suggested fix, one of: ask has_access_list of the staged file after it is made, remove it and refuse; or add ADR 0018's sentence to the module's docs and the README. <!-- longclaw:item=ck_678758c7 -->
 - [ ] 9.13 #268 Nit: no test holds that the sticky mark is dropped from the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:879, the_set_user_and_set_group_marks_are_not_carried_over). With the mask widened to & 0o1777 every test passes. Suggested fix: a test of the mask alone, since macOS refuses the sticky mark on a file to anyone but the administrator. <!-- longclaw:item=ck_addd4ca2 -->
 - [ ] 9.14 #270 Optional: on Windows a program that already runs as the same person can change the verified installer between its write and its launch (packages/tauri-plugin-longshell-updater/src/adapter.rs, replace_bundle). For an app in Program Files that would run its own installer as an administrator once the person says yes to Windows' prompt. The write and the launch are Tauri's; closing it needs the plugin to do both itself, or a change in Tauri's updater <!-- longclaw:item=ck_bc2085a2 -->
-- [ ] 9.15 #270 Consider: after a refused press the pane says "Waiting for a save to finish." and reads out "Restart is waiting for a save to finish.", although nothing is waiting and the person has to press Try again (packages/longshell-updater/index.js:295, :308). LongClaw shows both too, from its own copy (apps/desktop/src/updates.ts:79, :104). The first sentence is also shown beside a restart button that is held back while a save runs, and there it is true, so the refusal needs a string of its own. Suggested wording: "A save was still running. Try again." <!-- longclaw:item=ck_b50644fa -->
-- [ ] 9.16 #270 Consider: during a second check the update pane keeps the first offer on the page with its Update button live (packages/longshell-updater/react.js, AvailableUpdate and useUpdateWork; LongClaw draws this pane). If Update is pressed while that check runs, the end of the check marks the pane idle although the download is still running: the progress goes, Update comes back, and pressing it starts a second download. The demo page does not do this, since it disables both buttons while anything runs. Seen by drawing the pane in jsdom with a slow check; not tried in LongClaw itself <!-- longclaw:item=ck_723f46e3 -->
-- [ ] 9.17 #270 Optional: findUpdate waits for both buttons, but the demo page leaves the hidden Update button disabled, so a second check that finds nothing fails after 30 s with "Timed out waiting for the check to end" although the check has ended; it cannot pass wrongly. Wait for #update-check alone (packages/demo/tests/webdriver/updates.mjs:186) <!-- longclaw:item=ck_0712667e -->
-- [ ] 9.18 #270 Consider: adds to 9.16. The same cause reaches the restart: if a check or a second download ends while Restart to update is working, the button comes back and can be pressed again; on macOS that press says "The download didn’t finish.", or starts a second replacement if a second download kept a file. Also, if a check finds a newer version during a download, the older signed one is still kept and offered. Nothing unverified can be installed and the restart hold is never left taken. Older than #270 (packages/longshell-updater/react.js) <!-- longclaw:item=ck_be5c397f -->
+- [x] 9.15 #270 Consider: after a refused press the pane says "Waiting for a save to finish." and reads out "Restart is waiting for a save to finish.", although nothing is waiting and the person has to press Try again (packages/longshell-updater/index.js:295, :308). LongClaw shows both too, from its own copy (apps/desktop/src/updates.ts:79, :104). The first sentence is also shown beside a restart button that is held back while a save runs, and there it is true, so the refusal needs a string of its own. Suggested wording: "A save was still running. Try again." <!-- longclaw:item=ck_b50644fa -->
+- [x] 9.16 #270 Consider: during a second check the update pane keeps the first offer on the page with its Update button live (packages/longshell-updater/react.js, AvailableUpdate and useUpdateWork; LongClaw draws this pane). If Update is pressed while that check runs, the end of the check marks the pane idle although the download is still running: the progress goes, Update comes back, and pressing it starts a second download. The demo page does not do this, since it disables both buttons while anything runs. Seen by drawing the pane in jsdom with a slow check; not tried in LongClaw itself <!-- longclaw:item=ck_723f46e3 -->
+- [x] 9.17 #270 Optional: findUpdate waits for both buttons, but the demo page leaves the hidden Update button disabled, so a second check that finds nothing fails after 30 s with "Timed out waiting for the check to end" although the check has ended; it cannot pass wrongly. Wait for #update-check alone (packages/demo/tests/webdriver/updates.mjs:186) <!-- longclaw:item=ck_0712667e -->
+- [x] 9.18 #270 Consider: adds to 9.16. The same cause reaches the restart: if a check or a second download ends while Restart to update is working, the button comes back and can be pressed again; on macOS that press says "The download didn’t finish.", or starts a second replacement if a second download kept a file. Also, if a check finds a newer version during a download, the older signed one is still kept and offered. Nothing unverified can be installed and the restart hold is never left taken. Older than #270 (packages/longshell-updater/react.js) <!-- longclaw:item=ck_be5c397f -->
 - [ ] 9.19 #261 To look at: step 1.3a changed where the agent accent is set, not its colours. Before, each of the five presets set it, on [data-theme][data-lc-theme] (themes.<preset>.agent, agent-text and on-agent in apps/desktop/src/tokens/design-tokens.json). Now it is one token set by appearance alone, on [data-theme] (color.agent, apps/desktop/src/tokens/design-tokens.json:102-116, written at design-tokens.css:438-440 and :547-549). The values are the same before and after: accent #12946A light and #66D4A1 dark, text #0B7D59 and #66D4A1, ink on the accent #FFFFFF and #101116. One case differs: an element with data-theme and no data-lc-theme. With data-theme="dark" inside a light page it inherited #12946A before and takes #66D4A1 now. The app draws no such element: index.html:2, ThemeSwatch.tsx:46 and ProjectRail.tsx:253 set both attributes. Decide whether that is right, or whether the accent should need both attributes again <!-- longclaw:item=ck_2c2a31a7 -->
 - [ ] 9.20 #263 To look at: step 1.4a changed a phrase in ADR 0018 that nobody had asked it to change (docs/adr/0018-the-app-replaces-its-own-bundle.md:138-140, in the amendment of 2026-12-27). It says from when two statements of the earlier amendment are replaced. Before: "From the PR that extracts the updater, this replaces two statements in the amendment above:". After: "From the PR that moves the module (LC-319p step 1.4a, ahead of the updater's own extraction), this replaces two statements in the amendment above:". The reason given in #263 is that the plan moves the module in 1.4a, before the updater is extracted in 1.4c. Decide whether the new phrase stands <!-- longclaw:item=ck_c20c6df1 -->
 
@@ -3287,4 +3287,45 @@ changes:
     to: "true"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a2a9c51c
+kind: update
+occurred_at: 2026-12-31T13:26:35.940Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b50644fa.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_723f46e3.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_0712667e.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_be5c397f.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+9.15 to 9.18 are done in one PR.
+
+**The settled strings.** A press that a save refused:
+
+| Id | Where | Old | New |
+| --- | --- | --- | --- |
+| `updates.pane.restart.refused` (new; `restartRefused` in `@longshell/updater`) | Under the release's title, beside _Try again_ | Waiting for a save to finish. | A save was still running. Try again. |
+| `updates.live.blocked` (`liveBlocked`) | Read out, not shown | Restart is waiting for a save to finish. | A save was still running. Try again. |
+| `updates.pane.restart.blocked` (`restartBlocked`) | Beside _Restart to update_ while a save holds it | Waiting for a save to finish. | Unchanged |
+
+LongClaw's own copy and the package's English say the same.
+
+**One thing at a time.** While a check, a download or a restart runs, _Check now_ and the title row's button are held (`aria-disabled`), and a press on them does nothing. The spec does not say what happens when a check finds a newer version during a download. Decided: the version the person pressed for is kept and offered under its own name, and the next check offers the newer one. _Check now_ can no longer start during a download, so only an automatic check can find one then.
+
+**The plugin had a naming fault there.** After such a check it kept the older file and gave it the newer version's name when it was next asked. It now keeps the file and its version together.
 <!-- /longclaw:event -->
