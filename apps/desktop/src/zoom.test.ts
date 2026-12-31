@@ -5,6 +5,7 @@
  * (the window plugin's), so a fake backend that walks a ladder is the whole fixture.
  */
 
+import { ZOOM_LADDER as LADDER } from "@longshell/window";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "./api";
 import {
@@ -25,8 +26,6 @@ vi.mock("./api", () => ({
   listenForZoomRequests: vi.fn(),
 }));
 
-/** Enough of the backend's ladder to tell one step from two. */
-const LADDER = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200];
 let level = 100;
 let disk: Record<string, unknown> | undefined;
 let menu: ((intent: ZoomIntent) => void) | undefined;

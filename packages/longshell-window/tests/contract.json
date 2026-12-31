@@ -1,0 +1,66 @@
+{
+  "calls": [
+    {
+      "method": "restored",
+      "arguments": [],
+      "command": "plugin:longshell-window|restored",
+      "sends": {},
+      "answers": null,
+      "permission": "longshell-window:allow-restored"
+    },
+    {
+      "method": "zoom",
+      "arguments": ["in"],
+      "command": "plugin:longshell-window|zoom",
+      "sends": { "intent": "in" },
+      "answers": 110,
+      "permission": "longshell-window:allow-zoom"
+    },
+    {
+      "method": "zoom",
+      "arguments": ["out"],
+      "command": "plugin:longshell-window|zoom",
+      "sends": { "intent": "out" },
+      "answers": 100,
+      "permission": "longshell-window:allow-zoom"
+    },
+    {
+      "method": "restoreZoom",
+      "arguments": [150],
+      "command": "plugin:longshell-window|restore_zoom",
+      "sends": { "level": 150 },
+      "answers": 150,
+      "permission": "longshell-window:allow-restore-zoom"
+    },
+    {
+      "method": "restoreZoom",
+      "arguments": [105],
+      "command": "plugin:longshell-window|restore_zoom",
+      "sends": { "level": 105 },
+      "answers": null,
+      "permission": "longshell-window:allow-restore-zoom"
+    },
+    {
+      "method": "zoom",
+      "arguments": ["reset"],
+      "command": "plugin:longshell-window|zoom",
+      "sends": { "intent": "reset" },
+      "answers": 100,
+      "permission": "longshell-window:allow-zoom"
+    }
+  ],
+  "event": {
+    "name": "longshell-window://zoom",
+    "payloads": ["in", "out", "reset"]
+  },
+  "actualSize": 100,
+  "ladder": [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200],
+  "restored": {
+    "saved": "restored",
+    "size": true,
+    "position": true,
+    "maximized": false,
+    "display": "Built-in"
+  },
+  "saved": ["none", "restored", "displayGone"]
+}

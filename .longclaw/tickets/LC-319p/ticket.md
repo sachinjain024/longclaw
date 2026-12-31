@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-31T14:47:54.693Z
+updated_at: 2026-12-31T16:53:38.337Z
 ---
 
 ## The idea
@@ -114,9 +114,9 @@ All carry the `longshell` label.
 - [x] 7.2 #257 Optional: the demo's reload check can read the page that is about to be replaced. The WebDriver server's refresh answers before the new page has loaded, the old page's field already holds the typed words, and the status read next can still be "Saved.", so the test can fail when nothing is wrong. Wait for the status "This is the saved note." first, which only the new page shows, and then assert the field's value. Read from the code, not reproduced (packages/demo/tests/webdriver/window.test.mjs:91) <!-- longclaw:item=ck_5d386a22 -->
 - [ ] 7.3 #257 Nit: the command list in AGENTS.md names test:packages and the other test commands and not test:demo, which is only in the paragraph about the demo app further down (AGENTS.md:239, AGENTS.md:395) <!-- longclaw:item=ck_dfddb4b7 -->
 - [ ] 8.1 #259 Consider: on Windows with two displays at different scales, a window left on the second display can come back on the first. Each display's frame in pixels is divided by that display's own scale, and Windows lays its displays out in pixels, so the frames in points of a 100% display and a 150% display beside it overlap and one saved position names a place on both (packages/tauri-plugin-longshell-window/src/state.rs:346, src/launch.rs:167). Traced from source, not observed: CI has one display. One display, or displays at one scale, are not affected. A fix would compare the display the window is on after the build with the one decided, and move it by pixels when they differ <!-- longclaw:item=ck_cfbda386 -->
-- [ ] 9.1 #260 Optional: the window plugin has no npm package. The spec says the npm package holds the typed calls and LongClaw's API module re-exports them (docs/specs/LC-319p-longshell.md:311), and the two zoom calls are the first LongClaw makes of the plugin; they are spelled by hand in apps/desktop/src/api.ts:759. Build @longshell/window with restored, zoom, restore_zoom and the zoom event, have api.ts re-export them, and then remove the five tests in apps/desktop/src-tauri/src/zoom.rs that read the webview's source for the plugin's names. Deferred from step 1.2c because the spec asks for a package's tests on all three systems (docs/specs/LC-319p-longshell.md:382), the Packages job runs only Cargo, and that step could not change CI. It fits with step 1.3b, which brings the first package with components and its build <!-- longclaw:item=ck_6edb84d0 -->
-- [ ] 9.2 #260 Nit: content_to_fit and content_as_asked are exported from the window plugin (packages/tauri-plugin-longshell-window/src/lib.rs:98), and the only code that calls them is fit_to_decided, which is compiled on Windows alone (src/launch.rs:247, src/launch.rs:253). They are rules of the launch, not something an app calls. If the public surface is trimmed before a release, make them pub(crate), with an allow(dead_code) for the systems that do not fit <!-- longclaw:item=ck_decfc9aa -->
-- [ ] 9.3 #261 Optional: the theme package's tests run on macOS only. They are node --test inside test:packages, so they run in the Desktop quality gate and in no Packages job, while AGENTS.md:390 said the packages' tests also run on Windows and Linux. Running them on all three needs a job in .github/workflows/ci.yml, which step 1.3a could not add. Step 1.3b needs that job for the picker <!-- longclaw:item=ck_99280e8e -->
+- [x] 9.1 #260 Optional: the window plugin has no npm package. The spec says the npm package holds the typed calls and LongClaw's API module re-exports them (docs/specs/LC-319p-longshell.md:311), and the two zoom calls are the first LongClaw makes of the plugin; they are spelled by hand in apps/desktop/src/api.ts:759. Build @longshell/window with restored, zoom, restore_zoom and the zoom event, have api.ts re-export them, and then remove the five tests in apps/desktop/src-tauri/src/zoom.rs that read the webview's source for the plugin's names. Deferred from step 1.2c because the spec asks for a package's tests on all three systems (docs/specs/LC-319p-longshell.md:382), the Packages job runs only Cargo, and that step could not change CI. It fits with step 1.3b, which brings the first package with components and its build <!-- longclaw:item=ck_6edb84d0 -->
+- [x] 9.2 #260 Nit: content_to_fit and content_as_asked are exported from the window plugin (packages/tauri-plugin-longshell-window/src/lib.rs:98), and the only code that calls them is fit_to_decided, which is compiled on Windows alone (src/launch.rs:247, src/launch.rs:253). They are rules of the launch, not something an app calls. If the public surface is trimmed before a release, make them pub(crate), with an allow(dead_code) for the systems that do not fit <!-- longclaw:item=ck_decfc9aa -->
+- [x] 9.3 #261 Optional: the theme package's tests run on macOS only. They are node --test inside test:packages, so they run in the Desktop quality gate and in no Packages job, while AGENTS.md:390 said the packages' tests also run on Windows and Linux. Running them on all three needs a job in .github/workflows/ci.yml, which step 1.3a could not add. Step 1.3b needs that job for the picker <!-- longclaw:item=ck_99280e8e -->
 - [x] 9.4 #261 Nit: the token build drops an app value that is not a group, set where the base has nothing, with no message. A top-level number or list, a preset that is null and a colour group that is a string all build, and the token the developer wrote is not there (packages/longshell-theme/tokens/index.mjs:149, also :202, :230 and :261). The check from round 2 (notAGroup, index.mjs:387) names the value only where the base has a group. Make it the same format problem, with one test <!-- longclaw:item=ck_5a515bb6 -->
 - [x] 9.5 #261 Nit: the token build tests $meta.presetAttribute against a pattern and not for being text, so true passes and the preset selectors become [true="indigo"], and null passes and falls back to data-ls-theme (packages/longshell-theme/tokens/index.mjs:323). Refuse a value that is not text beside the pattern, with one test <!-- longclaw:item=ck_8dadb626 -->
 - [x] 9.6 #262 Nit: a comment in the theme matrix cites the two places App stamps the theme as App.tsx:745,782 (apps/desktop/perf/theme-matrix.mjs:1370). They are at apps/desktop/src/App.tsx:1653 and :1682. It was already wrong before 1.3b, which re-pointed the citation on the next line and left this one <!-- longclaw:item=ck_e2ec94db -->
@@ -136,6 +136,7 @@ All carry the `longshell` label.
 - [ ] 9.20 #263 To look at: step 1.4a changed a phrase in ADR 0018 that nobody had asked it to change (docs/adr/0018-the-app-replaces-its-own-bundle.md:138-140, in the amendment of 2026-12-27). It says from when two statements of the earlier amendment are replaced. Before: "From the PR that extracts the updater, this replaces two statements in the amendment above:". After: "From the PR that moves the module (LC-319p step 1.4a, ahead of the updater's own extraction), this replaces two statements in the amendment above:". The reason given in #263 is that the plan moves the module in 1.4a, before the updater is extracted in 1.4c. Decide whether the new phrase stands <!-- longclaw:item=ck_c20c6df1 -->
 - [ ] 10.1 #282 Optional: with Settings closed and opened again during a download, the update pane forgets that work is running: Update is live, no progress shows and a press starts a second download; if the first download fails, nothing says so. The same during a restart (read, not tried), where a second press on macOS or Linux says "The download didn’t finish.". Nothing unverified can be installed. Keep the work state outside the component, or have the plugin refuse a second download or install (packages/longshell-updater/react.js, useUpdateWork). Having the plugin refuse also closes one more case: two downloads of different releases, with a check between them, that end together can leave the path offering one release as downloaded while the kept file is the other's (packages/tauri-plugin-longshell-updater/src/path.rs:509). The restart is then refused, which is right, but every Try again says "The download didn’t finish." until Check now is pressed <!-- longclaw:item=ck_72b45a3d -->
 - [ ] 10.2 #282 Optional: a check that ends during an install replaces the offer, although the installed version is already decided (packages/tauri-plugin-longshell-updater/src/path.rs:466). If the app's own restart check then says no, the older version is in place while the plugin offers the newer one as not downloaded. Try again still works while the pane stays open. A pane opened again (read, not tried) shows an Update button that does nothing until the app is closed. LongClaw sets no restart check, so it does not get stuck this way; another app can. When the install succeeds, set the offer to that release as downloaded, and have a check leave the offer alone from then on, both under the lock of the offer <!-- longclaw:item=ck_a590db82 -->
+- [ ] 10.3 #285 Optional: a type in packages/longshell-window/index.d.ts that is made looser still passes everything (apps/desktop/src/windowContract.test.ts:23). The test assigns a value to Required<Restored>, which removes the ? and accepts any wider type. Each of these, in index.d.ts alone, leaves the typecheck, Vitest and the package's tests green: maximized?: boolean; size: boolean | null; display: string, without the null the plugin can answer; saved: string; ZOOM_EVENT: string. Also, no test compares calls[].answers in packages/longshell-window/tests/contract.json with the types, so zoom's answer changed there from 110 to "110" is green on the TypeScript side. So AGENTS.md:426, which says the test holds the hand-written index.d.ts to the contract, says slightly too much. LongClaw does not call restored, so nothing breaks today. Suggested fix: add expectTypeOf<Restored>().toEqualTypeOf<…>() with the five fields written out, which the reviewer tried and which turns the typecheck red for the first four, and the same form for ZOOM_EVENT and the answers <!-- longclaw:item=ck_76dc0508 -->
 
 ## Ticket References
 
@@ -3393,6 +3394,69 @@ changes:
   - field: checklist.ck_addd4ca2.checked
     from: "false"
     to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c438cafd
+kind: update
+occurred_at: 2026-12-31T15:47:44.469Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_6edb84d0.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_cdd95f13
+kind: update
+occurred_at: 2026-12-31T15:47:44.520Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_decfc9aa.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4ae462b3
+kind: update
+occurred_at: 2026-12-31T15:47:44.571Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_99280e8e.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_160148f2
+kind: update
+occurred_at: 2026-12-31T16:53:38.337Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_76dc0508.added
+    to: "10.3 #285 Optional: a type in packages/longshell-window/index.d.ts that is made looser still passes everything (apps/desktop/src/windowContract.test.ts:23). The test assigns a value to Required<Restored>, which removes the ? and accepts any wider type. Each of these, in index.d.ts alone, leaves the typecheck, Vitest and the package's tests green: maximized?: boolean; size: boolean | null; display: string, without the null the plugin can answer; saved: string; ZOOM_EVENT: string. Also, no test compares calls[].answers in packages/longshell-window/tests/contract.json with the types, so zoom's answer changed there from 110 to \"110\" is green on the TypeScript side. So AGENTS.md:426, which says the test holds the hand-written index.d.ts to the contract, says slightly too much. LongClaw does not call restored, so nothing breaks today. Suggested fix: add expectTypeOf<Restored>().toEqualTypeOf<…>() with the five fields written out, which the reviewer tried and which turns the typecheck red for the first four, and the same form for ZOOM_EVENT and the answers"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

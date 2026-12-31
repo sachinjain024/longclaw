@@ -29,6 +29,7 @@
  * store.
  */
 
+import { ZOOM_ACTUAL_SIZE } from "@longshell/window";
 import { readPreferences, writePreferences } from "./api";
 import { isOrderingMode, type OrderingMode } from "./ordering";
 import { PANEL_WIDTH_DEFAULT, isStoredPanelWidth } from "./panelWidth";
@@ -44,13 +45,6 @@ import {
   forgetWebviewPreferences,
   webviewPreferences,
 } from "./webviewPreferences";
-
-/**
- * Actual size: the window plugin's `ZOOM_ACTUAL_SIZE`, and what an absent `zoom` means.
- * The one rung the frontend has to know, because it decides whether a level is
- * worth writing down; every other rung is Rust's alone.
- */
-const ZOOM_ACTUAL_SIZE = 100;
 
 export type ViewMode = "board" | "list";
 export type ProjectWorkspace = {

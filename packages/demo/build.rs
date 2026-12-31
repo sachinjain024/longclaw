@@ -19,6 +19,10 @@ const THEME_FILES: [&str; 5] = [
 /// `ui/updater` for the same reason.
 const UPDATER_FILES: [&str; 2] = ["index.js", "styles.css"];
 
+/// The file of the window package that the page loads, copied into
+/// `ui/window` in the same way.
+const WINDOW_FILES: [&str; 1] = ["index.js"];
+
 fn copy(package: &str, page: &str, files: &[&str]) {
     let package = Path::new(package);
     let page = Path::new(page);
@@ -41,5 +45,6 @@ fn copy(package: &str, page: &str, files: &[&str]) {
 fn main() {
     copy("../longshell-theme", "ui/theme", &THEME_FILES);
     copy("../longshell-updater", "ui/updater", &UPDATER_FILES);
+    copy("../longshell-window", "ui/window", &WINDOW_FILES);
     tauri_build::build()
 }
