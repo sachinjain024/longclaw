@@ -10,18 +10,18 @@ labels:
   - platform
 type: bug
 created_at: 2026-12-31T10:29:22.157Z
-updated_at: 2026-12-31T10:50:52.695Z
+updated_at: 2026-12-31T10:53:37.525Z
 ---
 
 Closing a terminal can leave a job running for good. A job that starts just after the host has listed what to stop is not on that list, so nothing stops it.
 
-**What a person sees:** the app warns before the close, "A process is still running here. Closing stops it.", and then the terminal goes. Nothing says that a program started in it is still running, with no terminal and no parent. It can hold a port or use the processor until the person finds it or logs out. _Quit and Stop All Terminals_ has the same gap: it reports that everything has stopped while the program still runs.
+**What a person sees:** the app warns before the close, "A process is still running here. Closing stops it.", and then the terminal goes. Nothing says that a program started in it is still running, with no terminal and no parent. It can hold a port or use the processor until the person finds it or logs out. _Quit and Stop All Terminals_ has the same gap: the host answers `stopped` while the program still runs, and the app then quits without a word about it. Before it quits, the app also boots out the host's launchd job (`terminal_quit_and_stop` in `src-tauri/src/terminal/commands.rs`). Whether that ends the program has not been tried.
 
 ## Steps to reproduce
 
 1. Open a terminal and run `sh -c "trap '' HUP; while sleep 1; do sleep 7761 & done" &`. It ignores the hang-up and starts another program every second.
 2. At any time after a second or so, close the terminal and confirm. Or choose _Quit and Stop All Terminals_.
-3. Wait five seconds, then run `pgrep -fl "^sleep 7761"` in another terminal. Some are still running, with parent 1.
+3. Wait five seconds, then run `pgrep -fl "^sleep 7761"` in another terminal. After _Quit and Stop All Terminals_ it has to be one outside LongClaw, which has quit. After a close, some are still running, with parent 1. After a quit, some are expected to be, but that route has not been tried in the app.
 4. Stop them with `pkill -f "^sleep 7761$"`. Each would otherwise run for about two hours.
 
 Tried at the host with native `/bin/zsh`, 0.7 and 3.3 seconds after the job started: two programs were left after each of two closes, and after each of two stops. The review of PR #272 saw the same in 4 of 4 closes, natively and under Rosetta. The app's own buttons were not used.
@@ -54,7 +54,8 @@ The PTY is revoked once the shell has gone, so the jobs cannot be found again by
 
 - Closing a terminal stops every process of its session, whenever the process started.
 - A test in `terminal-host/tests/socket.rs` runs a job that ignores the hang-up and starts a second program 1 s later, waits for a file the job makes once its trap is set, closes the terminal, and finds nothing left after the grace. It fails every time without the fix: 10 times of 10 as a draft, natively and under Rosetta.
-- _Quit and Stop All Terminals_ answers only once nothing from any terminal is still running, and a test of `Request::Stop` with the same job shows it.
+- The host answers `stopped` only once nothing from any terminal is still running, and a test of `Request::Stop` with the same job shows it.
+- _Quit and Stop All Terminals_ is tried once in the app with the job in the steps above, and leaves nothing running.
 - A process that called `setsid` still outlives its terminal.
 
 ## Activity
@@ -103,6 +104,20 @@ changes:
 id: evt_e4f9bc81
 kind: update
 occurred_at: 2026-12-31T10:50:52.695Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4cd26cb5
+kind: update
+occurred_at: 2026-12-31T10:53:37.525Z
 actor:
   type: agent
   id: claude-code
