@@ -388,10 +388,8 @@ where
 
 /// What one of Tauri's releases is, in this plugin's own words.
 ///
-/// One function rather than a mapping at each call site, because `check` both
-/// returns this value and decides against it whether the cached download still
-/// belongs to the release on offer, and `path.rs` decides the same question
-/// over the same type with the same `PartialEq`.
+/// `check` returns it, and `kept_file.rs` keeps a file under it. `path.rs`
+/// alone decides what is on offer, by comparing the same type.
 fn release_of(update: &Update) -> Release {
     Release {
         version: update.version.clone(),
