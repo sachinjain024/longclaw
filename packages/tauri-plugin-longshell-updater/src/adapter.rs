@@ -16,7 +16,7 @@
 //! not allow.
 
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use tauri::{AppHandle, Runtime, Url};
@@ -26,6 +26,7 @@ use tauri_plugin_updater::{Error as PluginError, Update, UpdaterExt};
 use crate::appimage_replace;
 #[cfg(target_os = "macos")]
 use crate::bundle_replace;
+use crate::kept_file::KeptFile;
 #[cfg(windows)]
 use crate::windows_install;
 use crate::{InstallerType, Release, Settings, ThisCopy, UpdateFault, Updater};
@@ -61,11 +62,9 @@ struct TauriUpdater<R: Runtime> {
     /// On Windows, the installer that put this process's program where it is.
     #[cfg_attr(not(windows), allow(dead_code))]
     installed_by: Option<InstallerType>,
-    /// What the last successful check found. Kept because `download` needs
-    /// Tauri's own object and not merely the version.
-    pending: Mutex<Option<Arc<Update>>>,
-    /// The verified bytes, waiting for the second press.
-    downloaded: Mutex<Option<Vec<u8>>>,
+    /// What the last check found, and the verified file waiting for the
+    /// second press.
+    files: KeptFile<Arc<Update>>,
 }
 
 /// The update addresses the app set: in Rust, or in `plugins.updater` of its
@@ -179,8 +178,7 @@ pub(crate) fn attach<R: Runtime>(
         settings,
         installed_at,
         installed_by,
-        pending: Mutex::new(None),
-        downloaded: Mutex::new(None),
+        files: KeptFile::new(),
     }))
 }
 
@@ -203,40 +201,20 @@ impl<R: Runtime> Updater for TauriUpdater<R> {
             updater.check().await.map_err(|error| fault_of(&error))
         })?;
 
-        let release = found.as_ref().map(release_of);
-
-        // A new answer retires the old download: what was verified was the
-        // file the previous answer named. A check that comes back with the
-        // same release retires nothing, and the difference matters. If this
-        // cleared the bytes every time while `path.rs` cleared its own
-        // `downloaded` flag only when the release changed, a check landing
-        // between the two presses would leave the flag true and the bytes
-        // gone, and the restart would fail as a download that had in fact
-        // succeeded.
-        //
-        // The comparison is over `Release`, which is the same value and the
-        // same `PartialEq` that `path.rs` decides with. Comparing Tauri's
-        // own `Update` instead would be a second rule over richer data: its
-        // date is a whole date and time where a `Release`'s is the day, so a
-        // release published again at a different hour would clear the bytes
-        // here and leave the flag true there.
-        {
-            let pending = self.pending.lock().expect("update pending lock");
-            if pending.as_ref().map(|update| release_of(update)) != release {
-                *self.downloaded.lock().expect("update download lock") = None;
-            }
-        }
-
-        *self.pending.lock().expect("update pending lock") = found.map(Arc::new);
+        let found = found.map(|update| (release_of(&update), Arc::new(update)));
+        let release = found.as_ref().map(|(release, _)| release.clone());
+        self.files.found(found);
         Ok(release)
     }
 
-    fn download(&self, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), UpdateFault> {
+    fn download(
+        &self,
+        release: &Release,
+        progress: &mut dyn FnMut(u64, Option<u64>),
+    ) -> Result<(), UpdateFault> {
         let pending = self
-            .pending
-            .lock()
-            .expect("update pending lock")
-            .clone()
+            .files
+            .update_for(release)
             .ok_or(UpdateFault::CorruptDownload)?;
 
         // The update server names the file, so the file's address is checked
@@ -250,6 +228,7 @@ impl<R: Runtime> Updater for TauriUpdater<R> {
             return Err(UpdateFault::Blocked);
         }
 
+        let fetched = Arc::clone(&pending);
         let (sender, receiver) = mpsc::channel();
         let frames = sender.clone();
         tauri::async_runtime::spawn(async move {
@@ -275,7 +254,7 @@ impl<R: Runtime> Updater for TauriUpdater<R> {
                     // may not install is dropped here, so the restart is
                     // never offered.
                     self.may_install(&bytes)?;
-                    *self.downloaded.lock().expect("update download lock") = Some(bytes);
+                    self.files.keep(release.clone(), fetched, bytes);
                     return Ok(());
                 }
                 // The partial file is dropped with the future. The installed
@@ -287,13 +266,8 @@ impl<R: Runtime> Updater for TauriUpdater<R> {
         }
     }
 
-    fn install(&self) -> Result<(), UpdateFault> {
-        // Nothing was checked, so nothing can have been downloaded for it.
-        if self.pending.lock().expect("update pending lock").is_none() {
-            return Err(UpdateFault::CorruptDownload);
-        }
-
-        self.replace_bundle()
+    fn install(&self, release: &Release) -> Result<(), UpdateFault> {
+        self.replace_bundle(release)
     }
 
     fn install_ends_the_app(&self) -> bool {
@@ -318,7 +292,7 @@ impl<R: Runtime> TauriUpdater<R> {
     /// this plugin's. Tauri's own install can lose the bundle in three ways
     /// that this replacement cannot.
     #[cfg(target_os = "macos")]
-    fn replace_bundle(&self) -> Result<(), UpdateFault> {
+    fn replace_bundle(&self, release: &Release) -> Result<(), UpdateFault> {
         let bundle = self
             .installed_at
             .as_deref()
@@ -330,7 +304,7 @@ impl<R: Runtime> TauriUpdater<R> {
             app.run_on_main_thread(job)
                 .map_err(|error| error.to_string())
         });
-        install_keeping_bytes(&self.downloaded, |bytes| {
+        self.files.install(release, |_, bytes| {
             bundle_replace::replace(bytes, bundle, self.settings.leftovers, &prompt)
                 .map_err(|error| install_fault_of(&self.settings, &error))
         })
@@ -341,12 +315,12 @@ impl<R: Runtime> TauriUpdater<R> {
     /// writes the new one at its path, which leaves part of a file there if
     /// it is cut short. This replacement cannot.
     #[cfg(target_os = "linux")]
-    fn replace_bundle(&self) -> Result<(), UpdateFault> {
+    fn replace_bundle(&self, release: &Release) -> Result<(), UpdateFault> {
         let appimage = self
             .installed_at
             .as_deref()
             .ok_or(UpdateFault::InstallFailed)?;
-        install_keeping_bytes(&self.downloaded, |bytes| {
+        self.files.install(release, |_, bytes| {
             appimage_replace::replace(bytes, appimage, self.settings.leftovers)
                 .map_err(|error| install_fault_of(&self.settings, &error))
         })
@@ -357,17 +331,11 @@ impl<R: Runtime> TauriUpdater<R> {
     /// an installer. If the installer starts, the process ends inside this
     /// call and it never returns. It is called with new saves held off.
     #[cfg(windows)]
-    fn replace_bundle(&self) -> Result<(), UpdateFault> {
-        let pending = self
-            .pending
-            .lock()
-            .expect("update pending lock")
-            .clone()
-            .ok_or(UpdateFault::CorruptDownload)?;
-        install_keeping_bytes(&self.downloaded, |bytes| {
+    fn replace_bundle(&self, release: &Release) -> Result<(), UpdateFault> {
+        self.files.install(release, |update, bytes| {
             windows_install::may_write_the_installer()
                 .map_err(|why| install_fault_of(&self.settings, &why))?;
-            pending.install(bytes).map_err(|error| {
+            update.install(bytes).map_err(|error| {
                 let why = format!("the installer did not start: {error}");
                 install_fault_of(&self.settings, &why)
             })
@@ -377,7 +345,7 @@ impl<R: Runtime> TauriUpdater<R> {
     /// No other system installs, and a copy there is refused before it gets
     /// here.
     #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
-    fn replace_bundle(&self) -> Result<(), UpdateFault> {
+    fn replace_bundle(&self, _: &Release) -> Result<(), UpdateFault> {
         Err(UpdateFault::InstallFailed)
     }
 
@@ -420,10 +388,8 @@ where
 
 /// What one of Tauri's releases is, in this plugin's own words.
 ///
-/// One function rather than a mapping at each call site, because `check` both
-/// returns this value and decides against it whether the cached download still
-/// belongs to the release on offer, and `path.rs` decides the same question
-/// over the same type with the same `PartialEq`.
+/// `check` returns it, and `kept_file.rs` keeps a file under it. `path.rs`
+/// alone decides what is on offer, by comparing the same type.
 fn release_of(update: &Update) -> Release {
     Release {
         version: update.version.clone(),
@@ -431,47 +397,6 @@ fn release_of(update: &Update) -> Release {
         // from and what the manifest carries.
         date: update.date.map(|when| when.date().to_string()),
         notes: update.body.clone(),
-    }
-}
-
-/// Hands the verified bytes to an install, and keeps them when it fails.
-///
-/// **The bytes are the retry.** Taking them out of the cache and installing in
-/// one movement is what made `Try again` a button that could not work: the
-/// press consumed the only copy of a 6MB file that had already been downloaded
-/// and cryptographically verified, and every press after the first found an
-/// empty cache and returned `CorruptDownload` before touching a disk. The pane
-/// showed the same sentence instantly, which is indistinguishable from nothing
-/// happening.
-///
-/// The lock is not held across the install, deliberately: on macOS that call
-/// can put an AppleScript prompt on the main thread and wait for a person, and
-/// a mutex held for the length of that would be a mutex held for minutes.
-/// Taking the bytes out and putting them back is the version of this that
-/// blocks nothing.
-///
-/// This is a free function so the behaviour has a seam: `TauriUpdater` needs a
-/// real `AppHandle` and a real release, and neither exists in the suite.
-#[cfg_attr(
-    not(any(target_os = "macos", target_os = "linux", windows)),
-    allow(dead_code)
-)]
-fn install_keeping_bytes<F>(cache: &Mutex<Option<Vec<u8>>>, install: F) -> Result<(), UpdateFault>
-where
-    F: FnOnce(&[u8]) -> Result<(), UpdateFault>,
-{
-    let bytes = cache
-        .lock()
-        .expect("update download lock")
-        .take()
-        .ok_or(UpdateFault::CorruptDownload)?;
-
-    match install(&bytes) {
-        Ok(()) => Ok(()),
-        Err(fault) => {
-            *cache.lock().expect("update download lock") = Some(bytes);
-            Err(fault)
-        }
     }
 }
 
@@ -539,70 +464,14 @@ fn fault_of(error: &PluginError) -> UpdateFault {
     }
 }
 
-#[cfg(test)]
+// Both tests are of a replacement that Windows does not have.
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
 
-    /// The defect this guards against: `Try again` does nothing.
-    ///
-    /// Nothing about the *cause* of the install failure matters here — what
-    /// matters is that the second press is a real second attempt rather than a
-    /// refusal issued against a cache the first press emptied.
-    #[test]
-    fn a_failed_install_leaves_the_bytes_for_the_next_press() {
-        let cache = Mutex::new(Some(b"the verified archive".to_vec()));
-
-        let first = install_keeping_bytes(&cache, |_| Err(UpdateFault::InstallFailed));
-        assert_eq!(first, Err(UpdateFault::InstallFailed));
-
-        let mut seen: Option<Vec<u8>> = None;
-        let second = install_keeping_bytes(&cache, |bytes| {
-            seen = Some(bytes.to_vec());
-            Ok(())
-        });
-        assert_eq!(second, Ok(()));
-        assert_eq!(
-            seen.as_deref(),
-            Some(&b"the verified archive"[..]),
-            "the retry must install the file the first press downloaded, not refuse"
-        );
-    }
-
-    /// The other half: a success consumes them, so a restart that did not
-    /// happen cannot install a second time from a stale copy.
-    #[test]
-    fn a_successful_install_consumes_the_bytes() {
-        let cache = Mutex::new(Some(b"the verified archive".to_vec()));
-
-        assert_eq!(install_keeping_bytes(&cache, |_| Ok(())), Ok(()));
-        assert!(cache.lock().expect("lock").is_none());
-
-        assert_eq!(
-            install_keeping_bytes(&cache, |_| Ok(())),
-            Err(UpdateFault::CorruptDownload),
-            "with nothing downloaded there is nothing to install"
-        );
-    }
-
-    /// With no download at all the install is never attempted — the refusal
-    /// comes from the cache being empty, not from a failed replacement.
-    #[test]
-    fn nothing_downloaded_is_refused_without_attempting_an_install() {
-        let cache: Mutex<Option<Vec<u8>>> = Mutex::new(None);
-        let mut attempted = false;
-
-        let result = install_keeping_bytes(&cache, |_| {
-            attempted = true;
-            Ok(())
-        });
-
-        assert_eq!(result, Err(UpdateFault::CorruptDownload));
-        assert!(!attempted);
-    }
-
-    /// The same on Linux: an AppImage that could not be replaced is a failed
-    /// install at every step, and the app is told which step.
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    /// An AppImage that could not be replaced is a failed install at every
+    /// step, and the app is told which step.
     #[test]
     fn an_appimage_that_could_not_be_replaced_is_a_failed_install_and_the_app_is_told_the_step() {
         use crate::appimage_replace::{ReplaceError, Step};

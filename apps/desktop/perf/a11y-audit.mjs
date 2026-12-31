@@ -1976,7 +1976,7 @@ async function auditUpdates(browser) {
     const announced = await textOf(page, "[aria-live] .visually-hidden");
     check(
       "pressing it announces why it is held rather than doing nothing",
-      reached.found && announced === "Restart is waiting for a save to finish.",
+      reached.found && announced === "A save was still running. Try again.",
       `reached=${reached.found} announced=${JSON.stringify(announced)}`,
       "keyboard-focus-map.md:203 — the reason is announced",
     );

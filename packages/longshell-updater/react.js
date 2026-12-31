@@ -15,6 +15,7 @@ import {
   Fragment,
   useCallback,
   useId,
+  useRef,
   useState,
 } from "react";
 
@@ -80,8 +81,26 @@ function defaultNotes({ notes, className, label }) {
  * `failedAt` is which press failed, so that Try again repeats that one. It
  * is tracked and not worked out from the status: a check can fail while a
  * version is already on offer.
+ *
+ * One piece of work at a time. A check, a download and a restart each hold
+ * the other two back until they end, so the end of one is never the end of
+ * another. The ref decides, and not the state: a second press can come before
+ * the pane is drawn again.
+ *
+ * An automatic check is not the pane's, and can end while a download or a
+ * restart runs. `pressedFor` is the answer the person pressed on, and is what
+ * the pane draws until that work ends.
  */
-function useUpdateWork({ updater, store, wording, onStatus, onChecked }) {
+function useUpdateWork({
+  updater,
+  status,
+  store,
+  wording,
+  onStatus,
+  onChecked,
+}) {
+  const working = useRef(false);
+  const [pressedFor, setPressedFor] = useState();
   const [activity, setActivity] = useState("idle");
   const [progress, setProgress] = useState();
   const [failure, setFailure] = useState();
@@ -89,10 +108,25 @@ function useUpdateWork({ updater, store, wording, onStatus, onChecked }) {
   const [failedAt, setFailedAt] = useState();
   const [announcement, setAnnouncement] = useState("");
 
-  const check = useCallback(async () => {
-    setActivity("checking");
+  /** Starts a piece of work, unless one is running. */
+  const begin = useCallback((kind, offer) => {
+    if (working.current) return false;
+    working.current = true;
+    setActivity(kind);
+    setPressedFor(offer);
     setFailedAt(undefined);
     setFailure(undefined);
+    return true;
+  }, []);
+
+  const end = useCallback(() => {
+    working.current = false;
+    setActivity("idle");
+    setPressedFor(undefined);
+  }, []);
+
+  const check = useCallback(async () => {
+    if (!begin("checking")) return;
     try {
       const status = await updater.checkNow();
       // Only a success moves the record. A machine offline for a week must
@@ -106,16 +140,14 @@ function useUpdateWork({ updater, store, wording, onStatus, onChecked }) {
       setFailure(reasonOf(error));
       setFailedAt("check");
     } finally {
-      setActivity("idle");
+      end();
       // The attempt moves when the next automatic check is due.
       onChecked?.();
     }
-  }, [updater, store, wording, onStatus, onChecked]);
+  }, [begin, end, updater, store, wording, onStatus, onChecked]);
 
   const download = useCallback(async () => {
-    setActivity("downloading");
-    setFailedAt(undefined);
-    setFailure(undefined);
+    if (!begin("downloading", status)) return;
     setProgress({ received: 0, total: null });
     try {
       const status = await updater.download((frame) => {
@@ -129,16 +161,16 @@ function useUpdateWork({ updater, store, wording, onStatus, onChecked }) {
       setFailure(reasonOf(error));
       setFailedAt("download");
     } finally {
-      setActivity("idle");
+      end();
       setProgress(undefined);
     }
-  }, [updater, wording, onStatus]);
+  }, [begin, end, updater, status, wording, onStatus]);
 
   const restart = useCallback(async () => {
-    setActivity("restarting");
-    setFailedAt(undefined);
-    setFailure(undefined);
+    if (!begin("restarting", status)) return;
     setRefusal(undefined);
+    // Emptied, so that the same refusal twice is read out twice.
+    setAnnouncement("");
     try {
       // Never returns when it works: the app restarts.
       await updater.install();
@@ -150,12 +182,13 @@ function useUpdateWork({ updater, store, wording, onStatus, onChecked }) {
       setFailedAt("restart");
       if (reason === "writeInFlight") setAnnouncement(wording.liveBlocked);
       else if (refused) setAnnouncement(refused);
-      setActivity("idle");
+      end();
     }
-  }, [updater, wording]);
+  }, [begin, end, updater, status, wording]);
 
   return {
     activity,
+    pressedFor,
     progress,
     failure,
     refusal,
@@ -164,6 +197,18 @@ function useUpdateWork({ updater, store, wording, onStatus, onChecked }) {
     check,
     download,
     restart,
+  };
+}
+
+/**
+ * What a button carries that running work holds back. `aria-disabled`, and
+ * not `disabled`, which would take the keyboard off a button as it is
+ * pressed, and take it out of the Tab order.
+ */
+function heldButton(className, held) {
+  return {
+    className: held ? `${className} ls-updater-held` : className,
+    "aria-disabled": held,
   };
 }
 
@@ -267,6 +312,7 @@ function AvailableUpdate({ status, work, savesRunning, shared }) {
   const closesNoteId = useId();
   if (!release) return null;
   const held = savesRunning > 0;
+  const busy = work.activity !== "idle";
   const downloadPage = h(
     BrowserButton,
     {
@@ -279,10 +325,15 @@ function AvailableUpdate({ status, work, savesRunning, shared }) {
   );
 
   // A check can fail while a version is already on offer, so the retry
-  // repeats the press that failed and not the one the state implies.
+  // repeats the press that failed and not the one the state implies. A
+  // restart is repeated only while there is something to restart into: a check
+  // that ended meanwhile may have retired the download. The app's own refusal
+  // can come after the install, so that one always asks for the restart.
+  const nothingKept =
+    !work.refusal && (!status.downloaded || work.failure === "corruptDownload");
   const retry = () => {
     if (work.failedAt === "check") void work.check();
-    else if (work.failedAt === "restart") void work.restart();
+    else if (work.failedAt === "restart" && !nothingKept) void work.restart();
     else void work.download();
   };
 
@@ -331,15 +382,11 @@ function AvailableUpdate({ status, work, savesRunning, shared }) {
       {
         tabIndex: 0,
         type: "button",
-        className: `${classes.primary} ls-updater-action`,
-        // `aria-disabled`, not `disabled`: the button keeps its place in
-        // the Tab order, so a press can say why it is being held.
-        "aria-disabled": held || work.activity === "restarting",
+        ...heldButton(`${classes.primary} ls-updater-action`, busy),
+        // Held by a save, a press still asks, and says why it is refused.
+        "aria-disabled": held || busy,
         "aria-describedby": describedBy,
-        onClick: () => {
-          if (work.activity === "restarting") return;
-          void work.restart();
-        },
+        onClick: () => void work.restart(),
       },
       work.activity === "restarting" ? wording.restarting : wording.restart,
     );
@@ -360,7 +407,7 @@ function AvailableUpdate({ status, work, savesRunning, shared }) {
       {
         tabIndex: 0,
         type: "button",
-        className: `${classes.primary} ls-updater-action`,
+        ...heldButton(`${classes.primary} ls-updater-action`, busy),
         onClick: () => void work.download(),
       },
       wording.download,
@@ -426,7 +473,7 @@ function AvailableUpdate({ status, work, savesRunning, shared }) {
  */
 export function UpdatePane({
   updater,
-  status,
+  status: latest,
   onStatus,
   store,
   wording: givenWording,
@@ -442,11 +489,13 @@ export function UpdatePane({
     : DEFAULT_CLASSES;
   const work = useUpdateWork({
     updater,
+    status: latest,
     store,
     wording,
     onStatus,
     onChecked: onScheduleChange,
   });
+  const status = work.pressedFor ?? latest;
   const [automatic, setAutomatic] = useState(() => store.readAutomatic());
   const toggleId = useId();
   const unavailable = status.state === "unavailable";
@@ -483,8 +532,7 @@ export function UpdatePane({
           {
             tabIndex: 0,
             type: "button",
-            className: classes.secondary,
-            disabled: work.activity === "checking",
+            ...heldButton(classes.secondary, work.activity !== "idle"),
             onClick: () => void work.check(),
           },
           work.activity === "checking" ? wording.checking : wording.check,

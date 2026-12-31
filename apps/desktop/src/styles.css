@@ -8552,3 +8552,15 @@ html.theme-transition *::after {
   outline: 2px solid var(--lc-focus-ring);
   outline-offset: 2px;
 }
+
+/* A button of the update pane that running work holds back (LC-319p 9.16). It
+   is `aria-disabled`, so that it keeps focus and its tab stop, and it looks as
+   `button:disabled` does. The selector is this long to beat the hover fills of
+   `.primary` and `.secondary`, which only leave out `:disabled`. */
+.settings-section button.ls-updater-held[aria-disabled="true"] {
+  border-color: var(--lc-line);
+  color: var(--lc-ink-disabled);
+  background: var(--lc-wash);
+  cursor: default;
+  transition: none;
+}

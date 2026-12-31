@@ -181,7 +181,13 @@ export interface UpdateWording {
    * used if it is left out.
    */
   closesNote?: string;
+  /** Shown beside Restart to update while a save holds it back. */
   restartBlocked: string;
+  /**
+   * Shown after a press that was refused because a save was running, beside
+   * Try again. The English one is used if it is left out.
+   */
+  restartRefused?: string;
   restarting: string;
   checkFailed: string;
   verifyFailed: string;

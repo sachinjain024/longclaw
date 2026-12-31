@@ -292,7 +292,10 @@ export const DEFAULT_WORDING = Object.freeze({
   // Followed by the address, on its own line.
   closesNote:
     "The app closes while it updates. If it doesn’t come back, open it yourself. If it won’t open, install it from:",
+  // Beside a restart that is held while a save runs.
   restartBlocked: "Waiting for a save to finish.",
+  // After a press that a save refused. Nothing waits then.
+  restartRefused: "A save was still running. Try again.",
   restarting: "Restarting…",
   checkFailed: "Couldn’t check for updates.",
   verifyFailed: "The download couldn’t be verified and was discarded.",
@@ -305,7 +308,7 @@ export const DEFAULT_WORDING = Object.freeze({
   liveAvailable: (version) => `Version ${version} is available.`,
   liveReady: (version) =>
     `Version ${version} is downloaded. Restart to update.`,
-  liveBlocked: "Restart is waiting for a save to finish.",
+  liveBlocked: "A save was still running. Try again.",
 });
 
 /** The sentence for a failure, from `wording`. */
@@ -320,7 +323,7 @@ export function failureSentence(wording, reason) {
     case "unavailable":
       return wording.unavailable;
     case "writeInFlight":
-      return wording.restartBlocked;
+      return wording.restartRefused ?? DEFAULT_WORDING.restartRefused;
     default:
       return wording.checkFailed;
   }

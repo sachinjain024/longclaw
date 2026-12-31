@@ -76,7 +76,11 @@ export const UPDATE_COPY = {
      *  file is whole; the live region alone was heard and not seen. */
     ready: "Downloaded and verified.",
     restart: "Restart to update",
+    /** `pane.restart.blocked`: beside a restart held while a save runs. */
     restartBlocked: "Waiting for a save to finish.",
+    /** `pane.restart.refused`: after a press that a save refused, beside `Try
+     *  again`. Nothing waits by then, so it does not say so. */
+    restartRefused: "A save was still running. Try again.",
     restarting: "Restarting…",
     checkFailed: "Couldn’t check for updates.",
     verifyFailed: "The download couldn’t be verified and was discarded.",
@@ -101,7 +105,8 @@ export const UPDATE_COPY = {
       `LongClaw ${version} is available. Open Settings, then Updates.`,
     ready: (version: string) =>
       `LongClaw ${version} is downloaded. Restart to update.`,
-    blocked: "Restart is waiting for a save to finish.",
+    /** On a refused restart, with `pane.restart.refused`. */
+    blocked: "A save was still running. Try again.",
   },
 } as const;
 
@@ -155,7 +160,7 @@ export function updateFailureSentence(
     case "unavailable":
       return UPDATE_COPY.pane.unavailable;
     case "writeInFlight":
-      return UPDATE_COPY.pane.restartBlocked;
+      return UPDATE_COPY.pane.restartRefused;
     case "offline":
     case "blocked":
     case "badManifest":
