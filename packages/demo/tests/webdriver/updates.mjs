@@ -171,7 +171,8 @@ export async function pressButton(session, selector) {
  * Presses _Check now_, waits for that check to end, and reads its offer of
  * `version`. A second check starts with the first one's offer on the page,
  * so the words alone do not say that it has ended: the server has to have
- * been asked once more, and the page has to have let go of its buttons.
+ * been asked once more, and the page has to have let go of _Check now_. The
+ * other button is no sign of that: it stays held when nothing is on offer.
  */
 export async function findUpdate({ session, server }, version) {
   const asked = () =>
@@ -183,8 +184,7 @@ export async function findUpdate({ session, server }, version) {
     async () =>
       asked() > before &&
       !(await session.run(
-        `return document.querySelector("#update-check").disabled ||
-           document.querySelector("#update-action").disabled;`,
+        `return document.querySelector("#update-check").disabled;`,
       )),
   );
   // Empty where a version is on offer. A check that failed says so here, and
