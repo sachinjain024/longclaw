@@ -320,7 +320,10 @@ export function buildTokens({ base = readBaseTokens(), app } = {}) {
     [app, "The app's file's"],
   ]) {
     const attribute = file?.$meta?.presetAttribute;
-    if (attribute !== undefined && !ATTRIBUTE.test(attribute))
+    if (
+      attribute !== undefined &&
+      (typeof attribute !== "string" || !ATTRIBUTE.test(attribute))
+    )
       problem(
         "format",
         `${whose} $meta.presetAttribute must be the name of an attribute, such as "data-my-theme". It is ${JSON.stringify(attribute)}.`,
@@ -383,24 +386,27 @@ export function buildTokens({ base = readBaseTokens(), app } = {}) {
     );
   /* A group is a group in both files. A value that is not one, set where the
      base has a section, a colour group or a preset, would take the base's
-     tokens away without a word. */
+     tokens away without a word. Set where the base has nothing, it would be
+     left out itself. */
   const notAGroup = (path, theirs, mine) => {
-    if (!isObject(theirs) || mine === undefined) return;
+    if (mine === undefined) return;
     if (!isObject(mine)) {
       problem(
         "format",
-        `${path} is a group of tokens in the base file, and the app's file gives it ${JSON.stringify(mine)}. Give it a group, in curly brackets, or leave it out.`,
+        isObject(theirs)
+          ? `${path} is a group of tokens in the base file, and the app's file gives it ${JSON.stringify(mine)}. Give it a group, in curly brackets, or leave it out.`
+          : `The app's file gives ${path} ${JSON.stringify(mine)}, and only a group of tokens goes there. Give it a group, in curly brackets, or leave it out.`,
         { path },
       );
       return;
     }
     if ((GROUPING[path] ?? 1) < 2) return;
     for (const [key, value] of Object.entries(mine)) {
-      if (key !== "note") notAGroup(`${path}.${key}`, theirs[key], value);
+      if (!isAbout(key)) notAGroup(`${path}.${key}`, theirs?.[key], value);
     }
   };
   for (const [section, value] of Object.entries(app ?? {})) {
-    if (section !== "$meta" && section !== "contrast")
+    if (!isAbout(section) && section !== "contrast")
       notAGroup(section, base[section], value);
   }
   stop();

@@ -461,6 +461,38 @@ test("a value that is not a group, set where the base has one, is refused and ta
   );
 });
 
+test("a value that is not a group is refused where the base has nothing, and what describes a group is not", () => {
+  for (const [change, path, given] of [
+    [(app) => (app.gap = 5), "gap", "5"],
+    [(app) => (app.gap = [4, 8]), "gap", "[4,8]"],
+    [(app) => (app.color.chip = "#12946A"), "color.chip", '"#12946A"'],
+    [(app) => (app.themes = { moss: null }), "themes.moss", "null"],
+  ]) {
+    const app = appFile();
+    change(app);
+
+    const problems = problemsOf({ base: baseFile(), app });
+
+    assert.deepEqual(
+      problems.map(({ kind, path, message }) => [kind, path, message]),
+      [
+        [
+          "format",
+          path,
+          `The app's file gives ${path} ${given}, and only a group of tokens goes there. Give it a group, in curly brackets, or leave it out.`,
+        ],
+      ],
+    );
+  }
+
+  const app = appFile();
+  app.note = "Ours.";
+  app.$source = "a design file";
+  app.color.note = "The badge is the only colour of ours.";
+  app.color.$source = "a design file";
+  assert.deepEqual(problemsOf({ base: baseFile(), app }), []);
+});
+
 test("a type style names its font by key, and a reference written there is refused", () => {
   const app = appFile();
   app.type = {
@@ -534,6 +566,16 @@ test("a file that says something about itself in the wrong shape is refused by n
       (app) => (app.$meta.presetAttribute = 5),
       "$meta.presetAttribute",
       /It is 5\./,
+    ],
+    [
+      (app) => (app.$meta.presetAttribute = true),
+      "$meta.presetAttribute",
+      /must be the name of an attribute.* It is true\./,
+    ],
+    [
+      (app) => (app.$meta.presetAttribute = null),
+      "$meta.presetAttribute",
+      /must be the name of an attribute.* It is null\./,
     ],
     [
       (app) => (app.color.neutral = { $prefix: 5 }),
