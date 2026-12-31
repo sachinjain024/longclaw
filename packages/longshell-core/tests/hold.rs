@@ -14,8 +14,8 @@ use std::thread;
 use longshell_core::{
     atomic_replace, atomic_write, atomic_write_at_exit, begin_save, clear_hold_seams,
     clear_inside_write, clear_replace_seams, content_hash, install_hold_seams,
-    install_inside_write, install_replace_seams, writes_in_flight, AppNames, ErrorCode, HoldSeams,
-    ReplaceSeams, RestartHold,
+    install_inside_write, install_replace_seams, make_last_writes, on_last_writes,
+    writes_in_flight, AppNames, ErrorCode, HoldSeams, ReplaceSeams, RestartHold,
 };
 
 const APP: AppNames = AppNames {
@@ -106,6 +106,35 @@ fn the_last_writes_land_while_the_hold_is_held() {
 
     assert_eq!(fs::read(&path).unwrap(), b"where it is");
     assert_eq!(names_in(temp.path()), ["window.json"]);
+}
+
+/// Where the process is ended with no exit event, the registered last writes
+/// are made in order, under the hold, and again if the app carried on.
+#[test]
+fn registered_last_writes_are_made_in_order_under_the_hold_each_time_they_are_asked_for() {
+    let _turn = serially();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("place.txt");
+    let made = Arc::new(Mutex::new(Vec::new()));
+    for name in ["first", "second"] {
+        let (made, path) = (made.clone(), path.clone());
+        on_last_writes(move || {
+            atomic_write_at_exit(&APP, SAVING, &path, name.as_bytes()).expect("the write lands");
+            made.lock().unwrap().push(name);
+        });
+    }
+    assert!(!path.exists(), "nothing is written until it is asked for");
+
+    for _ in 0..2 {
+        let _hold = RestartHold::try_take().expect("nothing is being saved");
+        make_last_writes();
+    }
+
+    assert_eq!(
+        *made.lock().unwrap(),
+        ["first", "second", "first", "second"]
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"second");
 }
 
 /// A save is running when the hold is wanted. Asked once, the answer is no.

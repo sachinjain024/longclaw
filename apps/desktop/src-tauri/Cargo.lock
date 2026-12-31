@@ -3823,6 +3823,7 @@ dependencies = [
  "tauri-plugin",
  "tauri-plugin-updater",
  "uuid",
+ "windows-registry",
 ]
 
 [[package]]

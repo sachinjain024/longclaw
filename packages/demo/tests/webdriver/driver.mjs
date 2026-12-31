@@ -209,8 +209,17 @@ async function call(origin, method, path, body) {
  * `ended` that says whether the app has ended by itself.
  * `program` is the test build, unless a test of this file names another.
  * `env` is added to what the app is started with.
+ * `inArguments` gives the app its data folder and its port as arguments as
+ * well, for an app that an installer starts again: it is started with the
+ * same arguments and without `env`.
+ * `said` gives what the app has printed so far.
  */
-export async function launch({ dataFolder, program = binary, env = {} }) {
+export async function launch({
+  dataFolder,
+  program = binary,
+  env = {},
+  inArguments = false,
+}) {
   if (!existsSync(program))
     throw new Error(
       `There is no test build at ${program}. Run: cargo build --features webdriver`,
@@ -220,7 +229,12 @@ export async function launch({ dataFolder, program = binary, env = {} }) {
   // does not answer as a WebDriver server is caught here and another port is
   // tried. One that does not answer at all ends in the timeout below.
   for (let tries = 1; ; tries += 1) {
-    const launched = await launchOnce({ dataFolder, program, env });
+    const launched = await launchOnce({
+      dataFolder,
+      program,
+      env,
+      inArguments,
+    });
     if (launched !== TAKEN) return launched;
     if (tries === 3)
       throw new Error("Three ports in a row were taken by another program");
@@ -230,17 +244,19 @@ export async function launch({ dataFolder, program = binary, env = {} }) {
 /** What `launchOnce` gives when another program answered on the app's port. */
 const TAKEN = Symbol("taken");
 
-async function launchOnce({ dataFolder, program, env }) {
+async function launchOnce({ dataFolder, program, env, inArguments }) {
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const output = [];
-  const app = spawn(program, [], {
-    env: {
-      ...process.env,
-      TAURI_WEBDRIVER_PORT: String(port),
-      LONGSHELL_DEMO_DATA: dataFolder,
-      ...env,
-    },
+  const settings = {
+    TAURI_WEBDRIVER_PORT: String(port),
+    LONGSHELL_DEMO_DATA: dataFolder,
+  };
+  const args = Object.entries(inArguments ? settings : {}).map(
+    ([name, value]) => `--test-setting=${name}=${value}`,
+  );
+  const app = spawn(program, args, {
+    env: { ...process.env, ...settings, ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
   app.stdout.on("data", (chunk) => output.push(chunk));
@@ -297,6 +313,7 @@ async function launchOnce({ dataFolder, program, env }) {
       session: new Session(origin, sessionId),
       quit,
       ended,
+      said: () => Buffer.concat(output).toString(),
       pid: app.pid,
       origin,
     };

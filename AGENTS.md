@@ -426,6 +426,13 @@ own install; any other copy there cannot update itself. The test makes its
 AppImage files itself and needs `LONGSHELL_DEMO_APPIMAGE_RUNTIME`, which CI
 downloads and checks; the module's own tests run on macOS too, and
 `tests/appimage_restart.rs` on Linux alone.
+**On Windows an update is an installer that ends the app** (LC-319p 1.4f):
+`windows_install.rs` decides what may be started, and Tauri's updater starts it.
+Its test, `windows-update.test.mjs`, installs software and changes a machine
+policy, so it is skipped without `LONGSHELL_DEMO_INSTALLER_TESTS`, and with it
+refuses to run off GitHub's own Windows machines (`runner-only.mjs`): only CI's
+Windows demo job shows it. What survives a failed installer, by type and case,
+is in the updater package's README, which promises only what that test shows.
 A build
 cannot hold two copies of `longshell-core`: the crate claims a `links` name,
 Cargo refuses a second, and `tests/one_foundation.rs` shows it for LongClaw.

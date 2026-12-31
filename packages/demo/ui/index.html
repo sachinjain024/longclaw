@@ -73,6 +73,12 @@
             tabindex="0"
           ></button>
         </div>
+        <!-- Shown on Windows once an update is downloaded, before the restart
+             is pressed: the app closes there while it updates. -->
+        <p id="update-closes" class="ls-updater-closes" hidden>
+          <span id="update-closes-note"></span>
+          <span id="update-address" class="ls-updater-address"></span>
+        </p>
         <pre id="update-notes" class="ls-updater-notes" tabindex="0"></pre>
       </div>
       <p id="update-state" class="ls-updater-state" role="status"></p>

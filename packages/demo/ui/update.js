@@ -16,6 +16,7 @@ import {
   failureReason,
   failureSentence,
   isUnsupported,
+  refusedByApp,
 } from "./updater/index.js";
 
 const { invoke, Channel } = window.__TAURI__.core;
@@ -28,6 +29,9 @@ const title = document.querySelector("#update-title");
 const date = document.querySelector("#update-date");
 const notes = document.querySelector("#update-notes");
 const action = document.querySelector("#update-action");
+const closes = document.querySelector("#update-closes");
+const closesNote = document.querySelector("#update-closes-note");
+const address = document.querySelector("#update-address");
 const stateLine = document.querySelector("#update-state");
 
 /** What the plugin last answered. */
@@ -35,9 +39,14 @@ let status;
 /** True while a check, a download or an install is running. */
 let busy = false;
 
-/** The sentence for a failure. A copy that cannot install says so. */
+/**
+ * The sentence for a failure. A copy that cannot install says so, and an app
+ * that refused a restart gave its own reason.
+ */
 function sentence(error) {
   if (isUnsupported(error)) return WORDS.unavailable;
+  const refused = refusedByApp(error);
+  if (refused) return refused;
   return failureSentence(WORDS, failureReason(error));
 }
 
@@ -58,6 +67,13 @@ function draw(said) {
     notes.setAttribute("aria-label", WORDS.notesAria(offered.version));
     action.textContent = status.downloaded ? WORDS.restart : WORDS.download;
     action.disabled = busy;
+    // Where to install the app from, for as long as a restart is on offer.
+    // The plugin gives an address only where the app closes to update.
+    closes.hidden = !(status.downloaded && status.downloadPage);
+    closesNote.textContent = WORDS.closesNote;
+    address.textContent = status.downloadPage ?? "";
+    if (closes.hidden) action.removeAttribute("aria-describedby");
+    else action.setAttribute("aria-describedby", closes.id);
   }
 
   if (said !== undefined) stateLine.textContent = said;

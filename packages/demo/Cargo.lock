@@ -3752,6 +3752,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tempfile",
  "uuid",
+ "windows-registry",
 ]
 
 [[package]]

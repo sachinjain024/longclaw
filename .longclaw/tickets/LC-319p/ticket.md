@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-31T03:02:50.300Z
+updated_at: 2026-12-31T06:52:05.215Z
 ---
 
 ## The idea
@@ -94,7 +94,7 @@ All carry the `longshell` label.
 - [x] 1.4c Updater plugin: check, download, verify, install on macOS and the update pane, with the rule for when a check is due (the spec's correction 3); LongClaw runs on it. Checks work on all three systems. Until 1.4d and 1.4f, download and install on Linux and Windows return unsupported and install, and change nothing. Done when: every automatic-check case passes on all three systems; a development build on each reports unavailable, the server sees no request, and calling download or install directly returns unsupported and install; LongClaw makes no check before both its first paint and its first idle moment; the demo app updates itself on macOS; every macOS row of the save and restart table, and 1.4b's two ticket-save tests, still pass through the plugin; probe:update and the release audit pass; and the PR lists where every moved test went <!-- longclaw:item=ck_be640ff8 -->
 - [x] 1.4d Updating on Linux. Done when, on the Linux runner: the demo app, as an AppImage, updates itself, every Linux row of the save and restart table passes, and after a failed install the old version still launches <!-- longclaw:item=ck_ad2e1d08 -->
 - [x] 1.4e Settle the Windows installer tests, before any are built: decide the three points in the comment "Deferred to step 1.4" and correct the spec. Done when: the spec gives a method for every case, for NSIS and for MSI, that a trial on the Windows runner, from a throwaway branch, has shown to work; the spec says where the app is asked the second time, and the trial shows that a no there starts no installer; the PR gives the evidence for both and changes only the spec and this ticket <!-- longclaw:item=ck_1ac26388 -->
-- [ ] 1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under "A Windows installer that fails late" passes for each installer type it applies to, an installer of the other type is refused in both directions, as the spec's "Updater plugin" says, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens <!-- longclaw:item=ck_c4bb6cd9 -->
+- [x] 1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under "A Windows installer that fails late" passes for each installer type it applies to, an installer of the other type is refused in both directions, as the spec's "Updater plugin" says, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens <!-- longclaw:item=ck_c4bb6cd9 -->
 - [ ] 1.5 Merge longshell into main as AGENTS.md (Git workflow) says, once LongClaw and the demo app run on all three plugins <!-- longclaw:item=ck_d5f85cd7 -->
 - [ ] 2.1 Human: reserve the longshell npm organisation (the longpackai GitHub organisation exists) <!-- longclaw:item=ck_4f47b3ba -->
 - [ ] 2.2 Create longpackai/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check. Done when: CI passes there on macOS, Windows and Linux, and the template's check fails if any field the spec requires is missing or optional, including the distribution and desktop on Linux <!-- longclaw:item=ck_692ec4aa -->
@@ -127,6 +127,11 @@ All carry the `longshell` label.
 - [ ] 9.11 #266 Nit: the release audit still says tauri.conf.json is the one place the update address and the public key come from: the comment at apps/desktop/scripts/release-audit.mjs:296 ("the one place for both") and the message at :309 ("set in tauri.conf.json alone"). Item 9.8 records why that is not held. Suggested fix: reword both when 9.8 is done <!-- longclaw:item=ck_84f581a5 -->
 - [ ] 9.12 #268 Optional: in a folder with a default access list the file made beside the AppImage inherits that list, so the permissions set on it for its group are the most the list may give and the list's named entries apply to the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:234, where the permissions are set, and :316, where the file is made). The module's docs at :46 and packages/longshell-updater/README.md:129-131 say nobody but the owner can do to the new file what they could not do to the old one, which does not hold there. ADR 0018 says the case is not looked at. Suggested fix, one of: ask has_access_list of the staged file after it is made, remove it and refuse; or add ADR 0018's sentence to the module's docs and the README. <!-- longclaw:item=ck_678758c7 -->
 - [ ] 9.13 #268 Nit: no test holds that the sticky mark is dropped from the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:879, the_set_user_and_set_group_marks_are_not_carried_over). With the mask widened to & 0o1777 every test passes. Suggested fix: a test of the mask alone, since macOS refuses the sticky mark on a file to anyone but the administrator. <!-- longclaw:item=ck_addd4ca2 -->
+- [ ] 9.14 #270 Optional: on Windows a program that already runs as the same person can change the verified installer between its write and its launch (packages/tauri-plugin-longshell-updater/src/adapter.rs, replace_bundle). For an app in Program Files that would run its own installer as an administrator once the person says yes to Windows' prompt. The write and the launch are Tauri's; closing it needs the plugin to do both itself, or a change in Tauri's updater <!-- longclaw:item=ck_bc2085a2 -->
+- [ ] 9.15 #270 Consider: after a refused press the pane says "Waiting for a save to finish." and reads out "Restart is waiting for a save to finish.", although nothing is waiting and the person has to press Try again (packages/longshell-updater/index.js:295, :308). LongClaw shows both too, from its own copy (apps/desktop/src/updates.ts:79, :104). The first sentence is also shown beside a restart button that is held back while a save runs, and there it is true, so the refusal needs a string of its own. Suggested wording: "A save was still running. Try again." <!-- longclaw:item=ck_b50644fa -->
+- [ ] 9.16 #270 Consider: during a second check the update pane keeps the first offer on the page with its Update button live (packages/longshell-updater/react.js, AvailableUpdate and useUpdateWork; LongClaw draws this pane). If Update is pressed while that check runs, the end of the check marks the pane idle although the download is still running: the progress goes, Update comes back, and pressing it starts a second download. The demo page does not do this, since it disables both buttons while anything runs. Seen by drawing the pane in jsdom with a slow check; not tried in LongClaw itself <!-- longclaw:item=ck_723f46e3 -->
+- [ ] 9.17 #270 Optional: findUpdate waits for both buttons, but the demo page leaves the hidden Update button disabled, so a second check that finds nothing fails after 30 s with "Timed out waiting for the check to end" although the check has ended; it cannot pass wrongly. Wait for #update-check alone (packages/demo/tests/webdriver/updates.mjs:186) <!-- longclaw:item=ck_0712667e -->
+- [ ] 9.18 #270 Consider: adds to 9.16. The same cause reaches the restart: if a check or a second download ends while Restart to update is working, the button comes back and can be pressed again; on macOS that press says "The download didn’t finish.", or starts a second replacement if a second download kept a file. Also, if a check finds a newer version during a download, the older signed one is still kept and offered. Nothing unverified can be installed and the restart hold is never left taken. Older than #270 (packages/longshell-updater/react.js) <!-- longclaw:item=ck_be5c397f -->
 
 ## Ticket References
 
@@ -3064,6 +3069,169 @@ changes:
   - field: checklist.ck_c4bb6cd9.text
     from: "1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under \"A Windows installer that fails late\" passes for each installer type it applies to, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens"
     to: "1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under \"A Windows installer that fails late\" passes for each installer type it applies to, an installer of the other type is refused in both directions, as the spec's \"Updater plugin\" says, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_261a25c9
+kind: update
+occurred_at: 2026-12-31T04:03:03.725Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c4bb6cd9.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+**Step 1.4f: the demo app updates itself on Windows, by NSIS and by MSI** (PR #270). What was decided, beyond what the spec already said:
+
+- **The app's reason for refusing a restart reaches the pane.** The plugin marks the error with `refusedBy: "app"` in its context, and `refusedByApp(error)` gives the sentence. The closed set of failure reasons did not grow. LongClaw registers no check, so it never shows one.
+- **The last writes on Windows are a list in the foundation** (`on_last_writes`, `make_last_writes`). The window plugin adds its own, and an app can add more. It is run only where the process ends with no exit event, which is an update on Windows. macOS and Linux still use the exit event.
+- **The address is in the status as `downloadPage`, on Windows only** and only if the app set one (`Builder::download_page`). It is left out everywhere else, so LongClaw's status is what it was. The pane's new sentence is `closesNote`, and an app's wording may leave it out.
+- **The installer is refused if the folder for temporary files is outside the person's own folder.** Tauri's updater writes it there under a random name, after the signature is checked. A program that runs as the same person could still change it.
+- **An archive with an installer in it is refused,** as an installer of the other type is. Tauri's updater would unpack a `.zip`.
+- **A copy of the installed program in another folder is unavailable** and asks nothing. This is tested on Windows too.
+- **The tests that change the machine need one variable and one of GitHub's own Windows machines.** With the variable and any other machine they throw before they change anything (`runner-only.mjs`, with its own tests).
+- **A refused permission was not tested,** which the spec leaves optional. The docs promise nothing about it, nor about a power cut or an installer that somebody ends.
+
+On the runner every case came out as the trial in step 1.4e had it, so no promise in the spec changed.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b8e59345
+kind: update
+occurred_at: 2026-12-31T04:34:44.032Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_bc2085a2.added
+    to: "9.14 #270 Optional: on Windows a program that already runs as the same person can change the verified installer between its write and its launch (packages/tauri-plugin-longshell-updater/src/adapter.rs, replace_bundle). For an app in Program Files that would run its own installer as an administrator once the person says yes to Windows' prompt. The write and the launch are Tauri's; closing it needs the plugin to do both itself, or a change in Tauri's updater"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_1b0b2cd0
+kind: comment
+occurred_at: 2026-12-31T04:42:50.401Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Step 1.4f, review round 1 (PR #270).
+
+**The app that did not end was not hanging.** One Windows run failed because the app was still open 60 seconds after the restart was pressed. Repeating that press on GitHub's Windows machine, before any change: 8 of 382 first presses did not end the app. In those that were read, the pane said "Waiting for a save to finish.", the app answered, and a second press ended it. The demo saves its window's place by itself about half a second after the window opens, and a press during a save is refused, as the first row of the save and restart table requires. So the fault was the test's: it pressed while that save could be running.
+
+**What changed in the test.** It waits until the app has saved nothing for a second and a half, and then presses once. It never presses again. If the app answers with anything but a restart, or does not end, the error gives the click's own error, what the pane says, whether a save is refused, which installers started and the app's windows. With the wait, 200 of 200 first presses ended the app, 100 for each installer type.
+
+**Other changes.**
+
+- The window plugin can be told to save the window's place only as the app exits (`saves_only_at_exit`), so the Windows test shows that the last writes saved it. A test in the plugin fails if the plugin does not register that write.
+- A wrongly signed installer is tested on Windows too, for both types, and so is a temporary folder outside the person's own.
+- The pane's note now says to open the app yourself before installing it again. LongClaw does not show this note.
+- The spec, the README and ADR 0018 now say what a program that already runs as the same person could do to an installer for an app in `Program Files`. Item 9.14 holds what is left to do.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_7f5d783f
+kind: comment
+occurred_at: 2026-12-31T04:52:15.717Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Step 1.4f, review round 1: the full counts for the press that did not end the app, all from GitHub's Windows machine.
+
+- **Pressed as the test used to:** 8 of 582 first presses did not end the app. The comment above says 8 of 382, from before the last 200 were run.
+- **Pressed on purpose about half a second after a move,** when the window's place is being saved: 22 of 200 were refused, 16 for NSIS and 6 for MSI. Each time the pane said "Waiting for a save to finish.", a save made just after succeeded, and the next press ended the app. So no hold or count of saves was left behind.
+- **Pressed once the app has saved nothing for a second and a half, as the test does now:** 0 of 400 failed.
+
+The window plugin now registers its exit write where it starts recording the window, and not in the plugin's setup, so a test without a window covers it on every system.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_74f4e66b
+kind: update
+occurred_at: 2026-12-31T05:36:08.678Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_b50644fa.added
+    to: "9.15 #270 Consider: after a refused press the pane says \"Waiting for a save to finish.\" and reads out \"Restart is waiting for a save to finish.\", although nothing is waiting and the person has to press Try again (packages/longshell-updater/index.js:295, :308). LongClaw shows both too, from its own copy (apps/desktop/src/updates.ts:79, :104). The first sentence is also shown beside a restart button that is held back while a save runs, and there it is true, so the refusal needs a string of its own. Suggested wording: \"A save was still running. Try again.\""
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e7258dba
+kind: comment
+occurred_at: 2026-12-31T05:36:08.750Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Step 1.4f, review round 2 (PR #270, approved). The macOS and Linux update test now presses the restart as the Windows tests do, through one shared helper (`pressRestart` in `updates.mjs`): it waits for the app's own saves to end, presses once, stops at once if the pane shows a refusal, and says what the pane showed. It also saves the window's place only at exit, so it still shows that the last writes saved it. The wording after a refused press is left for item 9.15, because it is older than this step and LongClaw shows it.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ff73be07
+kind: update
+occurred_at: 2026-12-31T06:05:44.005Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_723f46e3.added
+    to: "9.16 #270 Consider: during a second check the update pane keeps the first offer on the page with its Update button live (packages/longshell-updater/react.js, AvailableUpdate and useUpdateWork; LongClaw draws this pane). If Update is pressed while that check runs, the end of the check marks the pane idle although the download is still running: the progress goes, Update comes back, and pressing it starts a second download. The demo page does not do this, since it disables both buttons while anything runs. Seen by drawing the pane in jsdom with a slow check; not tried in LongClaw itself"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ac05920f
+kind: update
+occurred_at: 2026-12-31T06:52:05.153Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_0712667e.added
+    to: "9.17 #270 Optional: findUpdate waits for both buttons, but the demo page leaves the hidden Update button disabled, so a second check that finds nothing fails after 30 s with \"Timed out waiting for the check to end\" although the check has ended; it cannot pass wrongly. Wait for #update-check alone (packages/demo/tests/webdriver/updates.mjs:186)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_4ab6b399
+kind: update
+occurred_at: 2026-12-31T06:52:05.215Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_be5c397f.added
+    to: "9.18 #270 Consider: adds to 9.16. The same cause reaches the restart: if a check or a second download ends while Restart to update is working, the button comes back and can be pressed again; on macOS that press says \"The download didn’t finish.\", or starts a second replacement if a second download kept a file. Also, if a check finds a newer version during a download, the older signed one is still kept and offered. Nothing unverified can be installed and the restart hold is never left taken. Older than #270 (packages/longshell-updater/react.js)"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->

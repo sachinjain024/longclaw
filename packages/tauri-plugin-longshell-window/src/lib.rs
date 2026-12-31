@@ -127,6 +127,7 @@ impl Builder {
                 first_launch_maximized: false,
                 placing: Placing::default(),
                 on_shown: None,
+                saves_only_at_exit: false,
             },
         }
     }
@@ -142,6 +143,14 @@ impl Builder {
     /// outside a test.
     pub fn placing(mut self, placing: Placing) -> Self {
         self.settings.placing = placing;
+        self
+    }
+
+    /// Whether the window's place is saved only as the app exits, and not
+    /// also as it moves. A test uses it to know which of the two saved it.
+    /// Leave it alone outside a test: an app that is killed would forget.
+    pub fn saves_only_at_exit(mut self, only_at_exit: bool) -> Self {
+        self.settings.saves_only_at_exit = only_at_exit;
         self
     }
 
@@ -171,7 +180,9 @@ impl Builder {
                     event: WindowEvent::Moved(_) | WindowEvent::Resized(_),
                     ..
                 } => record::on_moved_or_resized(app, label),
-                // The one event every way of quitting passes through.
+                // Every way of quitting passes through this event, except an
+                // update on Windows, which makes the last writes instead. The
+                // recording registers its own among them.
                 RunEvent::Exit => record::on_exit(app),
                 _ => {}
             })

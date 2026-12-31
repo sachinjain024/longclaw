@@ -6,7 +6,7 @@ mod support;
 
 use longshell_core::{ErrorCode, UnsupportedReason};
 use support::{builder, open, Answer, TestClock, UpdateServer, KEY, NAMES};
-use tauri_plugin_longshell_updater::{Builder, Schedule, ThisCopy, UpdateState};
+use tauri_plugin_longshell_updater::{Builder, InstallerType, Schedule, ThisCopy, UpdateState};
 
 const ON: Schedule = Schedule {
     automatic: true,
@@ -142,9 +142,8 @@ fn an_app_with_no_update_address_is_unavailable_and_still_launches() {
 }
 
 /// The update server names the file, so the file's address is held to the
-/// same hosts. An installed copy is needed to get as far as a download, and
-/// macOS and Linux have one in this plugin today: a `.app`, and an AppImage.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+/// same hosts. An installed copy is needed to get as far as a download: a
+/// `.app`, an AppImage, or the folder an installer on Windows recorded.
 #[test]
 fn a_file_on_a_host_the_app_does_not_allow_is_not_downloaded() {
     let server = UpdateServer::start();
@@ -153,7 +152,11 @@ fn a_file_on_a_host_the_app_does_not_allow_is_not_downloaded() {
     });
     let clock = TestClock::at_nine();
     let folder = tempfile::tempdir().unwrap();
-    let installed = if cfg!(target_os = "macos") {
+    let installed = if cfg!(windows) {
+        let program = folder.path().join("notes.exe");
+        std::fs::write(&program, b"the version that is installed").unwrap();
+        program
+    } else if cfg!(target_os = "macos") {
         let bundle = folder.path().join("Notes.app");
         std::fs::create_dir_all(bundle.join("Contents/MacOS")).unwrap();
         bundle
@@ -162,7 +165,12 @@ fn a_file_on_a_host_the_app_does_not_allow_is_not_downloaded() {
         std::fs::write(&appimage, b"the version that is installed").unwrap();
         appimage
     };
-    let run = open(builder(&server, &clock).this_copy(ThisCopy::Installed(installed.clone())));
+    let copy = if cfg!(windows) {
+        ThisCopy::InstalledBy(InstallerType::Nsis, folder.path().to_path_buf())
+    } else {
+        ThisCopy::Installed(installed.clone())
+    };
+    let run = open(builder(&server, &clock).this_copy(copy));
 
     run.updates.check_now().expect("the check works");
     assert_eq!(server.requests(), 1);

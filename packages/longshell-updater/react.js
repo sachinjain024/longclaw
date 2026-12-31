@@ -23,6 +23,7 @@ import {
   failureReason,
   failureSentence,
   isUnsupported,
+  refusedByApp,
   rememberSuccess,
 } from "./index.js";
 
@@ -84,6 +85,7 @@ function useUpdateWork({ updater, store, wording, onStatus, onChecked }) {
   const [activity, setActivity] = useState("idle");
   const [progress, setProgress] = useState();
   const [failure, setFailure] = useState();
+  const [refusal, setRefusal] = useState();
   const [failedAt, setFailedAt] = useState();
   const [announcement, setAnnouncement] = useState("");
 
@@ -136,14 +138,18 @@ function useUpdateWork({ updater, store, wording, onStatus, onChecked }) {
     setActivity("restarting");
     setFailedAt(undefined);
     setFailure(undefined);
+    setRefusal(undefined);
     try {
       // Never returns when it works: the app restarts.
       await updater.install();
     } catch (error) {
       const reason = reasonOf(error);
+      const refused = refusedByApp(error);
       setFailure(reason);
+      setRefusal(refused);
       setFailedAt("restart");
       if (reason === "writeInFlight") setAnnouncement(wording.liveBlocked);
+      else if (refused) setAnnouncement(refused);
       setActivity("idle");
     }
   }, [updater, wording]);
@@ -152,6 +158,7 @@ function useUpdateWork({ updater, store, wording, onStatus, onChecked }) {
     activity,
     progress,
     failure,
+    refusal,
     failedAt,
     announcement,
     check,
@@ -231,6 +238,21 @@ function BrowserButton({
 }
 
 /**
+ * Where to install the app from if it does not open again, shown before
+ * _Restart to update_ is pressed. The address is text a person can read and
+ * copy, since the pane is gone by the time it is needed.
+ */
+function ClosesNote({ id, address, wording }) {
+  return h(
+    "p",
+    { id, className: "ls-updater-closes" },
+    wording.closesNote ?? DEFAULT_WORDING.closesNote,
+    " ",
+    h("span", { className: "ls-updater-address" }, address),
+  );
+}
+
+/**
  * The version on offer, the one action its state allows, what changed in it,
  * and the way out to the whole write-up.
  *
@@ -242,6 +264,7 @@ function BrowserButton({
 function AvailableUpdate({ status, work, savesRunning, shared }) {
   const { updater, wording, classes, renderNotes, ownSentence } = shared;
   const release = status.available;
+  const closesNoteId = useId();
   if (!release) return null;
   const held = savesRunning > 0;
   const downloadPage = h(
@@ -263,6 +286,19 @@ function AvailableUpdate({ status, work, savesRunning, shared }) {
     else void work.download();
   };
 
+  // Beside the restart, and beside Try again when that repeats it.
+  const closesNote =
+    status.downloaded &&
+    status.downloadPage &&
+    (!work.failedAt || work.failedAt === "restart")
+      ? h(ClosesNote, {
+          id: closesNoteId,
+          address: status.downloadPage,
+          wording,
+        })
+      : null;
+  const describedBy = closesNote ? closesNoteId : undefined;
+
   let action = null;
   let said = null;
   if (work.failedAt) {
@@ -272,6 +308,7 @@ function AvailableUpdate({ status, work, savesRunning, shared }) {
         tabIndex: 0,
         type: "button",
         className: `${classes.secondary} ls-updater-action`,
+        "aria-describedby": describedBy,
         onClick: retry,
       },
       wording.retry,
@@ -282,8 +319,10 @@ function AvailableUpdate({ status, work, savesRunning, shared }) {
       h(
         "p",
         { className: "ls-updater-refusal" },
-        failureSentence(wording, work.failure),
+        (work.failedAt === "restart" && work.refusal) ||
+          failureSentence(wording, work.failure),
       ),
+      closesNote,
       h("div", { className: "ls-updater-refusal-actions" }, downloadPage),
     );
   } else if (status.downloaded) {
@@ -296,6 +335,7 @@ function AvailableUpdate({ status, work, savesRunning, shared }) {
         // `aria-disabled`, not `disabled`: the button keeps its place in
         // the Tab order, so a press can say why it is being held.
         "aria-disabled": held || work.activity === "restarting",
+        "aria-describedby": describedBy,
         onClick: () => {
           if (work.activity === "restarting") return;
           void work.restart();
@@ -308,6 +348,7 @@ function AvailableUpdate({ status, work, savesRunning, shared }) {
       { className: "ls-updater-status" },
       h("p", { className: "ls-updater-ready" }, wording.ready),
       held && h("p", { className: "ls-updater-why" }, wording.restartBlocked),
+      closesNote,
     );
   } else if (work.activity === "downloading") {
     said =

@@ -158,6 +158,28 @@ jobs:
         run: xvfb-run -a sh -c 'openbox & node --test tests/webdriver/update.test.mjs'
         working-directory: packages/demo
 
+      # Tauri's command line makes the installers of the next step, and only
+      # that step uses it. It is the version the desktop app's lockfile has.
+      - name: Fetch Tauri's command line for the installers
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tauri-cli" --no-save --no-audit --no-fund --ignore-scripts @tauri-apps/cli@2.11.4
+          echo "TAURI_CLI=$RUNNER_TEMP/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" >> "$GITHUB_ENV"
+
+      # On Windows the demo is installed by its own NSIS and MSI installers,
+      # updates itself with newer ones, and is updated with some that are made
+      # to stop or to fail (LC-319p 1.4f). It installs software and changes a
+      # policy of the machine, and puts both back. The variable is set here
+      # and nowhere else, and the test refuses to run anywhere but on a
+      # machine GitHub made for the run (runner-only.mjs).
+      - name: Update the installed app through its installers
+        if: runner.os == 'Windows'
+        run: node --test tests/webdriver/runner-only.test.mjs tests/webdriver/windows-update.test.mjs
+        working-directory: packages/demo
+        env:
+          LONGSHELL_DEMO_INSTALLER_TESTS: "1"
+
   theme-matrix:
     # The V0-37 visual regression matrix: every theme preset × appearance over
     # the core screens, checking rendered contrast and actor distinction from

@@ -11,7 +11,8 @@
 //! The exit write is one of the app's last writes. An app that restarts to
 //! open a new version of itself holds new saves off first, and the exit write
 //! is the one that hold does not refuse. A write of the worker's that the hold
-//! does refuse is left for it.
+//! does refuse is left for it. An update on Windows ends the app with no exit
+//! event, and makes the same write just before it starts the installer.
 //!
 //! A write that fails is logged and dropped. It never reaches the window.
 
@@ -53,15 +54,8 @@ impl Recording {
         launched: Option<WindowRecord>,
         reader: Option<Reader>,
     ) -> Arc<Self> {
-        let tag = store.names().file_tag;
-        let recording = Arc::new(Self {
-            label: label.to_owned(),
-            recorder: Mutex::new(Recorder::new(launched, store.record())),
-            wake: Condvar::new(),
-            store,
-            writing: Mutex::new(()),
-            reader,
-        });
+        let recording = Self::at_exit_only(label, store, launched, reader);
+        let tag = recording.store.names().file_tag;
         let worker = recording.clone();
         std::thread::Builder::new()
             .name("window-state".into())
@@ -70,6 +64,29 @@ impl Recording {
                 eprintln!("{tag}: the window's place will be saved only at quit: {error}")
             })
             .ok();
+        recording
+    }
+
+    /// The same with no worker: nothing is written until the app exits.
+    ///
+    /// Either way the exit write is registered among the app's last writes,
+    /// since an update on Windows ends the app with no exit event.
+    pub fn at_exit_only(
+        label: &str,
+        store: WindowStateStore,
+        launched: Option<WindowRecord>,
+        reader: Option<Reader>,
+    ) -> Arc<Self> {
+        let recording = Arc::new(Self {
+            label: label.to_owned(),
+            recorder: Mutex::new(Recorder::new(launched, store.record())),
+            wake: Condvar::new(),
+            store,
+            writing: Mutex::new(()),
+            reader,
+        });
+        let exiting = recording.clone();
+        longshell_core::on_last_writes(move || exiting.write_at_exit());
         recording
     }
 
@@ -336,23 +353,17 @@ mod tests {
         );
     }
 
-    /// Set for the one run of this test binary that may take the hold.
+    /// Set for a run of this test binary with one test in it, which may take
+    /// the hold or make the last writes.
     const ALONE: &str = "LONGSHELL_WINDOW_TEST_ALONE";
 
-    /// The app takes the hold to restart while a move is still waiting to be
-    /// written. The worker's write is refused, as any save is, and is due
-    /// again. If the app lets the restart go and stays open, the write then
-    /// lands. If it restarts, the exit write saves the record under the hold.
-    ///
-    /// The hold belongs to the process, and taken here it would refuse the
-    /// writes of the tests beside this one. So the test runs this binary
-    /// again, with only the test below in it, and that run takes the hold.
-    #[test]
-    fn a_write_the_hold_refuses_is_due_again_and_the_exit_write_saves_it() {
+    /// Runs `test`, which is ignored and does nothing unless it is run from
+    /// here, in a process of its own.
+    fn run_alone(test: &str) {
         let alone = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "record::tests::alone_a_refused_write_is_due_again_and_left_for_the_exit_write",
+                &format!("record::tests::{test}"),
                 "--ignored",
                 "--nocapture",
             ])
@@ -365,6 +376,52 @@ mod tests {
             "{said}\n{}",
             String::from_utf8_lossy(&alone.stderr)
         );
+    }
+
+    /// An update on Windows ends the app with no exit event, and makes the
+    /// registered last writes instead. They belong to the process, and made
+    /// here they would write what the tests beside this one left waiting.
+    #[test]
+    fn the_windows_place_is_saved_among_the_last_writes() {
+        run_alone("alone_the_last_writes_save_a_move_that_nothing_else_has");
+    }
+
+    /// The recording has no worker, so nothing else can write the move.
+    #[test]
+    #[ignore = "makes the last writes: run by the_windows_place_is_saved_among_the_last_writes"]
+    fn alone_the_last_writes_save_a_move_that_nothing_else_has() {
+        if std::env::var_os(ALONE).is_none() {
+            return;
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let app_data = temp.path().join("app-support");
+        let on_disk = || WindowStateStore::load(APP, &app_data).record();
+        let recording = Recording::at_exit_only(
+            "main",
+            WindowStateStore::load(APP, &app_data),
+            Some(record(frame(120.0, 80.0, 1100.0, 760.0))),
+            None,
+        );
+        let moved = frame(300.0, 90.0, 1100.0, 760.0);
+        recording.observe(moved_to(moved), &[laptop()]);
+        assert_eq!(on_disk(), None);
+
+        longshell_core::make_last_writes();
+
+        assert_eq!(on_disk().map(|saved| saved.frame), Some(moved));
+    }
+
+    /// The app takes the hold to restart while a move is still waiting to be
+    /// written. The worker's write is refused, as any save is, and is due
+    /// again. If the app lets the restart go and stays open, the write then
+    /// lands. If it restarts, the exit write saves the record under the hold.
+    ///
+    /// The hold belongs to the process, and taken here it would refuse the
+    /// writes of the tests beside this one. So the test runs this binary
+    /// again, with only the test below in it, and that run takes the hold.
+    #[test]
+    fn a_write_the_hold_refuses_is_due_again_and_the_exit_write_saves_it() {
+        run_alone("alone_a_refused_write_is_due_again_and_left_for_the_exit_write");
     }
 
     /// The body of the test above. It does nothing unless that test started

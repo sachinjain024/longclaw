@@ -11,7 +11,9 @@
 //!   queued: a queued save would vanish with the process.
 //! - **The app's last writes** go through
 //!   [`atomic_write_at_exit`](crate::atomic_write_at_exit), which the hold
-//!   does not refuse and which only shutdown code calls.
+//!   does not refuse and which only shutdown code calls. Where a process is
+//!   ended with no exit event, [`make_last_writes`] makes the ones that were
+//!   registered with [`on_last_writes`].
 //! - **One save can be several writes.** An app marks the whole operation
 //!   with [`begin_save`], and the hold is not granted until the [`Save`] it
 //!   returns is dropped.
@@ -156,6 +158,41 @@ impl Drop for RestartHold {
     fn drop(&mut self) {
         saves().held = false;
         CHANGED.notify_all();
+    }
+}
+
+type LastWrite = Arc<dyn Fn() + Send + Sync>;
+
+static LAST_WRITES: Mutex<Vec<LastWrite>> = Mutex::new(Vec::new());
+
+/// Registers one of the app's last writes, for a process that is ended with
+/// no exit event: on Windows, an update's installer is started and the app
+/// ends at once.
+///
+/// It runs with new saves held off, so it writes with
+/// [`atomic_write_at_exit`](crate::atomic_write_at_exit). It cannot stop the
+/// process from ending, and it may run more than once: an installer that
+/// does not start leaves the app running. An app that ends in the usual way
+/// does not run it, so what must be written then as well belongs in the exit
+/// event too.
+pub fn on_last_writes(write: impl Fn() + Send + Sync + 'static) {
+    LAST_WRITES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(Arc::new(write));
+}
+
+/// Makes every write registered with [`on_last_writes`], in the order they
+/// were registered. Only the code that is about to end the process calls it,
+/// with the [`RestartHold`] taken.
+pub fn make_last_writes() {
+    // Run with the lock released, so that a write may register another.
+    let writes = LAST_WRITES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    for write in writes {
+        write();
     }
 }
 

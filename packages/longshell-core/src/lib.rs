@@ -103,8 +103,8 @@ pub use files::{
     InsideExchange, InsideWrite, PutBack, ReplaceSeams, WhichExchange,
 };
 pub use saves::{
-    begin_save, clear_hold_seams, install_hold_seams, writes_in_flight, HoldSeams, RestartHold,
-    Save, WaitingForSaves,
+    begin_save, clear_hold_seams, install_hold_seams, make_last_writes, on_last_writes,
+    writes_in_flight, HoldSeams, RestartHold, Save, WaitingForSaves,
 };
 
 /// What the app calls itself, which only the app can say.
