@@ -3033,3 +3033,21 @@ actor:
 - **The refused permission was the launch call alone, with no older version installed.** So the old version was not shown to open after an MSI is refused (1625).
 - **A refused NSIS launch is in Windows' record of started programs,** although it failed with error 1260. An empty record proves that nothing was started, which is how the no at the second question is shown. An entry does not prove that an installer ran, so a test of a refused permission reads what the launch call returned.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ac5b627d
+kind: comment
+occurred_at: 2026-12-31T02:39:12.675Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**Step 1.4e, after review round 2** (PR #269). Three things were added to the spec for 1.4f:
+
+- **An installer of the other type is refused,** once it is downloaded and verified and before the restart is offered. Read in Tauri's updater 2.11.0 (`get_urls`): it asks for `windows-<arch>-msi` or `windows-<arch>-nsis`, then takes plain `windows-<arch>`, and runs what it gets by how the file begins. The trial did not show this, because its server gave one address with no type. 1.4f tests it in both directions.
+- **An MSI that is refused permission is expected to leave the old version, and that is not promised** until a test in 1.4f shows the old version opening after a refusal. Only the two failures the trial showed are promised.
+- **A test that expects no installer has a control.** It runs a harmless command of its own and must find it in what it read from Windows' record of started programs, as the trial did. Otherwise it would pass with the record turned off.
+<!-- /longclaw:event -->
