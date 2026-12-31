@@ -209,9 +209,9 @@ old version stays as it was, when:
   file shows for its group are the most the list may give, and a new file
   with those permissions and no list would give them to the group itself;
 - the AppImage's folder gives every new file an access list (`setfacl -d`)
-  that names a person or a group. The new file would let them in, whatever the
-  old one allowed. Moving the AppImage to a folder without such a list lets it
-  update;
+  that has more in it than the owner, the group and everyone else. The new
+  file would have that list, which may let in people the old file did not.
+  Moving the AppImage to a folder without such a list lets it update;
 - the file is no longer at its path, or is no longer an AppImage.
 
 A read-only AppImage that the person owns is replaced, and the new one is

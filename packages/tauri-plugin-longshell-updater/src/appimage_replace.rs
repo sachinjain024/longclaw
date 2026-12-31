@@ -52,8 +52,10 @@
 //! since the old group's members are now among everyone else. So nobody but
 //! the owner can do to the new file what they could not do to the old one.
 //! That holds because neither file has an access list: an AppImage with one,
-//! and a folder that would give the new file one, are refused, as above.
-//! Extended attributes are not carried over.
+//! and a folder that would give the new file one, are refused, as above. An
+//! access list here is one that `setfacl` makes: the lists of an NFSv4 volume
+//! are kept elsewhere and are not asked about. Extended attributes are not
+//! carried over.
 //!
 //! **A read-only AppImage is replaced, and the new one is read-only too.** A
 //! file's own write permission guards what is in it, and nothing here writes
