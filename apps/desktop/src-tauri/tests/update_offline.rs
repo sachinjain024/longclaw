@@ -56,12 +56,16 @@ impl Updater for DeadUpdater {
         Err(UpdateFault::Offline)
     }
 
-    fn download(&self, _: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), UpdateFault> {
+    fn download(
+        &self,
+        _: &Release,
+        _: &mut dyn FnMut(u64, Option<u64>),
+    ) -> Result<(), UpdateFault> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Err(UpdateFault::Offline)
     }
 
-    fn install(&self) -> Result<(), UpdateFault> {
+    fn install(&self, _: &Release) -> Result<(), UpdateFault> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Err(UpdateFault::Offline)
     }
@@ -82,12 +86,16 @@ impl Updater for HangingUpdater {
         Err(UpdateFault::Offline)
     }
 
-    fn download(&self, _: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), UpdateFault> {
+    fn download(
+        &self,
+        _: &Release,
+        _: &mut dyn FnMut(u64, Option<u64>),
+    ) -> Result<(), UpdateFault> {
         thread::sleep(Duration::from_secs(120));
         Err(UpdateFault::Offline)
     }
 
-    fn install(&self) -> Result<(), UpdateFault> {
+    fn install(&self, _: &Release) -> Result<(), UpdateFault> {
         thread::sleep(Duration::from_secs(120));
         Err(UpdateFault::Offline)
     }
