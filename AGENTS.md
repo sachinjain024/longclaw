@@ -390,7 +390,7 @@ own lockfile; they have theirs. The app supplies its names, `core/storage.rs` an
 `core/error.rs` turn a package's generic errors into LongClaw's, and
 `package-name-guard` reads names, strings, imports and comments alike. The
 Rust packages' tests also run on Windows and Linux, in CI only; the theme
-package's run on macOS alone, inside `verify`, until a CI job runs them.
+package's run inside `check:portable`, so on Linux in CI and on your Mac.
 
 **`packages/demo` is the demo app, and it is the one window the tests open on
 all three systems** (LC-319p 1.2a). It is an app, so it has its own lockfile and
@@ -449,8 +449,8 @@ root alone gives a theme swatch or a rail dot the open project's accent. Read
 tokens through `readTokens()` in `tokens.mjs`, which is the merged set, and not
 from either file; only a reader of a token the base cannot hold, such as the
 terminal's, may read LongClaw's file. The package is a `file:` dependency of the app, its tests are
-`npm run test:theme` (inside `test:packages`, so inside `verify`, and so on
-macOS only), Prettier formats it, and no linter reads it.
+`npm run test:theme` (inside `check:portable`, so inside `verify`, and on
+Linux in CI), Prettier formats it, and no linter reads it.
 
 **The theme picker, its swatch and the switch between light, dark and system are
 the package's too** (LC-319p 1.3b). `@longshell/theme` is the plain half
@@ -482,8 +482,9 @@ until Step 17, and why its checklist rows still were until LC-185. Write
 `tabIndex={0}`, or `tabIndex={-1}` where a roving group owns the stop;
 `scripts/tab-order-guard.mjs` fails on an absent one.
 
-`npm run verify` must pass before you commit. CI additionally runs
-`npm run build:app` (the full macOS bundle), which the local gate skips.
+`npm run verify` must pass before you commit. CI runs the same checks as two
+jobs, `check:portable` on Linux and `verify:mac` on macOS (LC-338m), and
+additionally `npm run build:app` (the full macOS bundle), which the local gate skips.
 
 The interaction budgets are **enforced locally and nowhere else.** They are not in
 `verify` — each trace is minutes of WebKit over 5,000 tickets, the wrong price for

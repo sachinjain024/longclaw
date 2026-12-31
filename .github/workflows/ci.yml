@@ -6,7 +6,32 @@ on:
     branches:
       - main
 
+# The gate is two jobs, because GitHub is short of Macs and not of Linux
+# (LC-338m). Each calls one script and lists no checks of its own, so a check
+# added to `check:portable` or `check:mac` runs here too, and `npm run verify`
+# is both of them on a developer's Mac.
 jobs:
+  portable:
+    name: Portable checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: apps/desktop
+
+      - name: Run the checks that do not need a Mac
+        run: npm run check:portable
+
   desktop:
     name: Desktop quality gate
     runs-on: macos-latest
@@ -26,27 +51,69 @@ jobs:
         with:
           components: clippy, rustfmt
 
+      # Compiled dependencies only; our own crates are always built again.
+      # Pull requests read it and never save it: each copy would count against
+      # the repository's 10 GB, and they would push each other out (LC-338m).
+      # It names LongClaw's workspace alone, as `main` does: with another folder
+      # listed, GitHub would not match the cache that `main` saves.
+      # Pinned to a commit (v2.9.3), since it writes what later builds link.
+      - name: Restore compiled Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: apps/desktop/src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Install frontend dependencies
+        id: packages
         run: npm ci
         working-directory: apps/desktop
 
-      - name: Run quality gate
-        run: npm run verify
+      - name: Run the checks that need a Mac
+        run: npm run verify:mac
 
       - name: Build desktop application
         run: npm run build:app
 
+      # The V0-37 visual regression matrix: every theme preset × appearance over
+      # the core screens, checking rendered contrast and actor distinction from
+      # computed styles. Unlike the removed interaction-budget job below, nothing
+      # here measures time, so a shared runner's speed cannot fail it.
+      #
+      # It is a step here rather than a job, so that it asks for no Mac of its
+      # own. It is not on Linux because it was tried there and failed three runs
+      # of three, each in different places (LC-338m). It runs even when a step
+      # above has failed, as it did when it was a job.
+      - name: Install WebKit
+        id: webkit
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        run: npx playwright-core install webkit
+        working-directory: apps/desktop
+
+      - name: Run the theme matrix
+        id: matrix
+        if: ${{ !cancelled() && steps.webkit.outcome == 'success' }}
+        run: npm run matrix
+        working-directory: apps/desktop
+
+      - name: Upload renders
+        if: ${{ !cancelled() && steps.matrix.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: theme-matrix-renders
+          path: apps/desktop/dist-matrix/
+
   packages:
     # The Longshell packages (LC-319p) are for apps on all three systems, so
-    # their tests run on all three. The desktop job runs them on macOS as well,
-    # as part of `verify`. Clippy runs here because what is dead code differs by
-    # system.
+    # their tests run on all three. macOS is not in the list below because the
+    # desktop job lints and tests them there, inside `check:mac`, and a job of
+    # its own would ask for one more Mac (LC-338m). Clippy runs here because
+    # what is dead code differs by system.
     name: Packages (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -179,43 +246,6 @@ jobs:
         working-directory: packages/demo
         env:
           LONGSHELL_DEMO_INSTALLER_TESTS: "1"
-
-  theme-matrix:
-    # The V0-37 visual regression matrix: every theme preset × appearance over
-    # the core screens, checking rendered contrast and actor distinction from
-    # computed styles. Unlike the removed interaction-budget job below, nothing
-    # here measures time, so a shared runner's speed cannot fail it.
-    name: Theme matrix
-    runs-on: macos-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: apps/desktop/package-lock.json
-
-      - name: Install frontend dependencies
-        run: npm ci
-        working-directory: apps/desktop
-
-      - name: Install WebKit
-        run: npx playwright-core install webkit
-        working-directory: apps/desktop
-
-      - name: Run the matrix
-        run: npm run matrix
-        working-directory: apps/desktop
-
-      - name: Upload renders
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: theme-matrix-renders
-          path: apps/desktop/dist-matrix/
 
 # There was an `Interaction budgets` job here that ran `perf:board` and
 # `perf:list`. It was removed on 2026-08-01, the first time it ever ran on a
