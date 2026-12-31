@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-31T01:59:19.285Z
+updated_at: 2026-12-31T03:02:50.300Z
 ---
 
 ## The idea
@@ -94,7 +94,7 @@ All carry the `longshell` label.
 - [x] 1.4c Updater plugin: check, download, verify, install on macOS and the update pane, with the rule for when a check is due (the spec's correction 3); LongClaw runs on it. Checks work on all three systems. Until 1.4d and 1.4f, download and install on Linux and Windows return unsupported and install, and change nothing. Done when: every automatic-check case passes on all three systems; a development build on each reports unavailable, the server sees no request, and calling download or install directly returns unsupported and install; LongClaw makes no check before both its first paint and its first idle moment; the demo app updates itself on macOS; every macOS row of the save and restart table, and 1.4b's two ticket-save tests, still pass through the plugin; probe:update and the release audit pass; and the PR lists where every moved test went <!-- longclaw:item=ck_be640ff8 -->
 - [x] 1.4d Updating on Linux. Done when, on the Linux runner: the demo app, as an AppImage, updates itself, every Linux row of the save and restart table passes, and after a failed install the old version still launches <!-- longclaw:item=ck_ad2e1d08 -->
 - [x] 1.4e Settle the Windows installer tests, before any are built: decide the three points in the comment "Deferred to step 1.4" and correct the spec. Done when: the spec gives a method for every case, for NSIS and for MSI, that a trial on the Windows runner, from a throwaway branch, has shown to work; the spec says where the app is asked the second time, and the trial shows that a no there starts no installer; the PR gives the evidence for both and changes only the spec and this ticket <!-- longclaw:item=ck_1ac26388 -->
-- [ ] 1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under "A Windows installer that fails late" passes for each installer type it applies to, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens <!-- longclaw:item=ck_c4bb6cd9 -->
+- [ ] 1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under "A Windows installer that fails late" passes for each installer type it applies to, an installer of the other type is refused in both directions, as the spec's "Updater plugin" says, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens <!-- longclaw:item=ck_c4bb6cd9 -->
 - [ ] 1.5 Merge longshell into main as AGENTS.md (Git workflow) says, once LongClaw and the demo app run on all three plugins <!-- longclaw:item=ck_d5f85cd7 -->
 - [ ] 2.1 Human: reserve the longshell npm organisation (the longpackai GitHub organisation exists) <!-- longclaw:item=ck_4f47b3ba -->
 - [ ] 2.2 Create longpackai/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check. Done when: CI passes there on macOS, Windows and Linux, and the template's check fails if any field the spec requires is missing or optional, including the distribution and desktop on Linux <!-- longclaw:item=ck_692ec4aa -->
@@ -3050,4 +3050,20 @@ actor:
 - **An installer of the other type is refused,** once it is downloaded and verified and before the restart is offered. Read in Tauri's updater 2.11.0 (`get_urls`): it asks for `windows-<arch>-msi` or `windows-<arch>-nsis`, then takes plain `windows-<arch>`, and runs what it gets by how the file begins. The trial did not show this, because its server gave one address with no type. 1.4f tests it in both directions.
 - **An MSI that is refused permission is expected to leave the old version, and that is not promised** until a test in 1.4f shows the old version opening after a refusal. Only the two failures the trial showed are promised.
 - **A test that expects no installer has a control.** It runs a harmless command of its own and must find it in what it read from Windows' record of started programs, as the trial did. Otherwise it would pass with the record turned off.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_b4325d0b
+kind: update
+occurred_at: 2026-12-31T03:02:50.300Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c4bb6cd9.text
+    from: "1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under \"A Windows installer that fails late\" passes for each installer type it applies to, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens"
+    to: "1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under \"A Windows installer that fails late\" passes for each installer type it applies to, an installer of the other type is refused in both directions, as the spec's \"Updater plugin\" says, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
