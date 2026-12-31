@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-30T16:16:14.203Z
+updated_at: 2026-12-31T01:59:19.285Z
 ---
 
 ## The idea
@@ -93,7 +93,7 @@ All carry the `longshell` label.
 - [x] 1.4b Restart hold in longshell-core, with one save of several writes, used by LongClaw's current updater (the spec's correction 4). Done when: every macOS row of the spec's save and restart table passes; the hold's own rows (a save after the hold, a save and the hold attempted at the same moment many times over, with never both and never half a save, and two writes of one marked save) pass in longshell-core on all three systems; and LongClaw's tests show that a ticket being saved refuses the restart, and that a ticket saved during the install is on disk after it <!-- longclaw:item=ck_f241b252 -->
 - [x] 1.4c Updater plugin: check, download, verify, install on macOS and the update pane, with the rule for when a check is due (the spec's correction 3); LongClaw runs on it. Checks work on all three systems. Until 1.4d and 1.4f, download and install on Linux and Windows return unsupported and install, and change nothing. Done when: every automatic-check case passes on all three systems; a development build on each reports unavailable, the server sees no request, and calling download or install directly returns unsupported and install; LongClaw makes no check before both its first paint and its first idle moment; the demo app updates itself on macOS; every macOS row of the save and restart table, and 1.4b's two ticket-save tests, still pass through the plugin; probe:update and the release audit pass; and the PR lists where every moved test went <!-- longclaw:item=ck_be640ff8 -->
 - [x] 1.4d Updating on Linux. Done when, on the Linux runner: the demo app, as an AppImage, updates itself, every Linux row of the save and restart table passes, and after a failed install the old version still launches <!-- longclaw:item=ck_ad2e1d08 -->
-- [ ] 1.4e Settle the Windows installer tests, before any are built: decide the three points in the comment "Deferred to step 1.4" and correct the spec. Done when: the spec gives a method for every case, for NSIS and for MSI, that a trial on the Windows runner, from a throwaway branch, has shown to work; the spec says where the app is asked the second time, and the trial shows that a no there starts no installer; the PR gives the evidence for both and changes only the spec and this ticket <!-- longclaw:item=ck_1ac26388 -->
+- [x] 1.4e Settle the Windows installer tests, before any are built: decide the three points in the comment "Deferred to step 1.4" and correct the spec. Done when: the spec gives a method for every case, for NSIS and for MSI, that a trial on the Windows runner, from a throwaway branch, has shown to work; the spec says where the app is asked the second time, and the trial shows that a no there starts no installer; the PR gives the evidence for both and changes only the spec and this ticket <!-- longclaw:item=ck_1ac26388 -->
 - [ ] 1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under "A Windows installer that fails late" passes for each installer type it applies to, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens <!-- longclaw:item=ck_c4bb6cd9 -->
 - [ ] 1.5 Merge longshell into main as AGENTS.md (Git workflow) says, once LongClaw and the demo app run on all three plugins <!-- longclaw:item=ck_d5f85cd7 -->
 - [ ] 2.1 Human: reserve the longshell npm organisation (the longpackai GitHub organisation exists) <!-- longclaw:item=ck_4f47b3ba -->
@@ -2971,4 +2971,44 @@ changes:
     to: "9.13 #268 Nit: no test holds that the sticky mark is dropped from the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:879, the_set_user_and_set_group_marks_are_not_carried_over). With the mask widened to & 0o1777 every test passes. Suggested fix: a test of the mask alone, since macOS refuses the sticky mark on a file to anyone but the administrator."
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_52456d0a
+kind: update
+occurred_at: 2026-12-31T01:59:19.285Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_1ac26388.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+**Step 1.4e: the Windows installer tests are settled.** The spec's section "A Windows installer that fails late" now gives a method for every case, and "When a save and a restart overlap" says where the app is asked the second time. This settles the comment "Deferred to step 1.4".
+
+**The evidence** is a trial on GitHub's Windows machine, from the branch `throwaway/LC-319p-1.4e-windows-trial` (head `14d0215b836ba35432d7bdfeb5a582685cf5341f`), which is never merged. It has the demo app's own NSIS and MSI installers, made by Tauri's bundler and started by Tauri's updater. The last run checks 27 cases and all pass: https://github.com/sachinjain024/longclaw/actions/runs/52880828956/job/163708847277. The runs before it: 52875251112 and 52877491861 were for looking and checked nothing, and 52879235305 failed four cases, because the trial counted a message the machine had on its screen from its start.
+
+**1. The MSI that stops early.** Its immediate custom action is in `InstallExecuteSequence`, before `InstallInitialize`, and a script in it reports a cancel. `msiexec` returned 1602, no file changed, and the old version opened. The same action in `InstallUISequence` never ran: the update installed and `msiexec` returned 0.
+
+**2. The MSI that fails with some files replaced.** It is two cases.
+- **Windows Installer puts the files back, which is what people have.** A deferred action just before `InstallFinalize` copies the app's program out of the folder and fails. The copy was the new version's, `msiexec` returned 1603, every old file was back, and the old version opened.
+- **The machine's policy forbids it** (`DisableRollback`). A deferred action after `RemoveExistingProducts` notes that the program is gone and fails. No version was left, and a good installer brought the app back with its note.
+- **Not chosen:** changing the files outside the transaction. It works, but the broken app it leaves is one no real MSI failure leaves. Turning rollback off with the `DISABLEROLLBACK` property, in the package or on the command line, or with the `DisableRollback` action, did not work: Windows Installer's log says rollback is off, and the old files came back.
+
+**3. Where the second question is asked.** In the plugin, under the hold, before it calls Tauri's install. With a no there, Windows' record of started programs held no installer for 10 seconds, and showed a command the test ran as a control. Tauri's temporary folder was not made, and the app saved. The next press, answered yes, started the installer. With the no given in Tauri's step before exit instead, the installer ran and the update installed, for both types.
+
+**Also seen:** a launch by a person who is not an administrator, on a machine set to refuse without asking, fails for an NSIS installer that needs an administrator (error 1260), and succeeds for an MSI, whose `msiexec` then returns 1625. This was the launch call alone and not the whole app. Nobody has said no to a real prompt.
+
+**For 1.4f:**
+- **The app an installer starts is not given the old app's environment.** It answered on the WebDriver server's own port and not on the test's. It is given the old app's arguments, for both types. So the test build has to take its port and data folder from its arguments on Windows.
+- **The trial's prototype is on the branch:** the hold, the second question and the call to Tauri's install (`path.rs`, `adapter.rs`), and the harness (`packages/demo/trial/windows-installers.mjs`). It has no tests of its own and is not meant to be merged. A save still running when the hold is wanted, and the window's place, were not tried there.
+- **An update signed for Windows is the installer itself,** and Tauri tells the two types apart by how the file begins.
+- **The demo's pane shows "Couldn’t check for updates." when the app says no with a reason of its own.** The pane has to show the app's reason.
+- **Clean up between the two types.** Read in Tauri's templates and not tried: Tauri's MSI installs into the folder an earlier NSIS copy wrote in the registry, and the NSIS uninstaller leaves that entry.
+- **Compare the windows on the screen before and after,** since the machine may start with a message of its own.
+- **No ADR needs a change for this step.** ADR 0014 already says that a late failure on Windows leaves what these tests record. `packages/longshell-updater/README.md` says Windows cannot install yet, which 1.4f changes.
 <!-- /longclaw:event -->

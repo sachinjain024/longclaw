@@ -245,7 +245,8 @@ When the person presses restart, the plugin first checks for running saves and a
 | If the installer starts, then fails or is cancelled | Does not arise, because the app is still running while it installs | The app has already closed. See _A Windows installer that fails late_ |
 
 - **Waiting to restart is its own state.** On macOS and Linux the update is then already in place. Pressing restart again only tries the restart again, and never reports a failed download. Quitting and reopening opens the new version.
-- **On Windows the plugin replaces Tauri's step before exit.** The default one hides every window before the installer starts, so a declined installer would leave an app nobody can see. The plugin's own step runs the last writes, through a callback the app and the window plugin register, and touches no window. A window moved while Windows is asking for permission may come back at its earlier place, which the docs state.
+- **On Windows the plugin asks the app the second time itself, before it calls Tauri's install.** It takes the hold, asks, and calls the install only on a yes. On a no it releases the hold and returns the app's reason. No installer has been written to disk or started, the download is kept, and the next press asks again. The question cannot be asked any later: Tauri's step before exit returns nothing, so a no given there is lost and the installer runs.
+- **On Windows the plugin replaces Tauri's step before exit.** The default one hides every window before the installer starts, so a declined installer would leave an app nobody can see. The plugin's own step only runs the last writes, through a callback the app and the window plugin register. It asks nothing and touches no window. A window moved while Windows is asking for permission may come back at its earlier place, which the docs state.
 
 **Accepted when** tests with hooks at each step show:
 
@@ -260,31 +261,42 @@ When the person presses restart, the plugin first checks for running saves and a
 | Windows does not start the installer | Windows | The old version keeps running with its window visible, and the next save succeeds |
 | The installer starts, then fails or is cancelled | Windows | The app has closed, and every save that finished before the hold is on disk. The old version opens, or a fresh install from the download page gives a working app, whichever the docs state for that installer type |
 | The app says no when asked again | macOS, Linux | Saves succeed, a second press does not fail, and the restart happens after the app says yes |
-| The app says no when asked again | Windows | Nothing is installed, and saves succeed |
+| The app says no when asked again | Windows | No installer is started, which Windows' own record of started programs shows, and saves succeed. The next press, answered yes, starts it |
 | The window is moved before the last writes, then the app restarts to update | All | It opens at exactly those coordinates, where the system lets an app place its window. On Windows the test makes no move after the last writes, since a move during the permission prompt may be lost |
 
 ### A Windows installer that fails late
 
 An installer has _started_ once Windows accepts Tauri's request to run it, and Tauri then closes the app at once. After that the app cannot show an error or keep its window, and what the person can open depends on how far the installer got.
 
-**Which side a declined permission prompt falls on** depends on the installer. An NSIS installer that needs an administrator is expected to ask before it starts, so the old app stays open. An MSI is expected to ask after, so the app has already closed.
+**Which side a refused permission falls on** depends on the installer. An NSIS installer that needs an administrator is refused before it starts, so the old app stays open. An MSI is refused after `msiexec` has started, so the app has already closed. The trial below showed both, by making the launch Tauri makes as a person who is not an administrator, on a machine set to refuse without asking. A person saying no to a real prompt is expected to do the same.
 
-**What is promised.** Step 1.4 makes each installer type stop early and stop late, and the docs state what was seen for each: the old version still opens, or it has to be installed again. The docs and the update pane promise that the old version survives only for an installer type and a case whose test shows it.
+**What is promised.** The docs state, for each installer type and case, what the tests in step 1.4 saw: the old version still opens, or it has to be installed again. The docs and the update pane promise that the old version survives only for an installer type and a case whose test shows it. From the trial, the tests are expected to show:
+
+- **NSIS:** the old version opens if the installer stopped before it changed anything. Once it has begun to replace files, nothing puts the old ones back, so the docs say to install again.
+- **MSI:** the old version opens in both cases, because Windows Installer puts the old files back when it fails. The exception is a machine whose administrator has turned that off with the Windows policy `DisableRollback`. An update that fails there can leave no version at all, and the docs say so.
 
 **How the person recovers.** They install again from the app's download page, whose address the app sets in Rust with its other update settings. The pane shows it, and opens it through a command that takes no address ([ADR 0014](../adr/0014-one-optional-check-for-a-newer-longclaw.md)). Because the app may not be there to say so afterwards, on Windows the update pane shows that address beside the restart button, before it is pressed, and the docs repeat it. The downloaded installer is not the recovery route: Tauri leaves it in a new folder in the person's temporary files, which is hard to find and which Windows may clear. The plugin neither moves it nor cleans it up, and the docs say so.
 
-**How CI causes each case, with nobody present.** GitHub's Windows machines run as an administrator with permission prompts turned off, so a real prompt cannot appear there. The tests cause the same outcomes in other ways:
+**How CI causes each case, with nobody present.** GitHub's Windows machines run as an administrator whom Windows never asks for permission, so a real prompt cannot appear there. The tests cause the same outcomes in other ways. Each way below was shown to work on GitHub's Windows machine in step 1.4e, with the demo app's own installers, made by Tauri's bundler and started by Tauri's updater. A comment on LC-319p gives the runs.
 
-| Case | How the test causes it |
-| --- | --- |
-| Windows does not start the installer. A prompt declined before the start is expected to reach the app the same way, as a launch that failed | The update served is a correctly signed file that has a program's header but that Windows cannot run, so the real launch fails. If Windows shows a message that blocks the test, a test hook stands in for Tauri's install call: it runs the plugin's step before exit, as the real call does, then returns the failure |
-| The installer stops before it changes anything, as when a person cancels it or declines an MSI's prompt | A test-only installer that quits there: NSIS through its pre-install hook, MSI through an immediate custom action before `InstallInitialize` that reports a cancel |
-| The installer fails with some files replaced | A test-only installer that fails there. NSIS: its pre-install hook replaces some of the app's files and then quits, because the post-install hook runs only once everything is in place. MSI: a deferred custom action between `InstallFiles` and `InstallFinalize` reports a failure, because an immediate one could run before any file is copied. Each test first proves that a file had changed when the failure came |
-| Recovery, wherever the old version does not open | The test runs a good installer of the new version silently, and the app launches |
+| Case | NSIS | MSI | What is there afterwards |
+| --- | --- | --- | --- |
+| Windows does not start the installer | The update served is a correctly signed file that begins as a program does and that Windows cannot run | The test build's last writes point the app's own `SYSTEMROOT` at an empty folder. Tauri finds `msiexec.exe` through it, so the launch fails | The app is still running with its window visible, and it saves |
+| The installer stops before it changes anything, as when a person cancels it or an MSI is refused permission | A test-only installer whose pre-install hook sets an exit code and quits | A test-only installer with an immediate custom action, in `InstallExecuteSequence` before `InstallInitialize`, that reports a cancel. `msiexec` returns 1602 | Every file is as it was, and the old version opens |
+| The installer fails with some files replaced | A test-only installer whose pre-install hook waits for the app to close, writes part of a program over the app's, and quits | A test-only installer with a deferred custom action, just before `InstallFinalize`, that keeps a copy of the app's program as it is then, and fails. `msiexec` returns 1603 | NSIS: the app does not open. MSI: every old file is back, and the old version opens |
+| The same, where Windows may not put files back | Does not arise: NSIS never puts files back | The test sets the `DisableRollback` policy. Its deferred custom action comes straight after `RemoveExistingProducts`, notes that the app's program is gone, and fails | No version is there |
+| Recovery, wherever no version opens | The test runs a good installer of the new version silently | The same | The new version opens, with what was saved before the restart |
 
-The two MSI methods above are not settled: a comment on LC-319p records why neither works as written, and step 1.4 settles them before it builds these tests.
+- **Each test of replaced files proves that a file had changed when the failure came.** For NSIS the changed file is still there. For an MSI it is not, so the custom action leaves its proof outside the app's folder: a copy that matches the new version's program, or a note that the old program was gone.
+- **The MSI's files are not changed behind Windows Installer's back.** Doing so leaves a broken app, but one that no real MSI failure leaves. The test shows what Windows Installer does when it fails.
+- **Turning rollback off takes the machine's policy.** On GitHub's machine, asking for it inside the package or on the command line did not work: the old files came back all the same.
+- **An action in `InstallUISequence` is never run.** Tauri's default mode skips that sequence, and the update installs.
+- **A broken MSI is not the first case.** `msiexec` itself starts, so the app closes, and it then returns 1620. The old version still opens.
+- **An NSIS hook that stops must use `Quit`, not `Abort`.** After `Abort` the installer stays on the screen, saying that it did not finish, until somebody closes it. Tauri's own installer stops that way when it cannot close the app.
+- **What an installer returned is read from Windows' record of processes,** which the test turns on, since the app that started the installer has ended.
+- **These tests install software and change the machine's settings,** so they run only on a machine made for the run, and never by default on a developer's own.
 
-What a real prompt does stays an expectation until somebody using the beta reports it, and the docs say that too.
+What a person sees and does at a real prompt stays an expectation until somebody using the beta reports it, and the docs say that too.
 
 ### One administrator prompt
 
