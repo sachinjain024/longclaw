@@ -417,11 +417,14 @@ The demo's WebDriver test moves, maximizes and relaunches the window.
 **`packages/longshell-window` (`@longshell/window`) is the window's half**
 (LC-319p 9.1): the typed calls for `restored`, `zoom` and `restore_zoom`, the
 zoom menu items' event, and the levels. `api.ts` re-exports the calls under
-LongClaw's names and spells none of the plugin's, and the demo's page loads it as `ui/window/`. **What the two
-halves agree on is one file, `tests/contract.json` in the package**: the
-package's `node --test` run (`npm run test:window`) and the plugin's
-`tests/contract.rs` are each held to it, permission names included, so change
-that file first.
+LongClaw's names and spells none of the plugin's, and the demo's page loads it as
+`ui/window/`. **What the two halves agree on is one file, `tests/contract.json`
+in the package**: the
+package's `node --test` run (`npm run test:window`) holds `index.js` to its
+commands, arguments, event and levels, the plugin's `tests/contract.rs` holds the
+plugin to all of it, permission names and answers included, and
+`src/windowContract.test.ts` holds the hand-written `index.d.ts` to it, half by
+`npm run typecheck` and half by Vitest. Change the contract first.
 **`packages/tauri-plugin-longshell-updater` is the update path** (LC-319p 1.4c),
 a member of the demo's workspace for the same reason, with
 `packages/longshell-updater` (`@longshell/updater`) as the window's half: the

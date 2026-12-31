@@ -5,11 +5,6 @@
 //! file, `contract.json`, in that package's tests. The package is held to it
 //! there, and the plugin is held to it here, by making each call to a real
 //! plugin on Tauri's test runtime.
-//!
-//! Not on Windows, which starts no program that opens Tauri's test app unless
-//! the program carries a manifest. None of these names differ by system, and
-//! the demo app's window test makes the same calls there.
-#![cfg(not(windows))]
 
 use std::fs;
 use std::path::Path;
@@ -74,7 +69,14 @@ fn call(window: &WebviewWindow<MockRuntime>, command: &str, sends: &Value) -> Va
         cmd: command.to_owned(),
         callback: CallbackFn(0),
         error: CallbackFn(1),
-        url: "tauri://localhost".parse().unwrap(),
+        // The address of an app's own page, which differs by system.
+        url: if cfg!(windows) {
+            "http://tauri.localhost"
+        } else {
+            "tauri://localhost"
+        }
+        .parse()
+        .unwrap(),
         body: InvokeBody::Json(sends.clone()),
         headers: Default::default(),
         invoke_key: INVOKE_KEY.to_string(),
