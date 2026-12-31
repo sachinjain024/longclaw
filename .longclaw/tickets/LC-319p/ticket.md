@@ -3012,3 +3012,24 @@ changes:
 - **Compare the windows on the screen before and after,** since the machine may start with a message of its own.
 - **No ADR needs a change for this step.** ADR 0014 already says that a late failure on Windows leaves what these tests record. `packages/longshell-updater/README.md` says Windows cannot install yet, which 1.4f changes.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_f52cd06a
+kind: comment
+occurred_at: 2026-12-31T02:21:23.426Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**Step 1.4e, after review round 1** (PR #269). Corrections and additions to the comment "Step 1.4e: the Windows installer tests are settled":
+
+- **The trial's branch stays until the PR of step 1.4f has merged,** and not only until PR #269 has: `throwaway/LC-319p-1.4e-windows-trial`, head `14d0215b836ba35432d7bdfeb5a582685cf5341f`. What a method needs from it is now in the spec, under "How a test-only installer is made".
+- **The trial told the plugin that its copy was installed.** Its installers hold debug builds, which `ThisCopy::detect()` calls development builds on Windows, so an environment variable (`TRIAL_INSTALLED`) set `ThisCopy::Installed`. Nothing about finding out which copy is running was tried.
+- **Which Windows copies count as installed is now in the spec,** under "Updater plugin": one that runs from the folder its own installer recorded, for NSIS and for MSI, and no other. This follows what the spec already says of a copy that cannot update itself, and what macOS and Linux do. For 1.4f, read in Tauri's source and not tried: both installers write the folder as `InstallLocation` under Windows' `Uninstall` key, NSIS with quotes around it, and `tauri::utils::platform::bundle_type()` says which installer a program was put into.
+- **Decided by the owner on 2026-12-31: the MSI promise stays, limited to what was tested.** The old version is promised to survive an MSI update that stopped before it changed anything, or that failed by itself with some files replaced. The exception is a machine whose administrator turned off putting files back (`DisableRollback`). An installer that is cut short, by a power cut or by somebody ending it, was not tested and is not promised, for either type. 1.4f's docs say exactly this.
+- **The refused permission was the launch call alone, with no older version installed.** So the old version was not shown to open after an MSI is refused (1625).
+- **A refused NSIS launch is in Windows' record of started programs,** although it failed with error 1260. An empty record proves that nothing was started, which is how the no at the second question is shown. An entry does not prove that an installer ran, so a test of a refused permission reads what the launch call returned.
+<!-- /longclaw:event -->
