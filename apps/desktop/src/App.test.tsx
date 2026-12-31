@@ -1039,7 +1039,10 @@ describe("the full create surface (V0-16)", () => {
       name: "Ticket LC-7",
     });
     expect(panel).toBeTruthy();
-    expect(api.readTicket).toHaveBeenCalledWith(project.id, "LC-7");
+    // The read is made in an effect, which may run after that frame.
+    await waitFor(() =>
+      expect(api.readTicket).toHaveBeenCalledWith(project.id, "LC-7"),
+    );
   });
 
   it("cancels without writing, and puts focus back on the board", async () => {
