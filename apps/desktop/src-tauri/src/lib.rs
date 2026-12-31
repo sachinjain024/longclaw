@@ -1321,3 +1321,11 @@ pub fn run() {
             }
         });
 }
+
+#[cfg(test)]
+mod red_trial {
+    #[test]
+    fn fails_on_purpose() {
+        panic!("LC-338m red trial");
+    }
+}
