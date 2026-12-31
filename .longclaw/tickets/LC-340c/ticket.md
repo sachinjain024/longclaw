@@ -10,10 +10,10 @@ labels:
   - platform
 type: bug
 created_at: 2026-12-31T10:29:22.389Z
-updated_at: 2026-12-31T10:35:18.072Z
+updated_at: 2026-12-31T10:50:12.994Z
 ---
 
-When a terminal host dies while its shell is starting, the shell can be left behind for good, and some of these use a full core each. **It was seen only with shells running under Rosetta, which is how the tests run from an agent's shell on this Mac. It was not seen with native shells, which is what a person has.**
+When a terminal host dies while its shell is starting, the shell can be left behind for good, and some of these use a full core each. **It was seen only with shells running under Rosetta, which is how the tests run from an agent's shell on this Mac. It was not seen with native shells, which is what a person has unless their login shell is an Intel-only program.**
 
 ## What was seen
 
@@ -33,7 +33,7 @@ One of the 24 copies of the `/bin/zsh` run under Rosetta failed before it could 
 
 Killed one at a time on an idle machine, none was left in 320 tries, under Rosetta too.
 
-So it is the harness on this Mac. The app is built for Apple silicon only, and launchd starts its host, so a person's shells are native. A host that crashes should not leave one, as far as these runs show. The test host itself is arm64, but it is started from an x86_64 shell, and macOS then prefers the x86_64 half of `/bin/sh`.
+So it is the harness on this Mac. The app is built for Apple silicon only, and launchd starts its host, so a person's shells are native too, with one exception. The host starts the account's login shell (`terminal-host/src/pty.rs:40`), and one that is an Intel-only program runs under Rosetta. That was read in the code and not tried. Such a person could be left with a shell like these, but only if the host also dies while the shell is starting. For everyone else, a host that crashes should not leave one, as far as these runs show. The test host itself is arm64, but it is started from an x86_64 shell, and macOS then prefers the x86_64 half of `/bin/sh`.
 
 ## Why it matters
 
@@ -62,6 +62,20 @@ actor:
 id: evt_ae5b97d9
 kind: update
 occurred_at: 2026-12-31T10:35:18.072Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_94e106d3
+kind: update
+occurred_at: 2026-12-31T10:50:12.994Z
 actor:
   type: agent
   id: claude-code

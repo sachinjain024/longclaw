@@ -10,18 +10,21 @@ labels:
   - platform
 type: bug
 created_at: 2026-12-31T10:29:22.157Z
-updated_at: 2026-12-31T10:29:38.301Z
+updated_at: 2026-12-31T10:50:12.973Z
 ---
 
 Closing a terminal can leave a job running for good. A job that starts just after the host has listed what to stop is not on that list, so nothing stops it.
 
-**What a person sees:** nothing, which is the trouble. The terminal is gone, but a program started in it goes on running with no terminal and no parent. It can hold a port or use the processor until the person finds it or logs out. The copy for a close says "Closing stops it".
+**What a person sees:** the app warns before the close, "A process is still running here. Closing stops it.", and then the terminal goes. Nothing says that a program started in it is still running, with no terminal and no parent. It can hold a port or use the processor until the person finds it or logs out. _Quit and Stop All Terminals_ has the same gap: it reports that everything has stopped while the program still runs.
 
 ## Steps to reproduce
 
-1. Open a terminal and run `sh -c "trap '' HUP; sleep 1; sleep 7761" &`. It ignores the hang-up, and starts a second program after one second.
-2. Close the terminal within that second.
-3. Wait five seconds, then run `pgrep -fl "sleep 7761"`. It is still running, with parent 1.
+1. Open a terminal and run `sh -c "trap '' HUP; while sleep 1; do sleep 7761 & done" &`. It ignores the hang-up and starts another program every second.
+2. At any time after a second or so, close the terminal and confirm. Or choose _Quit and Stop All Terminals_.
+3. Wait five seconds, then run `pgrep -fl "^sleep 7761"` in another terminal. Some are still running, with parent 1.
+4. Stop them with `pkill -f "^sleep 7761$"`. Each would otherwise run for about two hours.
+
+Tried at the host with native `/bin/zsh`, 0.7 and 3.3 seconds after the job started: two programs were left after each of two closes, and after each of two stops. The review of PR #272 saw the same in 4 of 4 closes, natively and under Rosetta. The app's own buttons were not used.
 
 An ordinary job can be left the same way, but only when the close lands within a few milliseconds of its start.
 
@@ -45,13 +48,13 @@ In a further `/bin/sh` run in that review, 12 jobs stayed, and none of the 12 wa
 
 The PTY is revoked once the shell has gone, so the jobs cannot be found again by their terminal. The 12 jobs traced in the review still had the shell's session id (`getsid`), so looking for the session again before the kill may find them. A process that left the session on purpose (`setsid`, a daemon) is meant to outlive the terminal and must still do so.
 
-`Request::Stop`, behind _Quit and Stop All Terminals_, takes its list the same way and is likely to have the same gap. That was not tried.
+`Request::Stop` (`host.rs:558`), behind _Quit and Stop All Terminals_, takes its list the same way and has the same gap. It waits for the processes on its list and then answers `stopped`, and programs were still running after that answer in both tries here. In the review, a job outlived a Stop in 4 of 4 tries, natively and under Rosetta.
 
 ## Done when
 
 - Closing a terminal stops every process of its session, whenever the process started.
-- A test in `terminal-host/tests/socket.rs` runs the job in the steps above, waits for a file it makes once its trap is set, closes the terminal, and finds nothing left after the grace. It fails every time without the fix: 10 times of 10 as a draft, natively and under Rosetta.
-- _Quit and Stop All Terminals_ is checked the same way.
+- A test in `terminal-host/tests/socket.rs` runs a job that ignores the hang-up and starts a second program 1 s later, waits for a file the job makes once its trap is set, closes the terminal, and finds nothing left after the grace. It fails every time without the fix: 10 times of 10 as a draft, natively and under Rosetta.
+- _Quit and Stop All Terminals_ answers only once nothing from any terminal is still running, and a test of `Request::Stop` with the same job shows it.
 - A process that called `setsid` still outlives its terminal.
 
 ## Activity
@@ -72,6 +75,20 @@ actor:
 id: evt_13b92496
 kind: update
 occurred_at: 2026-12-31T10:29:38.301Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_57592574
+kind: update
+occurred_at: 2026-12-31T10:50:12.973Z
 actor:
   type: agent
   id: claude-code
