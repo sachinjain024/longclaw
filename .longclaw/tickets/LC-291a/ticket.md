@@ -8,7 +8,7 @@ priority: urgent
 labels:
   - ready-for-agent
 created_at: 2026-12-02T11:56:36.982Z
-updated_at: 2026-12-20T04:11:16.896Z
+updated_at: 2026-12-31T09:21:10.505Z
 ---
 
 Phase 2 adds terminals to the app. Today the only trace of them is the disabled `New terminal` row in the ⌘K palette (LC-20, LC-120). The prototype's reserved terminal region was dropped from v0 (LC-74). This ticket is the parent for the whole feature. It records every decision taken so far (settled in a grilling session on 2026-12-02), and its checklist is the build order: numbered slices, each small enough to review, each merging to `main` behind the `terminals` flag. A UX prototype with its copy deck comes before any UI code, as `AGENTS.md` requires, and the spec (`docs/specs/LC-291a-terminals.md`) follows its review.
@@ -82,7 +82,7 @@ Phase 2 adds terminals to the app. Today the only trace of them is the disabled 
   - **The height stays arithmetic, and simpler.** The properties row is gone, so `--lc-size-board-card-properties` and its acknowledged pair go with it: a card is 108px, plus 24px when it has both a status and labels, plus 28px while acknowledged. `cardStrides` decides it from the ticket's data (properties, checklist, labels), never by measuring, and `card-height-guard` learns the new rows. A card with properties and no labels is now today's plain height.
   - Measured in the prototype's scene L on every card kind, with three-label and long-label worst cases. The terminal count measured there before it was dropped is recorded in the scene's notes.
 - **Naming:**
-  - **Automatic name:** cwd and command (`longclaw · npm run dev`), following the shell's title while the program that set it is still in the foreground (settled in 3.3): vim's title goes when vim exits, and a prompt's title gives way to the job it starts. When the host cannot tell who set a title (a terminal handed over from an older host), the title stays.
+  - **Automatic name:** cwd and command (`longclaw · npm run dev`), following the shell's title while the program that set it is still in the foreground (settled in 3.3): vim's title goes when vim exits, and a prompt's title gives way to the job it starts. When the host cannot tell who set a title (a terminal handed over from an older host), the title stays. A title the host reads late, after the job has started, counts as the job's, so the shell's title stays until the job ends or another title is set (LC-338e).
   - **Rename:** double-click the row, _Rename_ in its menu, or Enter on the focused row. It is an inline field: Enter saves, Esc cancels, and an empty name restores the automatic one. Leaving the field saves, and focus stays where it went. A user-given name sticks.
 - **The sidebar list:**
   - Drag, or ⌥↑ / ⌥↓ on a focused row, to reorder, as the rail does. New terminals go to the bottom.
@@ -5788,6 +5788,20 @@ changes:
   - field: status
     from: in_progress
     to: done
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_be9d616b
+kind: update
+occurred_at: 2026-12-31T09:21:10.505Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
