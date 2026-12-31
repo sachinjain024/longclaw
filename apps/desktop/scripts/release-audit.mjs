@@ -1259,17 +1259,17 @@ if (SELF_TEST) {
       names: /names `config_mut`/,
     },
     {
-      what: "config_mut in another module, with the call in lib.rs as it is",
+      what: "config_mut in another module, on the line after a block comment starts, with the call in lib.rs as it is",
       tree,
       sources: [
         context,
         {
           path: "src-tauri/src/settings.rs",
-          text: "Context::config_mut(context).plugins = other();",
+          text: "/*\n*/ Context::config_mut(context).plugins = other();",
         },
       ],
       red: true,
-      names: /^src-tauri\/src\/settings\.rs:1 names `config_mut`/,
+      names: /^src-tauri\/src\/settings\.rs:2 names `config_mut`/,
     },
     {
       what: "the context held before the app is built, where it could be changed",
@@ -1592,6 +1592,12 @@ if (SELF_TEST) {
       text: withThird,
       red: true,
       names: /allows .*"example\.com"/,
+    },
+    {
+      what: "a list without one of the sanctioned hosts",
+      text: `pub const ALLOWED_HOSTS: [&str; 1] = ["github.com"];\n`,
+      red: true,
+      names: /allows \["github\.com"\], and/,
     },
     {
       what: "a third host, with the sanctioned hosts left in a block comment above",
