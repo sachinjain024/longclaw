@@ -51,6 +51,16 @@ jobs:
         with:
           components: clippy, rustfmt
 
+      # Compiled dependencies only; our own crates are always built again.
+      # Pull requests read it and never save it: each copy would count against
+      # the repository's 10 GB, and they would push each other out (LC-338m).
+      # Pinned to a commit (v2.9.3), since it writes what later builds link.
+      - name: Restore compiled Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: apps/desktop/src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Install frontend dependencies
         run: npm ci
         working-directory: apps/desktop

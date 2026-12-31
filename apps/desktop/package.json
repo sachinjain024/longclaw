@@ -52,7 +52,7 @@
     "test:stress": "npm run test:stress:watcher && npm run test:stress:race",
     "test:stress:watcher": "cargo test --manifest-path src-tauri/Cargo.toml repeated_rapid_external_bursts_converge_to_final_content",
     "test:stress:race": "cargo test --manifest-path src-tauri/Cargo.toml --test storage_integration an_external_write_inside_the_save_window_is_a_conflict_and_survives_it",
-    "test:watcher": "cargo test --manifest-path src-tauri/Cargo.toml filesystem_round_trip -- --ignored --nocapture",
+    "test:watcher": "cargo test --manifest-path src-tauri/Cargo.toml --workspace filesystem_round_trip -- --ignored --nocapture",
     "lint:rust": "cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings",
     "perf:rust": "cargo test --manifest-path src-tauri/Cargo.toml performance_budgets -- --ignored --nocapture",
     "perf:startup": "node perf/startup-trace.mjs",
