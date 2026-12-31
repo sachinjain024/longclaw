@@ -136,13 +136,25 @@ their own. There:
 
 ### 5. Measure, then decide about the app build and Intel Macs
 
-Over 10 green runs on `main` or its pull requests, record the gate's time, the
-Linux job's time, the app build's time, and how many macOS jobs got no runner.
+Record every CI run on `main` and its pull requests, with every retry, until 10
+runs have passed. Counting only the green runs would hide the attempts that
+were cancelled before them.
+
+- **Times** come from the 10 runs that passed: the middle value for the gate,
+  the Linux job and the app build.
+- **Runner shortages** are counted over every macOS job attempt in the period,
+  retries included: how many were cancelled with GitHub's message that no runner
+  was acquired, out of how many attempts.
+- **Replaced runs** are counted on their own. A job cancelled because a newer
+  push replaced its run (LC-339y) says nothing about runners, so it is left out
+  of both numbers above.
 
 If the gate is still above 10 minutes in the middle case, stop building the app
-for pull requests that cannot easily break the bundle, as decision 2 says. If macOS jobs still go
-without runners often enough to hold up merges, file a ticket to try GitHub's
-Intel Macs for the jobs that do not build the release app.
+for pull requests that cannot easily break the bundle, as decision 2 says.
+
+If macOS jobs still go without runners often enough to hold up merges, file a
+ticket to try GitHub's Intel Macs for the jobs that do not build the release
+app.
 
 ## Testing
 
@@ -172,7 +184,8 @@ Intel Macs for the jobs that do not build the release app.
   edits the same workflow file, so it should follow step 1.
 - Splitting the Linux demo app job: LC-340h.
 - Moving Rust checks to Linux. LongClaw's Rust code is written for macOS.
-- A self-hosted runner.
+- A self-hosted runner. The repository is public, and GitHub advises against
+  self-hosted runners for public repositories.
 
 ## Decisions
 

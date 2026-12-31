@@ -10,29 +10,10 @@ labels:
   - ready-for-agent
 type: chore
 created_at: 2026-12-31T05:50:05.907Z
-updated_at: 2026-12-31T11:39:21.535Z
+updated_at: 2026-12-31T11:51:57.701Z
 ---
 
-## The idea
-
-Need fewer Macs, for less time, so that GitHub's shortage of ARM Mac runners stops less of our CI.
-
-## Why
-
-In the last 60 CI runs (29 to 31 December 2026), 112 of 268 macOS jobs never got a runner, and 39 of the 60 runs lost at least one job this way. GitHub cancels such a job after about 15 minutes, and it then has to run again. Linux jobs started within half a minute.
-
-GitHub's message on these jobs notes capacity constraints on macOS arm64 runners. Our limit of 5 macOS jobs at a time is not the main cause: most were cancelled while none of the workflow's other macOS jobs was running.
-
-A pull request on `longshell` needs 4 macOS jobs, and one on `main` needs 2. Each is another chance to get no runner.
-
-## Approach
-
-Run the checks that do not need a Mac on Linux, keep compiled Rust dependencies between runs, and give the theme matrix no Mac of its own. The aim is 1 Mac for a pull request on `main` and 2 on `longshell`, and a gate of 10 minutes or less. The spec, recorded as a reference on this ticket, has the timings, the design and the decisions to review.
-
-## Not in this ticket
-
-- Running the gate on CircleCI when GitHub has no runner: LC-341c.
-- A self-hosted runner on a personal Mac. The repository is public, and GitHub advises against self-hosted runners for public repositories.
+GitHub is short of ARM Mac runners, and our CI asks for more Mac time than it needs. In 60 CI runs (29 to 31 December 2026), 112 of 268 macOS jobs never got a runner; GitHub cancels such a job after about 15 minutes, and it has to run again. A pull request asks for 2 macOS jobs on `main` and 4 on `longshell`, and the longest, the desktop gate, holds its Mac for about 16 minutes. Some of that work does not need a Mac, and most of the rest is compiling Rust from nothing each time.
 
 ## Checklist
 
@@ -40,7 +21,7 @@ Run the checks that do not need a Mac on Linux, keep compiled Rust dependencies 
 - [ ] 2 Keep compiled Rust dependencies between CI runs, saved from main only, and let the watcher test reuse the build of the Rust tests <!-- longclaw:item=ck_200b56b8 -->
 - [ ] 3 Give the theme matrix no macOS runner of its own on a pull request: Linux if its results match, otherwise a step of the macOS gate <!-- longclaw:item=ck_e35780cd -->
 - [ ] 4 Bring steps 1 to 3 to longshell, and drop its separate macOS package job, whose lint and tests the gate already runs <!-- longclaw:item=ck_dc2ba55a -->
-- [ ] 5 Measure 10 green runs against the spec's targets, then decide whether every pull request still builds the app and whether GitHub's Intel Macs are worth trying <!-- longclaw:item=ck_2b3db309 -->
+- [ ] 5 Record every CI attempt, retries included, until 10 runs pass: times from those 10, runner shortages over all macOS job attempts, replaced runs counted apart. Then decide whether every pull request still builds the app and whether GitHub's Intel Macs are worth trying <!-- longclaw:item=ck_2b3db309 -->
 
 ## Ticket References
 
@@ -258,6 +239,23 @@ changes:
   - field: labels
     from: platform
     to: platform, ready-for-agent
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_d9bd6b45
+kind: update
+occurred_at: 2026-12-31T11:51:57.701Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+  - field: checklist.ck_2b3db309.text
+    from: 5 Measure 10 green runs against the spec's targets, then decide whether every pull request still builds the app and whether GitHub's Intel Macs are worth trying
+    to: "5 Record every CI attempt, retries included, until 10 runs pass: times from those 10, runner shortages over all macOS job attempts, replaced runs counted apart. Then decide whether every pull request still builds the app and whether GitHub's Intel Macs are worth trying"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
