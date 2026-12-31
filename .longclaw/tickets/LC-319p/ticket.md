@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-31T03:02:50.300Z
+updated_at: 2026-12-31T04:03:03.725Z
 ---
 
 ## The idea
@@ -94,7 +94,7 @@ All carry the `longshell` label.
 - [x] 1.4c Updater plugin: check, download, verify, install on macOS and the update pane, with the rule for when a check is due (the spec's correction 3); LongClaw runs on it. Checks work on all three systems. Until 1.4d and 1.4f, download and install on Linux and Windows return unsupported and install, and change nothing. Done when: every automatic-check case passes on all three systems; a development build on each reports unavailable, the server sees no request, and calling download or install directly returns unsupported and install; LongClaw makes no check before both its first paint and its first idle moment; the demo app updates itself on macOS; every macOS row of the save and restart table, and 1.4b's two ticket-save tests, still pass through the plugin; probe:update and the release audit pass; and the PR lists where every moved test went <!-- longclaw:item=ck_be640ff8 -->
 - [x] 1.4d Updating on Linux. Done when, on the Linux runner: the demo app, as an AppImage, updates itself, every Linux row of the save and restart table passes, and after a failed install the old version still launches <!-- longclaw:item=ck_ad2e1d08 -->
 - [x] 1.4e Settle the Windows installer tests, before any are built: decide the three points in the comment "Deferred to step 1.4" and correct the spec. Done when: the spec gives a method for every case, for NSIS and for MSI, that a trial on the Windows runner, from a throwaway branch, has shown to work; the spec says where the app is asked the second time, and the trial shows that a no there starts no installer; the PR gives the evidence for both and changes only the spec and this ticket <!-- longclaw:item=ck_1ac26388 -->
-- [ ] 1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under "A Windows installer that fails late" passes for each installer type it applies to, an installer of the other type is refused in both directions, as the spec's "Updater plugin" says, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens <!-- longclaw:item=ck_c4bb6cd9 -->
+- [x] 1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under "A Windows installer that fails late" passes for each installer type it applies to, an installer of the other type is refused in both directions, as the spec's "Updater plugin" says, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens <!-- longclaw:item=ck_c4bb6cd9 -->
 - [ ] 1.5 Merge longshell into main as AGENTS.md (Git workflow) says, once LongClaw and the demo app run on all three plugins <!-- longclaw:item=ck_d5f85cd7 -->
 - [ ] 2.1 Human: reserve the longshell npm organisation (the longpackai GitHub organisation exists) <!-- longclaw:item=ck_4f47b3ba -->
 - [ ] 2.2 Create longpackai/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check. Done when: CI passes there on macOS, Windows and Linux, and the template's check fails if any field the spec requires is missing or optional, including the distribution and desktop on Linux <!-- longclaw:item=ck_692ec4aa -->
@@ -3066,4 +3066,33 @@ changes:
     to: "1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under \"A Windows installer that fails late\" passes for each installer type it applies to, an installer of the other type is refused in both directions, as the spec's \"Updater plugin\" says, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens"
 -->
 ### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_261a25c9
+kind: update
+occurred_at: 2026-12-31T04:03:03.725Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_c4bb6cd9.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+
+**Step 1.4f: the demo app updates itself on Windows, by NSIS and by MSI** (PR #270). What was decided, beyond what the spec already said:
+
+- **The app's reason for refusing a restart reaches the pane.** The plugin marks the error with `refusedBy: "app"` in its context, and `refusedByApp(error)` gives the sentence. The closed set of failure reasons did not grow. LongClaw registers no check, so it never shows one.
+- **The last writes on Windows are a list in the foundation** (`on_last_writes`, `make_last_writes`). The window plugin adds its own, and an app can add more. It is run only where the process ends with no exit event, which is an update on Windows. macOS and Linux still use the exit event.
+- **The address is in the status as `downloadPage`, on Windows only** and only if the app set one (`Builder::download_page`). It is left out everywhere else, so LongClaw's status is what it was. The pane's new sentence is `closesNote`, and an app's wording may leave it out.
+- **The installer is refused if the folder for temporary files is outside the person's own folder.** Tauri's updater writes it there under a random name, after the signature is checked. A program that runs as the same person could still change it.
+- **An archive with an installer in it is refused,** as an installer of the other type is. Tauri's updater would unpack a `.zip`.
+- **A copy of the installed program in another folder is unavailable** and asks nothing. This is tested on Windows too.
+- **The tests that change the machine need one variable and one of GitHub's own Windows machines.** With the variable and any other machine they throw before they change anything (`runner-only.mjs`, with its own tests).
+- **A refused permission was not tested,** which the spec leaves optional. The docs promise nothing about it, nor about a power cut or an installer that somebody ends.
+
+On the runner every case came out as the trial in step 1.4e had it, so no promise in the spec changed.
 <!-- /longclaw:event -->
