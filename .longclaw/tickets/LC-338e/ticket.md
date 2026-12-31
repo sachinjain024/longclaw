@@ -3,14 +3,14 @@ format: longclaw.ticket/v1
 id: 23d4620b-a113-4fc4-9fb3-58ccd2c40959
 key: LC-338e
 title: "Two terminal-host tests fail now and then on a CI runner: a title the shell set stays while its job runs, and a resumed agent's frame does not come in time"
-status: todo
+status: done
 priority: none
 labels:
   - needs-triage
   - platform
 type: bug
 created_at: 2026-12-30T09:46:37.595Z
-updated_at: 2026-12-30T15:09:42.821Z
+updated_at: 2026-12-31T09:48:26.418Z
 ---
 
 `a_title_the_shell_set_gives_way_to_the_job_it_starts` in `apps/desktop/src-tauri/terminal-host/tests/socket.rs` fails now and then on a CI runner, and stops the `Desktop quality gate` when it does. It is a timing failure in the terminal host, not in the test's caller.
@@ -143,4 +143,37 @@ actor:
 
 - A shell that sets a title and then starts a job, and a job that sets a title as it starts, give a host that reads late the same bytes with the same job in front. `a_title_names_the_terminal_while_the_program_that_set_it_runs` needs the title kept, and this test needs it dropped.
 - The PTY does not say who wrote a byte. The time of the last write to the terminal does not settle it: in 30 tries of 30 it read as later than the job's start, even when only the shell had written.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_dd9c1e85
+kind: update
+occurred_at: 2026-12-31T09:48:26.418Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: status
+    from: todo
+    to: done
+-->
+### Claude Code updated this ticket
+
+**Decided 2026-12-31: a title the shell set may stay when the host reads it late, and the test asks for what the host can promise.** This is the second half of "Done when". The host does not change. What the runner could still do to the title test is gone, because the test no longer depends on when the host reads.
+
+**Why the host cannot do better.** A shell that sets a title and then starts a job, and a job that sets a title as it starts, look the same to a host that reads late, and the PTY does not say who wrote a byte. Dropping the title whenever the host is unsure would take the title from programs that set it once as they start, such as vim.
+
+**What a person could see:** after a late read, the shell's title stays until the job ends or another title is set. The rule in LC-291a (Naming, Automatic name) and the comment on `title_owner` in `host.rs` now say so.
+
+**The title test** sets the title, waits for the output after it, checks that the title is listed, and only then types `sleep 30`. It passed 5 times of 5 with each read held back 0, 100, 300 and 1000 ms, where the old test passed only at 0. It fails 5 times of 5 when the rule that a title gives way is taken out of the host.
+
+**Five more tests in `socket.rs` had the same kind of fault** and were fixed here, and one more shares a fixed helper. Each of the five was made to fail on purpose first.
+
+- `a_query_is_answered_while_no_client_is_attached` and `a_clipboard_read_is_never_answered` slept 1.5 seconds and then attached. With a shell 2 seconds slow to start, both failed 5 times of 5 with the runner's "a frame before the timeout". They now wait for a file the shell makes when it is done, and pass with a shell 5 seconds slow. `a_query_is_answered_after_the_last_client_leaves` shares the helper.
+- `closing_kills_a_job_that_ignores_the_hang_up` slept 300 ms for a trap to be set. With a shell 1 second slow it failed 5 times of 5. It now waits for the job to write its pid once the trap is set.
+- `a_terminal_is_running_while_a_job_is_in_front_or_behind` failed twice in 10 runs of the suite on this Mac while the others were being checked. It typed `kill` at a job that was listed from its fork and was not `sleep` yet, and the signal was lost. A `kill` on the same line as the job was lost 12 times of 12, and `kill -9` never. The test now uses `kill -9`.
+- `closing_stops_the_shell_and_its_jobs_in_front_and_behind` failed once in the next 10 runs of the suite. It closed the terminal while a job was forked and not `sleep` yet, and the hang-up was lost. With 16 copies running at once and no pause between looks it failed 21 times of 192, and 0 of 192 now that it waits for both jobs to be `sleep`. The host keeps its promise there: a job the hang-up misses is killed after the two-second grace.
+
+**The limit:** none of this was run many times in a row on a CI runner. The evidence is each failure made on purpose, the repetitions on one Mac, and the pull request's own CI runs.
 <!-- /longclaw:event -->

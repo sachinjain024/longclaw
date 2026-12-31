@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use common::{fake_agent, screen_when, wait_for, wait_until_listening, Client, SIZE, TIMEOUT};
 use longclaw_terminal_host::claim::{probe, HostState, SOCKET};
+use longclaw_terminal_host::foreground;
 use longclaw_terminal_host::hook::{self, Outcome};
 use longclaw_terminal_host::jobs;
 use longclaw_terminal_host::process::ProcessIdentity;
@@ -334,7 +335,9 @@ fn a_terminal_is_running_while_a_job_is_in_front_or_behind() {
     let info = listed_when(&host, &id, |info| info.running);
     assert_eq!(info.command.as_deref(), Some("sh"), "the shell is in front");
 
-    client.type_line(&id, "kill %1; wait; echo idle-$((3+4))");
+    // Listed as running from its fork, the job may not be `sleep` yet, and a
+    // plain `kill` is then lost, which leaves `wait` waiting its 30 s out.
+    client.type_line(&id, "kill -9 %1; wait; echo idle-$((3+4))");
     client.output_until("idle-7");
     listed_when(&host, &id, |info| !info.running);
 
@@ -383,7 +386,25 @@ fn closing_stops_the_shell_and_its_jobs_in_front_and_behind() {
     let id = client.create();
     client.attach(&id);
     client.type_line(&id, "sleep 31 & sleep 32");
-    let processes = on_terminal(&host, &id, 3);
+    // A job is on the terminal from its fork, and a hang-up that lands before
+    // it is `sleep` can be lost: the host then kills it after the grace.
+    let started = Instant::now();
+    let processes = loop {
+        let processes = on_terminal(&host, &id, 3);
+        let runs = |line: &str| {
+            processes.iter().any(|process| {
+                foreground::of(process.pid as libc::pid_t)
+                    .command
+                    .as_deref()
+                    == Some(line)
+            })
+        };
+        if runs("sleep 31") && runs("sleep 32") {
+            break processes;
+        }
+        assert!(started.elapsed() < TIMEOUT, "only {processes:?}");
+        thread::sleep(Duration::from_millis(20));
+    };
 
     let mut closing = host.client();
     closing.send(Request::Close { id: id.clone() });
@@ -409,13 +430,32 @@ fn closing_kills_a_job_that_ignores_the_hang_up() {
     let mut client = host.client();
     let id = client.create();
     client.attach(&id);
-    client.type_line(&id, "sh -c \"trap '' HUP; exec sleep 33\" &");
-    // Time for the trap to be set and `sleep` to take the child's place,
-    // before the processes are taken: taken sooner, they can be the forks on
-    // the way to it, which are gone by the close, and the job is not among
-    // them to be seen ignoring the hang-up.
-    thread::sleep(Duration::from_millis(300));
+    // The job writes its pid once its trap is set: taken sooner, the
+    // processes can be the forks on the way to it, which are gone by the
+    // close, and the job is not among them to be seen ignoring the hang-up.
+    let written = host.dir.join("trapped");
+    client.type_line(
+        &id,
+        &format!(
+            "sh -c \"trap '' HUP; echo \\$\\$ > '{}'; exec sleep 33\" &",
+            written.display()
+        ),
+    );
+    let started = Instant::now();
+    let pid = loop {
+        let pid = std::fs::read_to_string(&written).unwrap_or_default();
+        // The line's end, so that half a pid is never read.
+        if let Some(pid) = pid.strip_suffix('\n') {
+            break pid.parse().unwrap();
+        }
+        assert!(started.elapsed() < TIMEOUT, "the job never set its trap");
+        thread::sleep(Duration::from_millis(20));
+    };
+    let job = ProcessIdentity::of(pid).expect("the job is running");
     let processes = on_terminal(&host, &id, 2);
+    assert!(processes.contains(&job), "{job:?} is not in {processes:?}");
+
+    let closing = Instant::now();
     client.send(Request::Close { id: id.clone() });
     // The pane's stream may carry output first; the answer is on its way.
     let started = Instant::now();
@@ -425,14 +465,17 @@ fn closing_kills_a_job_that_ignores_the_hang_up() {
         }
         assert!(started.elapsed() < TIMEOUT);
     }
-    thread::sleep(Duration::from_millis(500));
-    assert!(
-        processes.iter().any(ProcessIdentity::is_alive),
-        "the job ignored the hang-up"
-    );
     assert!(
         all_gone(&processes, jobs::GRACE + Duration::from_secs(2)),
-        "and was killed after the grace: {processes:?}"
+        "killed after the grace: {processes:?}"
+    );
+    // Everything else on the terminal goes with the hang-up, so only a job
+    // that ignored it lasts the grace out. The clock starts before the close
+    // is sent, so a slow machine can only make this longer.
+    assert!(
+        closing.elapsed() >= jobs::GRACE,
+        "the job took the hang-up: all gone after {:?}",
+        closing.elapsed()
     );
 }
 
@@ -669,7 +712,7 @@ fn a_query_is_answered_while_no_client_is_attached() {
     let host = Host::start();
     let mut client = host.client();
     let id = client.create();
-    assert_cursor_report(&mut client, &id);
+    assert_cursor_report(&host, &mut client, &id);
 }
 
 /// The app quitting is the case that matters: a client that attached and then
@@ -696,24 +739,34 @@ fn a_query_is_answered_after_the_last_client_leaves() {
         );
         thread::sleep(Duration::from_millis(20));
     }
-    assert_cursor_report(&mut second, &id);
+    assert_cursor_report(&host, &mut second, &id);
+}
+
+/// Type `ask`, which asks the terminal something and prints what it got, then
+/// a colon and 42, and answer the screen it leaves. No client may be attached
+/// while it runs, or the host leaves the answering to that client, so the
+/// shell says it is done by making a file, however long it took to start.
+fn ask_unattended(host: &Host, client: &mut Client, id: &TerminalId, ask: &str) -> String {
+    let done = host.dir.join("asked");
+    client.type_line(id, &format!("{ask}; : > '{}'", done.display()));
+    let started = Instant::now();
+    while !done.exists() {
+        assert!(started.elapsed() < TIMEOUT, "the shell never got an answer");
+        thread::sleep(Duration::from_millis(20));
+    }
+    screen_when(&host.socket, id, ":42")
 }
 
 /// Run a program that asks for the cursor position and blocks until it gets
-/// it, with no client attached; then attach and read what it got.
-fn assert_cursor_report(client: &mut Client, id: &TerminalId) {
-    client.type_line(
+/// it, with no client attached; then read what it got.
+fn assert_cursor_report(host: &Host, client: &mut Client, id: &TerminalId) {
+    let seen = ask_unattended(
+        host,
+        client,
         id,
         "stty -echo -icanon min 1; printf '\\033[6n'; IFS= read -r -d R reply; stty sane; \
          echo \"answered:${reply#*[}:$((40+2))\"",
     );
-    thread::sleep(Duration::from_millis(1500));
-    let (_, screen) = client.attach(id);
-    let seen = if screen.contains(":42") {
-        screen
-    } else {
-        client.output_until(":42")
-    };
     let answer = seen
         .split("answered:")
         .last()
@@ -734,20 +787,15 @@ fn a_clipboard_read_is_never_answered() {
     let host = Host::start();
     let mut client = host.client();
     let id = client.create();
-    client.type_line(
+    let seen = ask_unattended(
+        &host,
+        &mut client,
         &id,
         "stty -echo -icanon min 1; \
          printf '\\033]52;c;ZWFybGllcg==\\007\\033]52;c;?\\007\\033]52;;?\\033\\\\\\033[6n'; \
          IFS= read -r -d R reply; stty sane; \
          echo \"answered:$(printf %s \"$reply\" | od -An -c | tr -d ' \\n'):$((40+2))\"",
     );
-    thread::sleep(Duration::from_millis(1500));
-    let (_, screen) = client.attach(&id);
-    let seen = if screen.contains(":42") {
-        screen
-    } else {
-        client.output_until(":42")
-    };
     let answer = seen.split("answered:").last().unwrap_or_default();
     assert!(answer.starts_with("033["), "{answer:?}");
     assert!(!answer.contains(']'), "{answer:?}");
