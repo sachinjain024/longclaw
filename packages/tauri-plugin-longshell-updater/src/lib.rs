@@ -353,6 +353,18 @@ impl Builder {
         self
     }
 
+    /// The hosts given to [`Builder::new`], so an app's test can hold the list
+    /// its plugin is built with.
+    pub fn allowed_hosts(&self) -> &[String] {
+        &self.settings.allowed_hosts
+    }
+
+    /// The names given to [`Builder::leftovers`], or the app's `file_tag` for
+    /// both, so an app's test can hold them too.
+    pub fn leftover_names(&self) -> Leftovers {
+        self.settings.leftovers
+    }
+
     /// Called with what went wrong, in words for a log, when an install fails
     /// or an address is refused. The pane shows one sentence. This is the
     /// detail behind it.
@@ -667,6 +679,30 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn the_builder_gives_back_the_hosts_and_the_leftover_names_it_was_given() {
+        let app = AppNames {
+            display: "Notes",
+            file_tag: "notes",
+        };
+        let builder = Builder::new(app, &["updates.example.com", "files.example.com"]);
+        assert_eq!(
+            builder.allowed_hosts(),
+            ["updates.example.com", "files.example.com"]
+        );
+        let unset = Leftovers {
+            beside: "notes",
+            scratch: "notes",
+        };
+        assert_eq!(builder.leftover_names(), unset);
+
+        let given = Leftovers {
+            beside: "nt",
+            scratch: "notes",
+        };
+        assert_eq!(builder.leftovers(given).leftover_names(), given);
     }
 
     #[cfg(target_os = "macos")]

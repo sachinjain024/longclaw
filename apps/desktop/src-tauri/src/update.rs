@@ -221,9 +221,21 @@ mod tests {
             bystander.exists(),
             "and so is a name that is not a leftover"
         );
+        // The constant sweeps nothing by itself: the plugin has to be given it.
+        assert_eq!(plugin().leftover_names(), LEFTOVERS);
         // The folder an install unpacks into under the prompt. It is made
         // and removed in one call and never swept, so the name is only held.
         assert_eq!(LEFTOVERS.scratch, "longclaw");
+    }
+
+    /// The hosts the plugin really holds, whatever the source around the
+    /// builder looks like. The release audit reads `ALLOWED_HOSTS` and holds
+    /// it to the sanctioned hosts. It fails if this test is gone, commented
+    /// out, given another attribute such as `#[ignore]`, or holds anything
+    /// but this one assertion.
+    #[test]
+    fn the_plugin_holds_the_audited_hosts_and_no_other() {
+        assert_eq!(plugin().allowed_hosts(), super::ALLOWED_HOSTS);
     }
 
     struct NothingNewer;
