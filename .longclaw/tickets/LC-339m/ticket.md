@@ -10,7 +10,7 @@ labels:
   - platform
 type: bug
 created_at: 2026-12-31T10:29:22.157Z
-updated_at: 2026-12-31T10:50:12.973Z
+updated_at: 2026-12-31T10:50:52.695Z
 ---
 
 Closing a terminal can leave a job running for good. A job that starts just after the host has listed what to stop is not on that list, so nothing stops it.
@@ -48,7 +48,7 @@ In a further `/bin/sh` run in that review, 12 jobs stayed, and none of the 12 wa
 
 The PTY is revoked once the shell has gone, so the jobs cannot be found again by their terminal. The 12 jobs traced in the review still had the shell's session id (`getsid`), so looking for the session again before the kill may find them. A process that left the session on purpose (`setsid`, a daemon) is meant to outlive the terminal and must still do so.
 
-`Request::Stop` (`host.rs:558`), behind _Quit and Stop All Terminals_, takes its list the same way and has the same gap. It waits for the processes on its list and then answers `stopped`, and programs were still running after that answer in both tries here. In the review, a job outlived a Stop in 4 of 4 tries, natively and under Rosetta.
+`Request::Stop` (`host.rs:562`), behind _Quit and Stop All Terminals_, takes its list the same way and has the same gap. It waits for the processes on its list and then answers `stopped`, and programs were still running after that answer in both tries here. In the review, a job outlived a Stop in 4 of 4 tries, natively and under Rosetta.
 
 ## Done when
 
@@ -89,6 +89,20 @@ changes:
 id: evt_57592574
 kind: update
 occurred_at: 2026-12-31T10:50:12.973Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_e4f9bc81
+kind: update
+occurred_at: 2026-12-31T10:50:52.695Z
 actor:
   type: agent
   id: claude-code
