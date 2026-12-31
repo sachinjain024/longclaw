@@ -1038,7 +1038,10 @@ describe("the full create surface (V0-16)", () => {
       name: "Ticket LC-7",
     });
     expect(panel).toBeTruthy();
-    expect(api.readTicket).toHaveBeenCalledWith(project.id, "LC-7");
+    // The panel reads the file in an effect, so it can be up before the read.
+    await vi.waitFor(() => {
+      expect(api.readTicket).toHaveBeenCalledWith(project.id, "LC-7");
+    });
   });
 
   it("cancels without writing, and puts focus back on the board", async () => {
@@ -6492,7 +6495,10 @@ describe("a project switch under an open editor (LC-188)", () => {
     // Full create's ending survives the question it was held behind
     // (`screen-specs.md:284-285`): the panel opens on the ticket Rust keyed.
     await screen.findByRole("complementary", { name: "Ticket BR-2" });
-    expect(api.readTicket).toHaveBeenCalledWith(bravo.id, "BR-2");
+    // The panel reads the file in an effect, so it can be up before the read.
+    await vi.waitFor(() => {
+      expect(api.readTicket).toHaveBeenCalledWith(bravo.id, "BR-2");
+    });
   });
 
   it("offers no key, and no create, while the project it switched to is opening", async () => {

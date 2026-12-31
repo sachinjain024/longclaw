@@ -10,7 +10,7 @@ labels:
   - ready-for-agent
 type: chore
 created_at: 2026-12-31T05:50:05.907Z
-updated_at: 2026-12-31T12:10:49.842Z
+updated_at: 2026-12-31T13:56:35.532Z
 ---
 
 GitHub is short of ARM Mac runners, and our CI asks for more Mac time than it needs. In 60 CI runs (29 to 31 December 2026), 112 of 268 macOS jobs never got a runner; GitHub cancels such a job after about 15 minutes, and it has to run again. A pull request asks for 2 macOS jobs on `main` and 4 on `longshell`, and the longest, the desktop gate, holds its Mac for about 16 minutes. Some of that work does not need a Mac, and most of the rest is compiling Rust from nothing each time.
@@ -20,7 +20,7 @@ GitHub is short of ARM Mac runners, and our CI asks for more Mac time than it ne
 - [x] 1 Run every check that does not need a Mac in a Linux job, and only the rest in the macOS gate; npm run verify still runs all of them <!-- longclaw:item=ck_d3840dc7 -->
 - [x] 2 Keep compiled Rust dependencies between CI runs, saved from main only, and let the watcher test reuse the build of the Rust tests <!-- longclaw:item=ck_200b56b8 -->
 - [x] 3 Give the theme matrix no macOS runner of its own on a pull request: Linux if its results match, otherwise a step of the macOS gate <!-- longclaw:item=ck_e35780cd -->
-- [ ] 4 Bring steps 1 to 3 to longshell, and drop its separate macOS package job, whose lint and tests the gate already runs <!-- longclaw:item=ck_dc2ba55a -->
+- [x] 4 Bring steps 1 to 3 to longshell, and drop its separate macOS package job, whose lint and tests the gate already runs <!-- longclaw:item=ck_dc2ba55a -->
 - [ ] 5 Record every CI attempt, retries included, until 10 runs pass: times from those 10, runner shortages over all macOS job attempts, replaced runs counted apart. Then decide whether every pull request still builds the app and whether GitHub's Intel Macs are worth trying <!-- longclaw:item=ck_2b3db309 -->
 
 ## Ticket References
@@ -305,6 +305,22 @@ actor:
   name: Claude Code
 changes:
   - field: checklist.ck_e35780cd.checked
+    from: "false"
+    to: "true"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_df345a2f
+kind: update
+occurred_at: 2026-12-31T13:56:35.532Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_dc2ba55a.checked
     from: "false"
     to: "true"
 -->
