@@ -26,7 +26,9 @@ The hosts given to `new` are every host an update may be asked of or
 downloaded from. `add_to` adds Tauri's own updater as well, so do not add that
 yourself. `download_page` is where a person downloads the app from. On Windows the pane
 shows it beside _Restart to update_, for the reason under
-[Limits on Windows](#limits-on-windows). Then grant the commands the window calls, each by name, in the
+[Limits on Windows](#limits-on-windows). `allowed_hosts()` and
+`leftover_names()` read back what the builder was given, for a test in the app
+that holds them. Then grant the commands the window calls, each by name, in the
 app's capability: `longshell-updater:allow-status`, `allow-check`,
 `allow-next-check`, `allow-download`, `allow-install`,
 `allow-open-download-page` and `allow-open-release-notes`.
