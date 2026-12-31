@@ -28,6 +28,13 @@ export interface UpdateStatus {
    * milliseconds since 1970, or null if none has.
    */
   lastSuccessAt: number | null;
+  /**
+   * The address a person downloads the app from, to be shown beside Restart
+   * to update before it is pressed. Present only on Windows, and only if the
+   * app set one: the app closes there while the update installs, and may not
+   * be there afterwards to say it.
+   */
+  downloadPage?: string;
 }
 
 /** The download, as it happens. */
@@ -52,6 +59,12 @@ export type UpdateFailureReason = (typeof UPDATE_FAILURE_REASONS)[number];
 
 /** The reason an error from the plugin carries, or undefined if it has none. */
 export function failureReason(error: unknown): UpdateFailureReason | undefined;
+
+/**
+ * The app's own words for why it refused a restart, or undefined for any
+ * other error.
+ */
+export function refusedByApp(error: unknown): string | undefined;
 
 /**
  * Whether an error says that this copy of the app cannot update itself. Its
@@ -162,6 +175,12 @@ export interface UpdateWording {
   progress: (received: string, total: string) => string;
   ready: string;
   restart: string;
+  /**
+   * Shown beside Restart to update where the app closes while it updates,
+   * with the download page's address on the line after it. The English one is
+   * used if it is left out.
+   */
+  closesNote?: string;
   restartBlocked: string;
   restarting: string;
   checkFailed: string;

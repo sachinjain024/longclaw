@@ -42,9 +42,11 @@ the words; `src/update.rs` is all the Rust an app writes. The demo has no
 update server, so a build of it says its updates are unavailable. So does any
 development build, which also asks the server nothing. Installing works on
 macOS, for an app that runs out of a `.app`, and on Linux, for one that runs
-out of an AppImage. On Windows a download or an install answers `unsupported`
-so far, and so does any other copy on Linux, such as one installed from a
-`.deb`.
+out of an AppImage. On Windows it works for an app that was installed by its
+NSIS or its MSI installer. The app closes there while the installer runs, so
+the page shows where to download the app from before the restart is pressed.
+Any other copy says its updates are unavailable, such as one on Linux
+installed from a `.deb`.
 
 ## Run it
 
@@ -70,6 +72,15 @@ a server the test runs on the same machine, signed with a key it makes for the
 run. It builds the newer one itself, with `cargo build`, and then puts the
 test build back where it was. Nothing is installed outside the temporary
 folder.
+
+On Windows an update is an installer, and it replaces the copy that is
+installed on the machine. Those tests are apart, in
+`tests/webdriver/windows-update.test.mjs`. **They change the machine:** they
+install and break the demo, set a Windows policy and turn on Windows' record of
+started programs, and put it all back at the end. So they are skipped unless
+`LONGSHELL_DEMO_INSTALLER_TESTS` is set, and with it set they still refuse to
+run anywhere but on one of GitHub's own Windows machines
+(`tests/webdriver/runner-only.mjs`). CI runs them on every pull request.
 
 On Linux the two builds are AppImage files, which the test makes itself from
 the test build. It needs `mksquashfs` (the `squashfs-tools` package), a way to

@@ -67,6 +67,12 @@ pub struct UpdateStatus {
     /// milliseconds since 1970, or nothing if none has. A failed check never
     /// changes it. The app stores it, and passes it back in a [`Schedule`].
     pub last_success_at: Option<u64>,
+    /// Where a person downloads the app from, for the pane to show beside
+    /// _Restart to update_. Present only where the app has closed by the time
+    /// an install can fail, which is on Windows: the app may not be there to
+    /// say so afterwards. Left out everywhere else.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub download_page: Option<String>,
 }
 
 /// The download, as it happens.
@@ -215,7 +221,19 @@ pub trait Updater: Send + Sync {
     /// Puts the new version in place, and leaves the app running the version
     /// it was. A failure leaves the installed app as it was, and the verified
     /// download ready for another try.
+    ///
+    /// Where [`install_ends_the_app`](Self::install_ends_the_app) says so it
+    /// starts an installer instead, makes the app's last writes, and ends the
+    /// process. It is then called with new saves held off, and returns only
+    /// if the installer did not start.
     fn install(&self) -> std::result::Result<(), UpdateFault>;
+
+    /// Whether [`install`](Self::install) ends this process, as it does on
+    /// Windows. The saves are then held off and the app is asked again before
+    /// the install, since there is no moment after it.
+    fn install_ends_the_app(&self) -> bool {
+        false
+    }
 
     /// Ends this process and opens the version now in place. In an app it
     /// never returns. It is called with new saves held off, and what the app
@@ -226,11 +244,17 @@ pub trait Updater: Send + Sync {
 /// The app's own answer to "is it safe to restart?": yes, or no with the
 /// error the pane is to show.
 ///
-/// Asked twice, before anything is installed and again once the update is in
-/// place and new saves are held off. Saves in flight are always checked as
+/// Asked twice, before anything is installed and again once new saves are held
+/// off: on macOS and Linux when the update is in place, and on Windows before
+/// the installer is started. Saves in flight are always checked as
 /// well, whatever this says, so an app that registers nothing is still never
 /// cut off in the middle of one.
 pub type RestartCheck = Arc<dyn Fn() -> Result<()> + Send + Sync>;
+
+/// The key in an error's context that says who refused a restart, and the
+/// value for the app's own [`RestartCheck`]. The pane then shows the error's
+/// message, which the app wrote.
+const REFUSED_BY: (&str, &str) = ("refusedBy", "app");
 
 /// The time. A test moves it by hand, and so does not wait a day.
 pub trait Clock: Send + Sync {
@@ -296,6 +320,7 @@ pub struct UpdatePath {
     /// press tries the restart and nothing else.
     installed: AtomicBool,
     restart_check: Option<RestartCheck>,
+    download_page: Option<String>,
 }
 
 impl UpdatePath {
@@ -320,6 +345,7 @@ impl UpdatePath {
             downloaded: AtomicBool::new(false),
             installed: AtomicBool::new(false),
             restart_check: None,
+            download_page: None,
         }
     }
 
@@ -340,6 +366,13 @@ impl UpdatePath {
     /// Registers the app's answer to "is it safe to restart?".
     pub fn with_restart_check(mut self, check: RestartCheck) -> Self {
         self.restart_check = Some(check);
+        self
+    }
+
+    /// Sets the address a person downloads the app from. The pane is given it
+    /// only where the app closes before the update is in place.
+    pub fn with_download_page(mut self, address: impl Into<String>) -> Self {
+        self.download_page = Some(address.into());
         self
     }
 
@@ -483,6 +516,12 @@ impl UpdatePath {
     ///    and saves succeed. The update is already in place, so the next press
     ///    starts here at 3 and never installs or reports a download again.
     /// 5. **The restart.** The app's last writes are made as it exits.
+    ///
+    /// **On Windows the install ends the app,** so 3 and 4 come before 2. The
+    /// hold is taken only if no save is running, and the restart is refused
+    /// if one is. The app is asked again under the hold, and a no releases it
+    /// with no installer written or started. If the installer does not start,
+    /// the hold is released and the app carries on.
     pub fn install_and_restart(&self) -> Result<()> {
         let updater = self.installer("install")?;
         if !self.installed.load(Ordering::SeqCst) {
@@ -490,6 +529,9 @@ impl UpdatePath {
             self.ask_the_app()?;
             if !self.downloaded.load(Ordering::SeqCst) {
                 return Err(UpdateFault::CorruptDownload.error(&self.app));
+            }
+            if updater.install_ends_the_app() {
+                return self.install_and_end(updater.as_ref());
             }
             updater.install().map_err(|fault| fault.error(&self.app))?;
             self.installed.store(true, Ordering::SeqCst);
@@ -504,6 +546,24 @@ impl UpdatePath {
         restarted
     }
 
+    /// The rest of the second press where the install ends the app.
+    fn install_and_end(&self, updater: &dyn Updater) -> Result<()> {
+        let Some(hold) = RestartHold::try_take() else {
+            // A save began after the first question. It is not waited for:
+            // the person presses again.
+            restart_guard(&self.app, writes_in_flight())?;
+            // It ended in the meantime, or another press holds saves off.
+            return Err(UpdateFault::WriteInFlight.error(&self.app));
+        };
+        // No later than this. Once the install is called there is nowhere
+        // left to put a no.
+        self.ask_the_app()?;
+        let started = updater.install().map_err(|fault| fault.error(&self.app));
+        // Reached only where the installer did not start.
+        drop(hold);
+        started
+    }
+
     /// The updater, for a copy that can install. Any other copy is refused
     /// here, before anything is fetched or changed.
     fn installer(&self, operation: &str) -> Result<&Arc<dyn Updater>> {
@@ -515,7 +575,7 @@ impl UpdatePath {
 
     fn ask_the_app(&self) -> Result<()> {
         match &self.restart_check {
-            Some(check) => check(),
+            Some(check) => check().map_err(|no| no.with_context(REFUSED_BY.0, REFUSED_BY.1)),
             None => Ok(()),
         }
     }
@@ -535,6 +595,11 @@ impl UpdatePath {
             downloaded: self.downloaded.load(Ordering::SeqCst),
             automatic: self.automatic,
             last_success_at: *self.last_success.lock().expect("update success lock"),
+            download_page: self
+                .updater
+                .as_ref()
+                .filter(|updater| self.installs && updater.install_ends_the_app())
+                .and_then(|_| self.download_page.clone()),
         }
     }
 }

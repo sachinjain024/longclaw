@@ -234,6 +234,22 @@
   font-size: var(--ls-type-small-size);
 }
 
+/* Where to install the app from, if it does not open again after an update. */
+.ls-updater-closes {
+  margin: 6px 0 0;
+  color: var(--ls-ink-3);
+  font-size: var(--ls-type-small-size);
+}
+
+/* On its own line and selectable, so that it can be copied whole. */
+.ls-updater-address {
+  display: block;
+  color: var(--ls-ink-2);
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 /* The person's choice: whether checks are made automatically. */
 .ls-updater-auto {
   margin-top: 18px;

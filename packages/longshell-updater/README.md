@@ -18,12 +18,15 @@ tauri_plugin_longshell_updater::Builder::new(APP, &["updates.example.com"])
     .update_address("https://updates.example.com/latest.json")
     .public_key("…")
     .automatic_checks(true)
+    .download_page("https://example.com/download")
     .add_to(tauri::Builder::default())
 ```
 
 The hosts given to `new` are every host an update may be asked of or
 downloaded from. `add_to` adds Tauri's own updater as well, so do not add that
-yourself. Then grant the commands the window calls, each by name, in the
+yourself. `download_page` is where a person downloads the app from. On Windows the pane
+shows it beside _Restart to update_, for the reason under
+[Limits on Windows](#limits-on-windows). Then grant the commands the window calls, each by name, in the
 app's capability: `longshell-updater:allow-status`, `allow-check`,
 `allow-next-check`, `allow-download`, `allow-install`,
 `allow-open-download-page` and `allow-open-release-notes`.
@@ -44,9 +47,14 @@ await updater.install(); // the second press: install and restart
 
 A call that fails rejects with the plugin's error. `failureReason(error)` gives
 one of `UPDATE_FAILURE_REASONS`, and `isUnsupported(error)` is true for a copy
-of the app that cannot install an update: on Windows so far, on Linux a copy
-that does not run out of an AppImage, and a development build on every system.
-Those last two also report their state as `unavailable` and make no request.
+of the app that cannot install an update: on Windows a copy that does not run
+from the folder its own installer put it in, on Linux a copy that does not run
+out of an AppImage, and a development build on every system. Such a copy also
+reports its state as `unavailable` and makes no request.
+
+If the app refuses a restart, from the check it gave the plugin with
+`restart_check`, `refusedByApp(error)` gives the reason the app wrote. The
+pane shows it.
 
 ## Check automatically
 
@@ -103,6 +111,67 @@ _Restart to update_ while a save is running, and says why. The plugin refuses
 that restart whatever the pane is told.
 
 The checkbox for automatic checks is shown only when the app turned them on.
+
+## Limits on Windows
+
+**The app closes while it updates.** Windows cannot replace a program that is
+running, so the update is an installer. It starts, the app ends, the installer
+replaces the files and opens the new version. If the installer then fails, the
+app is not there to say so, and the old version does not always survive. This
+is less than the plugin does on macOS and Linux.
+
+What is there after an update that failed, for each installer type. Each row
+is what the demo app's tests see on Windows with real installers:
+
+| What happened                                                                              | NSIS (`-setup.exe`)                         | MSI                                                              |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------- | ---------------------------------------------------------------- |
+| Windows did not start the installer                                                        | The app is still open, and saves            | The same                                                         |
+| The installer stopped before it changed anything, as when it is cancelled                  | The old version opens                       | The old version opens                                            |
+| The installer failed with some files replaced                                              | **No version opens.** Install the app again | The old version opens: Windows Installer puts the old files back |
+| The same, on a computer whose administrator turned that off (the `DisableRollback` policy) | Does not arise                              | **No version may be left.** Install the app again                |
+
+Everything that was saved before the restart is on disk in every row, and is
+there when the app is installed again.
+
+**Nothing else is promised.** These were not tested:
+
+- a power cut, or an installer that somebody ends. Either type may leave no
+  version that opens;
+- any other failure of an MSI;
+- what Windows' permission prompt does when a person says no. With an NSIS
+  installer that needs an administrator the app is expected to stay open, and
+  with an MSI it is expected to have closed already. The tests run where
+  Windows never asks.
+
+**To recover, install the app again from its download page.** Set
+`download_page`, and the pane shows the address before _Restart to update_ is
+pressed, since the app may not be there afterwards. The installer that was
+downloaded is not the way back: it stays in a new folder in the person's
+temporary files, where Windows may clear it. The plugin neither moves it nor
+removes it.
+
+An update can also be refused before anything is installed:
+
+- **The installer must be of the type the app was installed with.** An update
+  server can offer the other one. It is thrown away after the download, and
+  the restart is not offered. List both types in the manifest, as
+  `windows-x86_64-nsis` and `windows-x86_64-msi`, if the app is given to
+  people as both. An installer inside a `.zip` is refused too.
+- **The person's folder for temporary files must be inside their own
+  folder,** as it is unless somebody moved it. The installer is written there
+  after its signature is checked and before Windows runs it, and in a folder
+  that other people can write to, one of them could change it in between. A
+  program that runs as the same person still could.
+- **A save that is running refuses the restart,** and so does the app if it
+  says no. New saves are refused from then until the app ends, so a save made
+  while Windows asks for permission is refused.
+
+A window that is moved while Windows asks for permission may come back at its
+earlier place.
+
+A copy of the program in any folder but the one its installer put it in reports
+its updates as unavailable, because the update would replace the installed copy
+and not that one.
 
 ## Limits on Linux
 

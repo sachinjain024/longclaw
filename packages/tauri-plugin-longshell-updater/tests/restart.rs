@@ -40,6 +40,7 @@ type Hook = Box<dyn Fn() + Send + Sync>;
 /// two moments it is handed to: while the update installs, and at the
 /// restart, when new saves are held off.
 struct ScriptedUpdater {
+    ends_the_app: AtomicBool,
     download: Mutex<Result<(), UpdateFault>>,
     install: Mutex<Result<(), UpdateFault>>,
     installs: AtomicUsize,
@@ -51,6 +52,7 @@ struct ScriptedUpdater {
 impl ScriptedUpdater {
     fn new() -> Arc<Self> {
         Arc::new(Self {
+            ends_the_app: AtomicBool::new(false),
             download: Mutex::new(Ok(())),
             install: Mutex::new(Ok(())),
             installs: AtomicUsize::new(0),
@@ -58,6 +60,14 @@ impl ScriptedUpdater {
             while_installing: Mutex::new(None),
             at_the_restart: Mutex::new(None),
         })
+    }
+
+    /// As on Windows, where an installer that starts ends the app. Here the
+    /// install returns, so the test can read what the process would have left.
+    fn that_ends_the_app() -> Arc<Self> {
+        let updater = Self::new();
+        updater.ends_the_app.store(true, Ordering::SeqCst);
+        updater
     }
 
     fn while_installing(&self, hook: impl Fn() + Send + Sync + 'static) {
@@ -95,6 +105,10 @@ impl Updater for ScriptedUpdater {
             hook();
         }
         *self.install.lock().unwrap()
+    }
+
+    fn install_ends_the_app(&self) -> bool {
+        self.ends_the_app.load(Ordering::SeqCst)
     }
 
     /// An app's restart never returns. This one does, so the test can read
@@ -283,6 +297,11 @@ fn the_app_saying_no_when_restart_is_pressed_installs_nothing() {
     let refused = path.install_and_restart().expect_err("the app said no");
 
     assert_eq!(refused.message, "Not now.");
+    assert_eq!(
+        refused.context.get("refusedBy").map(String::as_str),
+        Some("app"),
+        "so that the pane shows the app's own words"
+    );
     assert_eq!(updater.counts(), (0, 0));
     assert!(RestartHold::try_take().is_some(), "saves are not held off");
 }
@@ -377,4 +396,191 @@ fn a_restart_with_no_verified_download_installs_nothing() {
 
     assert_eq!(reason(&refused), Some("corruptDownload"));
     assert_eq!(updater.counts(), (0, 0));
+}
+
+// --- Where the install ends the app, as on Windows ---
+//
+// The order is decided in one place for every system, so these run on all
+// three. The demo app's tests on Windows drive it with real installers.
+
+/// Records whether a save is refused as one made under the hold is.
+fn saves_are_held_off(file: &std::path::Path) -> bool {
+    atomic_write(&NAMES, "Saving", file, b"under the hold")
+        .err()
+        .map(|error| error.code)
+        == Some(ErrorCode::Restarting)
+}
+
+#[test]
+fn an_install_that_ends_the_app_is_refused_while_a_save_runs() {
+    let _serial = one_at_a_time();
+    let updater = ScriptedUpdater::that_ends_the_app();
+    let path = path_for(&updater);
+    ready_to_restart(&path);
+
+    let save = begin_save(&NAMES, "Saving").expect("a save begins");
+    let refused = path.install_and_restart().expect_err("a save is running");
+    drop(save);
+
+    assert_eq!(reason(&refused), Some("writeInFlight"));
+    assert_eq!(updater.counts(), (0, 0), "no installer was started");
+}
+
+/// The save is one of several writes, and begins after the first question.
+/// Here it is not waited for: nothing is installed, and the person presses
+/// again.
+#[test]
+fn a_save_of_several_writes_begun_before_the_hold_refuses_an_install_that_ends_the_app() {
+    let _serial = one_at_a_time();
+    let folder = tempfile::tempdir().unwrap();
+    let updater = ScriptedUpdater::that_ends_the_app();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let running: Arc<Mutex<Option<Save>>> = Arc::new(Mutex::new(None));
+    let check: RestartCheck = {
+        let (asked, running) = (asked.clone(), running.clone());
+        let first = folder.path().join("first.txt");
+        Arc::new(move || {
+            if asked.fetch_add(1, Ordering::SeqCst) == 0 {
+                *running.lock().unwrap() = Some(begin_save(&NAMES, "Saving").expect("it begins"));
+                atomic_write(&NAMES, "Saving", &first, b"one").expect("the first write");
+            }
+            Ok(())
+        })
+    };
+    let path = path_for(&updater).with_restart_check(check);
+    ready_to_restart(&path);
+
+    let refused = path.install_and_restart().expect_err("a save is running");
+
+    assert_eq!(reason(&refused), Some("writeInFlight"));
+    assert_eq!(asked.load(Ordering::SeqCst), 1, "not asked again");
+    assert_eq!(updater.counts(), (0, 0), "no installer was started");
+    // The save goes on to its second write as if nothing had been pressed.
+    atomic_write(&NAMES, "Saving", &folder.path().join("second.txt"), b"two")
+        .expect("the second write");
+    running.lock().unwrap().take();
+
+    path.install_and_restart().expect("the next press installs");
+    assert_eq!(updater.counts().0, 1);
+}
+
+#[test]
+fn an_install_that_ends_the_app_starts_with_saves_held_off_and_the_app_asked_twice() {
+    let _serial = one_at_a_time();
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("note.txt");
+    fs::write(&file, b"as it was").unwrap();
+    let updater = ScriptedUpdater::that_ends_the_app();
+    let events: Arc<Mutex<Vec<(&str, bool)>>> = Arc::new(Mutex::new(Vec::new()));
+    let check: RestartCheck = {
+        let (events, probe) = (events.clone(), folder.path().join("probe.txt"));
+        Arc::new(move || {
+            let held = saves_are_held_off(&probe);
+            events.lock().unwrap().push(("asked", held));
+            Ok(())
+        })
+    };
+    {
+        let (events, file) = (events.clone(), file.clone());
+        updater.while_installing(move || {
+            let held = saves_are_held_off(&file);
+            events.lock().unwrap().push(("the installer", held));
+        });
+    }
+    let path = path_for(&updater).with_restart_check(check);
+    ready_to_restart(&path);
+
+    path.install_and_restart().expect("the installer started");
+
+    assert_eq!(
+        *events.lock().unwrap(),
+        [("asked", false), ("asked", true), ("the installer", true)]
+    );
+    assert_eq!(fs::read(&file).unwrap(), b"as it was");
+    let mut left: Vec<_> = fs::read_dir(folder.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["note.txt", "probe.txt"], "no temporary file is left");
+    assert_eq!(updater.counts(), (1, 0), "the installer restarts the app");
+}
+
+#[test]
+fn a_no_to_the_second_question_starts_no_installer_and_the_next_yes_does() {
+    let _serial = one_at_a_time();
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("note.txt");
+    let updater = ScriptedUpdater::that_ends_the_app();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let check: RestartCheck = {
+        let asked = asked.clone();
+        Arc::new(move || match asked.fetch_add(1, Ordering::SeqCst) {
+            1 => Err(Error::new(
+                ErrorCode::Conflict,
+                "An import is running.",
+                true,
+            )),
+            _ => Ok(()),
+        })
+    };
+    let path = path_for(&updater).with_restart_check(check);
+    ready_to_restart(&path);
+
+    let refused = path.install_and_restart().expect_err("the app said no");
+
+    assert_eq!(refused.message, "An import is running.");
+    assert_eq!(
+        refused.context.get("refusedBy").map(String::as_str),
+        Some("app")
+    );
+    assert_eq!(updater.counts(), (0, 0), "no installer was started");
+    atomic_write(&NAMES, "Saving", &file, b"saved after").expect("the hold was released");
+    assert!(path.status().downloaded, "the download is kept");
+
+    path.install_and_restart().expect("the app said yes");
+    assert_eq!(asked.load(Ordering::SeqCst), 4, "asked both times again");
+    assert_eq!(updater.counts(), (1, 0));
+}
+
+#[test]
+fn an_installer_that_does_not_start_releases_the_hold_and_can_be_tried_again() {
+    let _serial = one_at_a_time();
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("note.txt");
+    let updater = ScriptedUpdater::that_ends_the_app();
+    *updater.install.lock().unwrap() = Err(UpdateFault::InstallFailed);
+    let path = path_for(&updater);
+    ready_to_restart(&path);
+
+    let failed = path.install_and_restart().expect_err("it did not start");
+
+    assert_eq!(reason(&failed), Some("installFailed"));
+    assert_eq!(updater.counts(), (1, 0));
+    atomic_write(&NAMES, "Saving", &file, b"saved after").expect("the hold was released");
+    assert!(path.status().downloaded);
+    *updater.install.lock().unwrap() = Ok(());
+    path.install_and_restart().expect("the second try starts");
+    assert_eq!(updater.counts(), (2, 0));
+}
+
+#[test]
+fn the_download_page_is_in_the_status_only_where_the_install_ends_the_app() {
+    let _serial = one_at_a_time();
+    const PAGE: &str = "https://example.com/download";
+    let json = |updater: Arc<ScriptedUpdater>| {
+        let path = path_for(&updater).with_download_page(PAGE);
+        serde_json::to_value(path.status()).unwrap()
+    };
+
+    assert_eq!(
+        json(ScriptedUpdater::that_ends_the_app())["downloadPage"],
+        PAGE
+    );
+    assert_eq!(json(ScriptedUpdater::new()).get("downloadPage"), None);
+    let updater = ScriptedUpdater::that_ends_the_app();
+    let checks_only = path_for(&updater)
+        .with_download_page(PAGE)
+        .without_install();
+    assert_eq!(checks_only.status().download_page, None);
 }

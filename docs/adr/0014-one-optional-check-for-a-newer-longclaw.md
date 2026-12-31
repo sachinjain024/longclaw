@@ -135,6 +135,28 @@ leaves the old version at its path, and the old version is shown to launch
 again ([ADR 0018](0018-the-app-replaces-its-own-bundle.md), amended the same
 day). LongClaw is not built for Linux, so nothing a person sees changes.
 
+**Amended 2026-12-31, for LC-319p step 1.4f.** The first amendment above left
+Windows to whatever the late-failure tests record. They exist, and what they
+record is less than the statement below, "No half-applied update exists at any
+moment", which holds on macOS and Linux only.
+
+- **The old version still opens** if Windows does not start the installer, if
+  the installer stops before it changes anything, and, for an MSI alone, if it
+  fails by itself with some files replaced.
+- **No version may be left, and the person installs again,** if an NSIS
+  installer fails with some files replaced, or an MSI does on a computer whose
+  administrator turned rollback off (`DisableRollback`).
+- **Nothing is promised for any other failure.** A power cut and an installer
+  that somebody ends were not tested.
+- **The download page's address is set in Rust and shown as text** beside the
+  restart, on Windows only, before it is pressed. The command that opens the
+  page still takes no address.
+- **The app is asked, and saves are held off, before the installer starts,**
+  since the app ends with it.
+
+LongClaw is not built for Windows. It sets no such address, and nothing a
+person sees in it changes.
+
 ## Offline is the baseline, not a degraded mode
 
 This decision would not be worth making if it cost the offline case anything, so

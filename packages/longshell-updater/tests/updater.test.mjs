@@ -14,6 +14,7 @@ import {
   failureReason,
   failureSentence,
   isUnsupported,
+  refusedByApp,
   rememberSuccess,
   scheduleFrom,
   UPDATE_FAILURE_REASONS,
@@ -390,6 +391,17 @@ test("a reason the plugin names is read from an error, and any other is none", (
   assert.equal(failureReason(undefined), undefined);
   assert.equal(isUnsupported({ code: "unsupported" }), true);
   assert.equal(isUnsupported({ code: "io" }), false);
+});
+
+test("an app's own reason for refusing a restart is read, and no other message is", () => {
+  const no = { code: "conflict", message: "An import is running." };
+  assert.equal(
+    refusedByApp({ ...no, context: { refusedBy: "app" } }),
+    "An import is running.",
+  );
+  assert.equal(refusedByApp({ ...no, context: {} }), undefined);
+  assert.equal(refusedByApp(new Error("no")), undefined);
+  assert.equal(refusedByApp(undefined), undefined);
 });
 
 test("each failure has its sentence, and an unknown one says the check failed", () => {

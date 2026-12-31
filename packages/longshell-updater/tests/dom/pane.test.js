@@ -217,3 +217,81 @@ it("an app's own classes, words and notes replace the pane's", () => {
   expect(press.className).toBe("mine ls-updater-action");
   expect(screen.getByRole("article").textContent).toBe("A FIX.\n\nANOTHER.");
 });
+
+const READY = { ...AVAILABLE, downloaded: true };
+const PAGE = "https://example.com/download";
+
+it("where the app closes to update, the pane shows the download page's address before the restart is pressed", () => {
+  const { updater } = draw({ ...READY, downloadPage: PAGE });
+
+  expect(screen.getByText(PAGE)).toBeTruthy();
+  const note = screen.getByText(DEFAULT_WORDING.closesNote, { exact: false });
+  expect(note.textContent).toBe(`${DEFAULT_WORDING.closesNote} ${PAGE}`);
+  const press = screen.getByRole("button", { name: "Restart to update" });
+  // A screen reader hears it with the button.
+  expect(press.getAttribute("aria-describedby")).toBe(note.id);
+  expect(updater.install).not.toHaveBeenCalled();
+});
+
+it("the address is not shown before there is a restart to press, or where the app stays open", () => {
+  draw({ ...AVAILABLE, downloadPage: PAGE });
+  expect(screen.queryByText(PAGE)).toBeNull();
+  cleanup();
+
+  draw(READY);
+  expect(
+    screen.queryByText(DEFAULT_WORDING.closesNote, { exact: false }),
+  ).toBeNull();
+  expect(
+    screen
+      .getByRole("button", { name: "Restart to update" })
+      .hasAttribute("aria-describedby"),
+  ).toBe(false);
+});
+
+it("an app's words may leave out the sentence about closing, and the English one is used", () => {
+  const { closesNote, ...wording } = DEFAULT_WORDING;
+  draw({ ...READY, downloadPage: PAGE }, { wording });
+
+  expect(screen.getByText(closesNote, { exact: false })).toBeTruthy();
+});
+
+it("an app that refuses the restart has its own reason shown and read out, and the address stays", async () => {
+  const updater = fakeUpdater({
+    install: async () => {
+      throw {
+        code: "conflict",
+        message: "An import is running.",
+        context: { refusedBy: "app" },
+      };
+    },
+  });
+  draw({ ...READY, downloadPage: PAGE }, { updater });
+
+  fireEvent.click(screen.getByRole("button", { name: "Restart to update" }));
+
+  const said = await screen.findAllByText("An import is running.");
+  expect(said.some((one) => one.closest("[aria-live]"))).toBe(true);
+  expect(said.some((one) => !one.closest("[aria-live]"))).toBe(true);
+  expect(screen.queryByText(DEFAULT_WORDING.checkFailed)).toBeNull();
+  expect(screen.getByText(PAGE)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+});
+
+it("a restart that fails for any other reason keeps the pane's own sentence", async () => {
+  const updater = fakeUpdater({
+    install: async () => {
+      throw {
+        code: "io",
+        message: "not written for a person",
+        context: { reason: "installFailed" },
+      };
+    },
+  });
+  draw({ ...READY, downloadPage: PAGE }, { updater });
+
+  fireEvent.click(screen.getByRole("button", { name: "Restart to update" }));
+
+  await screen.findByText(DEFAULT_WORDING.installFailed);
+  expect(screen.queryByText("not written for a person")).toBeNull();
+});

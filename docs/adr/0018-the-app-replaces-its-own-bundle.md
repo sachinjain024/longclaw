@@ -232,3 +232,15 @@ one at its path, so a write cut short leaves part of a file where the app was.
 
 The release audit's rules are unchanged: the module launches no process, names
 no network type, and is not compiled into LongClaw, which is built for macOS.
+
+**Amended 2026-12-31, for LC-319p step 1.4f.** This rule does not hold on
+Windows, and the plugin does not claim it there. Windows cannot replace a
+program that is running, so the app has to end before its files are replaced,
+and an installer does that. Tauri's own install starts it. The plugin owns what
+is decided before that (`windows_install.rs`): that this copy is the one its
+installer recorded, that the verified file is an installer of the same type,
+and that it is written where only the person can write. It also owns the order,
+which is to hold saves off, ask the app again, make the last writes, and then
+start the installer. What a failed installer leaves is in
+[ADR 0014](0014-one-optional-check-for-a-newer-longclaw.md), amended the same
+day, and for each type and case in the README of `@longshell/updater`.

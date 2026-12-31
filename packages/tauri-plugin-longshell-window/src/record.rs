@@ -11,7 +11,8 @@
 //! The exit write is one of the app's last writes. An app that restarts to
 //! open a new version of itself holds new saves off first, and the exit write
 //! is the one that hold does not refuse. A write of the worker's that the hold
-//! does refuse is left for it.
+//! does refuse is left for it. An update on Windows ends the app with no exit
+//! event, and makes the same write just before it starts the installer.
 //!
 //! A write that fails is logged and dropped. It never reaches the window.
 

@@ -26,15 +26,24 @@
 //! (`bundle_replace`). On Linux an app that runs out of an AppImage replaces
 //! that one file, by a rename that never leaves the path empty or holding
 //! part of a file (`appimage_replace`). The update it is served is the new
-//! AppImage file itself. On Windows a check works, and downloading and
-//! installing answer `unsupported` with the reason `install`, and change
-//! nothing.
+//! AppImage file itself. On Windows an app that was installed by its NSIS or
+//! its MSI installer is updated by a newer installer of the same type, which
+//! Tauri's updater starts (`windows_install`).
+//!
+//! **On Windows the app closes before the update is in place.** The installer
+//! replaces the app's files once the app has ended, so a failure after that
+//! cannot be said in the app, and the old version does not always survive it.
+//! The README of `@longshell/updater` says what a test showed for each type
+//! and case. Give [`Builder::download_page`], so the pane can show where to
+//! install the app from before a person presses _Restart to update_.
 //!
 //! **A copy that cannot update itself** reports its updates as `unavailable`,
-//! makes no request, and answers a download or an install the same way. That
-//! is a development build on every system, and on Linux any copy that does
-//! not run out of an AppImage: one installed from a `.deb` or an `.rpm`
-//! belongs to the system's package manager, which is what updates it.
+//! makes no request, and answers a download or an install with `unsupported`
+//! and the reason `install`. That is a development build on every system, on
+//! Linux any copy that does not run out of an AppImage (one installed from a
+//! `.deb` or an `.rpm` belongs to the system's package manager, which is what
+//! updates it), and on Windows any copy that does not run from the folder its
+//! own installer recorded for it.
 //!
 //! Tauri's own updater does the request and the signature check. This plugin
 //! adds it to the app itself, and grants none of its commands.
@@ -47,6 +56,10 @@ pub mod appimage_replace;
 #[cfg(target_os = "macos")]
 pub mod bundle_replace;
 mod path;
+// Compiled on every system, since [`ThisCopy`] names what it finds and its
+// decisions are plain ones. Only Windows acts on them.
+#[cfg_attr(not(windows), allow(dead_code))]
+mod windows_install;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -61,6 +74,7 @@ pub use path::{
     cannot_update_itself, restart_guard, Clock, Release, RestartCheck, Schedule, SystemClock,
     UpdateFault, UpdatePath, UpdateProgress, UpdateState, UpdateStatus, Updater, CHECK_INTERVAL_MS,
 };
+pub use windows_install::InstallerType;
 
 /// The names of what an install that was cut short can leave behind, so the
 /// next launch knows them and removes them.
@@ -81,8 +95,9 @@ pub struct Leftovers {
 /// Which copy of the app is running, as far as updating it goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ThisCopy {
-    /// A copy that cannot update itself, such as a development build, or one
-    /// on Linux that the system's package manager installed. Its updates are
+    /// A copy that cannot update itself, such as a development build, one
+    /// on Linux that the system's package manager installed, or one on Windows
+    /// that was copied out of the folder it was installed in. Its updates are
     /// `unavailable`, and it makes no request.
     Development,
     /// A copy that can ask whether a newer version exists and cannot install
@@ -92,14 +107,18 @@ pub enum ThisCopy {
     /// this is the `.app` the process is running out of, and on Linux the
     /// AppImage file.
     Installed(PathBuf),
+    /// An app on Windows that runs from the folder its own installer put it
+    /// in: which installer, and the folder. It is updated by an installer of
+    /// the same type and by no other.
+    InstalledBy(InstallerType, PathBuf),
 }
 
 impl ThisCopy {
     /// What this process is. On macOS it is installed if it runs out of a
-    /// `.app`, and on Linux if it runs out of an AppImage. Any other copy on
-    /// those two cannot update itself. On Windows a build with debug
-    /// assertions is a development build, and any other can check and cannot
-    /// yet install.
+    /// `.app`, on Linux if it runs out of an AppImage, and on Windows if it
+    /// runs from the folder its own installer recorded for it. Where it runs
+    /// from decides, and not whether it is a debug build. Any other copy
+    /// cannot update itself.
     pub fn detect() -> Self {
         #[cfg(target_os = "macos")]
         {
@@ -115,13 +134,23 @@ impl ThisCopy {
                 None => Self::Development,
             }
         }
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        #[cfg(windows)]
         {
-            if cfg!(debug_assertions) {
-                Self::Development
-            } else {
-                Self::ChecksOnly
+            match windows_install::this_copy() {
+                Some((installer, folder)) => Self::InstalledBy(installer, folder),
+                None => Self::Development,
             }
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+        Self::Development
+    }
+
+    /// Whether this copy can install an update on the system it runs on.
+    fn installs(&self) -> bool {
+        match self {
+            Self::Development | Self::ChecksOnly => false,
+            Self::Installed(_) => cfg!(any(target_os = "macos", target_os = "linux")),
+            Self::InstalledBy(..) => cfg!(windows),
         }
     }
 }
@@ -226,6 +255,7 @@ pub struct Builder {
     settings: Settings,
     automatic: bool,
     links: Option<Arc<dyn Links>>,
+    download_page: Option<String>,
     restart_check: Option<RestartCheck>,
     clock: Arc<dyn Clock>,
     this_copy: Option<ThisCopy>,
@@ -254,6 +284,7 @@ impl Builder {
             },
             automatic: false,
             links: None,
+            download_page: None,
             restart_check: None,
             clock: Arc::new(SystemClock),
             this_copy: None,
@@ -293,9 +324,22 @@ impl Builder {
         self
     }
 
+    /// The address a person downloads the app from, such as
+    /// `https://example.com/download`. On Windows the pane shows it beside
+    /// _Restart to update_ before it is pressed: the app closes while the
+    /// update installs, and may not be there to say where to install it from
+    /// again. The other systems do not show it. The pane opens the page
+    /// through [`Links::open_download_page`], which takes no address, so give
+    /// both the same one.
+    pub fn download_page(mut self, address: impl Into<String>) -> Self {
+        self.download_page = Some(address.into());
+        self
+    }
+
     /// The app's answer to "is it safe to restart?": yes, or no with the
     /// error the pane is to show. It is asked before anything is installed,
-    /// and again once the update is in place and new saves are held off.
+    /// and again once new saves are held off: on macOS and Linux when the
+    /// update is in place, and on Windows before the installer is started.
     /// Saves that are running are always waited for, whatever it says.
     pub fn restart_check(mut self, check: impl Fn() -> Result<()> + Send + Sync + 'static) -> Self {
         self.restart_check = Some(Arc::new(check));
@@ -349,6 +393,7 @@ impl Builder {
             settings,
             automatic,
             links,
+            download_page,
             restart_check,
             clock,
             this_copy,
@@ -366,6 +411,12 @@ impl Builder {
             .setup(move |app, _api| {
                 let app_names = settings.app;
                 let copy = this_copy.unwrap_or_else(ThisCopy::detect);
+                if matches!(copy, ThisCopy::InstalledBy(..)) && download_page.is_none() {
+                    settings.report(
+                        "the app set no download page, so the update pane cannot show \
+                         where to install it from again",
+                    );
+                }
                 let updater = adapter::attach(
                     app,
                     Arc::new(settings),
@@ -379,10 +430,11 @@ impl Builder {
                     app.package_info().version.to_string(),
                 )
                 .automatic_checks(automatic);
-                let installs = cfg!(any(target_os = "macos", target_os = "linux"))
-                    && matches!(copy, ThisCopy::Installed(_));
-                if !installs {
+                if !copy.installs() {
                     path = path.without_install();
+                }
+                if let Some(address) = download_page {
+                    path = path.with_download_page(address);
                 }
                 if let Some(check) = restart_check {
                     path = path.with_restart_check(check);
@@ -535,7 +587,8 @@ async fn download<R: Runtime>(
 }
 
 /// The second press: installs what was downloaded, and restarts. It refuses
-/// while a save is running.
+/// while a save is running. On Windows it starts the installer, and the app
+/// ends.
 #[tauri::command]
 async fn install<R: Runtime>(app: AppHandle<R>) -> Result<()> {
     let updates = updates(&app);

@@ -27,6 +27,14 @@ export function failureReason(error) {
 }
 
 /**
+ * The app's own words for why it refused a restart, or undefined for any
+ * other error. The app set them in Rust, for a person to read.
+ */
+export function refusedByApp(error) {
+  return error?.context?.refusedBy === "app" ? error.message : undefined;
+}
+
+/**
  * Whether an error says that this copy of the app cannot update itself: the
  * plugin's `unsupported` code. Downloading and installing answer with it on
  * a copy that can only check.
@@ -281,6 +289,9 @@ export const DEFAULT_WORDING = Object.freeze({
   progress: (received, total) => `Downloading… ${received} of ${total}`,
   ready: "Downloaded and verified.",
   restart: "Restart to update",
+  // Followed by the address, on its own line.
+  closesNote:
+    "The app closes while it updates. If it doesn’t open again, install it from:",
   restartBlocked: "Waiting for a save to finish.",
   restarting: "Restarting…",
   checkFailed: "Couldn’t check for updates.",

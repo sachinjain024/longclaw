@@ -94,6 +94,23 @@ fn on_menu_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
     tauri_plugin_longshell_window::on_menu_event(app, &event);
 }
 
+/// Takes the tests' settings that came as arguments, and puts them where the
+/// ones in the environment are. An installer on Windows starts the updated
+/// app with the arguments the old one had and not with its environment, so
+/// this is how the updated app finds its data and its WebDriver port.
+#[cfg(feature = "webdriver")]
+fn take_settings_from_arguments() {
+    const SETTINGS: [&str; 2] = ["LONGSHELL_DEMO_DATA", "TAURI_WEBDRIVER_PORT"];
+    for argument in std::env::args() {
+        let setting = argument
+            .strip_prefix("--test-setting=")
+            .and_then(|setting| setting.split_once('='));
+        if let Some((name, value)) = setting.filter(|(name, _)| SETTINGS.contains(name)) {
+            std::env::set_var(name, value);
+        }
+    }
+}
+
 /// The folder the tests asked for, in a test build that was given one.
 #[cfg(feature = "webdriver")]
 fn data_folder_for_tests() -> Option<PathBuf> {
@@ -156,6 +173,10 @@ fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
 
 /// Opens the window and runs until it is closed.
 pub fn run() {
+    // First, before anything reads a setting or starts a thread.
+    #[cfg(feature = "webdriver")]
+    take_settings_from_arguments();
+
     // The updater plugin adds itself, and Tauri's own updater with it.
     let builder = update::plugin().add_to(tauri::Builder::default()).plugin(
         tauri_plugin_longshell_window::Builder::new(APP)

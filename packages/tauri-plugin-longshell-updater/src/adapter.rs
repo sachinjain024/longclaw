@@ -26,7 +26,9 @@ use tauri_plugin_updater::{Error as PluginError, Update, UpdaterExt};
 use crate::appimage_replace;
 #[cfg(target_os = "macos")]
 use crate::bundle_replace;
-use crate::{Release, Settings, ThisCopy, UpdateFault, Updater};
+#[cfg(windows)]
+use crate::windows_install;
+use crate::{InstallerType, Release, Settings, ThisCopy, UpdateFault, Updater};
 
 /// The whole budget for one check: connect, request and read.
 ///
@@ -56,6 +58,9 @@ struct TauriUpdater<R: Runtime> {
     /// itself.
     #[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
     installed_at: Option<std::path::PathBuf>,
+    /// On Windows, the installer that put this process's program where it is.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    installed_by: Option<InstallerType>,
     /// What the last successful check found. Kept because `download` needs
     /// Tauri's own object and not merely the version.
     pending: Mutex<Option<Arc<Update>>>,
@@ -117,10 +122,11 @@ pub(crate) fn attach<R: Runtime>(
     copy: &ThisCopy,
     transport_started: bool,
 ) -> Option<Arc<dyn Updater>> {
-    let installed_at = match copy {
+    let (installed_at, installed_by) = match copy {
         ThisCopy::Development => return None,
-        ThisCopy::ChecksOnly => None,
-        ThisCopy::Installed(at) => Some(at.clone()),
+        ThisCopy::ChecksOnly => (None, None),
+        ThisCopy::Installed(at) => (Some(at.clone()), None),
+        ThisCopy::InstalledBy(installer, folder) => (Some(folder.clone()), Some(*installer)),
     };
     if !transport_started {
         settings.report("the updater's configuration could not be read, so updates are off");
@@ -172,6 +178,7 @@ pub(crate) fn attach<R: Runtime>(
         app: app.clone(),
         settings,
         installed_at,
+        installed_by,
         pending: Mutex::new(None),
         downloaded: Mutex::new(None),
     }))
@@ -181,8 +188,15 @@ impl<R: Runtime> Updater for TauriUpdater<R> {
     fn check(&self) -> Result<Option<Release>, UpdateFault> {
         let app = self.app.clone();
         let found = attempt(CHECK_BUDGET, async move {
-            let updater = app
-                .updater_builder()
+            let builder = app.updater_builder();
+            // In place of Tauri's step before the app ends, which hides every
+            // window before the installer is started: if it then does not
+            // start, the app would be left with none. This one makes the
+            // app's last writes. It asks nothing, since an answer given here
+            // would have nowhere to go.
+            #[cfg(windows)]
+            let builder = builder.on_before_exit(longshell_core::make_last_writes);
+            let updater = builder
                 .timeout(CHECK_BUDGET)
                 .build()
                 .map_err(|error| fault_of(&error))?;
@@ -257,6 +271,10 @@ impl<R: Runtime> Updater for TauriUpdater<R> {
             match receiver.recv_timeout(DOWNLOAD_BUDGET) {
                 Ok(DownloadEvent::Chunk(received, total)) => progress(received, total),
                 Ok(DownloadEvent::Done(Ok(bytes))) => {
+                    // Verified, and nothing is on disk yet. A file this copy
+                    // may not install is dropped here, so the restart is
+                    // never offered.
+                    self.may_install(&bytes)?;
                     *self.downloaded.lock().expect("update download lock") = Some(bytes);
                     return Ok(());
                 }
@@ -276,6 +294,10 @@ impl<R: Runtime> Updater for TauriUpdater<R> {
         }
 
         self.replace_bundle()
+    }
+
+    fn install_ends_the_app(&self) -> bool {
+        cfg!(windows)
     }
 
     /// macOS and Linux have the app replaced in place and the process still
@@ -330,11 +352,48 @@ impl<R: Runtime> TauriUpdater<R> {
         })
     }
 
-    /// Installing on Windows is not this plugin's yet, and a copy there is
-    /// refused before it gets here.
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    /// Has Tauri's updater write the verified bytes to a new folder in the
+    /// person's temporary files, make the app's last writes, and start them as
+    /// an installer. If the installer starts, the process ends inside this
+    /// call and it never returns. It is called with new saves held off.
+    #[cfg(windows)]
+    fn replace_bundle(&self) -> Result<(), UpdateFault> {
+        let pending = self
+            .pending
+            .lock()
+            .expect("update pending lock")
+            .clone()
+            .ok_or(UpdateFault::CorruptDownload)?;
+        install_keeping_bytes(&self.downloaded, |bytes| {
+            windows_install::may_write_the_installer()
+                .map_err(|why| install_fault_of(&self.settings, &why))?;
+            pending.install(bytes).map_err(|error| {
+                let why = format!("the installer did not start: {error}");
+                install_fault_of(&self.settings, &why)
+            })
+        })
+    }
+
+    /// No other system installs, and a copy there is refused before it gets
+    /// here.
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     fn replace_bundle(&self) -> Result<(), UpdateFault> {
         Err(UpdateFault::InstallFailed)
+    }
+
+    /// Whether a verified download is one this copy can install. On Windows it
+    /// must be an installer of the type that installed this copy. Elsewhere
+    /// the replacement reads the file itself.
+    fn may_install(&self, bytes: &[u8]) -> Result<(), UpdateFault> {
+        #[cfg(windows)]
+        {
+            let installed_by = self.installed_by.ok_or(UpdateFault::InstallFailed)?;
+            windows_install::same_type(bytes, installed_by)
+                .map_err(|why| install_fault_of(&self.settings, &why))?;
+        }
+        #[cfg(not(windows))]
+        let _ = bytes;
+        Ok(())
     }
 }
 
@@ -393,8 +452,10 @@ fn release_of(update: &Update) -> Release {
 ///
 /// This is a free function so the behaviour has a seam: `TauriUpdater` needs a
 /// real `AppHandle` and a real release, and neither exists in the suite.
-// Only macOS and Linux install so far, so only they call this outside a test.
-#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "linux", windows)),
+    allow(dead_code)
+)]
 fn install_keeping_bytes<F>(cache: &Mutex<Option<Vec<u8>>>, install: F) -> Result<(), UpdateFault>
 where
     F: FnOnce(&[u8]) -> Result<(), UpdateFault>,
@@ -436,9 +497,9 @@ where
 /// exception either: a refused archive, a failed swap and a cancelled password
 /// prompt all leave the version the person had, and all say so in one sentence.
 /// The step and its cause go to the app first, so the sentence is not all a
-/// report can quote. `error` is the bundle replacement's on macOS and the
-/// AppImage replacement's on Linux.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+/// report can quote. `error` is the bundle replacement's on macOS, the
+/// AppImage replacement's on Linux, and on Windows why no installer started.
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 fn install_fault_of(settings: &Settings, error: &dyn std::fmt::Display) -> UpdateFault {
     settings.report(&error.to_string());
     UpdateFault::InstallFailed
