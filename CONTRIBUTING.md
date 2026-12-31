@@ -247,7 +247,7 @@ first board paint.
 
 `a11y:audit`, `matrix`, `probe:header`, `probe:drag` and `probe:checklist` are
 not in `verify` for the same reason — all five drive WebKit — but none of them
-measures time, so all five hold on a CI runner and `matrix` already runs as one. **Run `a11y:audit` when you touch
+measures time, so all five hold on a CI runner, and `matrix` already runs there, inside the macOS job. **Run `a11y:audit` when you touch
 focus, a key handler, a modal, or a control's tab position**, and run
 `a11y:audit -- --self-test` after adding a probe: it breaks the build on purpose
 and fails if any row still passes, which is how two blind probes were caught the
