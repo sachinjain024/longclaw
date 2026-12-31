@@ -230,7 +230,9 @@ mod tests {
 
     /// The hosts the plugin really holds, whatever the source around the
     /// builder looks like. The release audit reads `ALLOWED_HOSTS` and holds
-    /// it to the sanctioned hosts, and it fails if this test is not here.
+    /// it to the sanctioned hosts. It fails if this test is gone, commented
+    /// out, given another attribute such as `#[ignore]`, or holds anything
+    /// but this one assertion.
     #[test]
     fn the_plugin_holds_the_audited_hosts_and_no_other() {
         assert_eq!(plugin().allowed_hosts(), super::ALLOWED_HOSTS);

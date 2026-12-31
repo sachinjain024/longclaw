@@ -54,7 +54,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 
@@ -255,6 +255,51 @@ function shippedPart(text) {
   return at < 0 ? text : text.slice(0, at);
 }
 
+/**
+ * Rust with its comments blanked out, so that a rule reads what is compiled
+ * and a line keeps its number. Strings are kept, and a `//` inside one is not
+ * a comment. A block comment can hold another, as Rust allows.
+ */
+function rustCode(text) {
+  const KEPT =
+    /b?r(#*)"[\s\S]*?"\1|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[^\n]{1,10}?|[^\\'\n])'/y;
+  const blank = (from, to) => text.slice(from, to).replace(/[^\n]/g, " ");
+  let code = "";
+  let at = 0;
+  while (at < text.length) {
+    const from = at;
+    if (text.startsWith("//", at)) {
+      const end = text.indexOf("\n", at);
+      at = end < 0 ? text.length : end;
+      code += blank(from, at);
+    } else if (text.startsWith("/*", at)) {
+      let depth = 0;
+      do {
+        if (text.startsWith("/*", at)) depth += 1;
+        else if (text.startsWith("*/", at)) depth -= 1;
+        else {
+          at += 1;
+          continue;
+        }
+        at += 2;
+      } while (depth > 0 && at < text.length);
+      code += blank(from, at);
+    } else {
+      KEPT.lastIndex = at;
+      at += KEPT.exec(text)?.[0].length ?? 1;
+      code += text.slice(from, at);
+    }
+  }
+  return code;
+}
+
+/** Where `pattern`, a global one, matches: `path:line` for each. */
+function placesOf(pattern, { path, text }) {
+  return [...text.matchAll(pattern)].map(
+    (match) => `${path}:${text.slice(0, match.index).split("\n").length}`,
+  );
+}
+
 /** Any name the update path goes by. */
 const UPDATE_PATH =
   /\btauri_plugin_updater\b|\btauri_plugin_longshell_updater\b|\bupdate_plugin\b|\bUpdatePath\b|\bbundle_replace\b/;
@@ -327,9 +372,44 @@ const TAURI_CONFIG_FILE = "tauri.conf.json";
 const TAURI_CONFIG_NAME = /^tauri(\.[a-z0-9]+)?\.(conf\.json5?|toml)$/i;
 
 /**
+ * One command of a `package.json` script that runs Tauri, or a script that
+ * does, with a configuration. Vite and Vitest take a `--config` of their own.
+ */
+const GIVES_CONFIG =
+  /(?:\btauri\s|\bbuild:app\b|\brelease:macos\b).*\s(?:--config|-c)\b/;
+
+/** The end of a message that counts: where each one is, if there is any. */
+const listed = (places) =>
+  places.length > 0 ? `, at ${places.join(", ")}` : "";
+
+/**
+ * The files LongClaw's build and release start from, those that are there:
+ * the two `package.json`s, the release script, `build.rs`, and Cargo's own
+ * configuration in every folder Cargo looks in from `src-tauri` up to the
+ * repository's.
+ */
+function buildFiles() {
+  const root = resolve(appRoot, "../..");
+  const cargo = ["apps/desktop/src-tauri", "apps/desktop", "apps", "."].flatMap(
+    (folder) => [
+      join(root, folder, ".cargo/config.toml"),
+      join(root, folder, ".cargo/config"),
+    ],
+  );
+  return [
+    join(root, "package.json"),
+    join(appRoot, "package.json"),
+    join(appRoot, "scripts/release-macos.mjs"),
+    join(appRoot, "src-tauri/build.rs"),
+    ...cargo.filter((path) => existsSync(path)),
+  ].map(readSource);
+}
+
+/**
  * Whether the configuration the app is built with is the one this audit
- * reads, over the names of the files in `src-tauri` and `{ path, text }` for
- * LongClaw's shipped Rust.
+ * reads, over the names of the files in `src-tauri`, and `{ path, text }` for
+ * LongClaw's shipped Rust and for the files its build is started from
+ * (`buildFiles`).
  *
  * Tauri merges a platform's file, such as `tauri.macos.conf.json`, over the
  * main one, and a `Context` can be changed in Rust before the app is built
@@ -339,12 +419,16 @@ const TAURI_CONFIG_NAME = /^tauri(\.[a-z0-9]+)?\.(conf\.json5?|toml)$/i;
  * straight into the app's `build` or `run`, where nothing holds it to change
  * it.
  *
- * It reads text in the tree and not the built app. It does not see a
- * configuration the build is given from outside these files, by
- * `tauri build --config` or in `TAURI_CONFIG`, a macro that writes either
- * call, or another crate that is handed a context.
+ * The build can also be handed a configuration from outside: by `--config`,
+ * which a script could pass, or in `TAURI_CONFIG`, which a script, Cargo's own
+ * configuration or `build.rs` could set. None of those files does either.
+ *
+ * This guards against an honest later change and not a hostile author. It
+ * reads text in the tree and not the built app, so it does not see a person
+ * typing `--config` or `TAURI_CONFIG` at the command line, a macro that writes
+ * one of these calls, or another crate that is handed a context.
  */
-function configFindings(names, sources) {
+function configFindings(names, sources, builtFrom) {
   const found = names
     .filter(
       (name) => TAURI_CONFIG_NAME.test(name) && name !== TAURI_CONFIG_FILE,
@@ -353,33 +437,59 @@ function configFindings(names, sources) {
       (name) =>
         `src-tauri/${name} is a second Tauri configuration — Tauri can merge it over ${TAURI_CONFIG_FILE}, the one file this audit reads the update address, the public key, the CSP and the capabilities from`,
     );
-  let contexts = 0;
+  const contexts = [];
   let direct = 0;
   for (const { path, text } of sources) {
-    if (/\bconfig_mut\b/.test(text))
+    const code = { path, text: rustCode(text) };
+    for (const place of placesOf(/\bconfig_mut\b/g, code))
       found.push(
-        `${path} names \`config_mut\` — a configuration changed in Rust is not the one this audit reads in ${TAURI_CONFIG_FILE}`,
+        `${place} names \`config_mut\` — a configuration changed in Rust is not the one this audit reads in ${TAURI_CONFIG_FILE}`,
       );
-    contexts += (text.match(/\bgenerate_context\b/g) ?? []).length;
-    direct += (
-      text.match(
-        /\.\s*(?:build|run)\s*\(\s*tauri\s*::\s*generate_context\s*!\s*\(\s*\)\s*,?\s*\)/g,
-      ) ?? []
+    contexts.push(...placesOf(/\bgenerate_context\b/g, code));
+    direct += placesOf(
+      /\.\s*(?:build|run)\s*\(\s*tauri\s*::\s*generate_context\s*!\s*\(\s*\)\s*,?\s*\)/g,
+      code,
     ).length;
   }
-  if (contexts !== 1 || direct !== 1)
+  if (contexts.length !== 1 || direct !== 1)
     found.push(
-      `shipped Rust names \`generate_context\` ${contexts} times, and ${direct} of them go straight into the app as \`.build(tauri::generate_context!())\` — it is named once, there, so nothing can change the configuration on the way`,
+      `shipped Rust names \`generate_context\` ${contexts.length} times, and ${direct} of them go straight into the app as \`.build(tauri::generate_context!())\`${listed(contexts)} — it is named once, there, so nothing can change the configuration on the way`,
     );
+  for (const { path, text } of builtFrom) {
+    const lines = (path.endsWith(".rs") ? rustCode(text) : text).split("\n");
+    lines.forEach((line, at) => {
+      if (/^\s*(?:#|\/\/|\/?\*)/.test(line)) return;
+      const place = `${path}:${at + 1}`;
+      if (/\bTAURI_CONFIG\b/.test(line))
+        found.push(
+          `${place} names \`TAURI_CONFIG\` — the build would merge what it holds over ${TAURI_CONFIG_FILE}, which is what this audit reads`,
+        );
+      if (
+        path.endsWith("package.json")
+          ? line.split(/&&|\|\||;/).some((part) => GIVES_CONFIG.test(part))
+          : /--config\b/.test(line)
+      )
+        found.push(
+          `${place} gives the build a \`--config\` — Tauri would merge it over ${TAURI_CONFIG_FILE}, which is what this audit reads`,
+        );
+    });
+  }
   return found;
 }
 
 /** The one file of LongClaw's that builds the updater plugin. */
 const UPDATE_RS = "src-tauri/src/update.rs";
 
-/** The test in `update.rs` that holds the hosts the plugin really has. */
+/** The one file that adds the plugin, and that declares `mod update`. */
+const LIB_RS = "src-tauri/src/lib.rs";
+
+/**
+ * The test in `update.rs` that holds the hosts the plugin really has, whole:
+ * `#[test]`, the function, and the assertion with nothing before it. An
+ * attribute on either side of `#[test]`, such as `#[ignore]`, does not match.
+ */
 const HOSTS_TEST =
-  /\bassert_eq!\(\s*plugin\(\)\.allowed_hosts\(\),\s*super::ALLOWED_HOSTS\s*,?\s*\)/;
+  /(?<!\]\s*)^[ \t]*#\[test\]\s*fn\s+\w+\(\)\s*\{\s*assert_eq!\(\s*plugin\(\)\.allowed_hosts\(\),\s*super::ALLOWED_HOSTS\s*,?\s*\);\s*\}/m;
 
 /**
  * Whether the plugin the app adds is the one built from the audited hosts,
@@ -387,73 +497,94 @@ const HOSTS_TEST =
  *
  * That takes three things. The plugin the app adds is what `update::plugin()`
  * gives: `add_to`, the one way to add it, is named once in shipped Rust, on
- * that call. What `plugin()` gives holds `ALLOWED_HOSTS`: a test in
- * `update.rs` asks the plugin itself (`HOSTS_TEST`), and this rule only holds
- * that the test is there. And `ALLOWED_HOSTS` is the sanctioned list, which
- * is checked where this is called.
+ * that call, in `lib.rs`, where `mod update` is declared and nothing else is
+ * given that name. What `plugin()` gives holds `ALLOWED_HOSTS`: a test in
+ * `update.rs` asks the plugin itself (`HOSTS_TEST`), and this rule holds that
+ * the test is there, is not ignored and still asserts it. And `ALLOWED_HOSTS`
+ * is the sanctioned list, which is checked where this is called.
  *
- * The rest reads the text of `update.rs`, so that a second builder or a
- * second list is named here before the test runs: the plugin's crate is named
- * in that file and no other, which builds it once, from the one list, under
- * the builder's own name.
+ * The rest reads `update.rs`, so that a second builder or a second list is
+ * named here before the test runs: the plugin's crate is named in that file
+ * and no other, which builds it once, from the one list, under the builder's
+ * own name, and hands the builder on to nobody.
  *
- * Text can still be written round, by a macro for one. What the test does not
- * see is a `plugin()` that differs between the test build and the shipped one
- * (`cfg`), and what neither sees is another function put in the place of
- * `update::plugin` inside the function that adds it.
+ * All of it reads code and not comments. As with `configFindings`, it guards
+ * against an honest later change and not a hostile author, who can still
+ * write round text, by a macro for one. The test does not see a `plugin()`
+ * that differs between the test build and the shipped one (`cfg`).
  */
 function updaterBuilderFindings(sources) {
   const found = [];
   let updateRs;
-  let adds = 0;
+  const adds = [];
   let addsAudited = 0;
+  const modules = [];
   for (const { path, text } of sources) {
-    adds += (text.match(/\badd_to\b/g) ?? []).length;
-    addsAudited += (
-      text.match(
+    const code = { path, text: rustCode(text) };
+    adds.push(...placesOf(/\badd_to\b/g, code));
+    if (path === LIB_RS)
+      addsAudited = placesOf(
         /(?<!::\s*)\b(?:crate\s*::\s*)?update\s*::\s*plugin\s*\(\s*\)\s*\.\s*add_to\s*\(/g,
-      ) ?? []
-    ).length;
-    if (path === UPDATE_RS) updateRs = text;
-    else if (/\btauri_plugin_longshell_updater\b/.test(text))
+        code,
+      ).length;
+    modules.push(...placesOf(/\bmod\s+update\b/g, code));
+    for (const place of placesOf(/\buse\b[^;]*\bas\s+update\b/g, code))
+      found.push(
+        `${place} gives another module the name \`update\` — \`update::plugin()\` has to be ${UPDATE_RS}'s`,
+      );
+    if (path === UPDATE_RS) updateRs = code;
+    else if (/\btauri_plugin_longshell_updater\b/.test(code.text))
       found.push(
         `${path} names the updater plugin's crate — ${UPDATE_RS} alone builds the plugin, from the audited hosts, and every other file takes it from there`,
       );
   }
-  if (adds !== 1 || addsAudited !== 1)
+  if (adds.length !== 1 || addsAudited !== 1)
     found.push(
-      `shipped Rust names \`add_to\` ${adds} times, and ${addsAudited} of them on \`update::plugin()\` — the updater plugin is added once, as \`update::plugin().add_to(…)\`, so it is the one built from the audited hosts`,
+      `shipped Rust names \`add_to\` ${adds.length} times, and ${addsAudited} of them on \`update::plugin()\` in ${LIB_RS}${listed(adds)} — the updater plugin is added once, there, as \`update::plugin().add_to(…)\`, so it is the one built from the audited hosts`,
+    );
+  if (modules.length !== 1 || !modules[0].startsWith(`${LIB_RS}:`))
+    found.push(
+      `shipped Rust declares \`mod update\` ${modules.length} times${listed(modules)} — it is declared once, in ${LIB_RS}, so \`update::plugin()\` is ${UPDATE_RS}'s`,
     );
   if (updateRs === undefined) {
     found.push(`${UPDATE_RS} is missing — nothing builds the updater plugin`);
     return found;
   }
-  const builders = updateRs.match(/\bBuilder\s*>?\s*::\s*new\b/g) ?? [];
+  const builders = placesOf(/\bBuilder\s*>?\s*::\s*new\b/g, updateRs);
   if (builders.length !== 1)
     found.push(
-      `${UPDATE_RS} builds the updater plugin ${builders.length} times — it is built once, so the builder the app adds is the audited one`,
+      `${UPDATE_RS} builds the updater plugin ${builders.length} times${listed(builders)} — it is built once, so the builder the app adds is the audited one`,
     );
   if (
     !/\bBuilder\s*::\s*new\s*\(\s*LONGCLAW\s*,\s*&ALLOWED_HOSTS\s*,?\s*\)/.test(
-      updateRs,
+      updateRs.text,
     )
   )
     found.push(
       `${UPDATE_RS} does not build the updater plugin from ALLOWED_HOSTS — the hosts it may speak to are not the audited ones`,
     );
-  if (/\bBuilder\s+as\b|\bBuilder\s*;|=\s*Builder\b/.test(updateRs))
+  for (const place of placesOf(
+    /\bpub(?:\s*\([^)]*\))?\s+use\b[^;]*(?:\bBuilder\b|\*)/g,
+    updateRs,
+  ))
+    found.push(
+      `${place} hands the plugin's builder on with \`pub use\` — another file could build the plugin with it, from another list`,
+    );
+  if (/\bBuilder\s+as\b|\bBuilder\s*;|=\s*Builder\b/.test(updateRs.text))
     found.push(
       `${UPDATE_RS} gives the plugin's builder another name — a builder made under it would not be counted`,
     );
-  const lists =
-    updateRs.match(/\b(?:const|static|let|let\s+mut)\s+ALLOWED_HOSTS\b/g) ?? [];
+  const lists = placesOf(
+    /\b(?:const|static|let|let\s+mut)\s+ALLOWED_HOSTS\b/g,
+    updateRs,
+  );
   if (lists.length !== 1)
     found.push(
-      `${UPDATE_RS} declares ALLOWED_HOSTS ${lists.length} times — it is declared once, so the list the builder reads is the audited one`,
+      `${UPDATE_RS} declares ALLOWED_HOSTS ${lists.length} times${listed(lists)} — it is declared once, so the list the builder reads is the audited one`,
     );
-  if (!HOSTS_TEST.test(updateRs))
+  if (!HOSTS_TEST.test(updateRs.text))
     found.push(
-      `${UPDATE_RS} has no test that \`plugin().allowed_hosts()\` is ALLOWED_HOSTS — that test is what holds the hosts the plugin really has`,
+      `${UPDATE_RS} has no test that runs and asserts that \`plugin().allowed_hosts()\` is ALLOWED_HOSTS, as a \`#[test]\` with no other attribute and that one assertion — that test is what holds the hosts the plugin really has`,
     );
   return found;
 }
@@ -1090,7 +1221,7 @@ if (SELF_TEST) {
         },
       ],
       red: true,
-      names: /^src-tauri\/src\/settings\.rs names `config_mut`/,
+      names: /^src-tauri\/src\/settings\.rs:1 names `config_mut`/,
     },
     {
       what: "the context held before the app is built, where it could be changed",
@@ -1116,6 +1247,59 @@ if (SELF_TEST) {
       red: true,
       names: /1 times, and 0 of them/,
     },
+    {
+      what: "comments that name what is counted",
+      tree,
+      sources: [
+        {
+          path: LIB_RS,
+          text: `// generate_context!() and config_mut\n${context.text}`,
+        },
+      ],
+      builtFrom: [
+        { path: "src-tauri/build.rs", text: "// TAURI_CONFIG\nfn main() {}" },
+        {
+          path: "package.json",
+          text: '"build:app": "tauri build",\n"test:theme": "vitest run --config vitest.theme.config.ts && tauri info"',
+        },
+      ],
+      red: false,
+    },
+    ...[
+      ["package.json", '"build:app": "tauri build --config release.json"'],
+      ["package.json", '"build:app": "tauri build -c release.json"'],
+      [
+        "../../package.json",
+        '"build:app": "npm --prefix apps/desktop run build:app -- --config release.json"',
+      ],
+      [
+        "scripts/release-macos.mjs",
+        'step("Building", "npm", ["run", "build:app", "--", "--config", file]);',
+      ],
+    ].map(([path, text]) => ({
+      what: `--config given in ${path}: ${text}`,
+      tree,
+      sources: [context],
+      builtFrom: [{ path, text }],
+      red: true,
+      names: /:1 gives the build a `--config`/,
+    })),
+    ...[
+      ["package.json", '"build:app": "TAURI_CONFIG={} tauri build"'],
+      ["scripts/release-macos.mjs", "env: { TAURI_CONFIG: config },"],
+      ["src-tauri/.cargo/config.toml", 'TAURI_CONFIG = "{}"'],
+      [
+        "src-tauri/build.rs",
+        'println!("cargo:rustc-env=TAURI_CONFIG={config}");',
+      ],
+    ].map(([path, text]) => ({
+      what: `TAURI_CONFIG set in ${path}`,
+      tree,
+      sources: [context],
+      builtFrom: [{ path, text }],
+      red: true,
+      names: /:1 names `TAURI_CONFIG`/,
+    })),
   ];
 
   const audited =
@@ -1123,7 +1307,13 @@ if (SELF_TEST) {
   /** `update.rs` with `plugin()` building from another list, spelled `call`. */
   const elsewhere = (call) =>
     `${audited.replace("pub fn plugin", "fn unused")}pub fn plugin() -> Builder {\n  ${call}(LONGCLAW, &OTHER_HOSTS)\n}\n`;
-  const adds = "update::plugin()\n  .add_to(builder)";
+  const adds = "pub mod update;\nupdate::plugin()\n  .add_to(builder)";
+  /** The shipped shape, with one file's text changed or a file added. */
+  const shipped = (changed) => {
+    const files = { [UPDATE_RS]: audited, [LIB_RS]: adds, ...changed };
+    return Object.entries(files).map(([path, text]) => ({ path, text }));
+  };
+  const hostsTest = audited.slice(audited.indexOf("#[test]"));
   const builderCases = [
     {
       what: "the plugin as LongClaw adds it: built once in update.rs, added in lib.rs",
@@ -1205,7 +1395,7 @@ if (SELF_TEST) {
         },
       ],
       red: true,
-      names: /`add_to` 1 times, and 0 of them/,
+      names: /`add_to` 1 times, and 0 of them.*, at src-tauri\/src\/lib\.rs:\d/,
     },
     {
       what: "plugin() building from another list as <Builder>::new",
@@ -1268,10 +1458,69 @@ if (SELF_TEST) {
       what: "a plugin() from another module of the same name",
       sources: [
         { path: UPDATE_RS, text: audited },
-        { path: "src-tauri/src/lib.rs", text: `other::${adds}` },
+        {
+          path: "src-tauri/src/lib.rs",
+          text: adds.replace("update::plugin", "other::update::plugin"),
+        },
       ],
       red: true,
-      names: /`add_to` 1 times, and 0 of them/,
+      names: /`add_to` 1 times, and 0 of them.*, at src-tauri\/src\/lib\.rs:\d/,
+    },
+    ...[
+      ["commented out", hostsTest.replace(/^/gm, "// ")],
+      ["inside a block comment", `/* /* once */\n${hostsTest}*/\n`],
+      ["ignored", hostsTest.replace("#[test]", '#[test]\n#[ignore = "slow"]')],
+      ["ignored above #[test]", `#[ignore]\n${hostsTest}`],
+      [
+        "with its assertion commented out",
+        hostsTest.replace("  assert", "  // assert"),
+      ],
+      [
+        "that returns before it asserts",
+        hostsTest.replace("  assert", "  return;\n  assert"),
+      ],
+    ].map(([how, test]) => ({
+      what: `the test that asks the plugin for its hosts, ${how}`,
+      sources: shipped({ [UPDATE_RS]: audited.replace(hostsTest, test) }),
+      red: true,
+      names: /has no test that runs/,
+    })),
+    {
+      what: "the plugin added in another file than lib.rs",
+      sources: shipped({
+        [LIB_RS]: "pub mod update;",
+        "src-tauri/src/setup.rs": "crate::update::plugin().add_to(builder)",
+      }),
+      red: true,
+      names: /0 of them .*, at src-tauri\/src\/setup\.rs:1/,
+    },
+    {
+      what: "another module used under the name update",
+      sources: shipped({
+        [LIB_RS]: `use crate::other_update as update;\n${adds}`,
+      }),
+      red: true,
+      names: /^src-tauri\/src\/lib\.rs:1 gives another module the name/,
+    },
+    {
+      what: "a second module called update",
+      sources: shipped({ "src-tauri/src/setup.rs": "mod update;" }),
+      red: true,
+      names: /declares `mod update` 2 times, at .*setup\.rs:1/,
+    },
+    ...["pub use", "pub(crate) use"].map((use) => ({
+      what: `update.rs handing the builder on with ${use}, and nothing using it yet`,
+      sources: shipped({ [UPDATE_RS]: audited.replace("use", use) }),
+      red: true,
+      names: /update\.rs:1 hands the plugin's builder on/,
+    })),
+    {
+      what: "comments that name what is counted, and a string with // before the call",
+      sources: shipped({
+        [UPDATE_RS]: `// Builder::new(LONGCLAW, &OTHER_HOSTS), and pub use Builder;\n/* const ALLOWED_HOSTS */\n${audited}`,
+        [LIB_RS]: `//! Builder::add_to, tauri_plugin_longshell_updater\nconst PAGE: &str = "https://example.com"; ${adds.replace("pub mod", "/* mod update; */ pub mod")}`,
+      }),
+      red: false,
     },
     {
       what: "no update.rs at all",
@@ -1526,7 +1775,10 @@ if (SELF_TEST) {
     )
     .concat(
       configCases.filter((probe) =>
-        misjudged(probe, configFindings(probe.tree, probe.sources)),
+        misjudged(
+          probe,
+          configFindings(probe.tree, probe.sources, probe.builtFrom ?? []),
+        ),
       ),
     );
   if (wrong.length > 0) {
@@ -2140,6 +2392,7 @@ for (const finding of updateSettingFindings(shippedRustFiles.map(readSource)))
 configFindings(
   readdirSync(join(appRoot, "src-tauri")),
   shippedRustFiles.map(readSource),
+  buildFiles(),
 ).forEach(fail);
 
 /**
