@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use common::{fake_agent, wait_for, wait_until_listening, Client, SIZE, TIMEOUT};
+use common::{fake_agent, screen_when, wait_for, wait_until_listening, Client, SIZE, TIMEOUT};
 use longclaw_terminal_host::claim::{probe, HostState, SOCKET};
 use longclaw_terminal_host::hook::{self, Outcome};
 use longclaw_terminal_host::jobs;
@@ -1516,13 +1516,10 @@ fn a_lost_terminals_agent_is_resumed_in_its_session_folder_and_its_record_follow
 
     let (fresh, resumed) = client.replace(Some(&project), Some(number(&id)), &id, true);
     assert_eq!(resumed, Some(Agent::Claude));
-    let mut pane = host.client();
-    pane.attach(&fresh);
-    pane.output_until(&format!(
-        "fake-claude --resume s-1 in {}",
-        session.display()
-    ));
-    pane.output_until("fake-claude heard nothing");
+    // The agent starts by itself, so it may have spoken before anyone attached.
+    let screen = screen_when(&host.socket, &fresh, "fake-claude heard nothing");
+    let started_as = format!("fake-claude --resume s-1 in {}", session.display());
+    assert!(screen.contains(&started_as), "{screen:?}");
 
     let records = Records::open(&host.dir);
     assert!(

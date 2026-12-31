@@ -116,3 +116,31 @@ The resumed-agent test failed once more on a CI runner, at the same line.
 
 That PR changes nothing under `terminal-host`. `npm run verify` passed on that head on a developer Mac, this test included.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_5ab1b45a
+kind: comment
+occurred_at: 2026-12-31T09:15:45.812Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**The cause of both failures is known. The resume test is fixed; the title test waits for a decision.** Both were made to fail on purpose, with the runner's own messages, at `ad5f9a9a` plus temporary delays that are not committed.
+
+**One more failure of the resume test:** 2026-12-31, PR #270, head `295c9ca6`, job https://github.com/sachinjain024/longclaw/actions/runs/52919426134/job/163835685897, the same line, 43 passed and 1 failed in 13.12 seconds. One rerun of the job on that head passed.
+
+**The resume test: the test was wrong, not the host.** The host types the agent's command as it starts the shell, so the agent speaks whether or not a client is attached. What it prints before the client attaches is in the snapshot, and never on the stream. The test threw the snapshot away and waited on the stream for the agent's first line, so a client that attached late waited 10 seconds for a frame that was never due.
+
+- With the attach held back 500 ms or more, the snapshot holds the line and the test fails every time at `tests/common/mod.rs:50`, in 12.6 seconds. The failed jobs took 12.84 to 13.12.
+- On this Mac the attach has to be 300 to 500 ms late, part of which is macOS checking a script it has not run before. How late it was on the runner is not in the logs.
+- The pane draws the snapshot, so a person loses nothing.
+- The test now waits for the terminal's screen to show the agent's lines (`screen_when`). It passes with the attach held back 5 seconds. `probe:terminal`'s agent-resume case had the same fault and now reads the snapshot too.
+
+**The title test: the cause in the description is right.** With each read held back 100 ms or more it fails 5 times of 5 with the runner's message. The host cannot do what the first half of "Done when" asks:
+
+- A shell that sets a title and then starts a job, and a job that sets a title as it starts, give a host that reads late the same bytes with the same job in front. `a_title_names_the_terminal_while_the_program_that_set_it_runs` needs the title kept, and this test needs it dropped.
+- The PTY does not say who wrote a byte. The time of the last write to the terminal does not settle it: in 30 tries of 30 it read as later than the job's start, even when only the shell had written.
+<!-- /longclaw:event -->
