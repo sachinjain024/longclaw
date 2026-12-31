@@ -250,6 +250,7 @@ impl<R: Runtime> Updater for TauriUpdater<R> {
             return Err(UpdateFault::Blocked);
         }
 
+        let fetched = Arc::clone(&pending);
         let (sender, receiver) = mpsc::channel();
         let frames = sender.clone();
         tauri::async_runtime::spawn(async move {
@@ -275,6 +276,9 @@ impl<R: Runtime> Updater for TauriUpdater<R> {
                     // may not install is dropped here, so the restart is
                     // never offered.
                     self.may_install(&bytes)?;
+                    // A check may have found another version meanwhile. The
+                    // bytes and the version they are of are kept together.
+                    *self.pending.lock().expect("update pending lock") = Some(fetched);
                     *self.downloaded.lock().expect("update download lock") = Some(bytes);
                     return Ok(());
                 }

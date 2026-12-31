@@ -495,6 +495,10 @@ impl UpdatePath {
         updater
             .download(progress)
             .map_err(|fault| fault.error(&self.app))?;
+        // A check may have found another version meanwhile. What is kept is
+        // the one that was pressed for, so that is the one on offer. The next
+        // check finds the other again, and retires this download.
+        *self.pending.lock().expect("update pending lock") = Some(release.clone());
         self.downloaded.store(true, Ordering::SeqCst);
         Ok(self.state(UpdateState::Available, Some(release)))
     }
@@ -651,6 +655,8 @@ mod tests {
         download_result: Mutex<std::result::Result<(), UpdateFault>>,
         checks: AtomicUsize,
         downloads: AtomicUsize,
+        /// Run in the middle of a download, as a check that overlaps it is.
+        during_download: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     }
 
     impl FakeUpdater {
@@ -660,6 +666,7 @@ mod tests {
                 download_result: Mutex::new(Ok(())),
                 checks: AtomicUsize::new(0),
                 downloads: AtomicUsize::new(0),
+                during_download: Mutex::new(None),
             })
         }
 
@@ -684,6 +691,10 @@ mod tests {
         ) -> std::result::Result<(), UpdateFault> {
             self.downloads.fetch_add(1, Ordering::SeqCst);
             progress(512, Some(1024));
+            let during = self.during_download.lock().unwrap().take();
+            if let Some(during) = during {
+                during();
+            }
             *self.download_result.lock().unwrap()
         }
 
@@ -910,6 +921,31 @@ mod tests {
             !after.downloaded,
             "what was verified was the old file, so the press it earned goes too"
         );
+    }
+
+    /// A check found 0.3.0 while 0.2.0 was downloading. What is kept is 0.2.0,
+    /// and it is never called by the other one's name.
+    #[test]
+    fn a_newer_version_found_during_a_download_never_lends_it_its_name() {
+        let updater = FakeUpdater::new(Ok(Some(release("0.2.0"))));
+        let path = Arc::new(path_with(Some(updater.clone()), TestClock::new()));
+        path.check_now().expect("a version is available");
+        *updater.check_result.lock().unwrap() = Ok(Some(release("0.3.0")));
+        let checking = path.clone();
+        *updater.during_download.lock().unwrap() = Some(Box::new(move || {
+            checking.check_now().expect("a newer version is found");
+        }));
+
+        let after = path.download(&mut |_, _| {}).expect("downloaded");
+
+        assert_eq!(after.available, Some(release("0.2.0")));
+        assert!(after.downloaded);
+        assert_eq!(path.status(), after, "and it reads the same when asked");
+
+        // The next check offers the newer one, with nothing downloaded for it.
+        let next = path.check_now().expect("Check now");
+        assert_eq!(next.available, Some(release("0.3.0")));
+        assert!(!next.downloaded, "0.2.0 is not 0.3.0 downloaded");
     }
 
     #[test]

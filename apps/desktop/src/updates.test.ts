@@ -69,7 +69,7 @@ describe("which failure gets which sentence", () => {
       UPDATE_COPY.pane.unavailable,
     );
     expect(updateFailureSentence("writeInFlight")).toBe(
-      UPDATE_COPY.pane.restartBlocked,
+      UPDATE_COPY.pane.restartRefused,
     );
   });
 

@@ -305,7 +305,8 @@
   box-shadow: var(--ls-focus-ring);
 }
 
-.ls-updater-button:disabled {
+.ls-updater-button:disabled,
+.ls-updater-button[aria-disabled="true"] {
   cursor: default;
   opacity: 0.6;
 }
@@ -328,7 +329,7 @@
   box-shadow: var(--ls-focus-ring);
 }
 
-/* Held while a save finishes. It keeps its place in the Tab order, so a
+/* Held while a save finishes, or other work runs. It keeps its place in the Tab order, so a
    press can say why. */
 .ls-updater-button-primary[aria-disabled="true"] {
   cursor: default;

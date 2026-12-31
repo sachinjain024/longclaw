@@ -225,7 +225,7 @@ it("the restart is offered again the moment the disk settles", () => {
   expect(screen.queryByText(UPDATE_COPY.pane.restartBlocked)).toBe(null);
 });
 
-it("a refused restart announces the reason rather than looking broken", async () => {
+it("a refused restart says a save was running, in print and out loud, and Try again asks again", async () => {
   vi.mocked(api.installUpdate).mockRejectedValue(refusal("writeInFlight"));
   paneFor(status({ state: "available", available: RELEASE, downloaded: true }));
 
@@ -234,8 +234,80 @@ it("a refused restart announces the reason rather than looking broken", async ()
   );
 
   await waitFor(() =>
-    expect(screen.getByText(UPDATE_COPY.live.blocked)).toBeTruthy(),
+    expect(document.querySelector(".ls-updater-refusal")?.textContent).toBe(
+      UPDATE_COPY.pane.restartRefused,
+    ),
   );
+  expect(
+    document.querySelector("[aria-live] .visually-hidden")?.textContent,
+  ).toBe(UPDATE_COPY.live.blocked);
+  // The press is over and nothing waits, so nothing may say that it does.
+  expect(document.body.textContent).not.toMatch(/waiting/i);
+
+  fireEvent.click(screen.getByRole("button", { name: UPDATE_COPY.pane.retry }));
+  await waitFor(() => expect(api.installUpdate).toHaveBeenCalledTimes(2));
+});
+
+it("a check holds the other presses, and each keeps its tab stop", async () => {
+  let finish: (value: UpdateStatus) => void = () => {};
+  vi.mocked(api.checkForUpdate).mockReturnValue(
+    new Promise<UpdateStatus>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const offered = status({ state: "available", available: RELEASE });
+  paneFor(offered);
+
+  fireEvent.click(screen.getByRole("button", { name: UPDATE_COPY.pane.check }));
+
+  for (const name of [UPDATE_COPY.pane.checking, UPDATE_COPY.pane.download]) {
+    const held = screen.getByRole("button", { name });
+    expect(held.getAttribute("aria-disabled")).toBe("true");
+    expect(held.hasAttribute("disabled")).toBe(false);
+    expect(held.getAttribute("tabindex")).toBe("0");
+    // What LongClaw's stylesheet draws a held button by.
+    expect(held.classList.contains("ls-updater-held")).toBe(true);
+    fireEvent.click(held);
+  }
+  expect(api.checkForUpdate).toHaveBeenCalledTimes(1);
+  expect(api.downloadUpdate).not.toHaveBeenCalled();
+
+  await act(async () => finish(offered));
+  expect(document.querySelector(".ls-updater-held")).toBe(null);
+});
+
+it("Check now is held while a download runs, and the progress stays", async () => {
+  let finish: (value: UpdateStatus) => void = () => {};
+  vi.mocked(api.downloadUpdate).mockImplementation(
+    (onProgress: (frame: UpdateProgress) => void) => {
+      onProgress({ event: "progress", data: { received: 1024, total: 4096 } });
+      return new Promise<UpdateStatus>((resolve) => {
+        finish = resolve;
+      });
+    },
+  );
+  paneFor(status({ state: "available", available: RELEASE }));
+
+  fireEvent.click(
+    screen.getByRole("button", { name: UPDATE_COPY.pane.download }),
+  );
+  await act(async () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: UPDATE_COPY.pane.check }),
+    ),
+  );
+
+  expect(api.checkForUpdate).not.toHaveBeenCalled();
+  expect(screen.getByText(/^Downloading…/)).toBeTruthy();
+
+  await act(async () =>
+    finish(
+      status({ state: "available", available: RELEASE, downloaded: true }),
+    ),
+  );
+  expect(
+    screen.getByRole("button", { name: UPDATE_COPY.pane.restart }),
+  ).toBeTruthy();
 });
 
 it("a failed check says it failed and claims nothing about the version", async () => {

@@ -112,6 +112,14 @@ release notes, as Markdown for example. Pass `savesRunning` and the pane holds
 _Restart to update_ while a save is running, and says why. The plugin refuses
 that restart whatever the pane is told.
 
+The pane does one thing at a time. While a check, a download or a restart
+runs, its other buttons are held: they keep their place in the Tab order, and a
+press does nothing. A held button carries the class `ls-updater-held`, for an
+app that draws the buttons as its own. An automatic check that ends during a
+download or a restart changes nothing the pane shows until that work ends. The
+version the person pressed for is the one that is kept, under its own name, and
+the next check offers the newer one.
+
 The checkbox for automatic checks is shown only when the app turned them on.
 
 ## Limits on Windows

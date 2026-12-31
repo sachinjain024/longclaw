@@ -411,7 +411,7 @@ test("each failure has its sentence, and an unknown one says the check failed", 
   assert.equal(said("corruptDownload"), DEFAULT_WORDING.downloadFailed);
   assert.equal(said("installFailed"), DEFAULT_WORDING.installFailed);
   assert.equal(said("unavailable"), DEFAULT_WORDING.unavailable);
-  assert.equal(said("writeInFlight"), DEFAULT_WORDING.restartBlocked);
+  assert.equal(said("writeInFlight"), DEFAULT_WORDING.restartRefused);
   for (const reason of ["offline", "blocked", "badManifest", undefined]) {
     assert.equal(said(reason), DEFAULT_WORDING.checkFailed);
   }
