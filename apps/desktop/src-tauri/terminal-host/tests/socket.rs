@@ -488,18 +488,26 @@ fn a_title_names_the_terminal_while_the_program_that_set_it_runs() {
     );
 }
 
+/// Typed as two lines, so that the shell's title is read and noted while the
+/// shell is still in front. The host cannot promise this for a title and a job
+/// on one line: it may read the title after the job has started, and cannot
+/// tell then that the shell set it (LC-338e, `Terminal::title_owner`).
 #[test]
 fn a_title_the_shell_set_gives_way_to_the_job_it_starts() {
     let host = Host::start();
     let mut client = host.client();
     let id = client.create();
     client.attach(&id);
-    // As a shell's prompt does: it sets the title, then runs a job.
+    // As a shell's prompt does: it sets the title, then waits for a command.
     client.type_line(
         &id,
-        "printf '\\033]2;at the prompt\\007'; echo titled; sleep 30",
+        "printf '\\033]2;at the prompt\\007'; echo titled-$((1+1))",
     );
-    client.output_until("titled");
+    client.output_until("titled-2");
+    let info = listed_when(&host, &id, |info| info.command.as_deref() == Some("sh"));
+    assert_eq!(info.title.as_deref(), Some("at the prompt"));
+
+    client.type_line(&id, "sleep 30");
     let info = listed_when(&host, &id, |info| {
         info.command.as_deref() == Some("sleep 30")
     });

@@ -182,6 +182,10 @@ struct Terminal {
     /// The foreground process group when the title was last set: the title
     /// names the terminal only while that group is in front. `None` when it
     /// could not be read, or the title came in a handoff — then it always does.
+    /// It is read when the host reads the title, not when the title was
+    /// written, and the PTY does not say who wrote it: a shell's title read
+    /// after its job has started counts as the job's, and stays until the job
+    /// ends or another title is set (LC-338e).
     title_owner: Mutex<Option<libc::pid_t>>,
     /// Answers to terminal queries, written to the PTY once the lock is
     /// released: a shell that is not reading its input must not stall the
