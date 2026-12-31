@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-31T06:52:05.215Z
+updated_at: 2026-12-31T11:39:58.640Z
 ---
 
 ## The idea
@@ -117,14 +117,14 @@ All carry the `longshell` label.
 - [ ] 9.1 #260 Optional: the window plugin has no npm package. The spec says the npm package holds the typed calls and LongClaw's API module re-exports them (docs/specs/LC-319p-longshell.md:311), and the two zoom calls are the first LongClaw makes of the plugin; they are spelled by hand in apps/desktop/src/api.ts:759. Build @longshell/window with restored, zoom, restore_zoom and the zoom event, have api.ts re-export them, and then remove the five tests in apps/desktop/src-tauri/src/zoom.rs that read the webview's source for the plugin's names. Deferred from step 1.2c because the spec asks for a package's tests on all three systems (docs/specs/LC-319p-longshell.md:382), the Packages job runs only Cargo, and that step could not change CI. It fits with step 1.3b, which brings the first package with components and its build <!-- longclaw:item=ck_6edb84d0 -->
 - [ ] 9.2 #260 Nit: content_to_fit and content_as_asked are exported from the window plugin (packages/tauri-plugin-longshell-window/src/lib.rs:98), and the only code that calls them is fit_to_decided, which is compiled on Windows alone (src/launch.rs:247, src/launch.rs:253). They are rules of the launch, not something an app calls. If the public surface is trimmed before a release, make them pub(crate), with an allow(dead_code) for the systems that do not fit <!-- longclaw:item=ck_decfc9aa -->
 - [ ] 9.3 #261 Optional: the theme package's tests run on macOS only. They are node --test inside test:packages, so they run in the Desktop quality gate and in no Packages job, while AGENTS.md:390 said the packages' tests also run on Windows and Linux. Running them on all three needs a job in .github/workflows/ci.yml, which step 1.3a could not add. Step 1.3b needs that job for the picker <!-- longclaw:item=ck_99280e8e -->
-- [ ] 9.4 #261 Nit: the token build drops an app value that is not a group, set where the base has nothing, with no message. A top-level number or list, a preset that is null and a colour group that is a string all build, and the token the developer wrote is not there (packages/longshell-theme/tokens/index.mjs:149, also :202, :230 and :261). The check from round 2 (notAGroup, index.mjs:387) names the value only where the base has a group. Make it the same format problem, with one test <!-- longclaw:item=ck_5a515bb6 -->
-- [ ] 9.5 #261 Nit: the token build tests $meta.presetAttribute against a pattern and not for being text, so true passes and the preset selectors become [true="indigo"], and null passes and falls back to data-ls-theme (packages/longshell-theme/tokens/index.mjs:323). Refuse a value that is not text beside the pattern, with one test <!-- longclaw:item=ck_8dadb626 -->
-- [ ] 9.6 #262 Nit: a comment in the theme matrix cites the two places App stamps the theme as App.tsx:745,782 (apps/desktop/perf/theme-matrix.mjs:1370). They are at apps/desktop/src/App.tsx:1653 and :1682. It was already wrong before 1.3b, which re-pointed the citation on the next line and left this one <!-- longclaw:item=ck_e2ec94db -->
+- [x] 9.4 #261 Nit: the token build drops an app value that is not a group, set where the base has nothing, with no message. A top-level number or list, a preset that is null and a colour group that is a string all build, and the token the developer wrote is not there (packages/longshell-theme/tokens/index.mjs:149, also :202, :230 and :261). The check from round 2 (notAGroup, index.mjs:387) names the value only where the base has a group. Make it the same format problem, with one test <!-- longclaw:item=ck_5a515bb6 -->
+- [x] 9.5 #261 Nit: the token build tests $meta.presetAttribute against a pattern and not for being text, so true passes and the preset selectors become [true="indigo"], and null passes and falls back to data-ls-theme (packages/longshell-theme/tokens/index.mjs:323). Refuse a value that is not text beside the pattern, with one test <!-- longclaw:item=ck_8dadb626 -->
+- [x] 9.6 #262 Nit: a comment in the theme matrix cites the two places App stamps the theme as App.tsx:745,782 (apps/desktop/perf/theme-matrix.mjs:1370). They are at apps/desktop/src/App.tsx:1653 and :1682. It was already wrong before 1.3b, which re-pointed the citation on the next line and left this one <!-- longclaw:item=ck_e2ec94db -->
 - [x] 9.7 #264 Optional: no test notices whether LongClaw asks the app the second time under the restart hold (apps/desktop/src-tauri/src/update.rs:484-486). With the second ask moved above the take of the hold, all 10 tests of apps/desktop/src-tauri/tests/update_restart.rs stay green, and an app could then say yes, a save could begin, and the answer would be stale when the hold is granted. In the_app_saying_no_after_the_install_holds_the_restart_until_it_says_yes, on the second ask, assert that RestartHold::try_take() is None, or that a save begun there is refused with restarting <!-- longclaw:item=ck_70c6a948 -->
-- [ ] 9.8 #266 Consider: the release audit stays green in two cases where the built app's update address and public key would not be the ones it reads (apps/desktop/scripts/release-audit.mjs:1545 reads src-tauri/tauri.conf.json only; :307 fails only the names update_address and public_key in Rust). Case 1: a src-tauri/tauri.macos.conf.json that overrides plugins.updater. Case 2: config_mut() in lib.rs putting an address or a key into plugins.updater before the plugin starts. Found by reading in review; not confirmed with a built app. Older than step 1.4c <!-- longclaw:item=ck_dbcf133a -->
-- [ ] 9.9 #266 Optional: the release audit's one-builder rule (apps/desktop/scripts/release-audit.mjs:331, updaterBuilderFindings) stays green on four shapes where the plugin the app adds is not built from the audited hosts: update.rs:23 re-exporting the builder (pub use) so lib.rs:971 can call update::Builder::new with another list; <Builder>::new(…) in plugin(); (Builder::new)(…) in plugin(); and a const ALLOWED_HOSTS declared inside plugin() above the audited call. Not confirmed with a built app. Suggested fix: hold the value and not the text. Give the plugin's Builder a getter for its hosts, add a test in update.rs that plugin() holds exactly ALLOWED_HOSTS, and make the audit require one .add_to( in shipped Rust, following update::plugin(). May be done with 9.8 <!-- longclaw:item=ck_554c10a7 -->
-- [ ] 9.10 #266 Optional: no test holds that plugin() gives the plugin LongClaw's leftover names (apps/desktop/src-tauri/src/update.rs:154). With .leftovers(LEFTOVERS) deleted every test, clippy and the audit stay green, the builder falls back to the file tag for both names (packages/tauri-plugin-longshell-updater/src/lib.rs:196), and a launch would leave an older version's .LongClaw.app.lc-update-<token> where it is. Suggested fix: the getter of 9.9, for the leftover names too, and one assertion in a_launch_sweeps_what_an_older_version_left_beside_the_bundle that plugin() holds LEFTOVERS <!-- longclaw:item=ck_2ce25b29 -->
-- [ ] 9.11 #266 Nit: the release audit still says tauri.conf.json is the one place the update address and the public key come from: the comment at apps/desktop/scripts/release-audit.mjs:296 ("the one place for both") and the message at :309 ("set in tauri.conf.json alone"). Item 9.8 records why that is not held. Suggested fix: reword both when 9.8 is done <!-- longclaw:item=ck_84f581a5 -->
+- [x] 9.8 #266 Consider: the release audit stays green in two cases where the built app's update address and public key would not be the ones it reads (apps/desktop/scripts/release-audit.mjs:1545 reads src-tauri/tauri.conf.json only; :307 fails only the names update_address and public_key in Rust). Case 1: a src-tauri/tauri.macos.conf.json that overrides plugins.updater. Case 2: config_mut() in lib.rs putting an address or a key into plugins.updater before the plugin starts. Found by reading in review; not confirmed with a built app. Older than step 1.4c <!-- longclaw:item=ck_dbcf133a -->
+- [x] 9.9 #266 Optional: the release audit's one-builder rule (apps/desktop/scripts/release-audit.mjs:331, updaterBuilderFindings) stays green on four shapes where the plugin the app adds is not built from the audited hosts: update.rs:23 re-exporting the builder (pub use) so lib.rs:971 can call update::Builder::new with another list; <Builder>::new(…) in plugin(); (Builder::new)(…) in plugin(); and a const ALLOWED_HOSTS declared inside plugin() above the audited call. Not confirmed with a built app. Suggested fix: hold the value and not the text. Give the plugin's Builder a getter for its hosts, add a test in update.rs that plugin() holds exactly ALLOWED_HOSTS, and make the audit require one .add_to( in shipped Rust, following update::plugin(). May be done with 9.8 <!-- longclaw:item=ck_554c10a7 -->
+- [x] 9.10 #266 Optional: no test holds that plugin() gives the plugin LongClaw's leftover names (apps/desktop/src-tauri/src/update.rs:154). With .leftovers(LEFTOVERS) deleted every test, clippy and the audit stay green, the builder falls back to the file tag for both names (packages/tauri-plugin-longshell-updater/src/lib.rs:196), and a launch would leave an older version's .LongClaw.app.lc-update-<token> where it is. Suggested fix: the getter of 9.9, for the leftover names too, and one assertion in a_launch_sweeps_what_an_older_version_left_beside_the_bundle that plugin() holds LEFTOVERS <!-- longclaw:item=ck_2ce25b29 -->
+- [x] 9.11 #266 Nit: the release audit still says tauri.conf.json is the one place the update address and the public key come from: the comment at apps/desktop/scripts/release-audit.mjs:296 ("the one place for both") and the message at :309 ("set in tauri.conf.json alone"). Item 9.8 records why that is not held. Suggested fix: reword both when 9.8 is done <!-- longclaw:item=ck_84f581a5 -->
 - [ ] 9.12 #268 Optional: in a folder with a default access list the file made beside the AppImage inherits that list, so the permissions set on it for its group are the most the list may give and the list's named entries apply to the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:234, where the permissions are set, and :316, where the file is made). The module's docs at :46 and packages/longshell-updater/README.md:129-131 say nobody but the owner can do to the new file what they could not do to the old one, which does not hold there. ADR 0018 says the case is not looked at. Suggested fix, one of: ask has_access_list of the staged file after it is made, remove it and refuse; or add ADR 0018's sentence to the module's docs and the README. <!-- longclaw:item=ck_678758c7 -->
 - [ ] 9.13 #268 Nit: no test holds that the sticky mark is dropped from the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:879, the_set_user_and_set_group_marks_are_not_carried_over). With the mask widened to & 0o1777 every test passes. Suggested fix: a test of the mask alone, since macOS refuses the sticky mark on a file to anyone but the administrator. <!-- longclaw:item=ck_addd4ca2 -->
 - [ ] 9.14 #270 Optional: on Windows a program that already runs as the same person can change the verified installer between its write and its launch (packages/tauri-plugin-longshell-updater/src/adapter.rs, replace_bundle). For an app in Program Files that would run its own installer as an administrator once the person says yes to Windows' prompt. The write and the launch are Tauri's; closing it needs the plugin to do both itself, or a change in Tauri's updater <!-- longclaw:item=ck_bc2085a2 -->
@@ -132,6 +132,8 @@ All carry the `longshell` label.
 - [ ] 9.16 #270 Consider: during a second check the update pane keeps the first offer on the page with its Update button live (packages/longshell-updater/react.js, AvailableUpdate and useUpdateWork; LongClaw draws this pane). If Update is pressed while that check runs, the end of the check marks the pane idle although the download is still running: the progress goes, Update comes back, and pressing it starts a second download. The demo page does not do this, since it disables both buttons while anything runs. Seen by drawing the pane in jsdom with a slow check; not tried in LongClaw itself <!-- longclaw:item=ck_723f46e3 -->
 - [ ] 9.17 #270 Optional: findUpdate waits for both buttons, but the demo page leaves the hidden Update button disabled, so a second check that finds nothing fails after 30 s with "Timed out waiting for the check to end" although the check has ended; it cannot pass wrongly. Wait for #update-check alone (packages/demo/tests/webdriver/updates.mjs:186) <!-- longclaw:item=ck_0712667e -->
 - [ ] 9.18 #270 Consider: adds to 9.16. The same cause reaches the restart: if a check or a second download ends while Restart to update is working, the button comes back and can be pressed again; on macOS that press says "The download didn’t finish.", or starts a second replacement if a second download kept a file. Also, if a check finds a newer version during a download, the older signed one is still kept and offered. Nothing unverified can be installed and the restart hold is never left taken. Older than #270 (packages/longshell-updater/react.js) <!-- longclaw:item=ck_be5c397f -->
+- [ ] 9.19 #261 To look at: step 1.3a changed where the agent accent is set, not its colours. Before, each of the five presets set it, on [data-theme][data-lc-theme] (themes.<preset>.agent, agent-text and on-agent in apps/desktop/src/tokens/design-tokens.json). Now it is one token set by appearance alone, on [data-theme] (color.agent, apps/desktop/src/tokens/design-tokens.json:102-116, written at design-tokens.css:438-440 and :547-549). The values are the same before and after: accent #12946A light and #66D4A1 dark, text #0B7D59 and #66D4A1, ink on the accent #FFFFFF and #101116. One case differs: an element with data-theme and no data-lc-theme. With data-theme="dark" inside a light page it inherited #12946A before and takes #66D4A1 now. The app draws no such element: index.html:2, ThemeSwatch.tsx:46 and ProjectRail.tsx:253 set both attributes. Decide whether that is right, or whether the accent should need both attributes again <!-- longclaw:item=ck_2c2a31a7 -->
+- [ ] 9.20 #263 To look at: step 1.4a changed a phrase in ADR 0018 that nobody had asked it to change (docs/adr/0018-the-app-replaces-its-own-bundle.md:138-140, in the amendment of 2026-12-27). It says from when two statements of the earlier amendment are replaced. Before: "From the PR that extracts the updater, this replaces two statements in the amendment above:". After: "From the PR that moves the module (LC-319p step 1.4a, ahead of the updater's own extraction), this replaces two statements in the amendment above:". The reason given in #263 is that the plan moves the module in 1.4a, before the updater is extracted in 1.4c. Decide whether the new phrase stands <!-- longclaw:item=ck_c20c6df1 -->
 
 ## Ticket References
 
@@ -3232,6 +3234,57 @@ actor:
 changes:
   - field: checklist.ck_be5c397f.added
     to: "9.18 #270 Consider: adds to 9.16. The same cause reaches the restart: if a check or a second download ends while Restart to update is working, the button comes back and can be pressed again; on macOS that press says \"The download didn’t finish.\", or starts a second replacement if a second download kept a file. Also, if a check finds a newer version during a download, the older signed one is still kept and offered. Nothing unverified can be installed and the restart hold is never left taken. Older than #270 (packages/longshell-updater/react.js)"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_92d8cabd
+kind: update
+occurred_at: 2026-12-31T11:39:58.568Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_2c2a31a7.added
+    to: "9.19 #261 To look at: step 1.3a changed where the agent accent is set, not its colours. Before, each of the five presets set it, on [data-theme][data-lc-theme] (themes.<preset>.agent, agent-text and on-agent in apps/desktop/src/tokens/design-tokens.json). Now it is one token set by appearance alone, on [data-theme] (color.agent, apps/desktop/src/tokens/design-tokens.json:102-116, written at design-tokens.css:438-440 and :547-549). The values are the same before and after: accent #12946A light and #66D4A1 dark, text #0B7D59 and #66D4A1, ink on the accent #FFFFFF and #101116. One case differs: an element with data-theme and no data-lc-theme. With data-theme=\"dark\" inside a light page it inherited #12946A before and takes #66D4A1 now. The app draws no such element: index.html:2, ThemeSwatch.tsx:46 and ProjectRail.tsx:253 set both attributes. Decide whether that is right, or whether the accent should need both attributes again"
+  - field: checklist.ck_c20c6df1.added
+    to: "9.20 #263 To look at: step 1.4a changed a phrase in ADR 0018 that nobody had asked it to change (docs/adr/0018-the-app-replaces-its-own-bundle.md:138-140, in the amendment of 2026-12-27). It says from when two statements of the earlier amendment are replaced. Before: \"From the PR that extracts the updater, this replaces two statements in the amendment above:\". After: \"From the PR that moves the module (LC-319p step 1.4a, ahead of the updater's own extraction), this replaces two statements in the amendment above:\". The reason given in #263 is that the plan moves the module in 1.4a, before the updater is extracted in 1.4c. Decide whether the new phrase stands"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_2220cc2c
+kind: update
+occurred_at: 2026-12-31T11:39:58.640Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_5a515bb6.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_8dadb626.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_e2ec94db.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_dbcf133a.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_554c10a7.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_2ce25b29.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_84f581a5.checked
+    from: "false"
+    to: "true"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
