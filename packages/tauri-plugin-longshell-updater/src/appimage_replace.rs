@@ -32,6 +32,12 @@
 //!   for its group are the most the list may give, and not what the group
 //!   has. A new file has no list, so those permissions would become the
 //!   group's own. The list is not carried over, so the file is left alone;
+//! - its folder gives every new file an access list (a default list). The new
+//!   file would then let in whoever that list names, whatever the old one
+//!   allowed. The file is asked once it is whole and has its permissions, and
+//!   is removed if it has a list or cannot be asked. A default list of the
+//!   owner, the group and everyone else alone gives a new file no list, and
+//!   stops nothing;
 //! - its folder cannot be written to, as when it belongs to another user or
 //!   the volume is read-only. Nothing asks for a password here;
 //! - the volume has no room for a second copy, or cannot give the new file
@@ -45,8 +51,11 @@
 //! off it, and everyone else keeps only what the old group had as well,
 //! since the old group's members are now among everyone else. So nobody but
 //! the owner can do to the new file what they could not do to the old one.
-//! Extended attributes are not carried over, and an AppImage with an access
-//! list is refused, as above.
+//! That holds because neither file has an access list: an AppImage with one,
+//! and a folder that would give the new file one, are refused, as above. An
+//! access list here is one that `setfacl` makes: the lists of an NFSv4 volume
+//! are kept elsewhere and are not asked about. Extended attributes are not
+//! carried over.
 //!
 //! **A read-only AppImage is replaced, and the new one is read-only too.** A
 //! file's own write permission guards what is in it, and nothing here writes
@@ -75,7 +84,7 @@ pub enum Step {
     /// Creating the file beside it.
     Stage,
     /// Writing the new version into that file, with the old one's
-    /// permissions, and making it durable.
+    /// permissions and no access list, and making it durable.
     Write,
     /// The rename that puts it at the AppImage's path.
     Replace,
@@ -313,7 +322,7 @@ fn replace_on(
     // the group of the process or of the folder, so it is given the old
     // one's first, while only its owner can read it, unless it has that
     // group already. The set-user, set-group and sticky marks are dropped.
-    let mode = installed.permissions().mode() & 0o777;
+    let mode = carried_over(installed.permissions().mode());
     let in_group = file
         .metadata()
         .is_ok_and(|staged| staged.gid() == installed.gid())
@@ -324,10 +333,21 @@ fn replace_on(
         without_the_group(mode)
     };
     // The permissions come last, when the file is whole: until then only its
-    // owner can read it.
+    // owner can read it. Then the file is asked for an access list, which its
+    // folder may have given it: with one, those permissions are the most the
+    // list may give, and whoever it names is let in.
     let filled = disk
         .fill(&mut file, new_version)
-        .and_then(|()| disk.release(&file, mode));
+        .and_then(|()| disk.release(&file, mode))
+        .and_then(|()| {
+            if disk.has_access_list(&staged)? {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "the AppImage's folder gives new files an access list",
+                ));
+            }
+            Ok(())
+        });
     drop(file);
     if let Err(error) = filled {
         let _ = disk.remove(&staged);
@@ -344,6 +364,13 @@ fn replace_on(
     // and never part of either.
     let _ = File::open(&parent).and_then(|folder| folder.sync_all());
     Ok(())
+}
+
+/// What the new file has of the old one's `mode`: the permissions of the
+/// owner, the group and everyone else, and no set-user, set-group or sticky
+/// mark.
+fn carried_over(mode: u32) -> u32 {
+    mode & 0o777
 }
 
 /// The permissions of a new file that could not be given the old one's
@@ -421,6 +448,13 @@ mod tests {
         regrouped: Cell<Option<u32>>,
         /// The AppImage has an access list.
         access_list: bool,
+        /// The file beside the AppImage has one, as in a folder that gives
+        /// every new file a list.
+        staged_access_list: bool,
+        /// Whether the file beside the AppImage has a list cannot be read.
+        staged_list_unread: bool,
+        /// The file beside the AppImage is said to have none, whatever it has.
+        staged_list_missed: bool,
         /// Each movement in the order it was made, with the permissions the
         /// file beside the AppImage had when it began and how long it was.
         made: std::cell::RefCell<Vec<String>>,
@@ -452,7 +486,14 @@ mod tests {
             System.create(path)
         }
         fn has_access_list(&self, path: &Path) -> io::Result<bool> {
-            if self.access_list {
+            let staged = path.file_name().unwrap() != APPIMAGE;
+            if staged && self.staged_list_unread {
+                return Err(io::Error::other("the list could not be read"));
+            }
+            if staged && self.staged_list_missed {
+                return Ok(false);
+            }
+            if (staged && self.staged_access_list) || (!staged && self.access_list) {
                 return Ok(true);
             }
             System.has_access_list(path)
@@ -893,6 +934,22 @@ mod tests {
         );
     }
 
+    /// The mask alone, since macOS lets nobody but the administrator put the
+    /// sticky mark on a file.
+    #[test]
+    fn no_mark_is_among_the_permissions_that_are_carried_over() {
+        for (mark, name) in [
+            (0o4000, "set-user"),
+            (0o2000, "set-group"),
+            (0o1000, "sticky"),
+        ] {
+            assert_eq!(carried_over(mark | 0o755), 0o755, "the {name} mark");
+        }
+        // Every permission is, and what kind of file it is, which the system
+        // gives in the same number, is not.
+        assert_eq!(carried_over(0o107777), 0o777);
+    }
+
     /// With an access list the permissions shown for the group are the most
     /// the list may give, and a new file has no list.
     #[test]
@@ -912,29 +969,37 @@ mod tests {
         assert_eq!((disk.creates.get(), disk.renames.get()), (0, 0));
     }
 
-    /// The same with a real list, which a person may put on a file of their
-    /// own: one more user may write, and the file then shows its group as
-    /// able to write, which it is not.
+    /// An entry of an access list as the system numbers it: whose it is, and
+    /// what it gives.
     #[cfg(target_os = "linux")]
-    #[test]
-    fn an_appimage_with_a_real_access_list_is_refused_and_keeps_its_list() {
+    type Entry = (u16, u16);
+
+    /// The owner (all), one named user (all), the group (read and run), the
+    /// most a named entry or the group may have (all), and everyone else
+    /// (read and run).
+    #[cfg(target_os = "linux")]
+    const NAMES_ONE_MORE_USER: [Entry; 5] = [(0x01, 7), (0x02, 7), (0x04, 5), (0x10, 7), (0x20, 5)];
+
+    /// The owner, the group and everyone else, and nobody by name.
+    #[cfg(target_os = "linux")]
+    const NAMES_NOBODY: [Entry; 3] = [(0x01, 7), (0x04, 5), (0x20, 5)];
+
+    /// Puts a real list on `path`, under the system's name for the list of a
+    /// file or for the one a folder gives to every new file. Where the volume
+    /// keeps no lists the test fails, and does not pass unseen.
+    #[cfg(target_os = "linux")]
+    fn give_list(path: &Path, name: &std::ffi::CStr, entries: &[Entry]) {
         use std::os::unix::ffi::OsStrExt;
-        let (folder, appimage) = installed();
-        let path = std::ffi::CString::new(appimage.as_os_str().as_bytes()).unwrap();
-        let name = c"system.posix_acl_access";
-        // The list as the system stores it: its version, then the owner
-        // (all), one named user (all), the group (read and run), the most a
-        // named entry or the group may have (all), and everyone else (read
-        // and run).
-        let nobody_named = u32::MAX;
+        let path = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+        // The list as the system stores it: its version, then the entries.
         let mut list = 2u32.to_le_bytes().to_vec();
-        for (kind, may, who) in [
-            (0x01u16, 7u16, nobody_named),
-            (0x02, 7, System.person()),
-            (0x04, 5, nobody_named),
-            (0x10, 7, nobody_named),
-            (0x20, 5, nobody_named),
-        ] {
+        for (kind, may) in entries {
+            // Only a named entry says who it is for.
+            let who = if *kind == 0x02 {
+                System.person()
+            } else {
+                u32::MAX
+            };
             list.extend_from_slice(&kind.to_le_bytes());
             list.extend_from_slice(&may.to_le_bytes());
             list.extend_from_slice(&who.to_le_bytes());
@@ -952,9 +1017,19 @@ mod tests {
         assert_eq!(
             set,
             0,
-            "run the tests where a file can have an access list: {}",
+            "run the tests where a file and a folder can have an access list: {}",
             io::Error::last_os_error()
         );
+    }
+
+    /// The same with a real list, which a person may put on a file of their
+    /// own: one more user may write, and the file then shows its group as
+    /// able to write, which it is not.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_appimage_with_a_real_access_list_is_refused_and_keeps_its_list() {
+        let (folder, appimage) = installed();
+        give_list(&appimage, c"system.posix_acl_access", &NAMES_ONE_MORE_USER);
         assert_eq!(
             fs::metadata(&appimage).unwrap().permissions().mode() & 0o777,
             0o775,
@@ -967,6 +1042,103 @@ mod tests {
         assert_eq!(fs::read(&appimage).unwrap(), appimage_of("1.0"));
         assert_eq!(entries(folder.path()), [APPIMAGE]);
         assert!(System.has_access_list(&appimage).unwrap());
+    }
+
+    /// A folder may give every new file a list. The new version would then let
+    /// in whoever that list names, so it does not take the old one's place.
+    #[test]
+    fn a_new_file_that_is_given_an_access_list_is_removed_and_the_old_version_stays() {
+        let (folder, appimage) = installed();
+        let disk = Failing {
+            staged_access_list: true,
+            ..Failing::default()
+        };
+
+        let error = replace_on(&disk, &appimage_of("2.0"), &appimage, NAMES).unwrap_err();
+
+        assert_eq!(error.step, Step::Write);
+        assert_eq!(error.source.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(fs::read(&appimage).unwrap(), appimage_of("1.0"));
+        assert_eq!(entries(folder.path()), [APPIMAGE]);
+        assert_eq!((disk.creates.get(), disk.renames.get()), (1, 0));
+    }
+
+    /// A list that cannot be asked about may be there.
+    #[test]
+    fn a_new_file_whose_access_list_cannot_be_read_is_removed_and_the_old_version_stays() {
+        let (folder, appimage) = installed();
+        let disk = Failing {
+            staged_list_unread: true,
+            ..Failing::default()
+        };
+
+        let error = replace_on(&disk, &appimage_of("2.0"), &appimage, NAMES).unwrap_err();
+
+        assert_eq!(error.step, Step::Write);
+        assert_eq!(fs::read(&appimage).unwrap(), appimage_of("1.0"));
+        assert_eq!(entries(folder.path()), [APPIMAGE]);
+        assert_eq!(disk.renames.get(), 0);
+    }
+
+    /// The same with a real folder of that kind. The AppImage was there
+    /// before the folder had its list, so it has none itself, and it shows
+    /// its group as able to write: on a file with the folder's list, that
+    /// would let the user the list names write to the program.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_real_folder_that_gives_every_new_file_an_access_list_refuses_and_the_old_version_stays() {
+        let (folder, appimage) = installed();
+        fs::set_permissions(&appimage, fs::Permissions::from_mode(0o775)).unwrap();
+        give_list(
+            folder.path(),
+            c"system.posix_acl_default",
+            &NAMES_ONE_MORE_USER,
+        );
+        assert!(!System.has_access_list(&appimage).unwrap());
+
+        let error = replace(&appimage_of("2.0"), &appimage, NAMES).unwrap_err();
+
+        assert_eq!(error.step, Step::Write);
+        assert_eq!(error.source.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(fs::read(&appimage).unwrap(), appimage_of("1.0"));
+        assert_eq!(entries(folder.path()), [APPIMAGE]);
+        assert!(!System.has_access_list(&appimage).unwrap());
+        assert_eq!(
+            fs::metadata(&appimage).unwrap().permissions().mode() & 0o7777,
+            0o775
+        );
+
+        // Were the new file not asked, it would take the path with the
+        // folder's list on it, and the named user could write to it.
+        let not_asking = Failing {
+            staged_list_missed: true,
+            ..Failing::default()
+        };
+        replace_on(&not_asking, &appimage_of("2.0"), &appimage, NAMES).expect("replaced");
+        assert!(System.has_access_list(&appimage).unwrap());
+        assert_eq!(
+            fs::metadata(&appimage).unwrap().permissions().mode() & 0o7777,
+            0o775
+        );
+    }
+
+    /// A folder's list of the owner, the group and everyone else alone only
+    /// says what a new file's permissions start as. The new file has no list, and is not refused.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_real_folder_whose_list_names_nobody_does_not_stop_the_update() {
+        let (folder, appimage) = installed();
+        give_list(folder.path(), c"system.posix_acl_default", &NAMES_NOBODY);
+
+        replace(&appimage_of("2.0"), &appimage, NAMES).expect("replaced");
+
+        assert_eq!(fs::read(&appimage).unwrap(), appimage_of("2.0"));
+        assert_eq!(
+            fs::metadata(&appimage).unwrap().permissions().mode() & 0o7777,
+            0o755
+        );
+        assert!(!System.has_access_list(&appimage).unwrap());
+        assert_eq!(entries(folder.path()), [APPIMAGE]);
     }
 
     /// The file's own write permission guards what is in it, and nothing is
