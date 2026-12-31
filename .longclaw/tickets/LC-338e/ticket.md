@@ -177,3 +177,26 @@ changes:
 
 **The limit:** none of this was run many times in a row on a CI runner. The evidence is each failure made on purpose, the repetitions on one Mac, and the pull request's own CI runs.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c5aa828f
+kind: comment
+occurred_at: 2026-12-31T10:29:38.348Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+**A correction to the comment above, on `closing_stops_the_shell_and_its_jobs_in_front_and_behind`.** It says the host keeps its promise there, because a job the hang-up misses is killed after the two-second grace. **That holds only for a job that was already on the terminal when the close looked.** A job forked just after that is on nobody's list and can go on running for good. The review of PR #272 found this, and a second run here confirmed it. It is filed as LC-339m, and the host is not changed in this pull request.
+
+**What was measured under Rosetta.** The runs here started from an x86_64 shell, so `/bin/sh` in the tests ran under Rosetta, which starts programs more slowly. A CI runner and a person's Mac run it natively. Run natively as well:
+
+- `kill` typed on the job's own line was lost 12 times of 12, the same as under Rosetta.
+- `closing_stops_the_shell_and_its_jobs_in_front_and_behind`, before its fix, failed 0 times of 192 natively, against 21 of 192 under Rosetta. The gap it closes is real, but it may never have been seen on a runner.
+
+**Also changed after the review:** the unit test `a_process_that_ignores_the_hang_up_is_killed_after_the_grace` in `jobs.rs` slept 200 ms for its trap to be set. With the trap one second late it failed. It now waits for a file made once the trap is set.
+
+**Filed besides:** LC-340c, for shells left running when a test host dies under Rosetta, and LC-341h, for a native watcher test that fails now and then.
+<!-- /longclaw:event -->
