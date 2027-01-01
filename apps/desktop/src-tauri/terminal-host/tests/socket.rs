@@ -669,6 +669,110 @@ fn a_handover_waits_for_a_terminal_that_is_still_closing() {
     assert_eq!(job.left(), [], "left running after the handover");
 }
 
+/// How a test ends a terminal.
+#[derive(Debug, Clone, Copy)]
+enum Ends {
+    Close,
+    Stop,
+    CloseAfterAHandover,
+}
+
+/// A shell that became a program running as root, as `exec top` makes it, is
+/// still the terminal's shell: it and its jobs are stopped (LC-339m). The
+/// kernel gives no start time for such a process, so it must not be taken for
+/// one that has gone.
+fn a_shell_that_became_a_root_program_is_stopped(ends: Ends) {
+    const JOB: &str = "sleep 7767";
+    /// Ends the shell and its job however the test does.
+    struct Left {
+        shell: libc::pid_t,
+        job: PathBuf,
+    }
+    impl Left {
+        /// The shell leads its session for as long as it is there.
+        fn shell_runs(&self) -> bool {
+            // SAFETY: getsid takes no pointers.
+            unsafe { libc::getsid(self.shell) == self.shell }
+        }
+    }
+    impl Drop for Left {
+        fn drop(&mut self) {
+            if self.shell_runs() {
+                // SAFETY: kill takes no pointers.
+                unsafe { libc::kill(self.shell, libc::SIGKILL) };
+            }
+            if let Some(job) = process_in(&self.job, JOB) {
+                let _ = job.signal(libc::SIGKILL);
+            }
+        }
+    }
+
+    let mut host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    let shell = listed_when(&host, &id, |_| true).pid;
+    let left = Left {
+        shell: shell as libc::pid_t,
+        job: host.dir.join("job"),
+    };
+    client.attach(&id);
+    let script = host.dir.join("job.sh");
+    std::fs::write(
+        &script,
+        format!("echo $$ > '{}'\nexec {JOB}\n", left.job.display()),
+    )
+    .unwrap();
+    client.type_line(&id, &format!("sh {} &", script.display()));
+    let job = process_when(&left.job, JOB);
+    client.type_line(&id, "exec top -s 1");
+    let started = Instant::now();
+    while ProcessIdentity::of(shell).is_some() {
+        assert!(started.elapsed() < TIMEOUT, "the shell never became top");
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert!(left.shell_runs(), "the shell ended instead");
+
+    match ends {
+        Ends::Close => close(&mut host.client(), &id),
+        Ends::CloseAfterAHandover => {
+            drop(client);
+            host.hand_over();
+            close(&mut host.client(), &id);
+        }
+        Ends::Stop => {
+            let mut stopping = host.client();
+            stopping.send(Request::Stop);
+            assert_eq!(stopping.recv().0, Message::Stopped);
+            assert!(!left.shell_runs() && !job.is_alive(), "stopped too soon");
+        }
+    }
+    let started = Instant::now();
+    while left.shell_runs() || job.is_alive() {
+        assert!(
+            started.elapsed() < jobs::GRACE + Duration::from_secs(2),
+            "left running: top {}, its job {}",
+            left.shell_runs(),
+            job.is_alive()
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn closing_stops_a_shell_that_became_a_root_program_and_its_job() {
+    a_shell_that_became_a_root_program_is_stopped(Ends::Close);
+}
+
+#[test]
+fn stopping_stops_a_shell_that_became_a_root_program_and_its_job() {
+    a_shell_that_became_a_root_program_is_stopped(Ends::Stop);
+}
+
+#[test]
+fn closing_after_a_handover_stops_a_shell_that_became_a_root_program() {
+    a_shell_that_became_a_root_program_is_stopped(Ends::CloseAfterAHandover);
+}
+
 /// A process that left the session on purpose (`setsid`, as a daemon does)
 /// outlives its terminal, and the kill after the grace (LC-339m).
 #[test]

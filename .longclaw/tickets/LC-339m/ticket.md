@@ -10,7 +10,7 @@ labels:
   - platform
 type: bug
 created_at: 2026-12-31T10:29:22.157Z
-updated_at: 2027-01-01T08:49:42.726Z
+updated_at: 2027-01-01T08:58:17.404Z
 ---
 
 Closing a terminal can leave a job running for good. A job that starts just after the host has listed what to stop is not on that list, so nothing stops it.
@@ -63,10 +63,10 @@ The PTY is revoked once the shell has gone, so the jobs cannot be found again by
 
 - [x] 1 Closing a terminal while its shell is running stops every process of its session, whenever the process started, a setuid program such as top included <!-- longclaw:item=ck_f740cf63 -->
 - [x] 2 A test in terminal-host/tests/socket.rs closes a terminal whose job ignores the hang-up and starts a second program 1 s later, and finds nothing left after the grace; it fails without the fix 10 times of 10, natively and under Rosetta <!-- longclaw:item=ck_6d574aee -->
-- [x] 3 The host answers stopped only once nothing from a terminal it stops, or from one closed just before, is still running, and answers an error when something cannot be stopped; tested with the same job <!-- longclaw:item=ck_f35f1e69 -->
+- [x] 3 The host answers stopped only once nothing from a terminal it stops, or from one closed just before, is still running; tested with the same job. It answers an error when something cannot be stopped; tested with a stand-in for that process, since a test cannot start one that refuses the kill <!-- longclaw:item=ck_f35f1e69 -->
 - [x] 4 A process that called setsid still outlives its terminal; tested <!-- longclaw:item=ck_4a550ccd -->
 - [ ] 5 By hand, in the app on a MacBook: run the job in the steps above, choose Quit and Stop All Terminals, wait five seconds, and check that pgrep -fl "^sleep 7761" in a terminal outside LongClaw finds nothing <!-- longclaw:item=ck_7d85a679 -->
-- [ ] 6 Decide: a job left behind by a shell that had already ended (nohup server &, then exit) still outlives the close and Quit and Stop, as before this fix, and the app gives no warning about it. Should closing the ended terminal stop it too? <!-- longclaw:item=ck_d2ac6792 -->
+- [ ] 6 Decide: a job left behind by a shell that had already ended (nohup server &, then exit) still outlives the close and Quit and Stop, as before this fix, and the app gives no warning about it. The review of PR #288 confirmed by test that such a job survives both. Should closing the ended terminal stop it too? This ticket stays open until that is decided <!-- longclaw:item=ck_d2ac6792 -->
 ## Activity
 
 <!-- longclaw:event
@@ -190,4 +190,36 @@ changes:
 ### Claude Code updated this ticket
 
 Cause confirmed. A program started after the close's list was on no list, and it kept the shell's session id once the terminal was revoked. The host now looks for the session again until the grace is over, then kills what it finds and looks again until nothing is left. Two more gaps of the same kind are closed: a Stop, or a handover to a newer host, that lands while a terminal is still closing now waits for it. The app's own Quit and Stop All Terminals has not been tried: that is item 5.
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6c7d269d
+kind: update
+occurred_at: 2027-01-01T08:58:17.371Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_f35f1e69.text
+    from: 3 The host answers stopped only once nothing from a terminal it stops, or from one closed just before, is still running, and answers an error when something cannot be stopped; tested with the same job
+    to: 3 The host answers stopped only once nothing from a terminal it stops, or from one closed just before, is still running; tested with the same job. It answers an error when something cannot be stopped; tested with a stand-in for that process, since a test cannot start one that refuses the kill
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_41465fbb
+kind: update
+occurred_at: 2027-01-01T08:58:17.404Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d2ac6792.text
+    from: "6 Decide: a job left behind by a shell that had already ended (nohup server &, then exit) still outlives the close and Quit and Stop, as before this fix, and the app gives no warning about it. Should closing the ended terminal stop it too?"
+    to: "6 Decide: a job left behind by a shell that had already ended (nohup server &, then exit) still outlives the close and Quit and Stop, as before this fix, and the app gives no warning about it. The review of PR #288 confirmed by test that such a job survives both. Should closing the ended terminal stop it too? This ticket stays open until that is decided"
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->

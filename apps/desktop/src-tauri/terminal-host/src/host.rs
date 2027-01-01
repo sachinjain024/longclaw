@@ -609,21 +609,8 @@ impl Host {
                 let _ = sender.send((Message::Closed { id }, Vec::new()));
             }
             Request::Stop => {
-                let ending = self.endings.begin();
-                let closing = self.stop_all()?;
-                let shells: Vec<_> = closing.iter().filter_map(|t| t.close()).collect();
-                let stopped = jobs::finish(&shells, jobs::GRACE);
-                drop(ending);
-                // And those closed just before, or by another Stop, which are
-                // on no list now.
-                self.endings.wait();
-                if !stopped {
-                    return Err(HostError::new(
-                        ErrorCode::TerminalIo,
-                        "Some processes in the terminals could not be stopped.",
-                    ));
-                }
-                let _ = sender.send((Message::Stopped, Vec::new()));
+                let stopped = self.stop(|shells| jobs::finish(shells, jobs::GRACE))?;
+                let _ = sender.send((stopped, Vec::new()));
             }
             Request::AgentEvent {
                 id,
@@ -737,6 +724,29 @@ impl Host {
             let ids = closing.iter().map(|terminal| terminal.id.clone()).collect();
             (closing, ids)
         })
+    }
+
+    /// _Stop_: close every terminal, and answer `stopped` once `finish`, given
+    /// their shells, says that all of their processes have gone, and those of
+    /// the terminals closed just before have had their time too. An error when
+    /// it says that one has not.
+    fn stop(&self, finish: impl FnOnce(&[ProcessIdentity]) -> bool) -> Result<Message, HostError> {
+        let ending = self.endings.begin();
+        let closing = self.stop_all()?;
+        let shells: Vec<_> = closing.iter().filter_map(|t| t.close()).collect();
+        let stopped = finish(&shells);
+        drop(ending);
+        // And those closed just before, or by another Stop, which are on no
+        // list now.
+        self.endings.wait();
+        if stopped {
+            Ok(Message::Stopped)
+        } else {
+            Err(HostError::new(
+                ErrorCode::TerminalIo,
+                "Some processes in the terminals could not be stopped.",
+            ))
+        }
     }
 
     /// Move terminal `old`'s record onto `new`, the shell resuming its agent
@@ -1280,7 +1290,7 @@ impl Terminal {
             let _ = self.shell.signal(libc::SIGKILL);
             return None;
         }
-        if !self.shell.is_alive() {
+        if !jobs::leads(self.shell, self.device) {
             return None;
         }
         jobs::hang_up(self.shell);
@@ -1512,6 +1522,28 @@ mod tests {
         for id in &ids {
             assert!(records.get(id).is_none(), "{id}'s record outlived the Stop");
         }
+    }
+
+    /// A Stop is answered `stopped` only when everything has gone (LC-339m).
+    /// A process that cannot be stopped is another user's, which a test cannot
+    /// start, so `finish`'s word for it is stood in for.
+    #[test]
+    fn a_stop_that_leaves_something_running_answers_an_error() {
+        let host = host_with_cat();
+        let terminal = host.replace(resuming(&TerminalId("t9".into()))).unwrap().0;
+        let shell = terminal.shell;
+        let error = host
+            .stop(|shells| {
+                assert_eq!(shells, [shell]);
+                jobs::finish(shells, jobs::GRACE);
+                false
+            })
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::TerminalIo);
+        assert!(host.terminals.lock().unwrap().is_empty());
+        // Nothing is left for the next one, which says so.
+        let answer = host.stop(|shells| jobs::finish(shells, jobs::GRACE));
+        assert_eq!(answer.unwrap(), Message::Stopped);
     }
 
     /// LC-291a 10.1: the event looked the terminal up, then a close landed

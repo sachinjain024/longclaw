@@ -103,9 +103,21 @@ pub fn running(shell: u32, device: Option<u32>) -> bool {
     device.is_some_and(|device| is_running(shell, &on_terminal(device)))
 }
 
+/// Whether `shell` still leads the session of the terminal on `device`: it is
+/// the process it was, or its pid is on the terminal. The second is for a
+/// shell that became a program running as another user (`exec top`), which
+/// gives no start time to know it by. Only this terminal's session can be on
+/// its device, and the host holds the device, so a recycled pid is not on it.
+/// Leading a session of its own would not be enough: so does the `login` of
+/// each Terminal window, which runs as root and takes our signals.
+pub fn leads(shell: ProcessIdentity, device: Option<u32>) -> bool {
+    shell.is_alive()
+        || device.is_some_and(|device| pids(PROC_TTY_ONLY, device).contains(&shell.pid))
+}
+
 /// Hang up every process of the session `shell` leads, `shell` included:
 /// `SIGHUP`, then `SIGCONT`, so a stopped job (⌃Z) wakes to take it rather
-/// than waiting for the kill. `shell` must be running.
+/// than waiting for the kill. `shell` must lead it ([`leads`]).
 pub fn hang_up(shell: ProcessIdentity) {
     for member in Sessions::of(&[shell]).look() {
         member.signal(libc::SIGHUP);
@@ -291,8 +303,8 @@ mod tests {
         assert!(!running(u32::MAX >> 1, None));
     }
 
-    #[test]
-    fn a_new_ptys_device_has_nothing_on_it_yet() {
+    /// A new PTY: its master and its slave.
+    fn pty() -> (File, File) {
         let (mut master, mut slave) = (-1, -1);
         // SAFETY: openpty fills two descriptors; the rest may be null.
         let opened = unsafe {
@@ -306,10 +318,15 @@ mod tests {
         };
         assert_eq!(opened, 0);
         // SAFETY: both descriptors are ours from here.
-        let (master, _slave) = unsafe {
+        unsafe {
             use std::os::fd::FromRawFd;
             (File::from_raw_fd(master), File::from_raw_fd(slave))
-        };
+        }
+    }
+
+    #[test]
+    fn a_new_ptys_device_has_nothing_on_it_yet() {
+        let (master, _slave) = pty();
         let device = device(&master).expect("a PTY has a device");
         // Open, but nobody's controlling terminal.
         assert!(on_terminal(device).is_empty());
@@ -426,6 +443,33 @@ mod tests {
         hang_up(leader.process);
         assert!(finish(&[leader.process], Duration::from_millis(100)));
         assert_eq!(in_session(leader.process), []);
+    }
+
+    /// What makes a Stop answer an error: a session that does not empty.
+    #[test]
+    fn a_session_that_does_not_empty_in_time_is_told() {
+        let leader = Leader::start(": > \"$0\"; exec /bin/sleep 7766");
+        let mut sessions = Sessions::of(&[leader.process]);
+        assert!(!sessions.wait(Duration::from_millis(50), |_| {}));
+        assert!(leader.process.is_alive());
+    }
+
+    /// The shell's pid now names a program running as root, on no terminal of
+    /// ours: it leads a session, and is not the shell.
+    #[test]
+    fn a_root_program_with_the_shells_pid_is_not_the_shell() {
+        let leader = Leader::start(": > \"$0\"; exec /usr/bin/top -l 60 -s 1 > /dev/null");
+        let started = Instant::now();
+        while ProcessIdentity::of(leader.process.pid).is_some() {
+            assert!(started.elapsed() < Duration::from_secs(10), "no top");
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(session_of(leader.process.pid), Some(leader.process.pid));
+        let (master, _slave) = pty();
+        let device = device(&master);
+        assert!(device.is_some());
+        assert!(!leads(leader.process, device));
+        assert!(!leads(leader.process, None));
     }
 
     /// The shell's pid now names another process, leading a session of its
