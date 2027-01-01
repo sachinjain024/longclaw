@@ -157,13 +157,15 @@ pub enum Request {
     Clear {
         id: TerminalId,
     },
-    /// ⌘W (LC-291a 3.6): hang up every process on the terminal, the shell
-    /// included, kill whichever is left after a grace, and forget it.
+    /// ⌘W (LC-291a 3.6): hang up every process of the terminal, the shell
+    /// included, kill whatever is there after a grace, started since or not
+    /// (LC-339m), and forget it.
     Close {
         id: TerminalId,
     },
     /// _Quit and Stop All Terminals_ (3.6): close every terminal, and answer
-    /// once all of their processes have gone.
+    /// once all of their processes have gone, those of a terminal closed just
+    /// before included; or with an error, when one cannot be stopped.
     Stop,
     /// An agent's hook, through `longclaw terminal agent-event` (LC-291a
     /// 6.1): what the agent running on terminal `id` just did. The host keeps

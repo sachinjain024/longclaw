@@ -112,6 +112,7 @@ pub fn serve(listener: &UnixListener, options: Options, adopted: Vec<Adoption>) 
         next_id: AtomicU64::new(next_id),
         next_connection: AtomicU64::new(1),
         handing_off: AtomicBool::new(false),
+        endings: Arc::default(),
         #[cfg(test)]
         before_carry: Mutex::new(None),
     });
@@ -151,6 +152,8 @@ struct Host {
     /// Set, under the `terminals` lock, while a handoff runs: no terminal is
     /// created meanwhile, since the new host would never hear of it.
     handing_off: AtomicBool,
+    /// The closes whose processes have not all gone yet.
+    endings: Arc<Endings>,
     /// What lands in `replace` between starting the new shell and carrying
     /// the resumed record onto it, once: a test's Stop (LC-291a 15.4).
     #[cfg(test)]
@@ -160,13 +163,48 @@ struct Host {
 #[cfg(test)]
 type BeforeCarry = Mutex<Option<Box<dyn FnOnce(&Host, &TerminalId) + Send>>>;
 
+/// How many closes, a Stop's included, are still stopping processes. A terminal
+/// leaves the list before its processes have gone, and the thread seeing to
+/// them goes with the host, so whoever ends the host waits for these first
+/// (LC-339m): a handoff, and _Stop_, whose answer the app ends it on.
+#[derive(Default)]
+struct Endings {
+    count: Mutex<usize>,
+    changed: Condvar,
+}
+
+/// One close, counted until it is dropped.
+struct Ending(Arc<Endings>);
+
+impl Endings {
+    /// Count a close, before it takes its terminal out of the map: whoever
+    /// then finds no terminal there finds the close here.
+    fn begin(self: &Arc<Self>) -> Ending {
+        *self.count.lock().unwrap() += 1;
+        Ending(Arc::clone(self))
+    }
+
+    /// Wait until no close is left.
+    fn wait(&self) {
+        let count = self.count.lock().unwrap();
+        drop(self.changed.wait_while(count, |count| *count > 0).unwrap());
+    }
+}
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        *self.0.count.lock().unwrap() -= 1;
+        self.0.changed.notify_all();
+    }
+}
+
 struct Terminal {
     id: TerminalId,
     shell: ProcessIdentity,
     master: Arc<File>,
     /// The PTY's device, which every process on it has as its terminal
     /// (`jobs.rs`). `None` when it could not be read: nothing is then
-    /// running, and closing hangs up the shell alone.
+    /// running.
     device: Option<u32>,
     gate: Gate,
     state: Mutex<State>,
@@ -427,6 +465,8 @@ impl Host {
             }
             terminals.values().cloned().collect()
         };
+        // No close starts from here on, and this host exits at the end.
+        self.endings.wait();
         let mut paused = Vec::new();
         let mut outcome = Ok(());
         for terminal in terminals {
@@ -550,19 +590,39 @@ impl Host {
             }
             Request::Clear { id } => self.terminal(&id)?.clear(),
             Request::Close { id } => {
+                let ending = self.endings.begin();
                 // A terminal the host no longer holds — its shell went with
                 // a crash or a reboot — may still have a record.
                 let terminal = self.close_one(&id)?.ok_or_else(|| unknown(&id))?;
-                let processes = terminal.close();
+                let shell = terminal.close();
                 // The answer does not wait on the grace: the terminal has
                 // already left the list, and its exit follows on its stream.
-                thread::spawn(move || jobs::finish(&processes, jobs::GRACE));
+                thread::spawn(move || {
+                    let _ending = ending;
+                    if !jobs::finish(shell.as_slice(), jobs::GRACE) {
+                        eprintln!(
+                            "longclaw-terminal-host: a process of terminal {} could not be stopped",
+                            terminal.id
+                        );
+                    }
+                });
                 let _ = sender.send((Message::Closed { id }, Vec::new()));
             }
             Request::Stop => {
+                let ending = self.endings.begin();
                 let closing = self.stop_all()?;
-                let processes: Vec<_> = closing.iter().flat_map(|t| t.close()).collect();
-                jobs::finish(&processes, jobs::GRACE);
+                let shells: Vec<_> = closing.iter().filter_map(|t| t.close()).collect();
+                let stopped = jobs::finish(&shells, jobs::GRACE);
+                drop(ending);
+                // And those closed just before, or by another Stop, which are
+                // on no list now.
+                self.endings.wait();
+                if !stopped {
+                    return Err(HostError::new(
+                        ErrorCode::TerminalIo,
+                        "Some processes in the terminals could not be stopped.",
+                    ));
+                }
                 let _ = sender.send((Message::Stopped, Vec::new()));
             }
             Request::AgentEvent {
@@ -1207,23 +1267,24 @@ impl Terminal {
         }
     }
 
-    /// ⌘W: hang up every process on the terminal, the shell included, and
-    /// answer them, for [`jobs::finish`] to kill whichever stays. Their
-    /// identities are taken before the hang-up, since the terminal is revoked
-    /// once the shell has gone, and its jobs are no longer found on it.
-    fn close(&self) -> Vec<ProcessIdentity> {
+    /// ⌘W: hang up every process of the terminal's session, the shell
+    /// included, and answer the shell, for [`jobs::finish`] to end whatever
+    /// is in the session by then. `None` when the shell had already gone: the
+    /// app treats an ended shell as having nothing left to stop and asks
+    /// nothing before this (`terminalClose.ts`), and a session whose shell may
+    /// have gone long ago is not safely told from a later one with its pid.
+    fn close(&self) -> Option<ProcessIdentity> {
         if handoff::sabotage("close-shell-only") {
             // `probe:terminal --self-test`: kill the shell alone, as closing
             // only the PTY's leader would, and leave its jobs running.
             let _ = self.shell.signal(libc::SIGKILL);
-            return Vec::new();
+            return None;
         }
-        let mut processes = self.device.map(jobs::on_terminal).unwrap_or_default();
-        if self.shell.is_alive() && !processes.contains(&self.shell) {
-            processes.push(self.shell);
+        if !self.shell.is_alive() {
+            return None;
         }
-        jobs::hang_up(&processes);
-        processes
+        jobs::hang_up(self.shell);
+        Some(self.shell)
     }
 
     /// _Clear Terminal_: the model is cleared as xterm's own `clear` clears
@@ -1378,6 +1439,7 @@ mod tests {
             next_id: AtomicU64::new(1),
             next_connection: AtomicU64::new(1),
             handing_off: AtomicBool::new(false),
+            endings: Arc::default(),
             before_carry: Mutex::new(None),
         }
     }
@@ -1619,7 +1681,7 @@ mod tests {
     }
 
     fn end(terminal: &Terminal) {
-        jobs::finish(&terminal.close(), jobs::GRACE);
+        jobs::finish(terminal.close().as_slice(), jobs::GRACE);
     }
 
     /// `replace` itself carries a resumed record onto the shell it started.

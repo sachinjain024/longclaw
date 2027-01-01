@@ -16,13 +16,28 @@
 //! session (`setsid`, a daemon) is not on the terminal and is not counted: it
 //! outlives the terminal whatever happens to it.
 //!
-//! **Stopping.** Closing a terminal hangs up every process on it, the shell
-//! included, as a terminal window closing does. A process still there after
-//! [`GRACE`] is killed: "Closing stops it" (copy deck `close.body`) is a
-//! promise, and a job that ignores the hang-up does not get to break it. Each
-//! process is held by its pid and start time, so a pid recycled in the
-//! meantime is never signalled.
+//! **Stopping.** Closing a terminal hangs up every process of its session, the
+//! shell included, as a terminal window closing does. Whatever the session
+//! still holds after [`GRACE`] is killed: "Closing stops it" (copy deck
+//! `close.body`) is a promise, and a job that ignores the hang-up does not get
+//! to break it. Nor does one that starts a program after the hang-up (LC-339m):
+//! [`finish`] kills what it finds then, and looks again until a look finds
+//! nothing, rather than working through a list made at the close.
+//!
+//! **The session, not the terminal, is what is looked for.** The terminal is
+//! revoked when its shell goes, and its jobs are no longer found on it, but
+//! they keep the session they were started in, which is named by the shell's
+//! pid (`getsid`). A process that left it with `setsid` is in a session of its
+//! own, and is not found.
+//!
+//! **Nothing else is signalled.** macOS gives no new process the pid of a
+//! session that still has a process in it, so a session is the shell's from
+//! the close, when the shell was seen in it, until it is empty. Once it is, or
+//! once another process has the shell's pid, it is not looked for again.
+//! A process is asked for its session once more just before each signal, so a
+//! pid recycled since the look is not signalled either.
 
+use std::collections::HashSet;
 use std::fs::File;
 use std::mem;
 use std::os::fd::AsRawFd;
@@ -33,6 +48,15 @@ use crate::process::ProcessIdentity;
 
 /// How long a hung-up process has to go before it is killed.
 pub const GRACE: Duration = Duration::from_secs(2);
+
+/// How long the kill has to take before [`finish`] gives up.
+const KILL_PATIENCE: Duration = Duration::from_secs(2);
+
+/// How long [`finish`] waits between two looks.
+const LOOK_AGAIN: Duration = Duration::from_millis(20);
+
+/// `libproc.h`'s `PROC_ALL_PIDS`: list every process.
+const PROC_ALL_PIDS: u32 = 1;
 
 /// `libproc.h`'s `PROC_TTY_ONLY`: list the processes on one terminal.
 const PROC_TTY_ONLY: u32 = 3;
@@ -65,11 +89,10 @@ pub fn device(master: &File) -> Option<u32> {
     Some(status.st_rdev as u32)
 }
 
-/// Every process whose controlling terminal is `device`: what closing the
-/// terminal stops. Empty once the shell has gone, since the terminal is
-/// revoked with it.
+/// Every process whose controlling terminal is `device`. Empty once the shell
+/// has gone, since the terminal is revoked with it.
 pub fn on_terminal(device: u32) -> Vec<ProcessIdentity> {
-    on_device(device)
+    pids(PROC_TTY_ONLY, device)
         .into_iter()
         .filter_map(ProcessIdentity::of)
         .collect()
@@ -80,33 +103,114 @@ pub fn running(shell: u32, device: Option<u32>) -> bool {
     device.is_some_and(|device| is_running(shell, &on_terminal(device)))
 }
 
-/// Hang up each process: `SIGHUP`, then `SIGCONT`, so a stopped job (⌃Z)
-/// wakes to take it rather than waiting for the kill.
-pub fn hang_up(processes: &[ProcessIdentity]) {
-    for process in processes {
-        let _ = process.signal(libc::SIGHUP);
-        let _ = process.signal(libc::SIGCONT);
+/// Hang up every process of the session `shell` leads, `shell` included:
+/// `SIGHUP`, then `SIGCONT`, so a stopped job (⌃Z) wakes to take it rather
+/// than waiting for the kill. `shell` must be running.
+pub fn hang_up(shell: ProcessIdentity) {
+    for member in Sessions::of(&[shell]).look() {
+        member.signal(libc::SIGHUP);
+        member.signal(libc::SIGCONT);
     }
 }
 
-/// Wait up to `grace` for every process to go, then kill whichever has not.
-/// Answers whether all of them have gone.
-pub fn finish(processes: &[ProcessIdentity], grace: Duration) -> bool {
-    let started = Instant::now();
-    while processes.iter().any(ProcessIdentity::is_alive) && started.elapsed() < grace {
-        thread::sleep(Duration::from_millis(20));
-    }
-    for process in processes {
-        let _ = process.signal(libc::SIGKILL);
-    }
-    let killed = Instant::now();
-    while processes.iter().any(ProcessIdentity::is_alive) {
-        if killed.elapsed() > Duration::from_secs(2) {
-            return false;
+/// Wait up to `grace` for the session of each of `shells` to empty, then kill
+/// whatever is in one until none is left. Answers whether all of them emptied:
+/// another user's process (`sudo`) refuses the kill, and can hold one open.
+///
+/// Each shell, or a process of its session, must have been running just before
+/// this is called: that is what makes the session with its pid its own.
+pub fn finish(shells: &[ProcessIdentity], grace: Duration) -> bool {
+    let mut sessions = Sessions::of(shells);
+    sessions.wait(grace, |_| {})
+        || sessions.wait(KILL_PATIENCE, |member| member.signal(libc::SIGKILL))
+}
+
+/// A process found in a session. Not a [`ProcessIdentity`]: the kernel gives
+/// no start time for one that runs as another user, as `top` does, though it
+/// takes our signals. Being in the session is what makes it ours to stop.
+#[derive(Debug, PartialEq, Eq)]
+struct Member {
+    pid: u32,
+    session: u32,
+}
+
+impl Member {
+    /// Send `signal`, only if the pid is still in the session.
+    fn signal(&self, signal: libc::c_int) {
+        if session_of(self.pid) == Some(self.session) {
+            // SAFETY: kill takes no pointers.
+            unsafe { libc::kill(self.pid as libc::pid_t, signal) };
         }
-        thread::sleep(Duration::from_millis(20));
     }
-    true
+}
+
+/// The session process `pid` is in, or `None` when it has gone.
+fn session_of(pid: u32) -> Option<u32> {
+    // SAFETY: getsid takes no pointers.
+    u32::try_from(unsafe { libc::getsid(pid as libc::pid_t) }).ok()
+}
+
+/// The sessions being ended, each by its shell, until it is empty.
+struct Sessions {
+    open: Vec<ProcessIdentity>,
+    /// The pids the last look listed and then found no process for.
+    going: HashSet<u32>,
+}
+
+impl Sessions {
+    fn of(shells: &[ProcessIdentity]) -> Sessions {
+        Sessions {
+            open: shells.to_vec(),
+            going: HashSet::new(),
+        }
+    }
+
+    /// Look until every session is empty or `patience` has passed, giving
+    /// `each` whatever a look finds. Answers whether all of them emptied.
+    fn wait(&mut self, patience: Duration, each: impl Fn(&Member)) -> bool {
+        let started = Instant::now();
+        loop {
+            self.look().iter().for_each(&each);
+            if self.open.is_empty() {
+                return true;
+            }
+            if started.elapsed() >= patience {
+                return false;
+            }
+            thread::sleep(LOOK_AGAIN);
+        }
+    }
+
+    /// Every process in an open session now. A session it finds empty is
+    /// closed, once the look can tell: a process that was listed and had gone
+    /// before it was asked for its session may have been in this one, and have
+    /// started another that the list was too early for. A pid that had already
+    /// gone at the last look is only a zombie, and starts nothing.
+    fn look(&mut self) -> Vec<Member> {
+        // Another process with the shell's pid: the session emptied, and its
+        // name is free for someone else's.
+        self.open
+            .retain(|shell| ProcessIdentity::of(shell.pid).is_none_or(|now| now == *shell));
+        let mut found = Vec::new();
+        let mut going = HashSet::new();
+        let listed = pids(PROC_ALL_PIDS, 0);
+        for &pid in &listed {
+            let Some(session) = session_of(pid) else {
+                going.insert(pid);
+                continue;
+            };
+            if self.open.iter().any(|shell| shell.pid == session) {
+                found.push(Member { pid, session });
+            }
+        }
+        // This process is always listed, so an empty list is a failed one.
+        if !listed.is_empty() && going.is_subset(&self.going) {
+            self.open
+                .retain(|shell| found.iter().any(|member| member.session == shell.pid));
+        }
+        self.going = going;
+        found
+    }
 }
 
 /// The controlling terminal of process `pid`, as a device number. Tests ask
@@ -128,23 +232,30 @@ pub fn terminal_of(pid: u32) -> Option<u32> {
     (written == size && info.e_tdev != NO_DEVICE && info.e_tdev != 0).then_some(info.e_tdev)
 }
 
-/// The pids of every process whose controlling terminal is `device`.
-fn on_device(device: u32) -> Vec<u32> {
+/// The pids `proc_listpids` lists for `kind` and its argument `of`.
+fn pids(kind: u32, of: u32) -> Vec<u32> {
+    let width = mem::size_of::<libc::pid_t>();
     // SAFETY: a null buffer asks for the size only.
-    let needed = unsafe { libc::proc_listpids(PROC_TTY_ONLY, device, std::ptr::null_mut(), 0) };
+    let needed = unsafe { libc::proc_listpids(kind, of, std::ptr::null_mut(), 0) };
     if needed <= 0 {
         return Vec::new();
     }
     // Room for a few more, started between the two calls.
-    let mut pids = vec![0 as libc::pid_t; needed as usize / mem::size_of::<libc::pid_t>() + 16];
-    let size = (pids.len() * mem::size_of::<libc::pid_t>()) as libc::c_int;
-    // SAFETY: the buffer holds `size` bytes, and the call writes at most that.
-    let written =
-        unsafe { libc::proc_listpids(PROC_TTY_ONLY, device, pids.as_mut_ptr().cast(), size) };
-    if written <= 0 {
-        return Vec::new();
+    let mut pids = vec![0 as libc::pid_t; needed as usize / width + 16];
+    loop {
+        let size = (pids.len() * width) as libc::c_int;
+        // SAFETY: the buffer holds `size` bytes, and the call writes at most that.
+        let written = unsafe { libc::proc_listpids(kind, of, pids.as_mut_ptr().cast(), size) };
+        if written <= 0 {
+            return Vec::new();
+        }
+        if written < size {
+            pids.truncate(written as usize / width);
+            break;
+        }
+        // Full, so it may have left some out.
+        pids = vec![0; pids.len() * 2];
     }
-    pids.truncate(written as usize / mem::size_of::<libc::pid_t>());
     pids.into_iter()
         .filter(|&pid| pid > 0)
         .map(|pid| pid as u32)
@@ -154,7 +265,7 @@ fn on_device(device: u32) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::process::ExitStatusExt;
+    use std::os::unix::process::{CommandExt, ExitStatusExt};
     use std::process::Command;
 
     fn identity(pid: u32) -> ProcessIdentity {
@@ -205,46 +316,130 @@ mod tests {
         assert!(!running(1, Some(device)));
     }
 
+    /// Everything in the session `shell` leads.
+    fn in_session(shell: ProcessIdentity) -> Vec<Member> {
+        Sessions::of(&[shell]).look()
+    }
+
+    /// `script` under `/bin/sh`, leading a session of its own as a shell on a
+    /// terminal does, once it has made the file it is given as `$0`. Reaped as
+    /// it goes. Whatever its session still holds is killed in the end.
+    struct Leader {
+        process: ProcessIdentity,
+        reaper: Option<thread::JoinHandle<std::process::ExitStatus>>,
+        _folder: tempfile::TempDir,
+    }
+
+    impl Leader {
+        fn start(script: &str) -> Leader {
+            let folder = tempfile::tempdir().unwrap();
+            let ready = folder.path().join("ready");
+            let mut command = Command::new("/bin/sh");
+            command.args(["-c", script]).arg(&ready);
+            // SAFETY: setsid is async-signal-safe.
+            unsafe {
+                command.pre_exec(|| match libc::setsid() {
+                    -1 => Err(std::io::Error::last_os_error()),
+                    _ => Ok(()),
+                });
+            }
+            let mut child = command.spawn().unwrap();
+            let process = ProcessIdentity::of(child.id()).unwrap();
+            let reaper = thread::spawn(move || child.wait().unwrap());
+            let leader = Leader {
+                process,
+                reaper: Some(reaper),
+                _folder: folder,
+            };
+            let started = Instant::now();
+            while !ready.exists() {
+                assert!(started.elapsed() < Duration::from_secs(10), "never ready");
+                thread::sleep(Duration::from_millis(20));
+            }
+            leader
+        }
+
+        fn signal(&mut self) -> Option<i32> {
+            self.reaper.take().unwrap().join().unwrap().signal()
+        }
+    }
+
+    impl Drop for Leader {
+        fn drop(&mut self) {
+            finish(&[self.process], Duration::ZERO);
+        }
+    }
+
     #[test]
     fn a_process_that_ignores_the_hang_up_is_killed_after_the_grace() {
-        let folder = tempfile::tempdir().unwrap();
-        let trapped = folder.path().join("trapped");
         // An ignored signal stays ignored across exec. The file says the trap
         // is set, so the hang-up never arrives before it.
-        let mut child = Command::new("/bin/sh")
-            .args(["-c", "trap '' HUP; : > \"$0\"; exec /bin/sleep 30"])
-            .arg(&trapped)
-            .spawn()
-            .unwrap();
-        let process = ProcessIdentity::of(child.id()).unwrap();
-        // Reaped as it goes, as a shell's jobs are by their parent.
-        let reaper = thread::spawn(move || child.wait().unwrap());
+        let mut leader = Leader::start("trap '' HUP; : > \"$0\"; exec /bin/sleep 7766");
+        hang_up(leader.process);
         let started = Instant::now();
-        while !trapped.exists() {
-            assert!(
-                started.elapsed() < Duration::from_secs(10),
-                "the trap was never set"
-            );
-            thread::sleep(Duration::from_millis(20));
-        }
-        hang_up(&[process]);
-        let started = Instant::now();
-        assert!(finish(&[process], Duration::from_millis(300)));
+        assert!(finish(&[leader.process], Duration::from_millis(300)));
         assert!(
             started.elapsed() >= Duration::from_millis(300),
             "it took the hang-up"
         );
-        assert!(reaper.join().unwrap().signal() == Some(libc::SIGKILL));
+        assert_eq!(leader.signal(), Some(libc::SIGKILL));
     }
 
     #[test]
     fn a_process_that_takes_the_hang_up_is_not_waited_on() {
-        let mut child = Command::new("/bin/sleep").arg("30").spawn().unwrap();
-        let process = ProcessIdentity::of(child.id()).unwrap();
-        hang_up(&[process]);
-        assert_eq!(child.wait().unwrap().signal(), Some(libc::SIGHUP));
+        let mut leader = Leader::start(": > \"$0\"; exec /bin/sleep 7766");
+        hang_up(leader.process);
+        assert_eq!(leader.signal(), Some(libc::SIGHUP));
         let started = Instant::now();
-        assert!(finish(&[process], Duration::from_secs(5)));
+        assert!(finish(&[leader.process], Duration::from_secs(5)));
         assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    /// A job that never stops starting programs is outrun (LC-339m): one
+    /// started between a look and its kill is found by the next look.
+    #[test]
+    fn a_job_that_keeps_starting_programs_is_stopped_with_all_of_them() {
+        let leader = Leader::start(
+            "trap '' HUP; : > \"$0\"; while :; do /bin/sleep 7766 & /bin/sleep 0.01; done",
+        );
+        hang_up(leader.process);
+        assert!(finish(&[leader.process], Duration::from_millis(300)));
+        assert_eq!(in_session(leader.process), []);
+        thread::sleep(Duration::from_millis(200));
+        assert_eq!(in_session(leader.process), [], "one was missed");
+    }
+
+    /// `top` is setuid: it runs as root, and still takes our signals.
+    #[test]
+    fn a_setuid_program_is_found_and_stopped() {
+        let leader =
+            Leader::start("trap '' HUP; /usr/bin/top -l 60 -s 1 > /dev/null & : > \"$0\"; wait");
+        let started = Instant::now();
+        // Known by having no identity, which `/bin/sh` and its fork have.
+        while in_session(leader.process)
+            .iter()
+            .all(|member| ProcessIdentity::of(member.pid).is_some())
+        {
+            assert!(started.elapsed() < Duration::from_secs(10), "no top");
+            thread::sleep(Duration::from_millis(20));
+        }
+        hang_up(leader.process);
+        assert!(finish(&[leader.process], Duration::from_millis(100)));
+        assert_eq!(in_session(leader.process), []);
+    }
+
+    /// The shell's pid now names another process, leading a session of its
+    /// own: that session is not the terminal's, and nothing in it is touched.
+    #[test]
+    fn a_session_that_took_over_the_shells_pid_is_left_alone() {
+        let leader = Leader::start("/bin/sleep 7766 & : > \"$0\"; wait");
+        let gone = ProcessIdentity {
+            pid: leader.process.pid,
+            start_time: leader.process.start_time - 1,
+        };
+        assert_eq!(in_session(gone), []);
+        assert!(finish(&[gone], Duration::ZERO));
+        assert!(leader.process.is_alive());
+        assert!(in_session(leader.process).len() > 1);
     }
 }
