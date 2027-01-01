@@ -163,14 +163,24 @@ struct Host {
 #[cfg(test)]
 type BeforeCarry = Mutex<Option<Box<dyn FnOnce(&Host, &TerminalId) + Send>>>;
 
-/// How many closes, a Stop's included, are still stopping processes. A terminal
-/// leaves the list before its processes have gone, and the thread seeing to
-/// them goes with the host, so whoever ends the host waits for these first
-/// (LC-339m): a handoff, and _Stop_, whose answer the app ends it on.
+/// The closes, a Stop's included, that are still stopping processes, and what
+/// they could not stop. A terminal leaves the list before its processes have
+/// gone, and the thread seeing to them goes with the host, so whoever ends the
+/// host waits for these first (LC-339m): a handoff, and _Stop_, whose answer
+/// the app ends it on.
 #[derive(Default)]
 struct Endings {
-    count: Mutex<usize>,
+    state: Mutex<Ended>,
     changed: Condvar,
+}
+
+#[derive(Default)]
+struct Ended {
+    /// How many closes are not over.
+    under_way: usize,
+    /// The shells of the closes that left a process running. What is still
+    /// so is asked again by whoever wants to know ([`Endings::any_left`]).
+    left: Vec<ProcessIdentity>,
 }
 
 /// One close, counted until it is dropped.
@@ -180,20 +190,39 @@ impl Endings {
     /// Count a close, before it takes its terminal out of the map: whoever
     /// then finds no terminal there finds the close here.
     fn begin(self: &Arc<Self>) -> Ending {
-        *self.count.lock().unwrap() += 1;
+        self.state.lock().unwrap().under_way += 1;
         Ending(Arc::clone(self))
     }
 
-    /// Wait until no close is left.
+    /// Wait until no close is under way.
     fn wait(&self) {
-        let count = self.count.lock().unwrap();
-        drop(self.changed.wait_while(count, |count| *count > 0).unwrap());
+        let state = self.state.lock().unwrap();
+        drop(
+            self.changed
+                .wait_while(state, |state| state.under_way > 0)
+                .unwrap(),
+        );
+    }
+
+    /// Whether a process that a close could not stop is running now. One
+    /// that has ended since is forgotten, so it is not told for good.
+    fn any_left(&self) -> bool {
+        let mut state = self.state.lock().unwrap();
+        state.left = jobs::not_empty(&state.left);
+        !state.left.is_empty()
+    }
+}
+
+impl Ending {
+    /// The close of `shells` is over, and left something running.
+    fn left_some(&self, shells: &[ProcessIdentity]) {
+        self.0.state.lock().unwrap().left.extend_from_slice(shells);
     }
 }
 
 impl Drop for Ending {
     fn drop(&mut self) {
-        *self.0.count.lock().unwrap() -= 1;
+        self.0.state.lock().unwrap().under_way -= 1;
         self.0.changed.notify_all();
     }
 }
@@ -465,7 +494,10 @@ impl Host {
             }
             terminals.values().cloned().collect()
         };
-        // No close starts from here on, and this host exits at the end.
+        // No close starts from here on, and this host exits at the end. What
+        // a close could not stop does not hold the handoff up, since it would
+        // keep an update out for as long as it ran. The new host is not told
+        // of it.
         self.endings.wait();
         let mut paused = Vec::new();
         let mut outcome = Ok(());
@@ -590,22 +622,7 @@ impl Host {
             }
             Request::Clear { id } => self.terminal(&id)?.clear(),
             Request::Close { id } => {
-                let ending = self.endings.begin();
-                // A terminal the host no longer holds — its shell went with
-                // a crash or a reboot — may still have a record.
-                let terminal = self.close_one(&id)?.ok_or_else(|| unknown(&id))?;
-                let shell = terminal.close();
-                // The answer does not wait on the grace: the terminal has
-                // already left the list, and its exit follows on its stream.
-                thread::spawn(move || {
-                    let _ending = ending;
-                    if !jobs::finish(shell.as_slice(), jobs::GRACE) {
-                        eprintln!(
-                            "longclaw-terminal-host: a process of terminal {} could not be stopped",
-                            terminal.id
-                        );
-                    }
-                });
+                self.close(&id, |shells| jobs::finish(shells, jobs::GRACE))?;
                 let _ = sender.send((Message::Closed { id }, Vec::new()));
             }
             Request::Stop => {
@@ -726,27 +743,54 @@ impl Host {
         })
     }
 
+    /// ⌘W: close terminal `id`, and have `finish` see to its processes,
+    /// given its shell. It answers whether all of them have gone.
+    fn close(
+        &self,
+        id: &TerminalId,
+        finish: impl FnOnce(&[ProcessIdentity]) -> bool + Send + 'static,
+    ) -> Result<(), HostError> {
+        let ending = self.endings.begin();
+        // A terminal the host no longer holds — its shell went with a crash
+        // or a reboot — may still have a record.
+        let terminal = self.close_one(id)?.ok_or_else(|| unknown(id))?;
+        let shell = terminal.close();
+        // The answer does not wait on the grace: the terminal has already
+        // left the list, and its exit follows on its stream.
+        thread::spawn(move || {
+            if !finish(shell.as_slice()) {
+                ending.left_some(shell.as_slice());
+                eprintln!(
+                    "longclaw-terminal-host: a process of terminal {} could not be stopped",
+                    terminal.id
+                );
+            }
+        });
+        Ok(())
+    }
+
     /// _Stop_: close every terminal, and answer `stopped` once `finish`, given
-    /// their shells, says that all of their processes have gone, and those of
-    /// the terminals closed just before have had their time too. An error when
-    /// it says that one has not.
+    /// their shells, has seen to all of their processes, and the terminals
+    /// closed before have had their time too. An error when a process of any
+    /// of them could not be stopped and is still running.
     fn stop(&self, finish: impl FnOnce(&[ProcessIdentity]) -> bool) -> Result<Message, HostError> {
         let ending = self.endings.begin();
         let closing = self.stop_all()?;
         let shells: Vec<_> = closing.iter().filter_map(|t| t.close()).collect();
-        let stopped = finish(&shells);
+        if !finish(&shells) {
+            ending.left_some(&shells);
+        }
         drop(ending);
         // And those closed just before, or by another Stop, which are on no
         // list now.
         self.endings.wait();
-        if stopped {
-            Ok(Message::Stopped)
-        } else {
-            Err(HostError::new(
+        if self.endings.any_left() {
+            return Err(HostError::new(
                 ErrorCode::TerminalIo,
                 "Some processes in the terminals could not be stopped.",
-            ))
+            ));
         }
+        Ok(Message::Stopped)
     }
 
     /// Move terminal `old`'s record onto `new`, the shell resuming its agent
@@ -1524,26 +1568,78 @@ mod tests {
         }
     }
 
-    /// A Stop is answered `stopped` only when everything has gone (LC-339m).
-    /// A process that cannot be stopped is another user's, which a test cannot
-    /// start, so `finish`'s word for it is stood in for.
+    /// A host holding one terminal, whose shell ignores the hang-up, and that
+    /// shell. A process that refuses the kill is another user's, which a test
+    /// cannot start: a `finish` that does not kill this one stands in for it.
+    fn host_with_a_stubborn_shell() -> (Host, TerminalId, Stubborn) {
+        use std::os::unix::fs::PermissionsExt;
+        let mut host = host_with_cat();
+        let shell = host.options.state.join("stubborn");
+        let ready = host.options.state.join("ready");
+        std::fs::create_dir_all(&host.options.state).unwrap();
+        std::fs::write(
+            &shell,
+            format!(
+                "#!/bin/sh\ntrap '' HUP\n: > '{}'\nexec /bin/sleep 7768\n",
+                ready.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o700)).unwrap();
+        host.options.shell = Some(shell);
+        let terminal = host.replace(resuming(&TerminalId("t9".into()))).unwrap().0;
+        let stubborn = Stubborn(terminal.shell);
+        let started = std::time::Instant::now();
+        while !ready.exists() {
+            assert!(started.elapsed() < Duration::from_secs(10), "never ready");
+            thread::sleep(Duration::from_millis(20));
+        }
+        (host, terminal.id.clone(), stubborn)
+    }
+
+    /// Ends the shell however the test does.
+    struct Stubborn(ProcessIdentity);
+
+    impl Drop for Stubborn {
+        fn drop(&mut self) {
+            jobs::finish(&[self.0], Duration::ZERO);
+        }
+    }
+
+    fn stop_answers(host: &Host) -> Result<Message, ErrorCode> {
+        host.stop(|shells| jobs::finish(shells, jobs::GRACE))
+            .map_err(|error| error.code)
+    }
+
+    /// A Stop is answered `stopped` only when everything has gone (LC-339m),
+    /// and again once what it had to leave has ended.
     #[test]
     fn a_stop_that_leaves_something_running_answers_an_error() {
-        let host = host_with_cat();
-        let terminal = host.replace(resuming(&TerminalId("t9".into()))).unwrap().0;
-        let shell = terminal.shell;
-        let error = host
-            .stop(|shells| {
-                assert_eq!(shells, [shell]);
-                jobs::finish(shells, jobs::GRACE);
-                false
-            })
-            .unwrap_err();
+        let (host, _, shell) = host_with_a_stubborn_shell();
+        let error = host.stop(|_| false).unwrap_err();
         assert_eq!(error.code, ErrorCode::TerminalIo);
         assert!(host.terminals.lock().unwrap().is_empty());
-        // Nothing is left for the next one, which says so.
-        let answer = host.stop(|shells| jobs::finish(shells, jobs::GRACE));
-        assert_eq!(answer.unwrap(), Message::Stopped);
+        assert_eq!(stop_answers(&host), Err(ErrorCode::TerminalIo));
+        drop(shell);
+        assert_eq!(stop_answers(&host), Ok(Message::Stopped));
+    }
+
+    /// The same for what a close before the Stop could not stop, whether the
+    /// Stop lands while that close is under way or after it.
+    #[test]
+    fn a_stop_after_a_close_that_left_something_running_answers_an_error() {
+        let (host, id, shell) = host_with_a_stubborn_shell();
+        host.close(&id, |_| {
+            thread::sleep(Duration::from_millis(300));
+            false
+        })
+        .unwrap();
+        assert_eq!(host.endings.state.lock().unwrap().under_way, 1);
+        assert_eq!(stop_answers(&host), Err(ErrorCode::TerminalIo));
+        assert_eq!(host.endings.state.lock().unwrap().under_way, 0);
+        assert_eq!(stop_answers(&host), Err(ErrorCode::TerminalIo));
+        drop(shell);
+        assert_eq!(stop_answers(&host), Ok(Message::Stopped));
     }
 
     /// LC-291a 10.1: the event looked the terminal up, then a close landed
@@ -1695,6 +1791,7 @@ mod tests {
 
     /// A host whose shells are `cat`: typing a resume runs nothing.
     fn host_with_cat() -> Host {
+        crate::process::ready_to_fork();
         let mut host = host();
         host.options.shell = Some(PathBuf::from("/bin/cat"));
         host

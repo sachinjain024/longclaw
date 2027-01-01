@@ -164,8 +164,10 @@ pub enum Request {
         id: TerminalId,
     },
     /// _Quit and Stop All Terminals_ (3.6): close every terminal, and answer
-    /// once all of their processes have gone, those of a terminal closed just
-    /// before included; or with an error, when one cannot be stopped.
+    /// once all of their processes have gone, those of a terminal closed
+    /// before included; or with an error, when one could not be stopped and
+    /// is still running. What a host left before it handed over is not known
+    /// to the next one.
     Stop,
     /// An agent's hook, through `longclaw terminal agent-event` (LC-291a
     /// 6.1): what the agent running on terminal `id` just did. The host keeps

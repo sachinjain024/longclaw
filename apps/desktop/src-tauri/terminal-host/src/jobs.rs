@@ -52,6 +52,9 @@ pub const GRACE: Duration = Duration::from_secs(2);
 /// How long the kill has to take before [`finish`] gives up.
 const KILL_PATIENCE: Duration = Duration::from_secs(2);
 
+/// How long [`not_empty`] looks for a session to turn out empty.
+const ASK_PATIENCE: Duration = Duration::from_millis(500);
+
 /// How long [`finish`] waits between two looks.
 const LOOK_AGAIN: Duration = Duration::from_millis(20);
 
@@ -135,6 +138,15 @@ pub fn finish(shells: &[ProcessIdentity], grace: Duration) -> bool {
     let mut sessions = Sessions::of(shells);
     sessions.wait(grace, |_| {})
         || sessions.wait(KILL_PATIENCE, |member| member.signal(libc::SIGKILL))
+}
+
+/// Which of `shells`' sessions, left by [`finish`], still have a process in
+/// them. Nothing is signalled: nobody has followed them since, so one may be
+/// another's by now, and a wrong answer is the most that can come of it.
+pub fn not_empty(shells: &[ProcessIdentity]) -> Vec<ProcessIdentity> {
+    let mut sessions = Sessions::of(shells);
+    sessions.wait(ASK_PATIENCE, |_| {});
+    sessions.open
 }
 
 /// A process found in a session. Not a [`ProcessIdentity`]: the kernel gives
@@ -353,6 +365,7 @@ mod tests {
             let ready = folder.path().join("ready");
             let mut command = Command::new("/bin/sh");
             command.args(["-c", script]).arg(&ready);
+            crate::process::ready_to_fork();
             // SAFETY: setsid is async-signal-safe.
             unsafe {
                 command.pre_exec(|| match libc::setsid() {
