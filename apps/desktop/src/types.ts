@@ -47,8 +47,10 @@ export interface AppError {
   /**
    * Small string values for recovery UI: `ticketKey`, `path`, `fileName`,
    * `cause` (a `FailureCause`), `systemError`, `directory`, `temporaryPath`,
-   * `preservedPath`, `expectedHash`, `actualHash`, `conflictingActorType`,
-   * `conflictingActorName`, `conflictingAt`.
+   * `recoveredPath`, `recoveredHash`, `alsoRecoveredPath`,
+   * `alsoRecoveredHash`, `pathHolds`, `expectedHash`,
+   * `actualHash`, `conflictingActorType`, `conflictingActorName`,
+   * `conflictingAt`.
    */
   context?: Record<string, string>;
 }
@@ -779,6 +781,17 @@ export interface UpdateStatus {
   available: UpdateRelease | null;
   /** Whether the pending version is downloaded and verified — the second press. */
   downloaded: boolean;
+  /**
+   * Whether the app turned automatic checks on (LC-319p 1.4c). LongClaw
+   * does, so the pane shows a person their own choice.
+   */
+  automatic: boolean;
+  /**
+   * When a check last succeeded in this run of the app, in milliseconds
+   * since 1970, or null if none has. A failed check never changes it; the
+   * frontend stores it as *Last checked*.
+   */
+  lastSuccessAt: number | null;
 }
 
 /**

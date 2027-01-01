@@ -29,6 +29,7 @@
  * store.
  */
 
+import { ZOOM_ACTUAL_SIZE } from "@longshell/window";
 import { readPreferences, writePreferences } from "./api";
 import { isOrderingMode, type OrderingMode } from "./ordering";
 import { PANEL_WIDTH_DEFAULT, isStoredPanelWidth } from "./panelWidth";
@@ -44,13 +45,6 @@ import {
   forgetWebviewPreferences,
   webviewPreferences,
 } from "./webviewPreferences";
-
-/**
- * Actual size: `ZOOM_ACTUAL_SIZE` in `zoom.rs`, and what an absent `zoom` means.
- * The one rung the frontend has to know, because it decides whether a level is
- * worth writing down; every other rung is Rust's alone.
- */
-const ZOOM_ACTUAL_SIZE = 100;
 
 export type ViewMode = "board" | "list";
 export type ProjectWorkspace = {
@@ -153,7 +147,7 @@ type DevicePreferences = {
    *
    * **Checked twice, by the side that knows each half.** Here: that it is a
    * whole percentage at all. Rust: that it is a rung of this build's ladder
-   * (`zoom.rs`), which is the only list of levels there is — a level it does
+   * (the window plugin's), which is the only list of levels there is — a level it does
    * not recognise is refused at restore and dropped from here (`zoom.ts`).
    */
   zoom?: number;

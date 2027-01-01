@@ -2075,6 +2075,43 @@ describe("a destructive-adjacent change and taking it back", () => {
     expect(screen.queryByRole("button", { name: /Undo/ })).toBeNull();
   });
 
+  /**
+   * LC-319p 1.1b. When two saves land inside one, the one that is not the
+   * ticket now is kept beside it, and the only place a person learns where is
+   * this banner. Rust's half is `storage_integration.rs`, which reads the
+   * first save from the path this sentence names.
+   */
+  it("names the recovered file when a second save was kept beside the ticket", async () => {
+    const recovered =
+      "/projects/app/.longclaw/tickets/LC-1/.ticket.md.longclaw-recovered-7f3a.bak";
+    editTicketMock.mockRejectedValue({
+      code: "conflict",
+      message:
+        "LC-1 changed on disk. Your version was not written over it. " +
+        `Another change that landed while you were saving was kept at ${recovered}.`,
+      recoverable: true,
+      context: {
+        ticketKey: "LC-1",
+        recoveredPath: recovered,
+        conflictingActorType: "agent",
+        conflictingActorName: "Claude",
+      },
+    });
+    render(surface());
+    await ready();
+
+    pick("Status", "In Progress");
+
+    await screen.findByText("⚠ Changed on disk while you were editing");
+    expect(
+      screen.getByText(
+        "LC-1 changed on disk. Your version was not written over it. " +
+          `Another change that landed while you were saving was kept at ${recovered}. ` +
+          "Last edited by Claude (agent).",
+      ),
+    ).toBeTruthy();
+  });
+
   it("keeps a conflict on the conflict banner rather than the failure toast", async () => {
     editTicketMock.mockRejectedValue({
       code: "conflict",

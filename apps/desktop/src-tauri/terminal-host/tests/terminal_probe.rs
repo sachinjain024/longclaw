@@ -936,8 +936,11 @@ fn agent_resume(sabotage: Option<&str>) -> Vec<String> {
         &format!("the resume resumes Claude Code (resumed {resumed:?})"),
     );
     let mut pane = Client::connect(&socket);
-    pane.attach(&fresh);
-    let (seen, _) = read_for(&mut pane, Duration::from_secs(4));
+    // The agent may have spoken before the pane attached: then it is in the
+    // snapshot, not on the stream.
+    let (_, snapshot) = pane.attach(&fresh);
+    let (streamed, _) = read_for(&mut pane, Duration::from_secs(4));
+    let seen = snapshot + &streamed;
     check(
         seen.contains(&format!(
             "fake-claude --resume s-1 in {}",

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-restore-zoom"
+description = "Enables the restore_zoom command without any pre-configured scope."
+commands.allow = ["restore_zoom"]
+
+[[permission]]
+identifier = "deny-restore-zoom"
+description = "Denies the restore_zoom command without any pre-configured scope."
+commands.deny = ["restore_zoom"]

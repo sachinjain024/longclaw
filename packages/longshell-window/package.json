@@ -1,0 +1,24 @@
+{
+  "name": "@longshell/window",
+  "version": "0.1.0",
+  "description": "The window's half of the window plugin for a desktop app: typed calls that read what a launch restored of the window and zoom its page.",
+  "license": "MIT OR Apache-2.0",
+  "author": "The Longshell authors",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.d.ts",
+    "index.js"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}

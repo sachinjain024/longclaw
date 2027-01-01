@@ -1,0 +1,47 @@
+[package]
+name = "longshell-core"
+description = "Safe file writes and a shared error type for desktop apps"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+# Not until the first Longshell release.
+publish = false
+# Cargo allows one package in a build to hold a `links` name, so a build that
+# would hold two copies of this crate stops before it compiles anything. Two
+# copies would each keep their own count of writes in flight. The name is not a
+# native library's: nothing is linked, and `build.rs` is there because Cargo
+# asks for one beside this key.
+links = "longshell-core"
+
+[features]
+# The administrator prompt, on macOS: `privileged`. Off unless an app asks for
+# it, so an app that never asks for an administrator does not compile it. On
+# Linux and Windows the feature holds nothing.
+administrator-prompt = ["dep:osakit"]
+
+[dependencies]
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.11"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+# `renamex_np(RENAME_SWAP)` on macOS and `renameat2(RENAME_EXCHANGE)` on Linux:
+# the only way to replace a file and still hold the bytes it displaced. See
+# `atomic_replace`.
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# AppleScript, which is how macOS's own password sheet is raised. Only the
+# `privileged` module names it.
+osakit = { version = "0.3", features = ["full"], optional = true }
+
+[dev-dependencies]
+# The crate itself, with the administrator prompt on, so that a plain
+# `cargo test` and `cargo clippy --all-targets` read that module too. A build
+# of the library alone, or of an app that does not ask for the feature, still
+# leaves it out.
+longshell-core = { path = ".", features = ["administrator-prompt"] }
+serde_json = "1"
+tempfile = "3"

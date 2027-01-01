@@ -1,6 +1,8 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import { createUpdater, type UpdateSchedule } from "@longshell/updater";
+import { createWindowCalls, type ZoomIntent } from "@longshell/window";
 import type { AttachSource } from "./attaching";
 import type { FilePosition } from "./terminalPaths";
 import type { TerminalStoreDocument } from "./terminalStore";
@@ -750,14 +752,19 @@ export async function writePreferences(
   await invoke("write_preferences", { document });
 }
 
-/** What the webview may ask of the zoom: never a level (`zoom.rs`, LC-258c). */
-export type ZoomIntent = "in" | "out" | "reset";
+/**
+ * What the webview may ask of the zoom: never a level (LC-258c). The ladder
+ * and the step are the window plugin's (`tauri-plugin-longshell-window`,
+ * LC-319p 1.2c). `@longshell/window` holds the typed calls and the event's
+ * name, and this module re-exports them under the names the app has used.
+ */
+export type { ZoomIntent };
 
-const ZOOM_EVENT_NAME = "longclaw://zoom";
+const windowCalls = createWindowCalls({ invoke, listen });
 
 /** One step of zoom, answered with the level now in force, as a percentage. */
 export async function zoomApp(intent: ZoomIntent): Promise<number> {
-  return invoke("zoom_app", { intent });
+  return windowCalls.zoom(intent);
 }
 
 /**
@@ -765,14 +772,14 @@ export async function zoomApp(intent: ZoomIntent): Promise<number> {
  * have, and nothing was applied for it.
  */
 export async function restoreZoomLevel(level: number): Promise<number | null> {
-  return invoke("restore_zoom", { level });
+  return windowCalls.restoreZoom(level);
 }
 
 /** What the View menu's zoom items ask for — the intent, as a chord names it. */
 export async function listenForZoomRequests(
   handler: (intent: ZoomIntent) => void,
 ): Promise<UnlistenFn> {
-  return listen<ZoomIntent>(ZOOM_EVENT_NAME, ({ payload }) => handler(payload));
+  return windowCalls.onZoomRequest(handler);
 }
 
 /** The current user's home directory, for tilde-abbreviating paths in the UI. */
@@ -816,20 +823,44 @@ export async function installCommandLineAsAdmin(): Promise<CommandLineStatus> {
 }
 
 /**
- * Whether a newer LongClaw exists
- * ([ADR 0014](../../../docs/adr/0014-one-optional-check-for-a-newer-longclaw.md)).
+ * The update commands (LC-256a, ADR 0014), which are the Longshell updater
+ * plugin's since LC-319p 1.4c: `@longshell/updater` holds the typed calls and
+ * this module re-exports them under the names the app has always used.
  *
  * **No URL crosses the wire**, the same way none does for `openTicketFile`:
  * this surface has no network capability, and Rust owns the host, the key and
  * the budget. The webview asks for a check and names nothing.
- *
- * `force` is *Check now*. A scheduled check passes `false`, and Rust makes at
- * most one request per slot — so two schedulers, a re-render and a failed
- * attempt cost one request between them, and a failure is never retried until
- * the next slot.
  */
-export async function checkForUpdate(force: boolean): Promise<UpdateStatus> {
-  return invoke("check_for_update", { force });
+const updater = createUpdater({ invoke, Channel });
+
+/**
+ * Whether a newer LongClaw exists.
+ *
+ * `force` is *Check now*, which always makes one request. A scheduled check
+ * passes `false` and a `schedule`: the person's choice and when a check last
+ * succeeded. Rust reads those before it decides, and makes a request only if
+ * one is due — a day after the later of the last success and the last
+ * attempt in this run (LC-319p, correction 3). Without a schedule nothing is
+ * asked of the network.
+ */
+export async function checkForUpdate(
+  force: boolean,
+  schedule?: UpdateSchedule,
+): Promise<UpdateStatus> {
+  if (force) return updater.checkNow();
+  return updater.checkScheduled(
+    schedule ?? { automatic: false, lastSuccessAt: null },
+  );
+}
+
+/**
+ * How long until the next automatic check is due, in milliseconds, or null
+ * if none will be made. It makes no request.
+ */
+export async function nextUpdateCheck(
+  schedule: UpdateSchedule,
+): Promise<number | null> {
+  return updater.nextCheck(schedule);
 }
 
 /**
@@ -839,7 +870,7 @@ export async function checkForUpdate(force: boolean): Promise<UpdateStatus> {
  * not become a second schedule.
  */
 export async function updateStatus(): Promise<UpdateStatus> {
-  return invoke("update_status");
+  return updater.status();
 }
 
 /**
@@ -852,9 +883,7 @@ export async function updateStatus(): Promise<UpdateStatus> {
 export async function downloadUpdate(
   onProgress: (frame: UpdateProgress) => void,
 ): Promise<UpdateStatus> {
-  const channel = new Channel<UpdateProgress>();
-  channel.onmessage = onProgress;
-  return invoke("download_update", { onProgress: channel });
+  return updater.download(onProgress);
 }
 
 /**
@@ -866,12 +895,12 @@ export async function downloadUpdate(
  * than anything the webview told it (ADR 0009).
  */
 export async function installUpdate(): Promise<void> {
-  return invoke("install_update");
+  return updater.install();
 }
 
 /** The way out when the in-app update cannot finish. The webview names no URL. */
 export async function openDownloadPage(): Promise<void> {
-  return invoke("open_download_page");
+  return updater.openDownloadPage();
 }
 
 /**
@@ -880,7 +909,7 @@ export async function openDownloadPage(): Promise<void> {
  * version — Rust opens the entry for the version its last check left pending.
  */
 export async function openReleaseNotes(): Promise<void> {
-  return invoke("open_release_notes");
+  return updater.openReleaseNotes();
 }
 
 /**

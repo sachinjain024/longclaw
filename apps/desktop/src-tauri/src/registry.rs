@@ -7,7 +7,7 @@ use chrono::{SecondsFormat, Utc};
 
 use crate::core::project::EstimateSystem;
 use crate::core::storage::{
-    atomic_write, initialize_project, project_file_path, read_project, tickets_root,
+    atomic_write, begin_save, initialize_project, project_file_path, read_project, tickets_root,
     write_agent_instructions,
 };
 use crate::core::ticket::Property;
@@ -106,6 +106,9 @@ impl RegistryStore {
             .canonicalize()
             .map_err(|error| AppError::io("Canonicalizing project folder", root, error))?;
         let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
+        // The project's files and then the registry: one save, so a restart to
+        // update cannot fall between them.
+        let _save = begin_save("Creating the project")?;
         let document = initialize_project(&canonical, name, key, Some(theme), &now)?;
         let project =
             ProjectReference::from_project(document.project(), canonical.display().to_string());
@@ -311,6 +314,9 @@ impl RegistryStore {
         let root = Path::new(&current.root_path);
         let mut document = read_project(root)?;
         let bytes = edit(&mut document).map_err(AppError::from)?;
+        // The settings, the agent instructions made from them, and the
+        // registry: one save.
+        let _save = begin_save("Saving project settings")?;
         atomic_write("Saving project settings", &project_file_path(root), &bytes)?;
         write_agent_instructions(root, &document)?;
         let project = carrying_registry_state(
@@ -375,6 +381,8 @@ impl RegistryStore {
                 false,
             )
         })?;
+        // The backup and then the registry: one save.
+        let _save = begin_save(REGISTRY_ACTION)?;
         if let Ok(current) = fs::read(&self.path) {
             atomic_write(REGISTRY_ACTION, &self.backup_path, &current)?;
             atomic_write(REGISTRY_ACTION, &self.path, &bytes)

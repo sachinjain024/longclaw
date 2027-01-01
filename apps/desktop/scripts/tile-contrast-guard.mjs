@@ -59,14 +59,13 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readTokens } from "../src/tokens/tokens.mjs";
 import { cssRules, report } from "./guard.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const src = resolve(here, "../src");
 const styles = readFileSync(join(src, "styles.css"), "utf8");
-const tokens = JSON.parse(
-  readFileSync(join(src, "tokens/design-tokens.json"), "utf8"),
-);
+const tokens = readTokens();
 
 const APPEARANCES = ["light", "dark"];
 /** WCAG AA for body text. Inline code is body text at 12px; nothing here is large. */
@@ -91,33 +90,21 @@ const add = (name, value) => palette.set(`--lc-${name}`, value);
 for (const group of ["neutral", "status", "priority", "feedback", "label"]) {
   for (const [key, value] of Object.entries(tokens.color[group])) {
     if (key === "note") continue;
-    /* `status.done` is the string `"accent.human"` rather than a hue —
-       `build.mjs` skips it here and derives it from the theme accent. Admitting
-       it would parse `"ac"` as hex and report the ratio as `NaN`. */
-    if (group === "status" && key === "done") continue;
+    /* `status-done` is not in the group: it is derived from the human accent
+       (`derived` in the token file), so there is no hue here to read. A key
+       that describes the group (`$prefix`, `note`) has no `light` either. */
     if (typeof value.light !== "string") continue;
+    /* A priority's mark ink (`priority.urgent-mark`) is a key like any other,
+       so a rule that names it resolves. */
     add(`${PREFIX[group] ?? ""}${key}`, sameInEveryTheme(value));
-    /* A priority may carry its own mark ink (`build.mjs`'s `mark-<app>`). It is
-       a real token a rule can name, so leaving it out would report a correct
-       ink as one this cannot resolve. */
-    if (value["mark-light"] && value["mark-dark"]) {
-      add(
-        `${PREFIX[group]}${key}-mark`,
-        sameInEveryTheme({
-          light: value["mark-light"],
-          dark: value["mark-dark"],
-        }),
-      );
-    }
   }
 }
+/* The human accent is the preset's accent (`--ls-accent`, which the build
+   also writes under these names); the agent's is the same in every preset. */
 const ACCENTS = {
-  "accent-human": "human",
-  "accent-human-text": "human-text",
-  "on-accent-human": "on-human",
-  "accent-agent": "agent",
-  "accent-agent-text": "agent-text",
-  "on-accent-agent": "on-agent",
+  "accent-human": "accent",
+  "accent-human-text": "accent-text",
+  "on-accent-human": "on-accent",
 };
 for (const [name, role] of Object.entries(ACCENTS)) {
   add(
@@ -126,6 +113,9 @@ for (const [name, role] of Object.entries(ACCENTS)) {
       THEMES.map((theme) => [theme, tokens.themes[theme][role]]),
     ),
   );
+}
+for (const [name, value] of Object.entries(tokens.color.agent)) {
+  if (typeof value.light === "string") add(name, sameInEveryTheme(value));
 }
 
 /* ---------- contrast ---------- */

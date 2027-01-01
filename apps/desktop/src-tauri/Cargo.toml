@@ -42,15 +42,28 @@ path = "src/bin/longclaw-host.rs"
 tauri-build = { version = "2", features = [] }
 
 [features]
-# Exposes `bundle_replace::probe`, which lets `npm run probe:update` refuse the
-# swap on a real built bundle (LC-267r). Never enabled by a build.
-update-probe = []
+# Exposes the updater plugin's `bundle_replace::probe`, which lets
+# `npm run probe:update` refuse the swap on a real built bundle (LC-267r).
+# Never enabled by a build.
+update-probe = ["tauri-plugin-longshell-updater/probe"]
 
 [dependencies]
 # The terminal host's protocol, for the host client (LC-291a).
 longclaw-terminal-host = { path = "terminal-host" }
+# The foundation of the Longshell packages (LC-319p): the atomic write, the
+# conditional replace and the base error type. And, behind its feature, the one
+# administrator prompt, which the bundle replacement and the command install
+# both run their scripts through (ADR 0018, moved there in step 1.4a).
+longshell-core = { path = "../../../packages/longshell-core", features = ["administrator-prompt"] }
+# The Longshell window plugin (LC-319p 1.2b): `main` restored at launch and
+# its place written as it moves (LC-279b).
+tauri-plugin-longshell-window = { path = "../../../packages/tauri-plugin-longshell-window" }
+# The Longshell updater plugin (LC-319p 1.4c): the check, the download, the
+# bundle replacement (LC-267r, ADR 0018) and the restart that waits for saves.
+# It is what depends on `tauri-plugin-updater`, the one sanctioned network
+# root (ADR 0014), and adds it to the app; LongClaw no longer names that crate.
+tauri-plugin-longshell-updater = { path = "../../../packages/tauri-plugin-longshell-updater" }
 chrono = { version = "0.4", features = ["serde"] }
-hex = "0.4"
 notify = "8"
 parking_lot = "0.12"
 # The updater's own HTTP client, declared rather than borrowed in silence
@@ -70,18 +83,13 @@ rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml = "0.9"
-sha2 = "0.11"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
-tauri-plugin-updater = "2"
 thiserror = "2"
 uuid = { version = "1", features = ["v4"] }
 walkdir = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# The main dispatch queue, to show the window behind the move and zoom tao
-# queues there (LC-279b D6). Already in the build through tao, at its defaults.
-dispatch2 = "0.3"
 # `renamex_np(RENAME_SWAP)`: the only way to replace a file and still hold the
 # bytes it displaced. See `core::storage::atomic_replace`.
 block2 = "0.6"
@@ -89,14 +97,10 @@ libc = "0.2"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSBitmapImageRep", "NSDragging", "NSGraphics", "NSImageRep", "NSPasteboard", "NSPasteboardItem", "NSRunningApplication", "NSWorkspace", "block2"] }
 objc2 = { version = "0.6", default-features = false }
 objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSEnumerator", "NSError", "NSGeometry", "NSNotification", "NSOperation", "NSString", "NSURL", "block2"] }
-# The bundle replacement (LC-267r, ADR 0018): the release archive's two
-# formats and the one administrator prompt. All three are what
-# `tauri-plugin-updater` already compiles in, declared at its own features so
-# the resolved graph is unchanged — the plugin keeps fetching and verifying,
-# and only putting the verified bytes in place moved here.
-flate2 = "1"
-osakit = { version = "0.3", features = ["full"] }
-tar = "0.4"
 
 [dev-dependencies]
+# The archive `tests/update_probe.rs` makes of a built bundle, in the release
+# layout. The updater plugin unpacks it; LongClaw's shipped code does not.
+flate2 = "1"
+tar = "0.4"
 tempfile = "3"

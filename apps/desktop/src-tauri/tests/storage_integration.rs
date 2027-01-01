@@ -568,6 +568,411 @@ fn an_external_write_inside_the_save_window_is_a_conflict_and_survives_it() {
     assert_eq!(changed.title, "An external edit landed inside the window");
 }
 
+/// Two saves inside one: an agent's lands in the window, and a second lands while
+/// the first is being put back. Neither is LongClaw's to delete. The second, the
+/// newer, stays the ticket, the first is kept beside it, and the conflict the
+/// banner shows names the file, because a file nobody is told about is a file
+/// nobody finds.
+///
+/// The first save is read from the path the message names, not from where this
+/// test expects it to be.
+#[test]
+fn a_second_save_inside_the_window_keeps_both_and_the_conflict_names_the_first() {
+    let _serial = common::serially();
+    let (_temp, root) = copy_representative_project();
+    let (engine, _events) = start_engine(&root);
+    let validated_hash = indexed(&engine.snapshot().tickets, "LC-2")
+        .content_hash
+        .clone();
+    let path = ticket_path(&root, "LC-2");
+    let read = fs::read_to_string(&path).expect("ticket.md");
+    let first = common::replace_title(&read, "The first save, inside the window");
+    let second = common::replace_title(&read, "The second save, while the first was put back");
+
+    let (landing_first, landing_second) = (first.clone(), second.clone());
+    storage::install_replace_seams(storage::ReplaceSeams {
+        before_swap: Some(Arc::new(move |target: &Path| {
+            common::editor_atomic_replace(target, &landing_first, 1);
+        })),
+        before_put_back: Some(Arc::new(move |which, target: &Path| {
+            if which == storage::PutBack::First {
+                common::editor_atomic_replace(target, &landing_second, 2);
+            }
+        })),
+        ..storage::ReplaceSeams::default()
+    });
+    let outcome = engine.edit_ticket(
+        "LC-2",
+        &TicketEdit {
+            title: Some("A local edit that lost to two others".to_owned()),
+            ..TicketEdit::default()
+        },
+        &validated_hash,
+    );
+    storage::clear_replace_seams();
+
+    let error = outcome.expect_err("a save that displaced two others is not a success");
+    assert_eq!(error.code, ErrorCode::Conflict);
+    assert!(error.recoverable);
+    assert_eq!(error.context["ticketKey"], "LC-2");
+    assert_eq!(error.context["expectedHash"], validated_hash);
+    // The ticket is the second save, and the conflict is read from it.
+    assert_eq!(fs::read_to_string(&path).expect("the ticket"), second);
+    assert_eq!(
+        error.context["actualHash"],
+        storage::content_hash(second.as_bytes())
+    );
+    assert_eq!(error.context["conflictingActorName"], "Fixture Agent");
+
+    // The sentence the banner shows, and the path it names.
+    let (fact, named) = error
+        .message
+        .split_once(" Another change that landed while you were saving was kept at ")
+        .unwrap_or_else(|| panic!("the message names no recovered file: {}", error.message));
+    assert_eq!(
+        fact,
+        "LC-2 changed on disk. Your version was not written over it."
+    );
+    let named = Path::new(named.strip_suffix('.').expect("a sentence"));
+    assert_eq!(
+        fs::read_to_string(named).expect("the file the message names"),
+        first,
+        "the recovered file holds the first save",
+    );
+    assert_eq!(error.context["recoveredPath"], named.display().to_string());
+    assert_eq!(
+        error.context["recoveredHash"],
+        storage::content_hash(first.as_bytes())
+    );
+
+    // It is beside the ticket, it is the only thing left there, and nothing of
+    // the refused local edit is anywhere.
+    // (The engine works from the project's real path, and the temporary folder
+    // is reached through a link.)
+    assert_eq!(
+        named.parent().map(|folder| folder.canonicalize().unwrap()),
+        path.parent().map(|folder| folder.canonicalize().unwrap()),
+    );
+    let name = named.file_name().unwrap().to_str().unwrap().to_owned();
+    assert!(
+        name.starts_with(".ticket.md.longclaw-recovered-") && name.ends_with(".bak"),
+        "{name}"
+    );
+    assert_eq!(leftover_temporaries(&path), [name]);
+    for kept in [&path, named] {
+        assert!(!fs::read_to_string(kept)
+            .expect("a kept file")
+            .contains("lost to two others"));
+    }
+}
+
+/// Two files kept, which only a replace made of two steps can leave: a third
+/// save lands after one file has come off the ticket's path and before the
+/// next has gone on. Windows's replace has that moment and macOS's has not, so
+/// the package's hook makes this one two steps. The message names both files,
+/// because a file nobody is told about is a file nobody finds.
+#[test]
+fn a_third_save_between_the_two_steps_keeps_two_files_and_the_conflict_names_both() {
+    let _serial = common::serially();
+    let (_temp, root) = copy_representative_project();
+    let (engine, _events) = start_engine(&root);
+    let validated_hash = indexed(&engine.snapshot().tickets, "LC-2")
+        .content_hash
+        .clone();
+    let path = ticket_path(&root, "LC-2");
+    let read = fs::read_to_string(&path).expect("ticket.md");
+    let first = common::replace_title(&read, "The first save, inside the window");
+    let second = common::replace_title(&read, "The second save, while the first was put back");
+    let third = common::replace_title(&read, "The third save, between the two steps");
+
+    let (landing_first, landing_second, landing_third) =
+        (first.clone(), second.clone(), third.clone());
+    storage::install_replace_seams(storage::ReplaceSeams {
+        before_swap: Some(Arc::new(move |target: &Path| {
+            common::editor_atomic_replace(target, &landing_first, 1);
+        })),
+        before_put_back: Some(Arc::new(move |which, target: &Path| {
+            if which == storage::PutBack::First {
+                common::editor_atomic_replace(target, &landing_second, 2);
+            }
+        })),
+        inside_exchange: Some(Arc::new(move |which, target: &Path| {
+            if which == storage::WhichExchange::PutBack(storage::PutBack::First) {
+                common::editor_atomic_replace(target, &landing_third, 3);
+            }
+        })),
+        ..storage::ReplaceSeams::default()
+    });
+    let outcome = engine.edit_ticket(
+        "LC-2",
+        &TicketEdit {
+            title: Some("A local edit that lost to three others".to_owned()),
+            ..TicketEdit::default()
+        },
+        &validated_hash,
+    );
+    storage::clear_replace_seams();
+
+    let error = outcome.expect_err("a save that displaced others is not a success");
+    assert_eq!(error.code, ErrorCode::Conflict);
+    assert_eq!(error.context["ticketKey"], "LC-2");
+    // The ticket is the third save, the newest, and the conflict is read from it.
+    assert_eq!(fs::read_to_string(&path).expect("the ticket"), third);
+    assert_eq!(
+        error.context["actualHash"],
+        storage::content_hash(third.as_bytes())
+    );
+
+    // The sentence the banner shows, and the two paths it names.
+    let (fact, named) = error
+        .message
+        .split_once(" Two other changes that landed while you were saving were kept at ")
+        .unwrap_or_else(|| panic!("the message names no recovered files: {}", error.message));
+    assert_eq!(
+        fact,
+        "LC-2 changed on disk. Your version was not written over it."
+    );
+    let (newer, older) = named
+        .strip_suffix('.')
+        .expect("a sentence")
+        .split_once(" and ")
+        .expect("two paths");
+    let (newer, older) = (Path::new(newer), Path::new(older));
+    assert_eq!(
+        fs::read_to_string(newer).expect("the first file the message names"),
+        second,
+        "the file that came off the path last holds the second save",
+    );
+    assert_eq!(
+        fs::read_to_string(older).expect("the second file the message names"),
+        first,
+        "the file that was going back holds the first save",
+    );
+    assert_eq!(error.context["recoveredPath"], newer.display().to_string());
+    assert_eq!(
+        error.context["recoveredHash"],
+        storage::content_hash(second.as_bytes())
+    );
+    assert_eq!(
+        error.context["alsoRecoveredPath"],
+        older.display().to_string()
+    );
+    assert_eq!(
+        error.context["alsoRecoveredHash"],
+        storage::content_hash(first.as_bytes())
+    );
+
+    // Both are beside the ticket, they are all that is left there, and nothing
+    // of the refused local edit is anywhere.
+    let mut names: Vec<String> = [newer, older]
+        .iter()
+        .map(|kept| kept.file_name().unwrap().to_str().unwrap().to_owned())
+        .collect();
+    names.sort();
+    for name in &names {
+        assert!(
+            name.starts_with(".ticket.md.longclaw-recovered-") && name.ends_with(".bak"),
+            "{name}"
+        );
+    }
+    assert_eq!(leftover_temporaries(&path), names);
+    for kept in [path.as_path(), newer, older] {
+        assert!(!fs::read_to_string(kept)
+            .expect("a kept file")
+            .contains("lost to three others"));
+    }
+}
+
+/// What a save that failed part way tells the person, for the three ways the
+/// package reports one that LongClaw has to turn into its own words. Each lands
+/// an agent's save inside the window and then makes putting a file back fail.
+/// In every one the file the error names holds the save that is not at the
+/// ticket's path, read here from where the error says it is.
+mod a_save_that_could_not_put_a_file_back {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+
+    struct Refused {
+        _temp: tempfile::TempDir,
+        path: PathBuf,
+        first: String,
+        second: String,
+        error: longclaw_desktop_lib::core::AppError,
+    }
+
+    /// Saves LC-2 while `first` lands inside the window and `before_put_back`
+    /// does the rest. Permissions are given back before anything is asserted.
+    fn save_with(
+        before_put_back: impl Fn(storage::PutBack, &Path, &str) + Send + Sync + 'static,
+    ) -> Refused {
+        let (temp, root) = copy_representative_project();
+        let (engine, _events) = start_engine(&root);
+        let validated_hash = indexed(&engine.snapshot().tickets, "LC-2")
+            .content_hash
+            .clone();
+        let path = ticket_path(&root, "LC-2");
+        let read = fs::read_to_string(&path).expect("ticket.md");
+        let first = common::replace_title(&read, "The first save, inside the window");
+        let second = common::replace_title(&read, "The second save, while the first was put back");
+
+        let (landing_first, landing_second) = (first.clone(), second.clone());
+        storage::install_replace_seams(storage::ReplaceSeams {
+            before_swap: Some(Arc::new(move |target: &Path| {
+                common::editor_atomic_replace(target, &landing_first, 1);
+            })),
+            before_put_back: Some(Arc::new(move |which, target: &Path| {
+                before_put_back(which, target, &landing_second);
+            })),
+            ..storage::ReplaceSeams::default()
+        });
+        let outcome = engine.edit_ticket(
+            "LC-2",
+            &TicketEdit {
+                title: Some("A local edit that could not be saved".to_owned()),
+                ..TicketEdit::default()
+            },
+            &validated_hash,
+        );
+        storage::clear_replace_seams();
+        let folder = path.parent().expect("a ticket lives in a directory");
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).expect("the folder");
+        if path.exists() {
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).expect("the ticket");
+        }
+
+        Refused {
+            _temp: temp,
+            path,
+            first,
+            second,
+            error: outcome.expect_err("a save that could not put a file back is not a success"),
+        }
+    }
+
+    /// The package's row 6 with the ticket gone: a conflict, in the words
+    /// LongClaw has for a removed ticket, and the sentence that names the file.
+    #[test]
+    fn a_ticket_removed_before_the_second_save_went_back_names_the_kept_save() {
+        let _serial = common::serially();
+        let refused = save_with(|which, target, second| match which {
+            storage::PutBack::First => common::editor_atomic_replace(target, second, 2),
+            storage::PutBack::Second => fs::remove_file(target).expect("the ticket"),
+        });
+        let error = &refused.error;
+
+        assert_eq!(error.code, ErrorCode::Conflict);
+        assert!(!refused.path.exists());
+        let (fact, named) = error
+            .message
+            .split_once(" Another change that landed while you were saving was kept at ")
+            .unwrap_or_else(|| panic!("the message names no recovered file: {}", error.message));
+        assert_eq!(
+            fact,
+            "This ticket's file was removed while you were saving. Your version was not \
+             written over whatever replaced it."
+        );
+        let named = Path::new(named.strip_suffix('.').expect("a sentence"));
+        assert_eq!(
+            fs::read_to_string(named).expect("the file the message names"),
+            refused.second
+        );
+        assert_eq!(error.context["recoveredPath"], named.display().to_string());
+        assert_eq!(error.context["ticketKey"], "LC-2");
+    }
+
+    /// The package's row 6 with a ticket nobody can read: LongClaw cannot say
+    /// who changed it, so the failure is the read's own. It still carries where
+    /// the second save was kept, which is what the failure's sentence reads.
+    #[test]
+    fn a_ticket_that_cannot_be_read_afterwards_still_says_where_the_save_was_kept() {
+        let _serial = common::serially();
+        let refused = save_with(|which, target, second| match which {
+            storage::PutBack::First => common::editor_atomic_replace(target, second, 2),
+            storage::PutBack::Second => {
+                fs::set_permissions(target, fs::Permissions::from_mode(0o000)).expect("the ticket");
+                let folder = target.parent().expect("a ticket lives in a directory");
+                fs::set_permissions(folder, fs::Permissions::from_mode(0o555)).expect("the folder");
+            }
+        });
+        let error = &refused.error;
+
+        // The code the read gave, for a file nobody may read. Not a conflict.
+        assert_eq!(error.code, ErrorCode::PermissionDenied, "{}", error.message);
+        assert!(
+            !error.message.contains("was kept at"),
+            "the failure's own sentence names the file, so the message must not: {}",
+            error.message
+        );
+        // The first save went back at the path before the folder was locked.
+        assert_eq!(fs::read_to_string(&refused.path).unwrap(), refused.first);
+        let kept = Path::new(&error.context["recoveredPath"]);
+        assert_eq!(fs::read_to_string(kept).unwrap(), refused.second);
+        assert_eq!(
+            error.context["recoveredHash"],
+            storage::content_hash(refused.second.as_bytes())
+        );
+    }
+
+    /// The package's row 5, the `missing` case: not a conflict, and everything
+    /// the package said about the file it kept reaches the webview.
+    #[test]
+    fn a_ticket_removed_before_the_first_save_went_back_keeps_what_the_package_said() {
+        let _serial = common::serially();
+        let refused = save_with(|_, target, _| fs::remove_file(target).expect("the ticket"));
+        let error = &refused.error;
+
+        assert_eq!(error.code, ErrorCode::Io);
+        assert!(error.recoverable);
+        assert_eq!(error.context["pathHolds"], "missing");
+        assert_eq!(error.context["ticketKey"], "LC-2");
+        assert!(!refused.path.exists());
+        let kept = Path::new(&error.context["recoveredPath"]);
+        assert_eq!(fs::read_to_string(kept).unwrap(), refused.first);
+        assert_eq!(
+            error.context["recoveredHash"],
+            storage::content_hash(refused.first.as_bytes())
+        );
+    }
+}
+
+/// LC-283u. macOS's FAT32 driver accepts the exchange and renames instead, so a
+/// save there used to write the new bytes, report a failure, and lose the
+/// conflict check. The volume is asked first now, on a real FAT32 disk image:
+/// the save is refused with the sentence LongClaw has always had for it, and
+/// `ticket.md` is what it was.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_save_on_a_real_fat32_volume_is_refused_and_leaves_the_ticket_as_it_was() {
+    let _serial = common::serially();
+    let fat = common::Fat32::mount();
+    let folder = fat.volume.join("LC-1");
+    fs::create_dir(&folder).expect("a ticket directory");
+    let path = folder.join("ticket.md");
+    fs::write(&path, b"read").expect("ticket.md");
+    // Read, not assumed: on FAT32 macOS keeps a file's extended attributes in a
+    // second file beside it.
+    let beside = leftover_temporaries(&path);
+
+    let error = storage::atomic_replace(&path, b"mine", &storage::content_hash(b"read"))
+        .expect_err("a volume that cannot exchange two files is refused");
+
+    assert_eq!(error.code, ErrorCode::Io);
+    assert!(error.recoverable);
+    assert!(
+        error
+            .message
+            .starts_with("This volume cannot exchange two files atomically"),
+        "{}",
+        error.message
+    );
+    assert!(error.message.contains("The ticket was left as it was."));
+    assert_eq!(error.context["path"], path.display().to_string());
+    assert_eq!(fs::read(&path).expect("untouched"), b"read");
+    assert_eq!(leftover_temporaries(&path), beside);
+    assert!(beside.iter().all(|name| !name.contains("longclaw-")));
+}
+
 /// Where the volume cannot exchange two paths atomically there is no way to learn
 /// what a replacement displaced, so LongClaw refuses the write. Refusing costs the
 /// user a save they can retry elsewhere; guessing costs them someone else's work.
@@ -583,7 +988,7 @@ fn a_volume_without_an_atomic_swap_refuses_the_write_rather_than_risking_it() {
     let before = fs::read(&path).expect("ticket.md");
 
     storage::install_replace_seams(storage::ReplaceSeams {
-        force_swap_unsupported: true,
+        forced_refusal: Some(storage::ForcedRefusal::PlatformBeforeWriting),
         ..storage::ReplaceSeams::default()
     });
     let outcome = engine.edit_ticket(

@@ -312,13 +312,17 @@
       "state": "unavailable",
       "currentVersion": "0.1.0",
       "available": null,
-      "downloaded": false
+      "downloaded": false,
+      "automatic": true,
+      "lastSuccessAt": null
     },
     "upToDate": {
       "state": "upToDate",
       "currentVersion": "0.1.0",
       "available": null,
-      "downloaded": false
+      "downloaded": false,
+      "automatic": true,
+      "lastSuccessAt": 1000
     },
     "available": {
       "state": "available",
@@ -328,7 +332,9 @@
         "date": "2026-09-19",
         "notes": "- A fix"
       },
-      "downloaded": false
+      "downloaded": false,
+      "automatic": true,
+      "lastSuccessAt": 1000
     }
   },
   "updateProgressFrames": {
@@ -504,5 +510,12 @@
     "installFailed",
     "unavailable",
     "writeInFlight"
-  ]
+  ],
+  "packageErrorCodes": {
+    "conflict": "conflict",
+    "permission_denied": "permission_denied",
+    "io": "io",
+    "unsupported": "io",
+    "restarting": "io"
+  }
 }

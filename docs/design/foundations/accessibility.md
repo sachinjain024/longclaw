@@ -16,220 +16,162 @@
 | Scope | Pair | Colors | Ratio | Result |
 |---|---|---|---:|---|
 | system · light | ink on bg | `#171923` on `#F4F5F8` | 16.06 | pass |
-| system · light | ink-2 on bg | `#4C5165` on `#F4F5F8` | 7.21 | pass |
-| system · light | ink-3 on bg | `#686D80` on `#F4F5F8` | 4.71 | pass |
-| system · light | ink on surface | `#171923` on `#FFFFFF` | 17.50 | pass |
-| system · light | ink-2 on surface | `#4C5165` on `#FFFFFF` | 7.86 | pass |
-| system · light | ink-3 on surface | `#686D80` on `#FFFFFF` | 5.14 | pass |
-| system · light | ink on wash | `#171923` on `#EEF0F5` | 15.35 | pass |
-| system · light | ink-2 on wash | `#4C5165` on `#EEF0F5` | 6.89 | pass |
-| system · light | ink-3 on wash | `#686D80` on `#EEF0F5` | 4.51 | pass |
-| system · light | toast text on toast | `#FFFFFF` on `#171923` | 17.50 | pass |
-| system · light | toast secondary on toast | `#A6AABC` on `#171923` | 7.58 | pass |
-| system · light | tile text on tile | `#FFFFFF` on `#171923` | 17.50 | pass |
-| system · light | tile secondary on tile | `#A6AABC` on `#171923` | 7.58 | pass |
-| system · light | warn text on surface | `#B45309` on `#FFFFFF` | 5.02 | pass |
-| system · light | warn text on warn banner | `#B45309` on `#FBF3E8` | 4.56 | pass |
-| system · light | warn secondary on warn banner | `#7D5F33` on `#FBF3E8` | 5.37 | pass |
-| system · light | danger text on surface | `#C9393B` on `#FFFFFF` | 5.08 | pass |
-| system · light | danger text on danger surface | `#C9393B` on `#FBEFEF` | 4.52 | pass |
-| system · light | priority P1–P4 chip text on bg | `#5A5F75` on `#F4F5F8` | 5.79 | pass |
-| system · light | priority P1–P4 chip text on surface | `#5A5F75` on `#FFFFFF` | 6.31 | pass |
 | system · dark | ink on bg | `#E9EAF2` on `#0F1015` | 15.85 | pass |
+| system · light | ink-2 on bg | `#4C5165` on `#F4F5F8` | 7.21 | pass |
 | system · dark | ink-2 on bg | `#A6AABC` on `#0F1015` | 8.23 | pass |
+| system · light | ink-3 on bg | `#686D80` on `#F4F5F8` | 4.71 | pass |
 | system · dark | ink-3 on bg | `#7F8599` on `#0F1015` | 5.17 | pass |
+| system · light | ink on surface | `#171923` on `#FFFFFF` | 17.50 | pass |
 | system · dark | ink on surface | `#E9EAF2` on `#16171E` | 14.90 | pass |
+| system · light | ink-2 on surface | `#4C5165` on `#FFFFFF` | 7.86 | pass |
 | system · dark | ink-2 on surface | `#A6AABC` on `#16171E` | 7.74 | pass |
+| system · light | ink-3 on surface | `#686D80` on `#FFFFFF` | 5.14 | pass |
 | system · dark | ink-3 on surface | `#7F8599` on `#16171E` | 4.86 | pass |
+| system · light | ink on wash | `#171923` on `#EEF0F5` | 15.35 | pass |
+| system · dark | ink on wash | `#E9EAF2` on `#1C1E27` | 13.85 | pass |
+| system · light | ink-2 on wash | `#4C5165` on `#EEF0F5` | 6.89 | pass |
+| system · dark | ink-2 on wash | `#A6AABC` on `#1C1E27` | 7.20 | pass |
+| system · light | ink-3 on wash | `#686D80` on `#EEF0F5` | 4.51 | pass |
+| system · dark | ink-3 on wash | `#7F8599` on `#1C1E27` | 4.52 | pass |
 | system · dark | ink on raised | `#E9EAF2` on `#1C1E27` | 13.85 | pass |
 | system · dark | ink-2 on raised | `#A6AABC` on `#1C1E27` | 7.20 | pass |
 | system · dark | ink-3 on raised | `#7F8599` on `#1C1E27` | 4.52 | pass |
-| system · dark | ink on wash | `#E9EAF2` on `#1C1E27` | 13.85 | pass |
-| system · dark | ink-2 on wash | `#A6AABC` on `#1C1E27` | 7.20 | pass |
-| system · dark | ink-3 on wash | `#7F8599` on `#1C1E27` | 4.52 | pass |
+| system · light | toast text on toast | `#FFFFFF` on `#171923` | 17.50 | pass |
 | system · dark | toast text on toast | `#171923` on `#E9EAF2` | 14.60 | pass |
+| system · light | toast secondary on toast | `#A6AABC` on `#171923` | 7.58 | pass |
 | system · dark | toast secondary on toast | `#5A5F75` on `#E9EAF2` | 5.26 | pass |
-| system · dark | tile text on tile | `#E9EAF2` on `#060709` | 16.81 | pass |
-| system · dark | tile secondary on tile | `#A6AABC` on `#060709` | 8.73 | pass |
+| system · light | warn text on surface | `#B45309` on `#FFFFFF` | 5.02 | pass |
 | system · dark | warn text on surface | `#D98E3E` on `#16171E` | 6.71 | pass |
+| system · light | warn text on warn banner | `#B45309` on `#FBF3E8` | 4.56 | pass |
 | system · dark | warn text on warn banner | `#D98E3E` on `#2A2119` | 5.93 | pass |
+| system · light | warn secondary on warn banner | `#7D5F33` on `#FBF3E8` | 5.37 | pass |
 | system · dark | warn secondary on warn banner | `#C89A62` on `#2A2119` | 6.21 | pass |
+| system · light | danger text on surface | `#C9393B` on `#FFFFFF` | 5.08 | pass |
 | system · dark | danger text on surface | `#E06C6C` on `#16171E` | 5.56 | pass |
+| system · light | danger text on danger surface | `#C9393B` on `#FBEFEF` | 4.52 | pass |
 | system · dark | danger text on danger surface | `#E06C6C` on `#2A1B1D` | 5.13 | pass |
 | system · dark | danger text on raised | `#E06C6C` on `#1C1E27` | 5.17 | pass |
+| indigo · light | button label on accent | `#FFFFFF` on `#5B4DEF` | 5.60 | pass |
+| indigo · dark | button label on accent | `#101116` on `#887DF2` | 5.62 | pass |
+| clay · light | button label on accent | `#FFFFFF` on `#A9482C` | 5.75 | pass |
+| clay · dark | button label on accent | `#101116` on `#DD8A6C` | 7.12 | pass |
+| slate · light | button label on accent | `#FFFFFF` on `#3A62BE` | 5.72 | pass |
+| slate · dark | button label on accent | `#101116` on `#85A7EC` | 7.84 | pass |
+| plum · light | button label on accent | `#FFFFFF` on `#A23F9C` | 5.63 | pass |
+| plum · dark | button label on accent | `#101116` on `#D48BD0` | 7.54 | pass |
+| graphite · light | button label on accent | `#FFFFFF` on `#525A6E` | 6.89 | pass |
+| graphite · dark | button label on accent | `#101116` on `#A9AFC4` | 8.63 | pass |
+| indigo · light | accent text on surface | `#5B4DEF` on `#FFFFFF` | 5.60 | pass |
+| indigo · dark | accent text on surface | `#9C93F4` on `#16171E` | 6.72 | pass |
+| clay · light | accent text on surface | `#A9482C` on `#FFFFFF` | 5.75 | pass |
+| clay · dark | accent text on surface | `#DD8A6C` on `#16171E` | 6.74 | pass |
+| slate · light | accent text on surface | `#3A62BE` on `#FFFFFF` | 5.72 | pass |
+| slate · dark | accent text on surface | `#93B0EE` on `#16171E` | 8.24 | pass |
+| plum · light | accent text on surface | `#9C3B96` on `#FFFFFF` | 6.04 | pass |
+| plum · dark | accent text on surface | `#D897D5` on `#16171E` | 7.92 | pass |
+| graphite · light | accent text on surface | `#525A6E` on `#FFFFFF` | 6.89 | pass |
+| graphite · dark | accent text on surface | `#A9AFC4` on `#16171E` | 8.18 | pass |
+| indigo · light | accent text on soft chip | `#5B4DEF` on `#ECEFFF` | 4.89 | pass |
+| indigo · dark | accent text on soft chip | `#9C93F4` on `#252539` | 5.63 | pass |
+| clay · light | accent text on soft chip | `#A9482C` on `#F8ECE9` | 4.98 | pass |
+| clay · dark | accent text on soft chip | `#DD8A6C` on `#30272A` | 5.47 | pass |
+| slate · light | accent text on soft chip | `#3A62BE` on `#EAEFFA` | 4.97 | pass |
+| slate · dark | accent text on soft chip | `#93B0EE` on `#252A38` | 6.60 | pass |
+| plum · light | accent text on soft chip | `#9C3B96` on `#F7ECF5` | 5.25 | pass |
+| plum · dark | accent text on soft chip | `#D897D5` on `#2E2735` | 6.38 | pass |
+| graphite · light | accent text on soft chip | `#525A6E` on `#ECEDF0` | 5.89 | pass |
+| graphite · dark | accent text on soft chip | `#A9AFC4` on `#292B33` | 6.46 | pass |
+| system · light | tile text on tile | `#FFFFFF` on `#171923` | 17.50 | pass |
+| system · dark | tile text on tile | `#E9EAF2` on `#060709` | 16.81 | pass |
+| system · light | tile secondary on tile | `#A6AABC` on `#171923` | 7.58 | pass |
+| system · dark | tile secondary on tile | `#A6AABC` on `#060709` | 8.73 | pass |
+| system · light | priority P1–P4 chip text on bg | `#5A5F75` on `#F4F5F8` | 5.79 | pass |
 | system · dark | priority P1–P4 chip text on bg | `#9DA2B5` on `#0F1015` | 7.48 | pass |
+| system · light | priority P1–P4 chip text on surface | `#5A5F75` on `#FFFFFF` | 6.31 | pass |
 | system · dark | priority P1–P4 chip text on surface | `#9DA2B5` on `#16171E` | 7.03 | pass |
 | terminal | terminal ink on its background | `#FFFFFF` on `#282C34` | 14.00 | pass |
-| indigo · light | button label on human accent | `#FFFFFF` on `#5B4DEF` | 5.60 | pass |
-| indigo · light | human accent text on surface | `#5B4DEF` on `#FFFFFF` | 5.60 | pass |
-| indigo · light | human accent text on soft chip | `#5B4DEF` on `#ECEFFF` | 4.89 | pass |
-| indigo · light | agent accent text on surface | `#0B7D59` on `#FFFFFF` | 5.13 | pass |
-| indigo · light | agent accent text on soft chip | `#0B7D59` on `#EBF4EF` | 4.57 | pass |
-| indigo · light | agent accent text on checklist wash | `#0B7D59` on `#F1F7F4` | 4.73 | pass |
-| indigo · dark | button label on human accent | `#101116` on `#887DF2` | 5.62 | pass |
-| indigo · dark | human accent text on surface | `#9C93F4` on `#16171E` | 6.72 | pass |
-| indigo · dark | human accent text on soft chip | `#9C93F4` on `#252539` | 5.63 | pass |
-| indigo · dark | agent accent text on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
-| indigo · dark | agent accent text on soft chip | `#66D4A1` on `#232F30` | 7.56 | pass |
-| indigo · dark | agent accent text on checklist wash | `#66D4A1` on `#1E272A` | 8.34 | pass |
-| clay · light | button label on human accent | `#FFFFFF` on `#A9482C` | 5.75 | pass |
-| clay · light | human accent text on surface | `#A9482C` on `#FFFFFF` | 5.75 | pass |
-| clay · light | human accent text on soft chip | `#A9482C` on `#F8ECE9` | 4.98 | pass |
-| clay · light | agent accent text on surface | `#0B7D59` on `#FFFFFF` | 5.13 | pass |
-| clay · light | agent accent text on soft chip | `#0B7D59` on `#EBF4EF` | 4.57 | pass |
-| clay · light | agent accent text on checklist wash | `#0B7D59` on `#F1F7F4` | 4.73 | pass |
-| clay · dark | button label on human accent | `#101116` on `#DD8A6C` | 7.12 | pass |
-| clay · dark | human accent text on surface | `#DD8A6C` on `#16171E` | 6.74 | pass |
-| clay · dark | human accent text on soft chip | `#DD8A6C` on `#30272A` | 5.47 | pass |
-| clay · dark | agent accent text on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
-| clay · dark | agent accent text on soft chip | `#66D4A1` on `#232F30` | 7.56 | pass |
-| clay · dark | agent accent text on checklist wash | `#66D4A1` on `#1E272A` | 8.34 | pass |
-| slate · light | button label on human accent | `#FFFFFF` on `#3A62BE` | 5.72 | pass |
-| slate · light | human accent text on surface | `#3A62BE` on `#FFFFFF` | 5.72 | pass |
-| slate · light | human accent text on soft chip | `#3A62BE` on `#EAEFFA` | 4.97 | pass |
-| slate · light | agent accent text on surface | `#0B7D59` on `#FFFFFF` | 5.13 | pass |
-| slate · light | agent accent text on soft chip | `#0B7D59` on `#EBF4EF` | 4.57 | pass |
-| slate · light | agent accent text on checklist wash | `#0B7D59` on `#F1F7F4` | 4.73 | pass |
-| slate · dark | button label on human accent | `#101116` on `#85A7EC` | 7.84 | pass |
-| slate · dark | human accent text on surface | `#93B0EE` on `#16171E` | 8.24 | pass |
-| slate · dark | human accent text on soft chip | `#93B0EE` on `#252A38` | 6.60 | pass |
-| slate · dark | agent accent text on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
-| slate · dark | agent accent text on soft chip | `#66D4A1` on `#232F30` | 7.56 | pass |
-| slate · dark | agent accent text on checklist wash | `#66D4A1` on `#1E272A` | 8.34 | pass |
-| plum · light | button label on human accent | `#FFFFFF` on `#A23F9C` | 5.63 | pass |
-| plum · light | human accent text on surface | `#9C3B96` on `#FFFFFF` | 6.04 | pass |
-| plum · light | human accent text on soft chip | `#9C3B96` on `#F7ECF5` | 5.25 | pass |
-| plum · light | agent accent text on surface | `#0B7D59` on `#FFFFFF` | 5.13 | pass |
-| plum · light | agent accent text on soft chip | `#0B7D59` on `#EBF4EF` | 4.57 | pass |
-| plum · light | agent accent text on checklist wash | `#0B7D59` on `#F1F7F4` | 4.73 | pass |
-| plum · dark | button label on human accent | `#101116` on `#D48BD0` | 7.54 | pass |
-| plum · dark | human accent text on surface | `#D897D5` on `#16171E` | 7.92 | pass |
-| plum · dark | human accent text on soft chip | `#D897D5` on `#2E2735` | 6.38 | pass |
-| plum · dark | agent accent text on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
-| plum · dark | agent accent text on soft chip | `#66D4A1` on `#232F30` | 7.56 | pass |
-| plum · dark | agent accent text on checklist wash | `#66D4A1` on `#1E272A` | 8.34 | pass |
-| graphite · light | button label on human accent | `#FFFFFF` on `#525A6E` | 6.89 | pass |
-| graphite · light | human accent text on surface | `#525A6E` on `#FFFFFF` | 6.89 | pass |
-| graphite · light | human accent text on soft chip | `#525A6E` on `#ECEDF0` | 5.89 | pass |
-| graphite · light | agent accent text on surface | `#0B7D59` on `#FFFFFF` | 5.13 | pass |
-| graphite · light | agent accent text on soft chip | `#0B7D59` on `#EBF4EF` | 4.57 | pass |
-| graphite · light | agent accent text on checklist wash | `#0B7D59` on `#F1F7F4` | 4.73 | pass |
-| graphite · dark | button label on human accent | `#101116` on `#A9AFC4` | 8.63 | pass |
-| graphite · dark | human accent text on surface | `#A9AFC4` on `#16171E` | 8.18 | pass |
-| graphite · dark | human accent text on soft chip | `#A9AFC4` on `#292B33` | 6.46 | pass |
-| graphite · dark | agent accent text on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
-| graphite · dark | agent accent text on soft chip | `#66D4A1` on `#232F30` | 7.56 | pass |
-| graphite · dark | agent accent text on checklist wash | `#66D4A1` on `#1E272A` | 8.34 | pass |
+| system · light | agent accent text on surface | `#0B7D59` on `#FFFFFF` | 5.13 | pass |
+| system · dark | agent accent text on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
+| system · light | agent accent text on soft chip | `#0B7D59` on `#EBF4EF` | 4.57 | pass |
+| system · dark | agent accent text on soft chip | `#66D4A1` on `#232F30` | 7.56 | pass |
+| system · light | agent accent text on checklist wash | `#0B7D59` on `#F1F7F4` | 4.73 | pass |
+| system · dark | agent accent text on checklist wash | `#66D4A1` on `#1E272A` | 8.34 | pass |
 
 ## Terminal ANSI colours (≥ 3:1, not AA)
 
 | Scope | Pair | Colors | Ratio | Result |
 |---|---|---|---:|---|
-| terminal | terminal red on its background | `#CC6666` on `#282C34` | 3.77 | pass |
-| terminal | terminal green on its background | `#B5BD68` on `#282C34` | 6.96 | pass |
-| terminal | terminal yellow on its background | `#F0C674` on `#282C34` | 8.69 | pass |
-| terminal | terminal blue on its background | `#81A2BE` on `#282C34` | 5.23 | pass |
-| terminal | terminal magenta on its background | `#B294BB` on `#282C34` | 5.23 | pass |
-| terminal | terminal cyan on its background | `#8ABEB7` on `#282C34` | 6.75 | pass |
-| terminal | terminal white on its background | `#C5C8C6` on `#282C34` | 8.30 | pass |
-| terminal | terminal bright-red on its background | `#D54E53` on `#282C34` | 3.36 | pass |
-| terminal | terminal bright-green on its background | `#B9CA4A` on `#282C34` | 7.74 | pass |
-| terminal | terminal bright-yellow on its background | `#E7C547` on `#282C34` | 8.32 | pass |
-| terminal | terminal bright-blue on its background | `#7AA6DA` on `#282C34` | 5.53 | pass |
-| terminal | terminal bright-magenta on its background | `#C397D8` on `#282C34` | 5.83 | pass |
-| terminal | terminal bright-cyan on its background | `#70C0B1` on `#282C34` | 6.58 | pass |
-| terminal | terminal bright-white on its background | `#EAEAEA` on `#282C34` | 11.64 | pass |
+| terminal | terminal-red on its background | `#CC6666` on `#282C34` | 3.77 | pass |
+| terminal | terminal-green on its background | `#B5BD68` on `#282C34` | 6.96 | pass |
+| terminal | terminal-yellow on its background | `#F0C674` on `#282C34` | 8.69 | pass |
+| terminal | terminal-blue on its background | `#81A2BE` on `#282C34` | 5.23 | pass |
+| terminal | terminal-magenta on its background | `#B294BB` on `#282C34` | 5.23 | pass |
+| terminal | terminal-cyan on its background | `#8ABEB7` on `#282C34` | 6.75 | pass |
+| terminal | terminal-white on its background | `#C5C8C6` on `#282C34` | 8.30 | pass |
+| terminal | terminal-bright-red on its background | `#D54E53` on `#282C34` | 3.36 | pass |
+| terminal | terminal-bright-green on its background | `#B9CA4A` on `#282C34` | 7.74 | pass |
+| terminal | terminal-bright-yellow on its background | `#E7C547` on `#282C34` | 8.32 | pass |
+| terminal | terminal-bright-blue on its background | `#7AA6DA` on `#282C34` | 5.53 | pass |
+| terminal | terminal-bright-magenta on its background | `#C397D8` on `#282C34` | 5.83 | pass |
+| terminal | terminal-bright-cyan on its background | `#70C0B1` on `#282C34` | 6.58 | pass |
+| terminal | terminal-bright-white on its background | `#EAEAEA` on `#282C34` | 11.64 | pass |
 
 ## Non-text contrast (AA ≥ 3:1)
 
 | Scope | Pair | Colors | Ratio | Result |
 |---|---|---|---:|---|
-| system · light | status backlog on bg | `#878CA0` on `#F4F5F8` | 3.06 | pass |
-| system · light | status todo on bg | `#878CA0` on `#F4F5F8` | 3.06 | pass |
-| system · light | status in-progress on bg | `#C28000` on `#F4F5F8` | 3.02 | pass |
-| system · light | status in-review on bg | `#DF6E23` on `#F4F5F8` | 3.01 | pass |
-| system · light | status canceled on bg | `#878CA0` on `#F4F5F8` | 3.06 | pass |
-| system · light | priority urgent on bg | `#DB7129` on `#F4F5F8` | 3.01 | pass |
-| system · light | status backlog on surface | `#878CA0` on `#FFFFFF` | 3.34 | pass |
-| system · light | status todo on surface | `#878CA0` on `#FFFFFF` | 3.34 | pass |
-| system · light | status in-progress on surface | `#C28000` on `#FFFFFF` | 3.29 | pass |
-| system · light | status in-review on surface | `#DF6E23` on `#FFFFFF` | 3.29 | pass |
-| system · light | status canceled on surface | `#878CA0` on `#FFFFFF` | 3.34 | pass |
-| system · light | priority urgent on surface | `#DB7129` on `#FFFFFF` | 3.28 | pass |
+| indigo · light | accent fill on surface | `#5B4DEF` on `#FFFFFF` | 5.60 | pass |
+| indigo · dark | accent fill on surface | `#887DF2` on `#16171E` | 5.33 | pass |
+| clay · light | accent fill on surface | `#A9482C` on `#FFFFFF` | 5.75 | pass |
+| clay · dark | accent fill on surface | `#DD8A6C` on `#16171E` | 6.74 | pass |
+| slate · light | accent fill on surface | `#3A62BE` on `#FFFFFF` | 5.72 | pass |
+| slate · dark | accent fill on surface | `#85A7EC` on `#16171E` | 7.43 | pass |
+| plum · light | accent fill on surface | `#A23F9C` on `#FFFFFF` | 5.63 | pass |
+| plum · dark | accent fill on surface | `#D48BD0` on `#16171E` | 7.15 | pass |
+| graphite · light | accent fill on surface | `#525A6E` on `#FFFFFF` | 6.89 | pass |
+| graphite · dark | accent fill on surface | `#A9AFC4` on `#16171E` | 8.18 | pass |
+| indigo · light | accent fill on bg | `#5B4DEF` on `#F4F5F8` | 5.13 | pass |
+| indigo · dark | accent fill on bg | `#887DF2` on `#0F1015` | 5.67 | pass |
+| clay · light | accent fill on bg | `#A9482C` on `#F4F5F8` | 5.28 | pass |
+| clay · dark | accent fill on bg | `#DD8A6C` on `#0F1015` | 7.17 | pass |
+| slate · light | accent fill on bg | `#3A62BE` on `#F4F5F8` | 5.25 | pass |
+| slate · dark | accent fill on bg | `#85A7EC` on `#0F1015` | 7.90 | pass |
+| plum · light | accent fill on bg | `#A23F9C` on `#F4F5F8` | 5.17 | pass |
+| plum · dark | accent fill on bg | `#D48BD0` on `#0F1015` | 7.60 | pass |
+| graphite · light | accent fill on bg | `#525A6E` on `#F4F5F8` | 6.32 | pass |
+| graphite · dark | accent fill on bg | `#A9AFC4` on `#0F1015` | 8.70 | pass |
+| system · light | status-backlog on bg | `#878CA0` on `#F4F5F8` | 3.06 | pass |
+| system · dark | status-backlog on bg | `#5F6375` on `#0F1015` | 3.19 | pass |
+| system · light | status-todo on bg | `#878CA0` on `#F4F5F8` | 3.06 | pass |
+| system · dark | status-todo on bg | `#7E8398` on `#0F1015` | 5.05 | pass |
+| system · light | status-in-progress on bg | `#C28000` on `#F4F5F8` | 3.02 | pass |
+| system · dark | status-in-progress on bg | `#E7B23A` on `#0F1015` | 9.80 | pass |
+| system · light | status-in-review on bg | `#DF6E23` on `#F4F5F8` | 3.01 | pass |
+| system · dark | status-in-review on bg | `#EC8B4C` on `#0F1015` | 7.57 | pass |
+| system · light | status-canceled on bg | `#878CA0` on `#F4F5F8` | 3.06 | pass |
+| system · dark | status-canceled on bg | `#5F6375` on `#0F1015` | 3.19 | pass |
+| system · light | status-backlog on surface | `#878CA0` on `#FFFFFF` | 3.34 | pass |
+| system · dark | status-backlog on surface | `#5F6375` on `#16171E` | 3.00 | pass |
+| system · light | status-todo on surface | `#878CA0` on `#FFFFFF` | 3.34 | pass |
+| system · dark | status-todo on surface | `#7E8398` on `#16171E` | 4.75 | pass |
+| system · light | status-in-progress on surface | `#C28000` on `#FFFFFF` | 3.29 | pass |
+| system · dark | status-in-progress on surface | `#E7B23A` on `#16171E` | 9.21 | pass |
+| system · light | status-in-review on surface | `#DF6E23` on `#FFFFFF` | 3.29 | pass |
+| system · dark | status-in-review on surface | `#EC8B4C` on `#16171E` | 7.12 | pass |
+| system · light | status-canceled on surface | `#878CA0` on `#FFFFFF` | 3.34 | pass |
+| system · dark | status-canceled on surface | `#5F6375` on `#16171E` | 3.00 | pass |
+| system · light | priority-urgent on bg | `#DB7129` on `#F4F5F8` | 3.01 | pass |
+| system · dark | priority-urgent on bg | `#E0762F` on `#0F1015` | 6.15 | pass |
+| system · light | priority-urgent on surface | `#DB7129` on `#FFFFFF` | 3.28 | pass |
+| system · dark | priority-urgent on surface | `#E0762F` on `#16171E` | 5.79 | pass |
 | system · light | urgent mark on urgent fill | `#FFFFFF` on `#DB7129` | 3.28 | pass |
-| system · dark | status backlog on bg | `#5F6375` on `#0F1015` | 3.19 | pass |
-| system · dark | status todo on bg | `#7E8398` on `#0F1015` | 5.05 | pass |
-| system · dark | status in-progress on bg | `#E7B23A` on `#0F1015` | 9.80 | pass |
-| system · dark | status in-review on bg | `#EC8B4C` on `#0F1015` | 7.57 | pass |
-| system · dark | status canceled on bg | `#5F6375` on `#0F1015` | 3.19 | pass |
-| system · dark | priority urgent on bg | `#E0762F` on `#0F1015` | 6.15 | pass |
-| system · dark | status backlog on surface | `#5F6375` on `#16171E` | 3.00 | pass |
-| system · dark | status todo on surface | `#7E8398` on `#16171E` | 4.75 | pass |
-| system · dark | status in-progress on surface | `#E7B23A` on `#16171E` | 9.21 | pass |
-| system · dark | status in-review on surface | `#EC8B4C` on `#16171E` | 7.12 | pass |
-| system · dark | status canceled on surface | `#5F6375` on `#16171E` | 3.00 | pass |
-| system · dark | priority urgent on surface | `#E0762F` on `#16171E` | 5.79 | pass |
 | system · dark | urgent mark on urgent fill | `#101116` on `#E0762F` | 6.11 | pass |
-| indigo · light | human accent fill (done dot, selection) on surface | `#5B4DEF` on `#FFFFFF` | 5.60 | pass |
-| indigo · light | human accent fill on bg | `#5B4DEF` on `#F4F5F8` | 5.13 | pass |
-| indigo · light | agent accent fill (checkbox, dot) on surface | `#12946A` on `#FFFFFF` | 3.84 | pass |
-| indigo · light | agent check mark on fill | `#FFFFFF` on `#12946A` | 3.84 | pass |
-| indigo · light | agent ❯ prompt on avatar tile | `#12946A` on `#171923` | 4.56 | pass |
-| indigo · light | focus border (1px accent) on surface | `#5B4DEF` on `#FFFFFF` | 5.60 | pass |
-| indigo · dark | human accent fill (done dot, selection) on surface | `#887DF2` on `#16171E` | 5.33 | pass |
-| indigo · dark | human accent fill on bg | `#887DF2` on `#0F1015` | 5.67 | pass |
-| indigo · dark | agent accent fill (checkbox, dot) on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
-| indigo · dark | agent check mark on fill | `#101116` on `#66D4A1` | 10.32 | pass |
-| indigo · dark | agent ❯ prompt on avatar tile | `#66D4A1` on `#060709` | 11.03 | pass |
-| indigo · dark | focus border (1px accent) on surface | `#887DF2` on `#16171E` | 5.33 | pass |
-| clay · light | human accent fill (done dot, selection) on surface | `#A9482C` on `#FFFFFF` | 5.75 | pass |
-| clay · light | human accent fill on bg | `#A9482C` on `#F4F5F8` | 5.28 | pass |
-| clay · light | agent accent fill (checkbox, dot) on surface | `#12946A` on `#FFFFFF` | 3.84 | pass |
-| clay · light | agent check mark on fill | `#FFFFFF` on `#12946A` | 3.84 | pass |
-| clay · light | agent ❯ prompt on avatar tile | `#12946A` on `#171923` | 4.56 | pass |
-| clay · light | focus border (1px accent) on surface | `#A9482C` on `#FFFFFF` | 5.75 | pass |
-| clay · dark | human accent fill (done dot, selection) on surface | `#DD8A6C` on `#16171E` | 6.74 | pass |
-| clay · dark | human accent fill on bg | `#DD8A6C` on `#0F1015` | 7.17 | pass |
-| clay · dark | agent accent fill (checkbox, dot) on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
-| clay · dark | agent check mark on fill | `#101116` on `#66D4A1` | 10.32 | pass |
-| clay · dark | agent ❯ prompt on avatar tile | `#66D4A1` on `#060709` | 11.03 | pass |
-| clay · dark | focus border (1px accent) on surface | `#DD8A6C` on `#16171E` | 6.74 | pass |
-| slate · light | human accent fill (done dot, selection) on surface | `#3A62BE` on `#FFFFFF` | 5.72 | pass |
-| slate · light | human accent fill on bg | `#3A62BE` on `#F4F5F8` | 5.25 | pass |
-| slate · light | agent accent fill (checkbox, dot) on surface | `#12946A` on `#FFFFFF` | 3.84 | pass |
-| slate · light | agent check mark on fill | `#FFFFFF` on `#12946A` | 3.84 | pass |
-| slate · light | agent ❯ prompt on avatar tile | `#12946A` on `#171923` | 4.56 | pass |
-| slate · light | focus border (1px accent) on surface | `#3A62BE` on `#FFFFFF` | 5.72 | pass |
-| slate · dark | human accent fill (done dot, selection) on surface | `#85A7EC` on `#16171E` | 7.43 | pass |
-| slate · dark | human accent fill on bg | `#85A7EC` on `#0F1015` | 7.90 | pass |
-| slate · dark | agent accent fill (checkbox, dot) on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
-| slate · dark | agent check mark on fill | `#101116` on `#66D4A1` | 10.32 | pass |
-| slate · dark | agent ❯ prompt on avatar tile | `#66D4A1` on `#060709` | 11.03 | pass |
-| slate · dark | focus border (1px accent) on surface | `#85A7EC` on `#16171E` | 7.43 | pass |
-| plum · light | human accent fill (done dot, selection) on surface | `#A23F9C` on `#FFFFFF` | 5.63 | pass |
-| plum · light | human accent fill on bg | `#A23F9C` on `#F4F5F8` | 5.17 | pass |
-| plum · light | agent accent fill (checkbox, dot) on surface | `#12946A` on `#FFFFFF` | 3.84 | pass |
-| plum · light | agent check mark on fill | `#FFFFFF` on `#12946A` | 3.84 | pass |
-| plum · light | agent ❯ prompt on avatar tile | `#12946A` on `#171923` | 4.56 | pass |
-| plum · light | focus border (1px accent) on surface | `#A23F9C` on `#FFFFFF` | 5.63 | pass |
-| plum · dark | human accent fill (done dot, selection) on surface | `#D48BD0` on `#16171E` | 7.15 | pass |
-| plum · dark | human accent fill on bg | `#D48BD0` on `#0F1015` | 7.60 | pass |
-| plum · dark | agent accent fill (checkbox, dot) on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
-| plum · dark | agent check mark on fill | `#101116` on `#66D4A1` | 10.32 | pass |
-| plum · dark | agent ❯ prompt on avatar tile | `#66D4A1` on `#060709` | 11.03 | pass |
-| plum · dark | focus border (1px accent) on surface | `#D48BD0` on `#16171E` | 7.15 | pass |
-| graphite · light | human accent fill (done dot, selection) on surface | `#525A6E` on `#FFFFFF` | 6.89 | pass |
-| graphite · light | human accent fill on bg | `#525A6E` on `#F4F5F8` | 6.32 | pass |
-| graphite · light | agent accent fill (checkbox, dot) on surface | `#12946A` on `#FFFFFF` | 3.84 | pass |
-| graphite · light | agent check mark on fill | `#FFFFFF` on `#12946A` | 3.84 | pass |
-| graphite · light | agent ❯ prompt on avatar tile | `#12946A` on `#171923` | 4.56 | pass |
-| graphite · light | focus border (1px accent) on surface | `#525A6E` on `#FFFFFF` | 6.89 | pass |
-| graphite · dark | human accent fill (done dot, selection) on surface | `#A9AFC4` on `#16171E` | 8.18 | pass |
-| graphite · dark | human accent fill on bg | `#A9AFC4` on `#0F1015` | 8.70 | pass |
-| graphite · dark | agent accent fill (checkbox, dot) on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
-| graphite · dark | agent check mark on fill | `#101116` on `#66D4A1` | 10.32 | pass |
-| graphite · dark | agent ❯ prompt on avatar tile | `#66D4A1` on `#060709` | 11.03 | pass |
-| graphite · dark | focus border (1px accent) on surface | `#A9AFC4` on `#16171E` | 8.18 | pass |
+| system · light | agent accent fill (checkbox, dot) on surface | `#12946A` on `#FFFFFF` | 3.84 | pass |
+| system · dark | agent accent fill (checkbox, dot) on surface | `#66D4A1` on `#16171E` | 9.78 | pass |
+| system · light | agent check mark on fill | `#FFFFFF` on `#12946A` | 3.84 | pass |
+| system · dark | agent check mark on fill | `#101116` on `#66D4A1` | 10.32 | pass |
+| system · light | agent ❯ prompt on avatar tile | `#12946A` on `#171923` | 4.56 | pass |
+| system · dark | agent ❯ prompt on avatar tile | `#66D4A1` on `#060709` | 11.03 | pass |
 
 ## Human/agent distinction under color-vision deficiency
 

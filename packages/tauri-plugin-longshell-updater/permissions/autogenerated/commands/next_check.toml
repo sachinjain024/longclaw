@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-next-check"
+description = "Enables the next_check command without any pre-configured scope."
+commands.allow = ["next_check"]
+
+[[permission]]
+identifier = "deny-next-check"
+description = "Denies the next_check command without any pre-configured scope."
+commands.deny = ["next_check"]

@@ -1,0 +1,303 @@
+/* The Longshell base tokens. This file is written by tokens/write-base.mjs
+   from tokens/base.json. Do not edit it.
+
+   Set data-theme to light or dark, and data-ls-theme to one of
+   indigo, clay, slate, plum, graphite, on the same element. An app with tokens of
+   its own builds one stylesheet from both files and uses that in place of
+   this one. */
+
+:root {
+  --ls-font-display: -apple-system, "Segoe UI", system-ui, sans-serif;
+  --ls-font-ui: -apple-system, "Segoe UI", system-ui, sans-serif;
+  --ls-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ls-space-1: 4px;
+  --ls-space-2: 8px;
+  --ls-space-3: 12px;
+  --ls-space-4: 16px;
+  --ls-space-5: 20px;
+  --ls-space-6: 24px;
+  --ls-space-7: 32px;
+  --ls-space-8: 40px;
+  --ls-size-row: 36px;
+  --ls-size-control: 30px;
+  --ls-size-control-sm: 24px;
+  --ls-size-chip: 22px;
+  --ls-size-chip-sm: 19px;
+  --ls-size-checkbox: 15px;
+  --ls-size-glyph: 14px;
+  --ls-size-glyph-sm: 13px;
+  --ls-radius-kbd: 3px;
+  --ls-radius-tile: 4px;
+  --ls-radius-control: 5px;
+  --ls-radius-card: 8px;
+  --ls-radius-panel: 10px;
+  --ls-radius-modal: 14px;
+  --ls-radius-full: 999px;
+  --ls-border-hairline: 1px;
+  --ls-border-ring: 1.5px;
+  --ls-border-rail: 2px;
+  --ls-border-focus: 3px;
+  --ls-motion-fast: 80ms;
+  --ls-motion-state: 120ms;
+  --ls-motion-panel: 150ms;
+  --ls-motion-ease: cubic-bezier(0.2, 0, 0, 1);
+  --ls-motion-spinner: 900ms;
+  --ls-type-display-font: var(--ls-font-display);
+  --ls-type-display-size: 26px;
+  --ls-type-display-weight: 600;
+  --ls-type-display-leading: 1.2;
+  --ls-type-display-tracking: -0.02em;
+  --ls-type-title-font: var(--ls-font-display);
+  --ls-type-title-size: 17px;
+  --ls-type-title-weight: 600;
+  --ls-type-title-leading: 1.35;
+  --ls-type-title-tracking: -0.01em;
+  --ls-type-heading-font: var(--ls-font-ui);
+  --ls-type-heading-size: 14.5px;
+  --ls-type-heading-weight: 600;
+  --ls-type-heading-leading: 1.4;
+  --ls-type-heading-tracking: 0;
+  --ls-type-body-font: var(--ls-font-ui);
+  --ls-type-body-size: 13.5px;
+  --ls-type-body-weight: 400;
+  --ls-type-body-leading: 1.5;
+  --ls-type-body-tracking: 0;
+  --ls-type-ui-font: var(--ls-font-ui);
+  --ls-type-ui-size: 13px;
+  --ls-type-ui-weight: 500;
+  --ls-type-ui-leading: 1.4;
+  --ls-type-ui-tracking: 0;
+  --ls-type-small-font: var(--ls-font-ui);
+  --ls-type-small-size: 12.5px;
+  --ls-type-small-weight: 400;
+  --ls-type-small-leading: 1.45;
+  --ls-type-small-tracking: 0;
+  --ls-type-micro-font: var(--ls-font-mono);
+  --ls-type-micro-size: 10.5px;
+  --ls-type-micro-weight: 500;
+  --ls-type-micro-leading: 1.35;
+  --ls-type-micro-tracking: 0;
+  --ls-type-label-font: var(--ls-font-mono);
+  --ls-type-label-size: 11px;
+  --ls-type-label-weight: 500;
+  --ls-type-label-leading: 1.3;
+  --ls-type-label-tracking: 0.09em;
+  --ls-type-code-font: var(--ls-font-mono);
+  --ls-type-code-size: 12px;
+  --ls-type-code-weight: 400;
+  --ls-type-code-leading: 1.5;
+  --ls-type-code-tracking: 0;
+  --ls-type-kbd-font: var(--ls-font-mono);
+  --ls-type-kbd-size: 10px;
+  --ls-type-kbd-weight: 500;
+  --ls-type-kbd-leading: 1.2;
+  --ls-type-kbd-tracking: 0.02em;
+}
+
+/* Fallbacks, so a bare document is drawn as indigo, light. */
+:root {
+  color-scheme: light;
+  --ls-shadow-card: 0 1px 2px rgba(23, 25, 35, 0.04);
+  --ls-shadow-raised: 0 1px 3px rgba(23, 25, 35, 0.10);
+  --ls-shadow-menu: 0 6px 18px rgba(23, 25, 35, 0.14);
+  --ls-shadow-overlay: 0 6px 18px rgba(23, 25, 35, 0.22);
+  --ls-shadow-modal: 0 16px 48px rgba(23, 25, 35, 0.28);
+  --ls-mix-soft: 10%;
+  --ls-mix-wash: 7%;
+  --ls-mix-ring: 14%;
+  --ls-mix-border: 38%;
+  --ls-mix-rail: 35%;
+  --ls-mix-hover: 90%;
+  --ls-mix-active: 82%;
+  --ls-bg: #F4F5F8;
+  --ls-surface: #FFFFFF;
+  --ls-raised: #FFFFFF;
+  --ls-wash: #EEF0F5;
+  --ls-raised-hover: #EEF0F5;
+  --ls-ink: #171923;
+  --ls-ink-2: #4C5165;
+  --ls-ink-3: #686D80;
+  --ls-ink-disabled: #B7BBC9;
+  --ls-line: #E3E5EE;
+  --ls-line-soft: #EEF0F5;
+  --ls-line-strong: #DCDFE9;
+  --ls-check-border: #C9CCDA;
+  --ls-scrim: rgba(23, 25, 35, 0.40);
+  --ls-inverse-surface: #171923;
+  --ls-inverse-ink: #FFFFFF;
+  --ls-inverse-ink-2: #A6AABC;
+  --ls-warn: #B45309;
+  --ls-warn-surface: #FBF3E8;
+  --ls-warn-border: #EBD5B5;
+  --ls-warn-border-strong: #E0C9A6;
+  --ls-warn-ink: #7D5F33;
+  --ls-danger: #C9393B;
+  --ls-danger-surface: #FBEFEF;
+  --ls-danger-border: #EFD3D3;
+  --ls-accent: #5B4DEF;
+  --ls-accent-text: #5B4DEF;
+  --ls-on-accent: #FFFFFF;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --ls-shadow-card: 0 1px 2px rgba(23, 25, 35, 0.04);
+  --ls-shadow-raised: 0 1px 3px rgba(23, 25, 35, 0.10);
+  --ls-shadow-menu: 0 6px 18px rgba(23, 25, 35, 0.14);
+  --ls-shadow-overlay: 0 6px 18px rgba(23, 25, 35, 0.22);
+  --ls-shadow-modal: 0 16px 48px rgba(23, 25, 35, 0.28);
+  --ls-mix-soft: 10%;
+  --ls-mix-wash: 7%;
+  --ls-mix-ring: 14%;
+  --ls-mix-border: 38%;
+  --ls-mix-rail: 35%;
+  --ls-mix-hover: 90%;
+  --ls-mix-active: 82%;
+  --ls-bg: #F4F5F8;
+  --ls-surface: #FFFFFF;
+  --ls-raised: #FFFFFF;
+  --ls-wash: #EEF0F5;
+  --ls-raised-hover: #EEF0F5;
+  --ls-ink: #171923;
+  --ls-ink-2: #4C5165;
+  --ls-ink-3: #686D80;
+  --ls-ink-disabled: #B7BBC9;
+  --ls-line: #E3E5EE;
+  --ls-line-soft: #EEF0F5;
+  --ls-line-strong: #DCDFE9;
+  --ls-check-border: #C9CCDA;
+  --ls-scrim: rgba(23, 25, 35, 0.40);
+  --ls-inverse-surface: #171923;
+  --ls-inverse-ink: #FFFFFF;
+  --ls-inverse-ink-2: #A6AABC;
+  --ls-warn: #B45309;
+  --ls-warn-surface: #FBF3E8;
+  --ls-warn-border: #EBD5B5;
+  --ls-warn-border-strong: #E0C9A6;
+  --ls-warn-ink: #7D5F33;
+  --ls-danger: #C9393B;
+  --ls-danger-surface: #FBEFEF;
+  --ls-danger-border: #EFD3D3;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ls-shadow-card: none;
+  --ls-shadow-raised: 0 1px 3px rgba(0, 0, 0, 0.40);
+  --ls-shadow-menu: 0 6px 18px rgba(0, 0, 0, 0.40);
+  --ls-shadow-overlay: 0 6px 18px rgba(0, 0, 0, 0.40);
+  --ls-shadow-modal: 0 16px 48px rgba(0, 0, 0, 0.55);
+  --ls-mix-soft: 15%;
+  --ls-mix-wash: 10%;
+  --ls-mix-ring: 18%;
+  --ls-mix-border: 42%;
+  --ls-mix-rail: 40%;
+  --ls-mix-hover: 90%;
+  --ls-mix-active: 82%;
+  --ls-bg: #0F1015;
+  --ls-surface: #16171E;
+  --ls-raised: #1C1E27;
+  --ls-wash: #1C1E27;
+  --ls-raised-hover: #262935;
+  --ls-ink: #E9EAF2;
+  --ls-ink-2: #A6AABC;
+  --ls-ink-3: #7F8599;
+  --ls-ink-disabled: #4A4E60;
+  --ls-line: #262935;
+  --ls-line-soft: #232633;
+  --ls-line-strong: #2C2F3C;
+  --ls-check-border: #3A3D4D;
+  --ls-scrim: rgba(0, 0, 0, 0.55);
+  --ls-inverse-surface: #E9EAF2;
+  --ls-inverse-ink: #171923;
+  --ls-inverse-ink-2: #5A5F75;
+  --ls-warn: #D98E3E;
+  --ls-warn-surface: #2A2119;
+  --ls-warn-border: #4A3A24;
+  --ls-warn-border-strong: #4A3A24;
+  --ls-warn-ink: #C89A62;
+  --ls-danger: #E06C6C;
+  --ls-danger-surface: #2A1B1D;
+  --ls-danger-border: #4A2A2E;
+}
+
+[data-theme="light"][data-ls-theme="indigo"] {
+  --ls-accent: #5B4DEF;
+  --ls-accent-text: #5B4DEF;
+  --ls-on-accent: #FFFFFF;
+}
+
+[data-theme="dark"][data-ls-theme="indigo"] {
+  --ls-accent: #887DF2;
+  --ls-accent-text: #9C93F4;
+  --ls-on-accent: #101116;
+}
+
+[data-theme="light"][data-ls-theme="clay"] {
+  --ls-accent: #A9482C;
+  --ls-accent-text: #A9482C;
+  --ls-on-accent: #FFFFFF;
+}
+
+[data-theme="dark"][data-ls-theme="clay"] {
+  --ls-accent: #DD8A6C;
+  --ls-accent-text: #DD8A6C;
+  --ls-on-accent: #101116;
+}
+
+[data-theme="light"][data-ls-theme="slate"] {
+  --ls-accent: #3A62BE;
+  --ls-accent-text: #3A62BE;
+  --ls-on-accent: #FFFFFF;
+}
+
+[data-theme="dark"][data-ls-theme="slate"] {
+  --ls-accent: #85A7EC;
+  --ls-accent-text: #93B0EE;
+  --ls-on-accent: #101116;
+}
+
+[data-theme="light"][data-ls-theme="plum"] {
+  --ls-accent: #A23F9C;
+  --ls-accent-text: #9C3B96;
+  --ls-on-accent: #FFFFFF;
+}
+
+[data-theme="dark"][data-ls-theme="plum"] {
+  --ls-accent: #D48BD0;
+  --ls-accent-text: #D897D5;
+  --ls-on-accent: #101116;
+}
+
+[data-theme="light"][data-ls-theme="graphite"] {
+  --ls-accent: #525A6E;
+  --ls-accent-text: #525A6E;
+  --ls-on-accent: #FFFFFF;
+}
+
+[data-theme="dark"][data-ls-theme="graphite"] {
+  --ls-accent: #A9AFC4;
+  --ls-accent-text: #A9AFC4;
+  --ls-on-accent: #101116;
+}
+
+/* Worked out from the tokens above, against whichever preset and appearance an element has. */
+:root, [data-theme] {
+  --ls-accent-soft: color-mix(in oklab, var(--ls-accent) var(--ls-mix-soft), var(--ls-surface));
+  --ls-accent-wash: color-mix(in oklab, var(--ls-accent) var(--ls-mix-wash), var(--ls-surface));
+  --ls-accent-ring: color-mix(in oklab, var(--ls-accent) var(--ls-mix-ring), transparent);
+  --ls-accent-hover: color-mix(in oklab, var(--ls-accent) var(--ls-mix-hover), var(--ls-ink));
+  --ls-accent-active: color-mix(in oklab, var(--ls-accent) var(--ls-mix-active), var(--ls-ink));
+  --ls-accent-border: color-mix(in oklab, var(--ls-accent) var(--ls-mix-border), var(--ls-line));
+  --ls-accent-rail: color-mix(in oklab, var(--ls-accent) var(--ls-mix-rail), transparent);
+  --ls-focus-ring: 0 0 0 var(--ls-border-focus) var(--ls-accent-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ls-motion-fast: 0ms;
+    --ls-motion-state: 0ms;
+    --ls-motion-panel: 0ms;
+    --ls-motion-spinner: 0ms;
+  }
+}

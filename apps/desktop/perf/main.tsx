@@ -10,6 +10,9 @@ import { App } from "../src/App";
 import { guardDrops } from "../src/dropGuard";
 import { restoreDevicePreferences } from "../src/devicePreferences";
 import { bridge } from "./bridge";
+// As in `src/main.tsx`: the theme picker's rules, before LongClaw's own.
+import "@longshell/theme/styles.css";
+import "@longshell/updater/styles.css";
 import "../src/styles.css";
 
 window.__longclawPerf = bridge;

@@ -9,7 +9,7 @@ use std::ptr::{self, NonNull};
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
-use crate::privileged::{shell_quote, Privileged, PromptError, Script, LINK_OCCUPIED};
+use longshell_core::privileged::{shell_quote, Privileged, PromptError, Script, LINK_OCCUPIED};
 
 use block2::RcBlock;
 use objc2::rc::Retained;
@@ -305,7 +305,7 @@ mod editor_tests {
 /// the write below simply succeeds and no administrator is ever involved; on a
 /// clean Apple Silicon machine it may not exist at all, and creating it does
 /// need root. That case is answered with macOS's own password sheet, once,
-/// running the link script in `privileged.rs` (LC-285r, ADR 0018 as amended);
+/// running the link script in the foundation's `privileged.rs` (LC-285r, ADR 0018);
 /// the line to paste is left for when even the sheet is refused.
 const COMMAND_DIR: &str = "/usr/local/bin";
 
@@ -397,7 +397,7 @@ pub fn install_command_line() -> AppResult<CommandLineStatus> {
 /// administrator prompt (LC-285r).
 ///
 /// Blocks until a person answers the sheet, so it must be called off the main
-/// thread — the sheet needs that thread, and `MainThreadPrompt` hops onto it.
+/// thread — the sheet needs that thread, and `administrator::prompt` hops onto it.
 pub fn install_command_line_as_admin(privileged: &dyn Privileged) -> AppResult<CommandLineStatus> {
     let link = install_path();
     let source = bundled_command().ok_or_else(nothing_to_install)?;
@@ -582,6 +582,12 @@ pub fn install_into(source: &Path, link: &Path) -> AppResult<()> {
     })
 }
 
+/// What the password sheet says LongClaw wants when it links the command. The
+/// copy deck's `mac.prompt` (LC-285r). The foundation's prompt quotes it and
+/// shows it; it has no sentence of its own, so this is the one place the
+/// words are written (LC-319p).
+const LINK_COMMAND_PROMPT: &str = "LongClaw wants to add the longclaw command to /usr/local/bin.";
+
 /// Points `link` at `source` through the administrator prompt (LC-285r).
 ///
 /// The link script does what `install_into` does, as root: makes the folder,
@@ -598,7 +604,8 @@ pub fn install_as_admin(source: &Path, link: &Path, privileged: &dyn Privileged)
         link: link.to_path_buf(),
         temporary: temporary_beside(parent),
     };
-    privileged.run(&script).map_err(|outcome| match outcome {
+    let ran = privileged.run(&script, Some(LINK_COMMAND_PROMPT));
+    ran.map_err(|outcome| match outcome {
         PromptError::Cancelled => {
             AppError::new(ErrorCode::Cancelled, "Nothing was installed.", true)
         }

@@ -76,7 +76,8 @@ it("shows the note when xterm throws as it opens, leaves nothing of it behind, a
   );
   const retry = await screen.findByRole("button", { name: "Try Again" });
   expect(dispose).toHaveBeenCalledTimes(1);
-  expect(document.activeElement).toBe(retry);
+  // The button is drawn, and then given the keyboard in an effect.
+  await vi.waitFor(() => expect(document.activeElement).toBe(retry));
   retry.blur();
   act(() => handle.current?.focus());
   expect(document.activeElement).toBe(retry);

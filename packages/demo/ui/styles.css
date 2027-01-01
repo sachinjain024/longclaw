@@ -1,0 +1,87 @@
+/* The app's own styles. Every colour is a token of the theme package, so the
+   page changes with the preset and the appearance and names no colour. */
+:root {
+  font-family: var(--ls-font-ui);
+  line-height: 1.5;
+  color: var(--ls-ink);
+  background: var(--ls-bg);
+}
+
+main {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 2rem 1.5rem;
+}
+
+form {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: var(--ls-border-hairline) solid var(--ls-line-strong);
+  border-radius: var(--ls-radius-control);
+  color: var(--ls-ink);
+  background: var(--ls-surface);
+  font: inherit;
+}
+
+button {
+  border: var(--ls-border-hairline) solid var(--ls-line-strong);
+  border-radius: var(--ls-radius-control);
+  padding: 0.25rem 1rem;
+  color: var(--ls-ink);
+  background: var(--ls-surface);
+  font: inherit;
+}
+
+/* The one button the note is for takes the preset's accent. */
+#save {
+  border-color: var(--ls-accent);
+  color: var(--ls-on-accent);
+  background: var(--ls-accent);
+}
+
+button:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--ls-accent);
+  box-shadow: var(--ls-focus-ring);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+#appearance {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 0 0 1rem;
+  border: 0;
+  padding: 0;
+  accent-color: var(--ls-accent);
+}
+
+#appearance legend {
+  margin-bottom: 0.5rem;
+  padding: 0;
+  color: var(--ls-ink-2);
+}
+
+/* The update pane's parts are shown and hidden with the `hidden` attribute,
+   which a rule that sets `display` would otherwise undo. */
+[hidden] {
+  display: none !important;
+}
+
+/* The release notes are plain text here, kept in the lines they came in. */
+pre.ls-updater-notes {
+  white-space: pre-wrap;
+  font: inherit;
+}

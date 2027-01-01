@@ -11,13 +11,18 @@
  */
 
 import ipcContractJson from "../src-tauri/tests/fixtures/ipc-contract.json";
-import { describe, expect, it } from "vitest";
+import { scheduleFrom } from "@longshell/updater";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
-  CHECK_INTERVAL_MS,
+  readLastUpdateCheck,
+  rememberUpdateCheck,
+  resetDevicePreferences,
+} from "./devicePreferences";
+import { updateStore } from "./updateSchedule";
+import {
   UPDATE_COPY,
   describeAge,
   describeBytes,
-  isCheckDue,
   isUpdateFailureReason,
   updateFailureReason,
   updateFailureSentence,
@@ -64,7 +69,7 @@ describe("which failure gets which sentence", () => {
       UPDATE_COPY.pane.unavailable,
     );
     expect(updateFailureSentence("writeInFlight")).toBe(
-      UPDATE_COPY.pane.restartBlocked,
+      UPDATE_COPY.pane.restartRefused,
     );
   });
 
@@ -88,38 +93,40 @@ describe("which failure gets which sentence", () => {
   });
 });
 
-describe("when a scheduled check is due", () => {
-  const now = Date.parse("2026-09-19T12:00:00.000Z");
-  const hoursAgo = (hours: number) =>
-    new Date(now - hours * 60 * 60 * 1000).toISOString();
-
-  /**
-   * The preference is read **before** the request, which is what ADR 0014
-   * means by the choice being honoured before anything is asked rather than
-   * after one. The runtime audit's `automatic-off` phase records the same fact
-   * from outside.
-   */
-  it("is never due with the automatic check off, however long it has been", () => {
-    expect(isCheckDue(false, undefined, now)).toBe(false);
-    expect(isCheckDue(false, hoursAgo(1000), now)).toBe(false);
+/**
+ * When a scheduled check is due is the updater plugin's to decide since
+ * LC-319p 1.4c, and its own tests hold the rule. What is left here is what
+ * LongClaw passes it: the choice and *Last checked*, from the device
+ * preferences.
+ */
+describe("what a scheduled check is given", () => {
+  beforeEach(() => {
+    resetDevicePreferences();
   });
 
-  it("is due on a machine that has never checked", () => {
-    expect(isCheckDue(true, undefined, now)).toBe(true);
+  it("is on, with no success, on a machine that has never checked", () => {
+    expect(scheduleFrom(updateStore)).toEqual({
+      automatic: true,
+      lastSuccessAt: null,
+    });
   });
 
-  it("is not due again inside the slot", () => {
-    expect(isCheckDue(true, hoursAgo(1), now)).toBe(false);
-    expect(isCheckDue(true, hoursAgo(23), now)).toBe(false);
-    expect(isCheckDue(true, hoursAgo(24), now)).toBe(true);
+  it("carries the choice a person made", () => {
+    updateStore.writeAutomatic(false);
+    expect(scheduleFrom(updateStore).automatic).toBe(false);
+  });
+
+  it("keeps Last checked as the ISO time it has always been", () => {
+    const at = Date.parse("2026-09-19T12:00:00.000Z");
+    updateStore.writeLastSuccess(at);
+
+    expect(readLastUpdateCheck()).toBe("2026-09-19T12:00:00.000Z");
+    expect(updateStore.readLastSuccess()).toBe(at);
   });
 
   it("treats a record it cannot read as no record at all", () => {
-    expect(isCheckDue(true, "the other day", now)).toBe(true);
-  });
-
-  it("keeps the same slot Rust enforces", () => {
-    expect(CHECK_INTERVAL_MS).toBe(24 * 60 * 60 * 1000);
+    rememberUpdateCheck("the other day");
+    expect(updateStore.readLastSuccess()).toBeUndefined();
   });
 });
 

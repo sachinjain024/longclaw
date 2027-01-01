@@ -2,7 +2,8 @@
 /**
  * LongClaw design-token accessibility checker.
  *
- * Reads tokens/design-tokens.json and verifies:
+ * Reads the merged tokens (LongClaw's design-tokens.json over Longshell's base,
+ * LC-319p 1.3a) and reports:
  *   1. WCAG 2.1 AA text contrast (≥ 4.5:1) for every text-bearing pair,
  *      across all theme presets × both appearances.
  *   2. WCAG 2.1 AA non-text contrast (≥ 3:1) for status/priority glyphs,
@@ -11,27 +12,38 @@
  *      protanopia, deuteranopia and tritanopia (Machado 2009, severity 1.0),
  *      reported as CIE76 ΔE with lightness deltas.
  *
- * Soft/tint derivations replicate the CSS color-mix(in oklab, …) math so the
- * checked values are the values that ship.
+ * The contrast pairs are no longer listed here. Each token file declares its
+ * own under `contrast`, and the token build checks them over the merged set and
+ * fails on a faint one, so 1 and 2 are that build's results, printed. Soft/tint
+ * derivations are worked out there with the CSS color-mix(in oklab, …) math, so
+ * the checked values are the values that ship. 3 is still checked here: the
+ * agent is LongClaw's, and the build knows nothing of a second actor.
  *
  * Usage:  node scripts/a11y-check.mjs [--write]
  *   --write   regenerate ../accessibility.md from the results
  * Exits non-zero if any hard requirement fails.
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { buildLongClawTokens } from "../../../../apps/desktop/src/tokens/tokens.mjs";
+
 const here = dirname(fileURLToPath(import.meta.url));
-/* LC-192: the one token file. This used to read a fork under ../tokens/ that
+/* LC-192: the one token set. This used to read a fork under ../tokens/ that
    stopped tracking the shipped tokens at LC-183, so every AA number below was
    proved against values the app did not use. An explicit path may be passed to
-   check a candidate set before landing it. */
-const tokensPath =
-  process.argv.find((a) => a.endsWith(".json")) ??
-  join(here, "../../../../apps/desktop/src/tokens/design-tokens.json");
-const tokens = JSON.parse(readFileSync(tokensPath, "utf8"));
+   check a candidate for LongClaw's file before landing it. */
+let build;
+try {
+  build = buildLongClawTokens(process.argv.find((a) => a.endsWith(".json")));
+} catch (error) {
+  if (error.name !== "TokenBuildError") throw error;
+  console.error(error.message);
+  process.exit(1);
+}
+const tokens = build.tokens;
 
 /* ---------- color math ---------- */
 
@@ -49,41 +61,6 @@ const luminance = (hex) => {
   const [r, g, b] = hex2rgb(hex).map(lin);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-const contrast = (a, b) => {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-};
-
-/* oklab, for replicating CSS color-mix(in oklab, …) */
-const srgb2oklab = (hex) => {
-  const [r, g, b] = hex2rgb(hex).map(lin);
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  return [
-    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-  ];
-};
-const oklab2srgb = ([L, a, b]) => {
-  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  return rgb2hex(
-    [
-      4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-      -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-      -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-    ].map(unlin)
-  );
-};
-/** color-mix(in oklab, a p%, b) */
-const mixOklab = (a, b, p) => {
-  const A = srgb2oklab(a), B = srgb2oklab(b);
-  return oklab2srgb(A.map((v, i) => v * p + B[i] * (1 - p)));
-};
-
 /* CVD simulation — Machado, Oliveira & Fernandes (2009), severity 1.0, linear RGB */
 const CVD = {
   protanopia: [
@@ -123,112 +100,42 @@ const deltaE = (a, b) => {
   return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]);
 };
 
-/* ---------- token access ---------- */
+/* ---------- checks ---------- */
 
 const APPEARANCES = ["light", "dark"];
-const THEMES = Object.keys(tokens.themes).filter((k) => k !== "note");
-const N = (name, app) => tokens.color.neutral[name][app];
-const pct = (app, key) => parseFloat(tokens.mix[app][key]) / 100;
-
-/* ---------- checks ---------- */
+const THEMES = build.presets;
 
 const results = { text: [], terminal: [], nonText: [], cvd: [] };
 let failures = 0;
 
-const check = (bucket, scope, fg, bg, label, min) => {
-  const ratio = contrast(fg, bg);
-  const pass = ratio >= min;
-  if (!pass) failures++;
-  results[bucket].push({ scope, label, fg, bg, ratio, min, pass });
-};
-
-for (const app of APPEARANCES) {
-  const S = (name) => tokens.color.status[name]?.[app];
-  const scope = `system · ${app}`;
-  const surfaces = app === "light"
-    ? [["bg", N("bg", app)], ["surface", N("surface", app)], ["wash", N("wash", app)]]
-    : [["bg", N("bg", app)], ["surface", N("surface", app)], ["raised", N("raised", app)], ["wash", N("wash", app)]];
-
-  for (const [sName, sVal] of surfaces) {
-    check("text", scope, N("ink", app), sVal, `ink on ${sName}`, 4.5);
-    check("text", scope, N("ink-2", app), sVal, `ink-2 on ${sName}`, 4.5);
-    check("text", scope, N("ink-3", app), sVal, `ink-3 on ${sName}`, 4.5);
-  }
-  check("text", scope, N("inverse-ink", app), N("inverse-surface", app), "toast text on toast", 4.5);
-  check("text", scope, N("inverse-ink-2", app), N("inverse-surface", app), "toast secondary on toast", 4.5);
-  /* The tile is near-black in *both* appearances, so its ink is the one pair
-     that must not be the inverse ramp — which is dark exactly where the tile
-     stays dark (LC-249a). Checked here so the pair is proved rather than
-     assumed; `tile-contrast-guard.mjs` is what makes a rule name it. */
-  check("text", scope, N("tile-ink", app), N("tile", app), "tile text on tile", 4.5);
-  check("text", scope, N("tile-ink-2", app), N("tile", app), "tile secondary on tile", 4.5);
-
-  const F = (name) => tokens.color.feedback[name][app];
-  check("text", scope, F("warn"), N("surface", app), "warn text on surface", 4.5);
-  check("text", scope, F("warn"), F("warn-surface"), "warn text on warn banner", 4.5);
-  check("text", scope, F("warn-ink"), F("warn-surface"), "warn secondary on warn banner", 4.5);
-  check("text", scope, F("danger"), N("surface", app), "danger text on surface", 4.5);
-  check("text", scope, F("danger"), F("danger-surface"), "danger text on danger surface", 4.5);
-  if (app === "dark") check("text", scope, F("danger"), N("raised", app), "danger text on raised", 4.5);
-
-  /* status + priority glyphs: non-text UI, ≥ 3:1 vs canvas and card.
-     P1–P4 chip labels are real (mono) text, so they take the 4.5:1 text gate. */
-  for (const [sName, sVal] of [["bg", N("bg", app)], ["surface", N("surface", app)]]) {
-    for (const st of ["backlog", "todo", "in-progress", "in-review", "canceled"]) {
-      check("nonText", scope, S(st), sVal, `status ${st} on ${sName}`, 3);
-    }
-    check("nonText", scope, tokens.color.priority.urgent[app], sVal, `priority urgent on ${sName}`, 3);
-    check("text", scope, tokens.color.priority["chip-text"][app], sVal, `priority P1–P4 chip text on ${sName}`, 4.5);
-  }
-  check(
-    "nonText", scope,
-    tokens.color.priority.urgent[`mark-${app}`],
-    tokens.color.priority.urgent[app],
-    "urgent mark on urgent fill", 3
-  );
+/* Every pair the build checked, in the three tables this has always written.
+   A build that got this far has no faint pair, so these all pass; the build is
+   what fails on one. */
+const BUCKET = { text: "text", terminal: "terminal", "non-text": "nonText" };
+for (const check of build.checks) {
+  const scope = check.preset
+    ? `${check.preset} · ${check.appearance}`
+    : check.appearance
+      ? `system · ${check.appearance}`
+      : "terminal";
+  if (!check.pass) failures++;
+  results[BUCKET[check.kind] ?? "nonText"].push({
+    scope,
+    label: check.label,
+    fg: check.fg,
+    bg: check.bg,
+    ratio: check.ratio,
+    min: check.min,
+    pass: check.pass,
+  });
 }
 
-/* The terminal palette (LC-291a): one fixed dark theme, so it is checked
-   once, outside the themes. The ink takes the text gate; the ANSI colours take
-   `min-contrast` (LC-309v), the floor xterm.js lifts dim text to as it draws.
-   `exempt` sits under that floor as declared, and the matrix checks the lift. */
-{
-  const { background, foreground, exempt, colours } = tokens.color.terminal;
-  const floor = tokens.color.terminal["min-contrast"];
-  const scope = "terminal";
-  check("text", scope, foreground, background, "terminal ink on its background", 4.5);
-  for (const [name, value] of Object.entries(colours)) {
-    if (exempt.includes(name)) continue;
-    check("terminal", scope, value, background, `terminal ${name} on its background`, floor);
-  }
-}
-
-/* per-theme accent checks */
+/* human/agent distinction, per theme */
 for (const theme of THEMES) {
-  const T = tokens.themes[theme];
   for (const app of APPEARANCES) {
     const scope = `${theme} · ${app}`;
-    const surface = N("surface", app);
-    const bgc = N("bg", app);
-    const human = T.human[app], agent = T.agent[app];
-    const humanText = T["human-text"][app], agentText = T["agent-text"][app];
-    const humanSoft = mixOklab(human, surface, pct(app, "soft"));
-    const agentSoft = mixOklab(agent, surface, pct(app, "soft"));
-    const agentWash = mixOklab(agent, surface, pct(app, "wash"));
-
-    check("text", scope, T["on-human"][app], human, "button label on human accent", 4.5);
-    check("text", scope, humanText, surface, "human accent text on surface", 4.5);
-    check("text", scope, humanText, humanSoft, "human accent text on soft chip", 4.5);
-    check("text", scope, agentText, surface, "agent accent text on surface", 4.5);
-    check("text", scope, agentText, agentSoft, "agent accent text on soft chip", 4.5);
-    check("text", scope, agentText, agentWash, "agent accent text on checklist wash", 4.5);
-
-    check("nonText", scope, human, surface, "human accent fill (done dot, selection) on surface", 3);
-    check("nonText", scope, human, bgc, "human accent fill on bg", 3);
-    check("nonText", scope, agent, surface, "agent accent fill (checkbox, dot) on surface", 3);
-    check("nonText", scope, T["on-agent"][app], agent, "agent check mark on fill", 3);
-    check("nonText", scope, agent, N("tile", app), "agent ❯ prompt on avatar tile", 3);
-    check("nonText", scope, human, surface, "focus border (1px accent) on surface", 3);
+    const human = tokens.themes[theme].accent[app];
+    const agent = tokens.color.agent["accent-agent"][app];
 
     /* CVD distinction: the brand-critical pair */
     for (const kind of ["normal", "protanopia", "deuteranopia", "tritanopia"]) {
@@ -274,7 +181,7 @@ if (process.argv.includes("--write")) {
   lines.push("## Method");
   lines.push("");
   lines.push("- **Text contrast** — WCAG 2.1 AA for normal text (≥ 4.5:1). LongClaw's UI type runs 10.5–17 px, all below the AA large-text threshold, so 4.5:1 is applied everywhere text appears, except the terminal's ANSI colours.");
-  lines.push(`- **Terminal ANSI colours** — ≥ ${tokens.color.terminal["min-contrast"]}:1, the palette's \`min-contrast\` token, which is below AA for text of this size. xterm.js lifts text to the same floor as it draws, so ${tokens.color.terminal.exempt.map((name) => `\`${name}\``).join(" and ")}, declared under it, are not listed; \`npm run matrix\` checks them as drawn. The terminal's default ink is held to 4.5:1 with the rest of the text.`);
+  lines.push(`- **Terminal ANSI colours** — ≥ ${tokens.terminal["min-contrast"]}:1, the palette's \`min-contrast\` token, which is below AA for text of this size. xterm.js lifts text to the same floor as it draws, so ${tokens.color["terminal-colours"].$exempt.map((name) => `\`${name}\``).join(" and ")}, declared under it, are not listed; \`npm run matrix\` checks them as drawn. The terminal's default ink is held to 4.5:1 with the rest of the text.`);
   lines.push("- **Non-text contrast** — WCAG 2.1 AA for UI components and graphical objects (≥ 3:1): status and priority glyphs, accent fills, check marks, focus indication.");
   lines.push("- **Soft/tint surfaces** are computed with the same `color-mix(in oklab, …)` math the shipped CSS uses, so tested values are shipped values.");
   lines.push("- **Color-vision deficiency** — accents simulated with Machado, Oliveira & Fernandes (2009) matrices at severity 1.0 (protanopia, deuteranopia, tritanopia), compared as CIE76 ΔE and lightness delta ΔL.");
@@ -287,7 +194,7 @@ if (process.argv.includes("--write")) {
   for (const r of results.text)
     lines.push(`| ${r.scope} | ${r.label} | \`${r.fg}\` on \`${r.bg}\` | ${fmt(r.ratio)} | ${failWord(r.pass)} |`);
   lines.push("");
-  lines.push(`## Terminal ANSI colours (≥ ${tokens.color.terminal["min-contrast"]}:1, not AA)`);
+  lines.push(`## Terminal ANSI colours (≥ ${tokens.terminal["min-contrast"]}:1, not AA)`);
   lines.push("");
   lines.push("| Scope | Pair | Colors | Ratio | Result |");
   lines.push("|---|---|---|---:|---|");

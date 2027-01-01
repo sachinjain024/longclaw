@@ -236,6 +236,7 @@ npm run verify                        # the whole gate: tokens, structural guard
 npm run dev                           # launch the app
 
 npm run test:rust                     # cargo test alone
+npm run test:packages                 # the Longshell packages' own tests alone
 npm run test:frontend                 # vitest alone
 npm run test:watcher                  # the native watcher round trip alone
 npm run citations:check               # the design docs' line citations
@@ -335,7 +336,9 @@ which no unit test could have shown (LC-283u). It needs a built bundle and
 `hdiutil`, skips a case it cannot drive rather than passing it, and fails on a
 skip unless given `--allow-skip`; `--self-test` puts the plugin's delete-first
 order back and must see the app lost. Run it when you touch `bundle_replace.rs`
-or the release archive, and quote the run.
+(the updater plugin's since LC-319p 1.4c, in
+`packages/tauri-plugin-longshell-updater`) or the release archive, and quote
+the run.
 
 `probe:checklist` asks the same of the checklist's add-row: not whether the field
 **has** focus after Enter — a jsdom test has asserted that since LC-106 and it
@@ -380,6 +383,113 @@ wording, re-point whatever cited it and then `citations:update`. Do not run
 green. A seventh document is audited first and pinned second: the lock freezes
 whatever it is handed, so pinning an unaudited one holds its mistakes still and
 calls them clean.
+
+**`packages/` is the Longshell packages, and nothing in them may name LongClaw,
+a ticket or a project** (LC-319p). LongClaw points at them by path and keeps its
+own lockfile; they have theirs. The app supplies its names, `core/storage.rs` and
+`core/error.rs` turn a package's generic errors into LongClaw's, and
+`package-name-guard` reads names, strings, imports and comments alike. The
+Rust packages' tests also run on Windows and Linux, in CI only. **The npm
+packages' own tests run on all three systems in CI** (LC-319p 9.3): on Linux
+inside `check:portable`, and on Windows and macOS as one step of the demo job,
+`test:packages:node`, which needs Node and no `npm ci`. **Their component tests
+(`tests/dom/`) need this app's `node_modules`, so in CI they run on Linux
+alone**, inside `check:portable`. On your Mac `verify` runs both kinds. A new npm
+package gets a `test:` script that `check:portable` names, and joins
+`test:packages:node`.
+
+**`packages/demo` is the demo app, and it is the one window the tests open on
+all three systems** (LC-319p 1.2a). It is an app, so it has its own lockfile and
+is not in the packages' workspace. Its test build (`--features webdriver`) has a
+WebDriver server inside it; `npm run test:demo` lints both builds, builds that
+one and drives the window, and is not part of `verify`. `format:check` covers
+its Rust and, through Prettier, its HTML, CSS, JavaScript and JSON; no linter
+reads its JavaScript, and `tab-order-guard` does not read its HTML. Its lockfile
+was seeded from LongClaw's: a fresh resolve on 2026-12-29 took a `tauri-macros`
+that `tauri` 2.11 does not compile with. **`packages/tauri-plugin-longshell-window`
+is the window plugin** (LC-319p 1.2b): it brings a window back where it was
+left, and LongClaw's `main` is built by it (`src-tauri/src/window.rs`). A Tauri
+plugin needs what a Tauri app needs to build, which the `Packages` job's Linux
+runner does not have, so the plugin is a member of the demo's workspace and not
+of the packages': `cargo test --manifest-path packages/demo/Cargo.toml` runs
+its tests with the demo's, and `test:packages` and `lint:packages` name it.
+The demo's WebDriver test moves, maximizes and relaunches the window.
+**`packages/longshell-window` (`@longshell/window`) is the window's half**
+(LC-319p 9.1): the typed calls for `restored`, `zoom` and `restore_zoom`, the
+zoom menu items' event, and the levels. `api.ts` re-exports the calls under
+LongClaw's names and spells none of the plugin's, and the demo's page loads it as
+`ui/window/`. **What the two halves agree on is one file, `tests/contract.json`
+in the package**: the
+package's `node --test` run (`npm run test:window`) holds `index.js` to its
+commands, arguments, event and levels, the plugin's `tests/contract.rs` holds the
+plugin to all of it, permission names and answers included, and
+`src/windowContract.test.ts` holds the hand-written `index.d.ts` to it, half by
+`npm run typecheck` and half by Vitest. Change the contract first.
+**`packages/tauri-plugin-longshell-updater` is the update path** (LC-319p 1.4c),
+a member of the demo's workspace for the same reason, with
+`packages/longshell-updater` (`@longshell/updater`) as the window's half: the
+typed calls, the schedule and the update pane. LongClaw's `update.rs` gives the
+plugin its names, hosts and pages, and `UpdatesPane.tsx` gives the pane its
+copy. The plugin adds Tauri's updater itself, so LongClaw does not declare it,
+and LongClaw grants the plugin's seven commands by name; the release audit pins
+both. Rust decides when a check is due, and the frontend asks at the moment it
+says. The demo's second WebDriver test, `update.test.mjs`, shows a development
+build asking nothing on all three systems, and on macOS and Linux updates a
+throwaway copy of the demo from a server on the same machine, with a key made
+for the run; it rebuilds the demo once as a newer version and puts the test
+build back. **On Linux the installed app is an AppImage** (LC-319p 1.4d), and
+`appimage_replace.rs` puts the new file in place by one rename, never Tauri's
+own install; any other copy there cannot update itself. The test makes its
+AppImage files itself and needs `LONGSHELL_DEMO_APPIMAGE_RUNTIME`, which CI
+downloads and checks; the module's own tests run on macOS too, and
+`tests/appimage_restart.rs` on Linux alone.
+**On Windows an update is an installer that ends the app** (LC-319p 1.4f):
+`windows_install.rs` decides what may be started, and Tauri's updater starts it.
+Its test, `windows-update.test.mjs`, installs software and changes a machine
+policy, so it is skipped without `LONGSHELL_DEMO_INSTALLER_TESTS`, and with it
+refuses to run off GitHub's own Windows machines (`runner-only.mjs`): only CI's
+Windows demo job shows it. What survives a failed installer, by type and case,
+is in the updater package's README, which promises only what that test shows.
+A build
+cannot hold two copies of `longshell-core`: the crate claims a `links` name,
+Cargo refuses a second, and `tests/one_foundation.rs` shows it for LongClaw.
+
+**`packages/longshell-theme` is `@longshell/theme`, and the tokens are two files
+now** (LC-319p 1.3a). The base tokens are `tokens/base.json` there, under
+`--ls-`; `apps/desktop/src/tokens/design-tokens.json` is LongClaw's own file in
+the same format, under `--lc-`. The package's build merges them and fails on a
+missing value, on a base token set again without its path in `$meta.overrides`,
+and on a `contrast` pair that is too faint, so a new text colour gets a pair in
+the file that declares it. LongClaw's `tokens.mjs` then writes every base token
+under its `--lc-` name as well, **in every block that sets it**: an alias on the
+root alone gives a theme swatch or a rail dot the open project's accent. Read
+tokens through `readTokens()` in `tokens.mjs`, which is the merged set, and not
+from either file; only a reader of a token the base cannot hold, such as the
+terminal's, may read LongClaw's file. The package is a `file:` dependency of the app, its tests are
+`npm run test:theme` (inside `check:portable`, so inside `verify`), Prettier
+formats it, and no linter reads it.
+
+**The theme picker, its swatch and the switch between light, dark and system are
+the package's too** (LC-319p 1.3b). `@longshell/theme` is the plain half
+(`PRESETS`, `followAppearance`, `setAppearance`, `setPreset`),
+`@longshell/theme/react` the picker, the swatch and `useResolvedAppearance`, and
+`@longshell/theme/styles.css` their rules, one `ls-` class each but the focused
+card's. **`styles.css` does not import that file**, because an `@import` there
+moves every line of a file that is cited by line: **each of the four entry
+points does**, before it imports `styles.css` (`src/main.tsx`, `perf/main.tsx`,
+`perf/terminal.tsx`, `perf/terminal-trace.tsx`), so that a rule of LongClaw's
+wins a tie. A fifth entry point without the import would draw the picker with no
+styles; `themeStyles.test.ts` fails on a script at the top of `src` or `perf`
+that imports `styles.css` and not the package's file before it. LongClaw's
+`ThemePicker.tsx` and `ThemeSwatch.tsx` are thin: they pass `data-lc-theme` and
+add the agent third to the swatch. The package has no `node_modules`, so both
+vite configs `dedupe` React, `tsconfig.json` maps `react` to the app's types,
+and its component tests (`tests/dom/`) run from `apps/desktop` through
+`vitest.theme.config.ts`, also inside `test:theme`. The package is plain
+JavaScript with hand-written `.d.ts` files, because the demo's page loads it
+with no build step: `packages/demo/build.rs` copies five of its files into
+`ui/theme/`, which is ignored by git. `tokens.css` there is generated — run
+`npm --prefix packages/longshell-theme run tokens` after editing `base.json`.
 
 **A `<button>` or a checkbox needs an explicit `tabIndex`, and `npm run check`
 enforces it.** WebKit follows the macOS _Keyboard navigation_ setting, which is

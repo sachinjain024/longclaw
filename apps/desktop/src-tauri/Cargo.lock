@@ -1942,28 +1942,26 @@ version = "0.5.0"
 dependencies = [
  "block2",
  "chrono",
- "dispatch2",
  "flate2",
- "hex",
  "libc",
  "longclaw-terminal-host",
+ "longshell-core",
  "notify",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
- "osakit",
  "parking_lot",
  "reqwest",
  "rustls",
  "serde",
  "serde_json",
  "serde_yaml",
- "sha2 0.11.0",
  "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
- "tauri-plugin-updater",
+ "tauri-plugin-longshell-updater",
+ "tauri-plugin-longshell-window",
  "tempfile",
  "thiserror 2.0.19",
  "uuid",
@@ -1979,6 +1977,18 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "longshell-core"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "libc",
+ "osakit",
+ "serde",
+ "sha2 0.11.0",
+ "uuid",
 ]
 
 [[package]]
@@ -3797,6 +3807,36 @@ dependencies = [
  "thiserror 2.0.19",
  "toml 1.1.4+spec-1.1.0",
  "url",
+]
+
+[[package]]
+name = "tauri-plugin-longshell-updater"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "libc",
+ "longshell-core",
+ "serde",
+ "serde_json",
+ "tar",
+ "tauri",
+ "tauri-plugin",
+ "tauri-plugin-updater",
+ "uuid",
+ "windows-registry",
+]
+
+[[package]]
+name = "tauri-plugin-longshell-window"
+version = "0.1.0"
+dependencies = [
+ "dispatch2",
+ "longshell-core",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
 ]
 
 [[package]]

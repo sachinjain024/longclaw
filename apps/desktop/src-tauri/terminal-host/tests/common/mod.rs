@@ -36,6 +36,26 @@ pub fn wait_until_listening(socket: &Path) {
     }
 }
 
+/// Terminal `id`'s screen, once it shows `needle`. For what a program prints
+/// without being typed to by this client: it may print before any client is
+/// attached, and is then in the snapshot and never on the stream, so waiting
+/// for it with [`Client::output_until`] waits for a frame that never comes
+/// (LC-338e). Each look attaches afresh, on a connection of its own.
+pub fn screen_when(socket: &Path, id: &TerminalId, needle: &str) -> String {
+    let started = Instant::now();
+    loop {
+        let (_, screen) = Client::connect(socket).attach(id);
+        if screen.contains(needle) {
+            return screen;
+        }
+        assert!(
+            started.elapsed() < TIMEOUT,
+            "never saw {needle:?} on the screen: {screen:?}"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
 pub struct Client {
     pub stream: UnixStream,
 }
@@ -112,6 +132,8 @@ impl Client {
     }
 
     /// Read output frames until their bytes contain `needle`.
+    /// Only for output this client's own typing brings: what was printed
+    /// before it attached is in the snapshot ([`screen_when`]).
     pub fn output_until(&mut self, needle: &str) -> String {
         let mut seen = Vec::new();
         let started = Instant::now();

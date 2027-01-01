@@ -1,6 +1,7 @@
+#[cfg(target_os = "macos")]
+mod administrator;
 mod app_state;
 #[cfg(target_os = "macos")]
-pub mod bundle_replace;
 pub mod cli;
 pub mod core;
 pub mod engine;
@@ -8,15 +9,10 @@ pub mod github;
 mod github_client;
 pub mod platform;
 mod preferences;
-#[cfg(target_os = "macos")]
-pub mod privileged;
-mod registry;
+pub mod registry;
 pub mod terminal;
 pub mod update;
-mod update_plugin;
-mod window_launch;
-mod window_record;
-mod window_state;
+mod window;
 mod zoom;
 
 use std::path::{Path, PathBuf};
@@ -37,8 +33,6 @@ use preferences::PreferenceDocument;
 use serde::Deserialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
-use update::{UpdatePath, UpdateProgress, UpdateStatus};
-use zoom::{Zoom, ZoomIntent};
 
 const PROJECT_EVENT_NAME: &str = "longclaw://project-event";
 static PROCESS_STARTED: OnceLock<Instant> = OnceLock::new();
@@ -515,121 +509,6 @@ async fn install_command_line_as_admin(
     run_off_thread(move || platform::command_line::install_as_admin(app)).await
 }
 
-/// Whether a newer LongClaw exists ([ADR 0014](../../../docs/adr/0014-one-optional-check-for-a-newer-longclaw.md)).
-///
-/// The one request this app makes, and it names nothing: no URL crosses the
-/// wire, the same way none does for `open_ticket_file` or
-/// `install_command_line`. Rust owns the host, the key and the budget.
-///
-/// `async` and then `spawn_blocking`, because a plain Tauri command runs on the
-/// main thread and this one can wait on a socket. `force` is *Check now*; a
-/// scheduled check makes at most one request per slot, and a failed one is not
-/// retried until the next (D10).
-#[tauri::command]
-async fn check_for_update(
-    force: bool,
-    updates: State<'_, Arc<UpdatePath>>,
-) -> AppResult<UpdateStatus> {
-    let updates = Arc::clone(&updates);
-    run_off_thread(move || updates.check(force)).await
-}
-
-/// What the pane draws, without asking the network anything.
-///
-/// Read on every render of the pane and by the sidebar footer, so it must stay
-/// free of requests: a pane that is merely open is not a second schedule.
-#[tauri::command]
-fn update_status(updates: State<'_, Arc<UpdatePath>>) -> UpdateStatus {
-    updates.status()
-}
-
-/// The first press. Fetches and verifies the pending version, reporting
-/// progress on a channel per ADR 0007.
-///
-/// A failure leaves the installed bundle untouched and keeps no partial file,
-/// which is why losing the network halfway costs the download and nothing else.
-#[tauri::command]
-async fn download_update(
-    on_progress: Channel<UpdateProgress>,
-    updates: State<'_, Arc<UpdatePath>>,
-) -> AppResult<UpdateStatus> {
-    let updates = Arc::clone(&updates);
-    let version = updates
-        .status()
-        .available
-        .map(|release| release.version)
-        .unwrap_or_default();
-    let started = version.clone();
-    run_off_thread(move || {
-        let _ = on_progress.send(UpdateProgress::Started {
-            version: started.clone(),
-            total: None,
-        });
-        let outcome = updates.download(&mut |received, total| {
-            let _ = on_progress.send(UpdateProgress::Progress { received, total });
-        });
-        if outcome.is_ok() {
-            let _ = on_progress.send(UpdateProgress::Finished { version: started });
-        }
-        outcome
-    })
-    .await
-}
-
-/// The second press. Refuses while a ticket write is outstanding.
-///
-/// The frontend disables the button and says why; this is the guarantee, and it
-/// reads the count kept around the atomic write seams rather than anything the
-/// webview told it (ADR 0009).
-#[tauri::command]
-async fn install_update(updates: State<'_, Arc<UpdatePath>>) -> AppResult<()> {
-    let updates = Arc::clone(&updates);
-    run_off_thread(move || updates.install_and_restart(core::storage::writes_in_flight())).await
-}
-
-/// The way out when the in-app update cannot finish: the site's download page,
-/// in the default browser. The webview names no URL.
-#[tauri::command]
-fn open_download_page() -> AppResult<()> {
-    if update_plugin::open_download_page() {
-        return Ok(());
-    }
-    // Spelled from the constant rather than beside it. The two were written out
-    // separately and then drifted from the site: both named a `/download` page
-    // that does not exist, so the one way out of a failed update was a 404
-    // (LC-265y). A sentence that quotes the URL cannot disagree with it. The
-    // Updates pane shows it beside the button as it is (LC-271h,
-    // `pane.downloadPage.failed`).
-    Err(core::AppError::new(
-        core::ErrorCode::Io,
-        format!(
-            "macOS would not open the download page. Visit {} in your browser.",
-            update::DOWNLOAD_PAGE_DISPLAY
-        ),
-        true,
-    ))
-}
-
-/// *Full release notes* (LC-271h, D10): the pending release's entry on
-/// longclaw.io/changelog, in the default browser. The webview names neither a
-/// URL nor a version; the version is the one the last check left pending.
-#[tauri::command]
-fn open_release_notes(updates: State<'_, Arc<UpdatePath>>) -> AppResult<()> {
-    if update_plugin::open_release_notes(&updates.release_notes_url()) {
-        return Ok(());
-    }
-    // Shown beside *Full release notes* as it is (`pane.fullNotes.failed`), and
-    // spelled from the constant for the reason `open_download_page` gives.
-    Err(core::AppError::new(
-        core::ErrorCode::Io,
-        format!(
-            "macOS would not open the release notes. Visit {} in your browser.",
-            update::CHANGELOG_DISPLAY
-        ),
-        true,
-    ))
-}
-
 /// Opens the LongClaw repository on GitHub, in the default browser.
 ///
 /// The webview names no URL: it asks for *the repository* and `github.rs` holds
@@ -1008,39 +887,6 @@ fn write_preferences(document: PreferenceDocument, state: State<'_, AppState>) -
     state.write_preferences(document)
 }
 
-/// One step of zoom — in, out, or back to actual size (LC-258c).
-///
-/// The webview names the intent and this decides the level (`zoom.rs`), then
-/// answers with it so the webview can remember it. The size is applied to the
-/// webview that asked, which in a one-window app is the window.
-#[tauri::command]
-fn zoom_app(intent: ZoomIntent, webview: tauri::Webview, zoom: State<'_, Zoom>) -> AppResult<u16> {
-    zoom.step(intent, |scale| webview.set_zoom(scale))
-        .map_err(zoom_failed)
-}
-
-/// Puts back the level the last launch remembered, before the first render.
-///
-/// `None` is a level this build's ladder does not have: nothing is applied, and
-/// the webview drops the value rather than keeping one it cannot use.
-#[tauri::command]
-fn restore_zoom(
-    level: u16,
-    webview: tauri::Webview,
-    zoom: State<'_, Zoom>,
-) -> AppResult<Option<u16>> {
-    zoom.restore(level, |scale| webview.set_zoom(scale))
-        .map_err(zoom_failed)
-}
-
-fn zoom_failed(error: tauri::Error) -> core::AppError {
-    core::AppError::new(
-        core::ErrorCode::Internal,
-        format!("The window could not be zoomed: {error}"),
-        true,
-    )
-}
-
 /// The current user's home directory, for tilde-abbreviating paths in the UI.
 /// Only the actual home prefix is abbreviated — `/Users/other/...` stays as-is.
 #[tauri::command]
@@ -1116,9 +962,18 @@ fn attachment_response(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let _ = PROCESS_STARTED.set(Instant::now());
-    tauri::Builder::default()
+    // The update path (LC-256a, ADR 0014), by the Longshell updater plugin
+    // (LC-319p 1.4c). It adds Tauri's own updater with it, which makes the
+    // request and checks the signature, and grants none of that one's
+    // commands. A build with no bundle to replace, or no key to verify with,
+    // has no update path, which is a state the pane reads as `unavailable`
+    // and never a reason to refuse to launch (D10).
+    update::plugin()
+        .add_to(tauri::Builder::default())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        // Where `main` is, restored at launch and written as it moves
+        // (LC-279b), by the Longshell window plugin (LC-319p 1.2b).
+        .plugin(window::plugin())
         .register_asynchronous_uri_scheme_protocol(
             ATTACHMENT_SCHEME,
             |context, request, responder| {
@@ -1141,14 +996,6 @@ pub fn run() {
         .setup(|app| {
             let app_data_dir = app.path().app_data_dir()?;
             let state = AppState::new(&app_data_dir)?;
-            // A build with no bundle to replace, or no key to verify with, has
-            // no update path — which is a state the pane reads as `unavailable`
-            // and never a reason to refuse to launch (ADR 0014, D10).
-            app.manage(Arc::new(UpdatePath::new(
-                update_plugin::PluginUpdater::attach(app.handle()),
-                Arc::new(update::SystemClock),
-                app.package_info().version.to_string(),
-            )));
             // The second caller on the same road (LC-257s, ADR 0015). It is
             // managed unconditionally, unlike the update path: a window with no
             // bundle to replace can still open a browser and can still read a
@@ -1159,7 +1006,6 @@ pub fn run() {
                 state.register_project(PathBuf::from(root))?;
             }
             app.manage(state);
-            app.manage(Zoom::default());
             // The host client (LC-291a). Always managed: without a folder for
             // the host's socket, each terminal command says so itself.
             app.manage(terminal::commands::Terminals::for_this_user());
@@ -1194,7 +1040,7 @@ pub fn run() {
             let dropped = Arc::new(terminal::files::DroppedFiles::default());
             app.manage(dropped.clone());
             // Tauri installs its default menu on macOS on its own; this is that
-            // menu with the zoom items added to View (LC-258c).
+            // menu with the window plugin's zoom items added to View (LC-258c).
             #[cfg(target_os = "macos")]
             {
                 let menu = zoom::menu_with_zoom(app.handle())?;
@@ -1204,7 +1050,7 @@ pub fn run() {
             }
             // `main` is `create: false`: built last, once everything its
             // webview calls is managed, at the frame it was left at (LC-279b).
-            window_launch::build_main(app, &app_data_dir)?;
+            tauri_plugin_longshell_window::open(app, window::MAIN, &app_data_dir)?;
             #[cfg(target_os = "macos")]
             for window in app.webview_windows().into_values() {
                 let (noted, heard) = (dropped.clone(), dropped.clone());
@@ -1223,12 +1069,12 @@ pub fn run() {
             }
             Ok(())
         })
-        // Where the window is, written as it moves (LC-279b, D5).
-        .on_window_event(window_record::on_window_event)
         .on_menu_event(|app, event| {
             #[cfg(target_os = "macos")]
             terminal::menu::on_menu_event(app, &event);
-            zoom::on_menu_event(app, event);
+            // A zoom item is the window plugin's, which hands the webview
+            // the intent (LC-258c, LC-319p 1.2c).
+            tauri_plugin_longshell_window::on_menu_event(app, &event);
         })
         .invoke_handler(tauri::generate_handler![
             list_projects,
@@ -1301,23 +1147,11 @@ pub fn run() {
             write_preferences,
             home_dir,
             open_repository,
-            star_count,
-            check_for_update,
-            update_status,
-            download_update,
-            install_update,
-            open_download_page,
-            open_release_notes,
-            zoom_app,
-            restore_zoom
+            star_count
         ])
         .build(tauri::generate_context!())
         .expect("LongClaw desktop should build")
-        // `Exit` is the one event every way of quitting passes through, ⌘Q
-        // included, so the window's last place is written there (D5).
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
-                window_record::on_exit(app);
-            }
-        });
+        // The window plugin writes the window's last place at `Exit`, the one
+        // event every way of quitting passes through, ⌘Q included (LC-279b D5).
+        .run(|_app, _event| {});
 }
