@@ -65,6 +65,22 @@ fn start_time(pid: u32) -> Option<u64> {
     (written == size).then(|| info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
 }
 
+/// For a test about to start a program with `pre_exec`, which forks. After a
+/// fork macOS sets up its notification library in the child, and if another
+/// thread was setting it up in the parent at that moment the child dies there
+/// of `SIGTRAP`, before its program runs (LC-339m). Tests start their first
+/// programs at the same moment, on a thread each; this sets it up beforehand.
+#[cfg(test)]
+pub fn ready_to_fork() {
+    extern "C" {
+        // `<notify.h>`, in libSystem. Asking about any token sets it up, and
+        // waits for a thread that is doing so.
+        fn notify_is_valid_token(token: libc::c_int) -> bool;
+    }
+    // SAFETY: takes no pointers, and any token may be asked about.
+    unsafe { notify_is_valid_token(0) };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
