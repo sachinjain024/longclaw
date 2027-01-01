@@ -184,8 +184,15 @@ app installed for one person this gives it nothing new, since it could change
 the app itself. For an app installed for everybody, such as one from an MSI, it
 could not: that app is in `Program Files`. There it could put its own installer
 in the place of the real one, and if the person says yes to Windows' permission
-prompt, that installer runs with an administrator's rights. The plugin does not
-prevent this, because Tauri's updater writes the file and starts it.
+prompt, that installer runs with an administrator's rights.
+
+The plugin accepts this limit. It could hold the file open so that nothing else
+can write to it, but that would not stop such a program, which can usually
+change the running app instead, or ask for the permission itself at any time.
+If your app is installed for everybody, sign its Windows installers with a
+code-signing certificate (Authenticode). Windows' prompt then names you as the
+verified publisher, and an unsigned file put in the installer's place does not
+show that name. This helps only a person who reads the prompt.
 
 A window that is moved while Windows asks for permission may come back at its
 earlier place.
