@@ -796,6 +796,12 @@ As built in 6.2 (`src-tauri/src/terminal/hooks.rs`):
   so its record stays, whatever the reason, until the terminal is closed or
   another session starts there. A Grok that was quit is therefore resumed by a
   later reboot, as a Codex `exit` is.
+- **An idle Claude Code session is not resumed** (LC-299b 5). Claude Code
+  writes a session's transcript only once a prompt has been sent, and
+  `claude --resume` of a session without one exits at once. A `SessionStart`
+  whose `transcript_path` is not on disk is therefore recorded without its
+  session id, which the first prompt's event supplies, so a terminal left idle
+  gets a plain shell after a logout and the note that says so.
 - **An unreadable records file is never saved over** (10.2). Only a missing
   `agents.json` is "no records yet". One that exists but cannot be read is
   moved aside to `agents.invalid.json`, as one that does not parse is, or to
