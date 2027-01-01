@@ -2,32 +2,32 @@
 format: longclaw.ticket/v1
 id: b890daf8-7140-4bef-984f-c92006a50b03
 key: LC-339y
-title: Cancel superseded CI runs and skip app jobs for docs-only and ticket-only pull requests
+title: Cancel superseded CI runs and skip app jobs for docs-only, ticket-only and website-only pull requests
 status: todo
 priority: none
 labels:
   - platform
+  - ready-for-agent
 type: chore
 created_at: 2026-12-31T05:50:06.008Z
-updated_at: 2026-12-31T05:50:06.008Z
+updated_at: 2027-01-01T23:37:20.804Z
 ---
 
-## The idea
+CI spends runners on results nobody needs. A new push to a pull request leaves the run for the older commit going, and a pull request that changes only documents, tickets, skills or the website still runs the desktop gate, the app build, the theme matrix and the demo app. macOS runners are the scarce part: at most 5 run at once, and each run uses 2. Cancel the replaced runs, never on `main`, and run only this workflow's portable checks for those. The website keeps its own workflow. The spec is the reference below.
 
-Stop spending runners on CI that tells us nothing.
+## Ticket References
 
-1. **Cancel superseded runs.** When a pull request gets a new push, cancel the CI still running for its older commit. Never cancel runs on `main`.
-2. **Skip the app jobs when a pull request changes only prose or tickets.** Today every pull request runs the desktop gate, app build and theme matrix.
-
-## Why
-
-macOS runners are the scarce part: at most 5 run at once, and one pull request on the `longshell` branch uses 4. The desktop gate alone takes about 16 minutes, and up to 26.
-
-## Watch out for
-
-- Some documents are checked by the gate, such as the design docs whose lines are cited. Changes to those must still run the checks that read them.
-- A path filter looks at the whole pull request, not its last commit. It will not skip CI for a ticket-only commit on a pull request that also changes code; LC-337u covers that case.
-- No check is required on `main` today. If one is made required later, a workflow skipped by a path filter leaves that check pending and blocks the merge, so skip at the job level instead.
+<!-- longclaw:reference
+id: ref_249a142c
+path: docs/specs/LC-339y-skip-ci-that-tells-us-nothing.md
+added_at: 2027-01-01T23:33:45.544Z
+added_by:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+[LC-339y-skip-ci-that-tells-us-nothing.md](../../../docs/specs/LC-339y-skip-ci-that-tells-us-nothing.md)
+<!-- /longclaw:reference -->
 
 ## Activity
 
@@ -41,4 +41,53 @@ actor:
   name: Claude Code
 -->
 ### Claude Code created this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_ecfd4db9
+kind: update
+occurred_at: 2027-01-01T23:33:45.523Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: labels
+    from: platform
+    to: platform, ready-for-agent
+  - field: description
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_c79b0632
+kind: update
+occurred_at: 2027-01-01T23:33:45.544Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: references.ref_249a142c.added
+    to: LC-339y-skip-ci-that-tells-us-nothing.md
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_81cdc011
+kind: update
+occurred_at: 2027-01-01T23:37:20.804Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: title
+    from: Cancel superseded CI runs and skip app jobs for docs-only and ticket-only pull requests
+    to: Cancel superseded CI runs and skip app jobs for docs-only, ticket-only and website-only pull requests
+  - field: description
+-->
+### Claude Code updated this ticket
 <!-- /longclaw:event -->
