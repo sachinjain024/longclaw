@@ -166,3 +166,70 @@ pub fn replace_title(raw: &str, title: &str) -> String {
         .join("\n")
         + "\n"
 }
+
+/// A real FAT32 disk image, mounted for as long as this is alive. FAT32 is the
+/// volume that cannot exchange two files and says it can (LC-283u).
+///
+/// A copy of the fixture in `packages/longshell-core/tests/files.rs`, which a
+/// package's tests cannot share with an app. Change both.
+#[cfg(target_os = "macos")]
+pub struct Fat32 {
+    _scratch: tempfile::TempDir,
+    pub volume: std::path::PathBuf,
+}
+
+#[cfg(target_os = "macos")]
+impl Fat32 {
+    pub fn mount() -> Self {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let image = scratch.path().join("fat.dmg");
+        let mount = scratch.path().join("mnt");
+        fs::create_dir(&mount).expect("a mount folder");
+        // 64 MB, because FAT32 has a least size and a smaller image is
+        // formatted as something else.
+        Self::hdiutil(
+            &[
+                "create",
+                "-size",
+                "64m",
+                "-fs",
+                "MS-DOS FAT32",
+                "-volname",
+                "LCFAT",
+                "-quiet",
+            ],
+            &[&image],
+        );
+        Self::hdiutil(
+            &["attach", "-nobrowse", "-quiet", "-mountroot"],
+            &[&mount, &image],
+        );
+        Self {
+            volume: mount.join("LCFAT"),
+            _scratch: scratch,
+        }
+    }
+
+    fn hdiutil(arguments: &[&str], paths: &[&Path]) {
+        let output = std::process::Command::new("/usr/bin/hdiutil")
+            .args(arguments)
+            .args(paths)
+            .output()
+            .expect("hdiutil runs");
+        assert!(
+            output.status.success(),
+            "hdiutil {arguments:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for Fat32 {
+    fn drop(&mut self) {
+        let _ = std::process::Command::new("/usr/bin/hdiutil")
+            .args(["detach", "-quiet", "-force"])
+            .arg(&self.volume)
+            .output();
+    }
+}

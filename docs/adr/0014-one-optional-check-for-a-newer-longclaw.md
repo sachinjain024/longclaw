@@ -104,6 +104,59 @@ exists. The rest stands. The webview still names an intent and never a URL, Rust
 still owns the host, the key and the request, and the commands of Tauri's own
 updater plugin are still never granted.
 
+**Amended 2026-12-30, for LC-319p step 1.4c.** The update path is the Longshell
+updater plugin's (`packages/tauri-plugin-longshell-updater`), and LongClaw runs
+on it. Four statements above change with that, and nothing else does.
+
+- **The commands are the plugin's**, seven of them, each granted by name:
+  `status`, `check`, `next_check`, `download`, `install`, `open_download_page`
+  and `open_release_notes`. None takes an address, a key or a file.
+- **Rust decides when a check is due**, where the frontend did. The frontend
+  still holds the preference and the time of the last success, since ADR 0012
+  keeps Rust out of the preferences document, and passes both with each
+  scheduled check. The plugin reads them before it makes a request. A check is
+  due a day after the later of the last success and the last attempt in this
+  run, so a failed check is not tried again for a day in one run, and is tried
+  once more on a relaunch. The next check is set for the moment it is due, not
+  counted from when the app opened, and the window asks again when it is shown
+  or takes the keyboard, since a timer may not count the time a machine slept.
+  Asking makes no request. _Last checked_ still shows successes only.
+- **Tauri's updater arrives under the plugin**, which adds it to the app.
+  LongClaw declares the plugin and no longer declares Tauri's, and the release
+  audit fails a graph where Tauri's arrives any other way.
+- **The allowed hosts are enforced when the app runs**, as well as audited in
+  the configuration: an update address on another host turns updates off, and
+  a file the update server names on another host is not downloaded.
+
+**Amended 2026-12-30, for LC-319p step 1.4d.** The first amendment above said
+that on Linux nothing is promised until its own test exists. It exists: an app
+that runs out of an AppImage replaces that file by one rename, a failed install
+leaves the old version at its path, and the old version is shown to launch
+again ([ADR 0018](0018-the-app-replaces-its-own-bundle.md), amended the same
+day). LongClaw is not built for Linux, so nothing a person sees changes.
+
+**Amended 2026-12-31, for LC-319p step 1.4f.** The first amendment above left
+Windows to whatever the late-failure tests record. They exist, and what they
+record is less than the statement below, "No half-applied update exists at any
+moment", which holds on macOS and Linux only.
+
+- **The old version still opens** if Windows does not start the installer, if
+  the installer stops before it changes anything, and, for an MSI alone, if it
+  fails by itself with some files replaced.
+- **No version may be left, and the person installs again,** if an NSIS
+  installer fails with some files replaced, or an MSI does on a computer whose
+  administrator turned rollback off (`DisableRollback`).
+- **Nothing is promised for any other failure.** A power cut and an installer
+  that somebody ends were not tested.
+- **The download page's address is set in Rust and shown as text** beside the
+  restart, on Windows only, before it is pressed. The command that opens the
+  page still takes no address.
+- **The app is asked, and saves are held off, before the installer starts,**
+  since the app ends with it.
+
+LongClaw is not built for Windows. It sets no such address, and nothing a
+person sees in it changes.
+
 ## Offline is the baseline, not a degraded mode
 
 This decision would not be worth making if it cost the offline case anything, so

@@ -16,6 +16,9 @@ export default defineConfig({
   root: here,
   plugins: [frozenPrototype(), react()],
   resolve: {
+    // As in `../vite.config.ts`: the linked `@longshell/theme` imports the
+    // React that is installed here.
+    dedupe: ["react", "react-dom"],
     alias: {
       "@tauri-apps/api/core": resolve(here, "stubs/core.ts"),
       "@tauri-apps/api/event": resolve(here, "stubs/event.ts"),

@@ -7,7 +7,7 @@
 //!   in File and in Window, and, like the red button, closing the window quits
 //!   the app.
 //! - **_Quit and Stop All Terminals_ (⌥⌘Q)** sits under _Quit LongClaw_. It
-//!   hands the webview the request, as the zoom items do (`zoom.rs`): the
+//!   hands the webview the request, as the window plugin's zoom items do: the
 //!   webview asks first when anything is running, and the page's own ⌥⌘Q
 //!   takes the press before the menu does, so the two cannot both run.
 //!

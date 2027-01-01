@@ -1,0 +1,17 @@
+# The Longshell packages. They share one version and are tested together here,
+# apart from any app that uses them.
+[workspace]
+resolver = "2"
+members = ["longshell-core"]
+# The demo app is an app that uses the packages. It has its own lockfile, as
+# any such app does.
+#
+# A Tauri plugin needs what a Tauri app needs to build, which these packages
+# do not, so the plugins are built and tested in the demo's workspace.
+exclude = ["demo", "tauri-plugin-longshell-window"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+authors = ["The Longshell authors"]

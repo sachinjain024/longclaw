@@ -512,6 +512,9 @@ impl ProjectEngine {
         name: &str,
         expected_hash: &str,
     ) -> AppResult<AttachedFile> {
+        // Two files, the attachment and then the ticket that registers it:
+        // one save, so a restart to update cannot fall between them.
+        let _save = storage::begin_save(storage::ATTACHING_A_FILE)?;
         let prepared = attachments::prepare_attachment(
             &self.root,
             &self.project().key,
@@ -537,6 +540,8 @@ impl ProjectEngine {
         source: &Path,
         expected_hash: &str,
     ) -> AppResult<AttachedFile> {
+        // One save of two files, as `attach_bytes` is.
+        let _save = storage::begin_save(storage::ATTACHING_A_FILE)?;
         let prepared = attachments::prepare_attachment_file(
             &self.root,
             &self.project().key,
@@ -578,6 +583,9 @@ impl ProjectEngine {
     pub fn create_ticket(&self, request: &NewTicket) -> AppResult<WriteResult> {
         let project = self.project();
         project.properties.accept_new(&request.properties)?;
+        // The ticket's folder is claimed and then its file is written: one
+        // save, refused before the claim if LongClaw is restarting to update.
+        let _save = storage::begin_save(storage::SAVING_TICKET)?;
         let write = {
             let _claim = self.creation.lock();
             prepare_new_ticket(&self.root, &project.key, request, &now())?

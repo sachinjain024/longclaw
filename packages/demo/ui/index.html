@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Longshell Demo</title>
+    <!-- The theme package's tokens and the picker's styles, which the build
+         copies into theme/, and then the app's own, which read the tokens. -->
+    <link rel="stylesheet" href="theme/tokens.css" />
+    <link rel="stylesheet" href="theme/styles.css" />
+    <!-- The update pane's styles, copied into updater/ in the same way. -->
+    <link rel="stylesheet" href="updater/styles.css" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Longshell Demo</h1>
+      <p>A small app built on Longshell. It keeps one note.</p>
+      <form id="note-form">
+        <label for="note">Note</label>
+        <textarea id="note" rows="6"></textarea>
+        <!-- WebKit on macOS leaves a button out of the Tab order unless it is
+             given a place in it. -->
+        <button type="submit" id="save" tabindex="0">Save</button>
+      </form>
+      <p id="status" role="status"></p>
+      <h2>This window</h2>
+      <p id="window"></p>
+      <h2>Zoom</h2>
+      <div class="row">
+        <button type="button" id="zoom-out" tabindex="0">Zoom out</button>
+        <button type="button" id="zoom-reset" tabindex="0">Actual size</button>
+        <button type="button" id="zoom-in" tabindex="0">Zoom in</button>
+      </div>
+      <p id="zoom" role="status"></p>
+      <h2>Theme</h2>
+      <fieldset id="appearance">
+        <legend>Appearance</legend>
+        <label
+          ><input type="radio" name="appearance" value="system" /> System</label
+        >
+        <label
+          ><input type="radio" name="appearance" value="light" /> Light</label
+        >
+        <label
+          ><input type="radio" name="appearance" value="dark" /> Dark</label
+        >
+      </fieldset>
+      <!-- The picker. theme.js draws a card here for each preset. -->
+      <fieldset id="presets" class="ls-theme-picker">
+        <legend class="ls-theme-picker-label">Theme</legend>
+        <div class="ls-theme-picker-options"></div>
+      </fieldset>
+      <p id="theme" role="status"></p>
+      <h2>Updates</h2>
+      <!-- update.js writes every word here, from the updater package's. -->
+      <div class="ls-updater-head">
+        <div class="ls-updater-head-text">
+          <p id="update-version" class="ls-updater-version"></p>
+        </div>
+        <button type="button" id="update-check" tabindex="0" hidden></button>
+      </div>
+      <div id="update-release" class="ls-updater-release" hidden>
+        <div class="ls-updater-release-head">
+          <div class="ls-updater-release-text">
+            <h3 id="update-title" class="ls-updater-title"></h3>
+            <p id="update-date" class="ls-updater-date"></p>
+          </div>
+          <button
+            type="button"
+            id="update-action"
+            class="ls-updater-action"
+            tabindex="0"
+          ></button>
+        </div>
+        <!-- Shown on Windows once an update is downloaded, before the restart
+             is pressed: the app closes there while it updates. -->
+        <p id="update-closes" class="ls-updater-closes" hidden>
+          <span id="update-closes-note"></span>
+          <span id="update-address" class="ls-updater-address"></span>
+        </p>
+        <pre id="update-notes" class="ls-updater-notes" tabindex="0"></pre>
+      </div>
+      <p id="update-state" class="ls-updater-state" role="status"></p>
+    </main>
+    <script type="module" src="main.js"></script>
+    <script type="module" src="theme.js"></script>
+    <script type="module" src="update.js"></script>
+  </body>
+</html>

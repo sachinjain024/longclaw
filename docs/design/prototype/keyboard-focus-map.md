@@ -200,7 +200,7 @@ context-menu calendar can be operated without a date field.
 | `Tab` | The status bar's `Update` link, after the header's controls and before the star control. It is on screen only while an update is waiting; it stood in the side panel's footer until LC-257s |
 | `Enter` on it | Opens the settings panel on `Updates`, and focus enters the pane's first control — `Check now` |
 | `Tab` in the pane | `Check now` → the update's own press, at the right of the release's title row: `Update` before the download, none while it downloads, `Restart to update` after it, `Try again` after a failure — then `Open the download page`, beside the failure under the title → the release notes, a region (`Release notes for {version}`) that the arrow keys and Page Up / Page Down scroll inside itself → `Full release notes` → `Check for updates automatically` (LC-271h) |
-| `Enter` / `Space` on a held `Restart to update` | Says why it is held rather than doing nothing. It is `aria-disabled` and not `disabled`, so it keeps its stop and the reason is announced |
+| `Enter` / `Space` on a held `Restart to update` | Says why it is held rather than doing nothing. It is `aria-disabled` and not `disabled`, so it keeps its stop and the reason is announced. While a check, a download or a restart runs, `Check now` and the title row's press are held the same way: each keeps its stop and focus, and a press does nothing |
 | `Esc` | Closes the panel → focus returns to the control that opened it: the status bar's link, or the gear |
 
 The dot beside the link, and the one on the nav's `Updates` row, are

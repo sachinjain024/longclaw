@@ -1,7 +1,7 @@
 {
   "$meta": {
     "name": "LongClaw design tokens",
-    "version": "1.2.0",
+    "version": "2.0.0",
     "source": "docs/design/fable-design-system-v1.mhtml (approved reference) + docs/design_brief.md (final iteration) + Claude Design 'LongClaw DS v3 — system' (d34ededb-196a-431f-b064-1ab2ef09bfe1), reconciled in LC-192, re-derived prototype-first in LC-223",
     "prefix": "--lc-",
     "axes": {
@@ -9,88 +9,19 @@
       "theme": ["indigo", "clay", "slate", "plum", "graphite"]
     },
     "contract": "Both axes are independent. Apply data-theme and data-lc-theme on the same root element (<html>). Components consume only --lc-* tokens; no component may hardcode an accent hue. Switching theme or appearance is a token swap and nothing else.",
-    "notes": "Color values that differ from the approved visual reference were adjusted to clear WCAG AA; every adjustment is recorded in ../decisions.md and verified by ../scripts/a11y-check.mjs."
+    "notes": "Color values that differ from the approved visual reference were adjusted to clear WCAG AA; every adjustment is recorded in ../decisions.md and verified by ../scripts/a11y-check.mjs.",
+    "presetAttribute": "data-lc-theme",
+    "base": "packages/longshell-theme/tokens/base.json",
+    "overrides": ["font.display", "font.ui", "font.mono"],
+    "format": "LC-319p 1.3a. This is LongClaw's own token file, in the format of Longshell's base tokens (packages/longshell-theme/tokens/base.json, under --ls-). build.mjs merges the two and fails on a gap, an unmarked override or a faint pair. Every base token is also written under --lc-, as an alias in each block that sets it, so the stylesheet reads --lc- names only. What is here stays LongClaw's: status, priority, label and avatar colours, the agent's tile and accent, the terminal, the board's card sizes, the layers and the acknowledgement. The three font overrides are LongClaw's own faces in place of the base's system stacks."
   },
-
   "font": {
     "display": "\"Familjen Grotesk\", \"Familjen Grotesk Fallback\", -apple-system, \"Segoe UI\", sans-serif",
     "ui": "Geist, \"Geist Fallback\", -apple-system, \"Segoe UI\", system-ui, sans-serif",
     "mono": "\"JetBrains Mono\", ui-monospace, \"SF Mono\", Menlo, monospace",
     "terminal": "\"SF Mono\", Menlo, Monaco, \"Symbols Nerd Font Mono\", monospace"
   },
-
   "type": {
-    "display": {
-      "font": "display",
-      "size": 26,
-      "weight": 600,
-      "lineHeight": 1.2,
-      "tracking": "-0.02em"
-    },
-    "title": {
-      "font": "display",
-      "size": 17,
-      "weight": 600,
-      "lineHeight": 1.35,
-      "tracking": "-0.01em"
-    },
-    "heading": {
-      "font": "ui",
-      "size": 14.5,
-      "weight": 600,
-      "lineHeight": 1.4,
-      "tracking": "0"
-    },
-    "body": {
-      "font": "ui",
-      "size": 13.5,
-      "weight": 400,
-      "lineHeight": 1.5,
-      "tracking": "0"
-    },
-    "ui": {
-      "font": "ui",
-      "size": 13,
-      "weight": 500,
-      "lineHeight": 1.4,
-      "tracking": "0"
-    },
-    "small": {
-      "font": "ui",
-      "size": 12.5,
-      "weight": 400,
-      "lineHeight": 1.45,
-      "tracking": "0"
-    },
-    "micro": {
-      "font": "mono",
-      "size": 10.5,
-      "weight": 500,
-      "lineHeight": 1.35,
-      "tracking": "0"
-    },
-    "label": {
-      "font": "mono",
-      "size": 11,
-      "weight": 500,
-      "lineHeight": 1.3,
-      "tracking": "0.09em",
-      "transform": "uppercase"
-    },
-    "code": {
-      "font": "mono",
-      "size": 12,
-      "weight": 400,
-      "lineHeight": 1.5,
-      "tracking": "0"
-    },
-    "kbd": {
-      "font": "mono",
-      "size": 10,
-      "weight": 500,
-      "lineHeight": 1.2,
-      "tracking": "0.02em"
-    },
     "terminal": {
       "font": "terminal",
       "size": 14,
@@ -100,29 +31,9 @@
       "tracking": "0"
     }
   },
-
-  "space": {
-    "1": 4,
-    "2": 8,
-    "3": 12,
-    "4": 16,
-    "5": 20,
-    "6": 24,
-    "7": 32,
-    "8": 40
-  },
-
   "size": {
-    "row": 36,
-    "control": 30,
-    "control-sm": 24,
-    "chip": 22,
-    "chip-sm": 19,
     "avatar": 26,
     "avatar-sm": 20,
-    "checkbox": 15,
-    "glyph": 14,
-    "glyph-sm": 13,
     "theme-dot": 6,
     "card-width-min": 240,
     "card-pad-x": 12,
@@ -139,19 +50,6 @@
     "panel-gutter-lg": 24,
     "panel-rail": 232
   },
-
-  "radius": {
-    "kbd": 3,
-    "tile": 4,
-    "control": 5,
-    "card": 8,
-    "panel": 10,
-    "modal": 14,
-    "full": 999
-  },
-
-  "border": { "hairline": 1, "ring": 1.5, "rail": 2, "focus": 3 },
-
   "z": {
     "drag": 1,
     "sticky": 2,
@@ -161,132 +59,30 @@
     "popover": 6,
     "note": "Every layer the app stacks, lowest first. A positioned element with any z-index outranks one with z-index: auto, so a surface meant to be on top that says nothing loses to a sticky list header that says 1 — which is how the open ticket panel came to be painted over by the list behind it (LC-96). The scale is the whole set: a positioned surface takes a layer from it rather than a number of its own. drag is the drop indicator a drag draws over the rows: it is rendered before them, so at auto every row painted over it and the list's — which straddles a row boundary — lost a pixel of itself to any row wearing a background (LC-154). It sits below sticky because a group header stays on top of what scrolls under it, indicator included. popover sits above modal because quick create carries the status, priority and label menus, and a menu behind its own modal is unusable. The workspace is the floor and deliberately has no layer: giving one to an ancestor of the board and list would make it a stacking context, and the menu popover renders inline rather than through a portal, so a menu opened from a card would be trapped under the panel. For the same reason these numbers order the surfaces that stack at the root; a popover rendered inside the panel is ordered within it and bounded by the panel's own layer. The board's and list's rows take no layer of their own: they are placed by geometry that never overlaps them, and a stacking context per row is a cost the scroller pays 5,000 times for a relation it does not have. scripts/stacking-guard.mjs holds the relations."
   },
-
   "motion": {
-    "fast": "80ms",
-    "state": "120ms",
-    "panel": "150ms",
-    "ease": "cubic-bezier(0.2, 0, 0, 1)",
     "pulse-duration": "1800ms",
     "pulse-iterations": "infinite",
-    "spinner": "900ms",
-    "note": "Motion communicates state, never decorates. The agent pulse (1.8s ease-out, looping while the acknowledged state lasts — the DS spec, adopted in LC-223) is the one exception to the sub-150ms rule: it is the designed acknowledgement of an external file edit, and the state itself decays (open or 2 minutes), so the loop ends with it. `spinner` is the delayed write indicator's rotation — the same period as the pulse but a separate token, because reusing the pulse's would tie a loading spin to the agent's acknowledgement and neither could then be retuned alone."
+    "note": "The agent pulse (1.8s ease-out, looping while the acknowledged state lasts — the DS spec, adopted in LC-223) is the one exception to the base's sub-150ms rule: it is the designed acknowledgement of an external file edit, and the state itself decays (open or 2 minutes), so the loop ends with it. The delayed write indicator spins on the base's `spinner` — the same period as the pulse but a separate token, because reusing the pulse's would tie a loading spin to the agent's acknowledgement and neither could then be retuned alone."
   },
-
-  "elevation": {
-    "light": {
-      "card": "0 1px 2px rgba(23, 25, 35, 0.04)",
-      "raised": "0 1px 3px rgba(23, 25, 35, 0.10)",
-      "menu": "0 6px 18px rgba(23, 25, 35, 0.14)",
-      "overlay": "0 6px 18px rgba(23, 25, 35, 0.22)",
-      "modal": "0 16px 48px rgba(23, 25, 35, 0.28)"
-    },
-    "dark": {
-      "card": "none",
-      "raised": "0 1px 3px rgba(0, 0, 0, 0.40)",
-      "menu": "0 6px 18px rgba(0, 0, 0, 0.40)",
-      "overlay": "0 6px 18px rgba(0, 0, 0, 0.40)",
-      "modal": "0 16px 48px rgba(0, 0, 0, 0.55)"
-    },
-    "note": "Dark surfaces carry elevation with the raised color and hairlines, not shadow. Cards in dark have no shadow. `raised` is the DS single-step lift (LC-223, G10); nothing consumes it yet. `menu` is the prototype's popover shadow — a step softer than `overlay`, which menus wore before LC-223."
+  "terminal": {
+    "min-contrast": 3,
+    "note": "The contrast floor the terminal's text is lifted to (LC-309v). A number, not a colour: xterm.js reads it, and the `contrast` pair over the ANSI colours takes its `min` from it."
   },
-
   "mix": {
-    "note": "Percentages for color-mix(in oklab, accent N%, base) derivations, per appearance. These make every soft/tint variant a pure derivation of the two accent tokens, so a theme preset only supplies accents.",
+    "note": "LongClaw's own shares, beside the base's: the acknowledgement's ring and pulse, and the ring round an avatar.",
     "light": {
-      "soft": "10%",
-      "wash": "7%",
-      "ring": "14%",
       "acknowledged-ring": "10%",
-      "border": "38%",
-      "rail": "35%",
       "avatar-ring": "65%",
-      "pulse": "38%",
-      "hover": "90%",
-      "active": "82%"
+      "pulse": "38%"
     },
     "dark": {
-      "soft": "15%",
-      "wash": "10%",
-      "ring": "18%",
       "acknowledged-ring": "13%",
-      "border": "42%",
-      "rail": "40%",
       "avatar-ring": "70%",
-      "pulse": "38%",
-      "hover": "90%",
-      "active": "82%"
+      "pulse": "38%"
     }
   },
-
   "color": {
     "neutral": {
-      "bg": { "light": "#F4F5F8", "dark": "#0F1015", "role": "app canvas" },
-      "surface": {
-        "light": "#FFFFFF",
-        "dark": "#16171E",
-        "role": "cards, panels"
-      },
-      "raised": {
-        "light": "#FFFFFF",
-        "dark": "#1C1E27",
-        "role": "hover surfaces, popovers; light pairs with elevation.overlay"
-      },
-      "wash": {
-        "light": "#EEF0F5",
-        "dark": "#1C1E27",
-        "role": "code surfaces — inline chips and fenced blocks alike (LC-97, LC-98) — quiet fills, progress track"
-      },
-      "raised-hover": {
-        "light": "#EEF0F5",
-        "dark": "#262935",
-        "role": "hover fill for anything already sitting on `raised` — secondary buttons and popover rows. In dark, `raised` and `wash` are the same value, so a control resting on `raised` that hovered to `wash` gave no feedback at all; this is the step components.md:52 calls the raised hover overlay."
-      },
-      "ink": {
-        "light": "#171923",
-        "dark": "#E9EAF2",
-        "role": "titles, primary text"
-      },
-      "ink-2": {
-        "light": "#4C5165",
-        "dark": "#A6AABC",
-        "role": "body, secondary text"
-      },
-      "ink-3": {
-        "light": "#686D80",
-        "dark": "#7F8599",
-        "role": "meta, timestamps, placeholders — nearest-passing to the DS #878CA0/#676C80 (LC-223); AA 4.5 on wash binds"
-      },
-      "ink-disabled": {
-        "light": "#B7BBC9",
-        "dark": "#4A4E60",
-        "role": "disabled text/glyphs only (WCAG-exempt) — DS values adopted as-is (LC-223)"
-      },
-      "line": {
-        "light": "#E3E5EE",
-        "dark": "#262935",
-        "role": "borders, dividers"
-      },
-      "line-soft": {
-        "light": "#EEF0F5",
-        "dark": "#232633",
-        "role": "in-card dividers"
-      },
-      "line-strong": {
-        "light": "#DCDFE9",
-        "dark": "#2C2F3C",
-        "role": "control borders"
-      },
-      "check-border": {
-        "light": "#C9CCDA",
-        "dark": "#3A3D4D",
-        "role": "the open checkbox frame (DS E15, LC-223)"
-      },
-      "scrim": {
-        "light": "rgba(23, 25, 35, 0.40)",
-        "dark": "rgba(0, 0, 0, 0.55)",
-        "role": "modal backdrop"
-      },
       "tile": {
         "light": "#171923",
         "dark": "#060709",
@@ -301,24 +97,24 @@
         "light": "#A6AABC",
         "dark": "#A6AABC",
         "role": "secondary text on `tile` — command output, captions. One value for both appearances for `tile-ink`'s reason; `inverse-ink-2` is the trap in the same place."
-      },
-      "inverse-surface": {
-        "light": "#171923",
-        "dark": "#E9EAF2",
-        "role": "toast background"
-      },
-      "inverse-ink": {
-        "light": "#FFFFFF",
-        "dark": "#171923",
-        "role": "toast text"
-      },
-      "inverse-ink-2": {
-        "light": "#A6AABC",
-        "dark": "#5A5F75",
-        "role": "toast secondary text"
       }
     },
-
+    "agent": {
+      "$prefix": "",
+      "note": "The agent accent: the accent, its text variant (AA ≥ 4.5:1 as small text on surface and soft chips) and the on-accent colour. It is LongClaw's own token, the same in every preset — agent activity must read the same in every project — so it is set per appearance and not per preset. The human accent is the preset's accent, `--ls-accent`, which the build also writes as `--lc-accent-human`.",
+      "accent-agent": {
+        "light": "#12946A",
+        "dark": "#66D4A1"
+      },
+      "accent-agent-text": {
+        "light": "#0B7D59",
+        "dark": "#66D4A1"
+      },
+      "on-accent-agent": {
+        "light": "#FFFFFF",
+        "dark": "#101116"
+      }
+    },
     "status": {
       "note": "Status = color dot + text label (founder revision 2026-07-28, decisions.md D3 — retires the reference's pie/check/X glyphs). One dot geometry: the default state is an unfilled ring (today's Todo); every other state is the same dot filled with the status color. Statuses are user-definable: a new status always gets a color, defaulting to the grey ring; user choices come from the label ramp. The dot never appears without its label except on the board, where the column header names it. Done still routes to the human accent (D5) and green is never offered. Theme-independent except done. AA: built-in dot colors ≥ 3:1 against surface and bg; user-ramp dots lean on the mandatory label, like label chips.",
       "backlog": {
@@ -341,163 +137,238 @@
         "dark": "#EC8B4C",
         "glyph": "filled dot — nearest-passing to the DS #E5732A in light (LC-223)"
       },
-      "done": {
-        "light": "accent.human",
-        "dark": "accent.human",
-        "glyph": "filled dot in the human accent"
-      },
       "canceled": {
         "light": "#878CA0",
         "dark": "#5F6375",
         "glyph": "filled dot, grey"
       }
     },
-
     "priority": {
       "note": "Six levels: Urgent · P1 · P2 · P3 · P4 · None (founder revision 2026-07-28, decisions.md D4 — replaces the reference's High/Medium/Low bar glyphs). P1–P4 are bordered mono chips, monochrome except urgent; the number carries the level. Chip text is real text, held to 4.5:1; the border is a decorative container.",
       "urgent": {
         "light": "#DB7129",
-        "dark": "#E0762F",
-        "mark-light": "#FFFFFF",
-        "mark-dark": "#101116"
+        "dark": "#E0762F"
       },
-      "chip-text": { "light": "#5A5F75", "dark": "#9DA2B5" },
-      "chip-border": { "light": "#B9BDCC", "dark": "#3F4354" },
-      "none": { "light": "#8A8FA3", "dark": "#767B90" }
+      "urgent-mark": {
+        "light": "#FFFFFF",
+        "dark": "#101116",
+        "role": "what is drawn on the urgent fill"
+      },
+      "chip-text": {
+        "light": "#5A5F75",
+        "dark": "#9DA2B5"
+      },
+      "chip-border": {
+        "light": "#B9BDCC",
+        "dark": "#3F4354"
+      },
+      "none": {
+        "light": "#8A8FA3",
+        "dark": "#767B90"
+      }
     },
-
-    "feedback": {
-      "warn": {
-        "light": "#B45309",
-        "dark": "#D98E3E",
-        "role": "conflicts, unreachable folder — the DS value itself clears AA; the earlier #9A5008 over-darkened (LC-223)"
-      },
-      "warn-surface": { "light": "#FBF3E8", "dark": "#2A2119" },
-      "warn-border": { "light": "#EBD5B5", "dark": "#4A3A24" },
-      "warn-border-strong": { "light": "#E0C9A6", "dark": "#4A3A24" },
-      "warn-ink": {
-        "light": "#7D5F33",
-        "dark": "#C89A62",
-        "role": "secondary action text inside warn banners"
-      },
-      "danger": {
-        "light": "#C9393B",
-        "dark": "#E06C6C",
-        "role": "destructive actions, parse errors — nearest-passing to the DS #D64545 in light (LC-223)"
-      },
-      "danger-surface": { "light": "#FBEFEF", "dark": "#2A1B1D" },
-      "danger-border": { "light": "#EFD3D3", "dark": "#4A2A2E" }
-    },
-
     "label": {
       "note": "Fixed system ramp for project labels; never themed. Dots are reinforcement only — the chip text is the identifier — so dots are not held to 3:1. The green band (hue 120–165) is excluded: green belongs to the agent, exclusively. Light hues are the settings prototype's picker strip verbatim (LC-223, E13); darks derive by each pair's former oklab lift.",
-      "blue": { "light": "#4E9CF5", "dark": "#5FA8F7" },
-      "cyan": { "light": "#2AA8A0", "dark": "#4EC0B5" },
-      "purple": { "light": "#8B6CF0", "dark": "#9982F2" },
-      "pink": { "light": "#C94C86", "dark": "#D66A9C" },
-      "red": { "light": "#E05B5B", "dark": "#E47373" },
-      "orange": { "light": "#E0762F", "dark": "#E48B44" },
-      "amber": { "light": "#DFA412", "dark": "#E6B039" },
-      "gray": { "light": "#878CA0", "dark": "#9A9EB0" }
+      "blue": {
+        "light": "#4E9CF5",
+        "dark": "#5FA8F7"
+      },
+      "cyan": {
+        "light": "#2AA8A0",
+        "dark": "#4EC0B5"
+      },
+      "purple": {
+        "light": "#8B6CF0",
+        "dark": "#9982F2"
+      },
+      "pink": {
+        "light": "#C94C86",
+        "dark": "#D66A9C"
+      },
+      "red": {
+        "light": "#E05B5B",
+        "dark": "#E47373"
+      },
+      "orange": {
+        "light": "#E0762F",
+        "dark": "#E48B44"
+      },
+      "amber": {
+        "light": "#DFA412",
+        "dark": "#E6B039"
+      },
+      "gray": {
+        "light": "#878CA0",
+        "dark": "#9A9EB0"
+      }
     },
     "avatar": {
       "note": "The DS human-avatar pairs (E14, LC-223): filled circles for people. Two of the DS trio are taken verbatim; its third (#D8EDE4/#1B6B50) sits inside the green band D12 excludes — green is the agent's alone — and is corrected on the DS side with the sync push. The agent tile never draws from these.",
-      "1-bg": { "light": "#DDE0F6", "dark": "#31345C" },
-      "1-fg": { "light": "#4043B8", "dark": "#B9BCF3" },
-      "2-bg": { "light": "#F3DFD2", "dark": "#4A3524" },
-      "2-fg": { "light": "#9A5A22", "dark": "#E5B98A" }
+      "1-bg": {
+        "light": "#DDE0F6",
+        "dark": "#31345C"
+      },
+      "1-fg": {
+        "light": "#4043B8",
+        "dark": "#B9BCF3"
+      },
+      "2-bg": {
+        "light": "#F3DFD2",
+        "dark": "#4A3524"
+      },
+      "2-fg": {
+        "light": "#9A5A22",
+        "dark": "#E5B98A"
+      }
     },
     "terminal": {
-      "note": "The terminal's palette (LC-291a, retuned in LC-309v): one fixed dark theme, the same in every theme and appearance — the app's theme colours the rail and the board, not the shell (decided 2026-12-14). Emitted on :root as static tokens. The ink clears AA 4.5:1 on `background`; an ANSI colour clears `min-contrast` (a11y-check.mjs), the floor xterm.js also lifts text to as it draws. The two in `exempt` sit under the floor as declared: they are drawn as given in a block and lifted as ink.",
+      "note": "The terminal's palette (LC-291a, retuned in LC-309v): one fixed dark theme, the same in every theme and appearance — the app's theme colours the rail and the board, not the shell (decided 2026-12-14). Emitted on :root as static tokens. The ink clears AA 4.5:1 on `background`; an ANSI colour clears `terminal.min-contrast` (the `contrast` pair below), the floor xterm.js also lifts text to as it draws. The two in `terminal-colours.$exempt` sit under the floor as declared: they are drawn as given in a block and lifted as ink.",
       "background": "#282C34",
       "foreground": "#FFFFFF",
       "selection": "#5A7898",
-      "selection-foreground": "#FFFFFF",
-      "min-contrast": 3,
-      "exempt": ["black", "bright-black"],
-      "colours": {
-        "black": "#1D1F21",
-        "red": "#CC6666",
-        "green": "#B5BD68",
-        "yellow": "#F0C674",
-        "blue": "#81A2BE",
-        "magenta": "#B294BB",
-        "cyan": "#8ABEB7",
-        "white": "#C5C8C6",
-        "bright-black": "#666666",
-        "bright-red": "#D54E53",
-        "bright-green": "#B9CA4A",
-        "bright-yellow": "#E7C547",
-        "bright-blue": "#7AA6DA",
-        "bright-magenta": "#C397D8",
-        "bright-cyan": "#70C0B1",
-        "bright-white": "#EAEAEA"
-      }
+      "selection-foreground": "#FFFFFF"
+    },
+    "terminal-colours": {
+      "$prefix": "terminal-",
+      "$exempt": ["black", "bright-black"],
+      "note": "The sixteen ANSI colours in xterm's order, written as `--lc-terminal-<name>`.",
+      "black": "#1D1F21",
+      "red": "#CC6666",
+      "green": "#B5BD68",
+      "yellow": "#F0C674",
+      "blue": "#81A2BE",
+      "magenta": "#B294BB",
+      "cyan": "#8ABEB7",
+      "white": "#C5C8C6",
+      "bright-black": "#666666",
+      "bright-red": "#D54E53",
+      "bright-green": "#B9CA4A",
+      "bright-yellow": "#E7C547",
+      "bright-blue": "#7AA6DA",
+      "bright-magenta": "#C397D8",
+      "bright-cyan": "#70C0B1",
+      "bright-white": "#EAEAEA"
     }
   },
-
-  "alias": {
-    "note": "A role that is a *decision about* another token rather than a hue of its own. It emits `--lc-<name>: var(--lc-<of>)`, so the decision is made once, here, and the components that consume it say what they are rather than which neutral they happen to sit on. `of` must name a color.neutral key; build.mjs fails on one that does not.",
+  "derived": {
+    "note": "Tokens worked out from others; `{name}` is the token of that name, the base's or LongClaw's. `status-done` is the human accent (D5). The acknowledgement wears the colour of whoever the file said changed it: the agent's accent, or `warn` for a write nobody claimed (LC-148).",
+    "accent-human-avatar-ring": "color-mix(in oklab, {accent} {mix-avatar-ring}, transparent)",
+    "accent-agent-soft": "color-mix(in oklab, {accent-agent} {mix-soft}, {surface})",
+    "accent-agent-wash": "color-mix(in oklab, {accent-agent} {mix-wash}, {surface})",
+    "accent-agent-ring": "color-mix(in oklab, {accent-agent} {mix-ring}, transparent)",
+    "accent-agent-hover": "color-mix(in oklab, {accent-agent} {mix-hover}, {ink})",
+    "accent-agent-active": "color-mix(in oklab, {accent-agent} {mix-active}, {ink})",
+    "accent-agent-border": "color-mix(in oklab, {accent-agent} {mix-border}, {line})",
+    "accent-agent-rail": "color-mix(in oklab, {accent-agent} {mix-rail}, transparent)",
+    "accent-agent-avatar-ring": "color-mix(in oklab, {accent-agent} {mix-avatar-ring}, transparent)",
+    "accent-agent-acknowledged-ring": "color-mix(in oklab, {accent-agent} {mix-acknowledged-ring}, transparent)",
+    "accent-agent-acknowledged-border": "color-mix(in oklab, {accent-agent} {mix-border}, {line})",
+    "warn-acknowledged-ring": "color-mix(in oklab, {warn} {mix-acknowledged-ring}, transparent)",
+    "warn-acknowledged-border": "color-mix(in oklab, {warn} {mix-border}, {line})",
+    "accent-agent-pulse": "color-mix(in oklab, {accent-agent} {mix-pulse}, transparent)",
+    "accent-human-pulse": "color-mix(in oklab, {accent} {mix-pulse}, transparent)",
+    "warn-pulse": "color-mix(in oklab, {warn} {mix-pulse}, transparent)",
+    "status-done": "{accent}",
     "code-surface": {
-      "of": "wash",
+      "value": "{wash}",
       "role": "inline code chips and fenced blocks (LC-97, LC-98). Was `tile` — the agent's terminal window, near-black in *both* appearances — so the inherited ink painted itself and every backtick rendered as a black rectangle. `wash` flips with the appearance, which is the property the decision turns on. Note that `wash` and `raised` share a value in dark, so code rendered *on* a raised surface would need this to move rather than the rules that consume it."
     },
     "code-ink": {
-      "of": "ink",
+      "value": "{ink}",
       "role": "the ink that pairs with `code-surface`. Named rather than inherited so a blockquote's dimmed `ink-2` cannot follow code into a chip; a link's accent still wins, because a link is an affordance rather than a surface."
     }
   },
-
-  "themes": {
-    "note": "A theme preset supplies exactly four accent decisions per appearance: the accent (fills, rings, borders), the text variant (AA ≥ 4.5:1 as small text on surface and soft chips), the on-accent color (button labels, glyph marks on accent fills), and nothing else. Every soft/hover/ring/rail variant derives from these via mix.*. The agent pair is identical in every preset — agent activity must read the same in every project.",
-    "indigo": {
-      "label": "Indigo",
-      "default": true,
-      "human": { "light": "#5B4DEF", "dark": "#887DF2" },
-      "human-text": { "light": "#5B4DEF", "dark": "#9C93F4" },
-      "on-human": { "light": "#FFFFFF", "dark": "#101116" },
-      "agent": { "light": "#12946A", "dark": "#66D4A1" },
-      "agent-text": { "light": "#0B7D59", "dark": "#66D4A1" },
-      "on-agent": { "light": "#FFFFFF", "dark": "#101116" }
+  "contrast": [
+    {
+      "of": "tile-ink",
+      "on": "tile",
+      "min": 4.5,
+      "label": "tile text on tile"
     },
-    "clay": {
-      "label": "Clay",
-      "human": { "light": "#A9482C", "dark": "#DD8A6C" },
-      "human-text": { "light": "#A9482C", "dark": "#DD8A6C" },
-      "on-human": { "light": "#FFFFFF", "dark": "#101116" },
-      "agent": { "light": "#12946A", "dark": "#66D4A1" },
-      "agent-text": { "light": "#0B7D59", "dark": "#66D4A1" },
-      "on-agent": { "light": "#FFFFFF", "dark": "#101116" }
+    {
+      "of": "tile-ink-2",
+      "on": "tile",
+      "min": 4.5,
+      "label": "tile secondary on tile"
     },
-    "slate": {
-      "label": "Slate",
-      "proposed": true,
-      "human": { "light": "#3A62BE", "dark": "#85A7EC" },
-      "human-text": { "light": "#3A62BE", "dark": "#93B0EE" },
-      "on-human": { "light": "#FFFFFF", "dark": "#101116" },
-      "agent": { "light": "#12946A", "dark": "#66D4A1" },
-      "agent-text": { "light": "#0B7D59", "dark": "#66D4A1" },
-      "on-agent": { "light": "#FFFFFF", "dark": "#101116" }
+    {
+      "of": [
+        "status-backlog",
+        "status-todo",
+        "status-in-progress",
+        "status-in-review",
+        "status-canceled"
+      ],
+      "on": ["bg", "surface"],
+      "min": 3
     },
-    "plum": {
-      "label": "Plum",
-      "proposed": true,
-      "human": { "light": "#A23F9C", "dark": "#D48BD0" },
-      "human-text": { "light": "#9C3B96", "dark": "#D897D5" },
-      "on-human": { "light": "#FFFFFF", "dark": "#101116" },
-      "agent": { "light": "#12946A", "dark": "#66D4A1" },
-      "agent-text": { "light": "#0B7D59", "dark": "#66D4A1" },
-      "on-agent": { "light": "#FFFFFF", "dark": "#101116" }
+    {
+      "of": "priority-urgent",
+      "on": ["bg", "surface"],
+      "min": 3
     },
-    "graphite": {
-      "label": "Graphite",
-      "proposed": true,
-      "human": { "light": "#525A6E", "dark": "#A9AFC4" },
-      "human-text": { "light": "#525A6E", "dark": "#A9AFC4" },
-      "on-human": { "light": "#FFFFFF", "dark": "#101116" },
-      "agent": { "light": "#12946A", "dark": "#66D4A1" },
-      "agent-text": { "light": "#0B7D59", "dark": "#66D4A1" },
-      "on-agent": { "light": "#FFFFFF", "dark": "#101116" }
+    {
+      "of": "priority-chip-text",
+      "on": ["bg", "surface"],
+      "min": 4.5,
+      "label": "priority P1–P4 chip text on {on}"
+    },
+    {
+      "of": "priority-urgent-mark",
+      "on": "priority-urgent",
+      "min": 3,
+      "label": "urgent mark on urgent fill"
+    },
+    {
+      "of": "terminal-foreground",
+      "on": "terminal-background",
+      "min": 4.5,
+      "label": "terminal ink on its background"
+    },
+    {
+      "of": {
+        "group": "terminal-colours"
+      },
+      "on": "terminal-background",
+      "min": "terminal-min-contrast",
+      "kind": "terminal",
+      "label": "{of} on its background"
+    },
+    {
+      "of": "accent-agent-text",
+      "on": "surface",
+      "min": 4.5,
+      "label": "agent accent text on surface"
+    },
+    {
+      "of": "accent-agent-text",
+      "on": "accent-agent-soft",
+      "min": 4.5,
+      "label": "agent accent text on soft chip"
+    },
+    {
+      "of": "accent-agent-text",
+      "on": "accent-agent-wash",
+      "min": 4.5,
+      "label": "agent accent text on checklist wash"
+    },
+    {
+      "of": "accent-agent",
+      "on": "surface",
+      "min": 3,
+      "label": "agent accent fill (checkbox, dot) on surface"
+    },
+    {
+      "of": "on-accent-agent",
+      "on": "accent-agent",
+      "min": 3,
+      "label": "agent check mark on fill"
+    },
+    {
+      "of": "accent-agent",
+      "on": "tile",
+      "min": 3,
+      "label": "agent ❯ prompt on avatar tile"
     }
-  }
+  ]
 }

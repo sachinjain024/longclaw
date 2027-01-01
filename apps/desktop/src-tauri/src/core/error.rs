@@ -2,9 +2,26 @@ use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 use std::io;
 
+use longshell_core::AppNames;
+pub use longshell_core::IoCause;
 use serde::Serialize;
 
+/// What LongClaw calls itself in the package's sentences and temporary files.
+/// The second one is on people's disks: `.ticket.md.longclaw-<uuid>.tmp`.
+pub const LONGCLAW: AppNames = AppNames {
+    display: "LongClaw",
+    file_tag: "longclaw",
+};
+
 pub type AppResult<T> = Result<T, AppError>;
+
+/// What a save is told when it begins in the instant LongClaw is restarting
+/// to update (LC-319p, correction 4). Nothing was written.
+pub const RESTARTING_TO_UPDATE: &str =
+    "Your change was not saved because LongClaw is restarting to update.";
+
+/// The `reason` that refusal carries in its context.
+pub const RESTARTING_REASON: &str = "restarting";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -70,32 +87,15 @@ impl AppError {
         self
     }
 
-    /// A filesystem failure as something the human can act on.
+    /// A filesystem failure as something the human can act on: `message` names
+    /// the file and, where there is one worth naming, the cause. See
+    /// [`longshell_core::Error::io`].
     ///
-    /// The raw `io::Error` is diagnostic detail and goes to `context`; ADR 0010's
-    /// `message` is presentation text, so it names the file and the two causes
-    /// worth naming — a read-only file or folder, and a full volume. Anything
-    /// else keeps the system's own words rather than guessing at a cause.
+    /// The causes are a closed set the frontend switches on to offer a recovery,
+    /// so `tests/fixtures/ipc-contract.json` § `writeFailureCauses` pins them and
+    /// both sides assert against it (ADR 0010).
     pub fn io(action: &str, path: &std::path::Path, error: io::Error) -> Self {
-        let code = if error.kind() == io::ErrorKind::PermissionDenied {
-            ErrorCode::PermissionDenied
-        } else {
-            ErrorCode::Io
-        };
-        let name = file_label(path);
-        let cause = IoCause::of(&error);
-        let why = match cause {
-            Some(cause) => cause.describe().to_owned(),
-            None => format!("{error}."),
-        };
-        let reported = Self::new(code, format!("{action} failed for {name}. {why}"), true)
-            .with_context("path", path.display().to_string())
-            .with_context("fileName", name)
-            .with_context("systemError", error.to_string());
-        match cause {
-            Some(cause) => reported.with_context("cause", cause.as_str()),
-            None => reported,
-        }
+        longshell_core::Error::io(&LONGCLAW, action, path, error).into()
     }
 
     pub fn parse(path: &std::path::Path, message: impl Into<String>) -> Self {
@@ -104,61 +104,42 @@ impl AppError {
     }
 }
 
-/// Why a filesystem operation failed, in the only terms the app acts on.
-///
-/// A closed set, like `ErrorCode` and for the same reason (ADR 0010): the
-/// frontend switches on it to offer a recovery, so it is behavior rather than
-/// prose, and the two languages must not drift. `tests/fixtures/ipc-contract.json`
-/// § `writeFailureCauses` pins the set, and both sides assert against it.
-///
-/// An `io::ErrorKind` this does not name is deliberately *not* a variant. The
-/// error keeps the system's own words and the surfaces offer no recovery, which
-/// is better than sending somebody to check permissions on an ejected volume.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IoCause {
-    ReadOnly,
-    NoSpace,
-    Missing,
-}
-
-impl IoCause {
-    /// Every cause, in wire order, for the contract pin.
-    pub const ALL: [Self; 3] = [Self::Missing, Self::NoSpace, Self::ReadOnly];
-
-    fn of(error: &io::Error) -> Option<Self> {
-        match error.kind() {
-            io::ErrorKind::PermissionDenied => Some(Self::ReadOnly),
-            io::ErrorKind::StorageFull => Some(Self::NoSpace),
-            io::ErrorKind::NotFound => Some(Self::Missing),
-            _ => None,
+/// The package has generic codes only, and this is where they join LongClaw's
+/// closed set (ADR 0010). The match has no catch-all, so a code the package adds
+/// is a decision made here rather than an `internal` nobody chose.
+impl From<longshell_core::Error> for AppError {
+    fn from(error: longshell_core::Error) -> Self {
+        let code = match error.code {
+            // LongClaw holds new saves off for one reason, which is a restart
+            // to update, so its sentence can say so where the package's
+            // cannot. It is a save that was not made and can be made again,
+            // which is an I/O failure in this set and never a conflict: the
+            // file did not change under anybody.
+            longshell_core::ErrorCode::Restarting => {
+                return Self {
+                    code: ErrorCode::Io,
+                    message: RESTARTING_TO_UPDATE.to_owned(),
+                    recoverable: true,
+                    context: error.context,
+                }
+                .with_context("reason", RESTARTING_REASON);
+            }
+            longshell_core::ErrorCode::Conflict => ErrorCode::Conflict,
+            longshell_core::ErrorCode::PermissionDenied => ErrorCode::PermissionDenied,
+            longshell_core::ErrorCode::Io => ErrorCode::Io,
+            // LongClaw has shown a save it cannot make safely as an I/O failure
+            // since before the package had a code for it, and still does. A
+            // ticket save never gets this far: `storage::refused_save` gives it
+            // LongClaw's own sentence first.
+            longshell_core::ErrorCode::Unsupported => ErrorCode::Io,
+        };
+        Self {
+            code,
+            message: error.message,
+            recoverable: error.recoverable,
+            context: error.context,
         }
     }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::ReadOnly => "readOnly",
-            Self::NoSpace => "noSpace",
-            Self::Missing => "missing",
-        }
-    }
-
-    /// The clause that goes in the message, for a human rather than a log.
-    fn describe(self) -> &'static str {
-        match self {
-            Self::ReadOnly => "The file or the folder it is in is read-only.",
-            Self::NoSpace => "The volume it is on has no space left.",
-            Self::Missing => "It is no longer where LongClaw expected to find it.",
-        }
-    }
-}
-
-/// What to call a file in a sentence a human reads: its own name, and the whole
-/// path only when it has no name to give.
-fn file_label(path: &std::path::Path) -> String {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .map(str::to_owned)
-        .unwrap_or_else(|| path.display().to_string())
 }
 
 impl Display for AppError {
@@ -329,6 +310,51 @@ mod tests {
         );
         // No cause the app can name, so it claims none and offers no recovery.
         assert!(!error.context.contains_key("cause"));
+    }
+
+    /// The updater plugin's commands answer the webview in a package's
+    /// codes, without passing through this file, so `src/errors.ts` holds the
+    /// same table. The fixture pins the two together, and the match has no
+    /// catch-all, so a code the package adds has to be given a row.
+    #[test]
+    fn a_packages_codes_join_longclaws_as_the_ipc_contract_pins() {
+        use longshell_core::ErrorCode as Package;
+
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/ipc-contract.json"))
+                .expect("IPC contract fixture must be valid JSON");
+        let all = [
+            Package::Conflict,
+            Package::PermissionDenied,
+            Package::Io,
+            Package::Unsupported,
+            Package::Restarting,
+        ];
+        let mut joined = serde_json::Map::new();
+        for code in all {
+            match code {
+                Package::Conflict
+                | Package::PermissionDenied
+                | Package::Io
+                | Package::Unsupported
+                | Package::Restarting => {}
+            }
+            let ours = AppError::from(longshell_core::Error::new(code, "A sentence.", true));
+            joined.insert(
+                serde_json::to_value(code)
+                    .expect("a code serializes")
+                    .as_str()
+                    .expect("as a string")
+                    .to_owned(),
+                serde_json::to_value(ours.code).expect("a code serializes"),
+            );
+        }
+
+        assert_eq!(
+            serde_json::Value::Object(joined),
+            fixture["packageErrorCodes"],
+            "how a package's codes join LongClaw's changed; `src/errors.ts` holds the same table"
+        );
     }
 
     #[test]

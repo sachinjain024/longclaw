@@ -29,8 +29,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use longclaw_desktop_lib::bundle_replace::{self, probe, Step};
-use longclaw_desktop_lib::privileged::{Privileged, PromptError, Script};
+use longclaw_desktop_lib::update::LEFTOVERS;
+use longshell_core::privileged::{Privileged, PromptError, Script};
+use tauri_plugin_longshell_updater::bundle_replace::{self, probe, Step};
 
 const NAME: &str = "LongClaw.app";
 const NEWER: &str = "99.0.0";
@@ -38,7 +39,7 @@ const NEWER: &str = "99.0.0";
 struct NoPrompt;
 
 impl Privileged for NoPrompt {
-    fn run(&self, _script: &Script) -> Result<(), PromptError> {
+    fn run(&self, _script: &Script, _sentence: Option<&str>) -> Result<(), PromptError> {
         Err(PromptError::broken("the probe never prompts"))
     }
 }
@@ -161,7 +162,7 @@ fn refused_swap(built: &Path, archive: &[u8], self_test: bool) -> Outcome {
     if self_test {
         let _ = plugin_order_with_the_placing_move_failed(&bundle);
     } else {
-        match probe::replace_with_swap_refused(archive, &bundle, libc::EIO, &NoPrompt) {
+        match probe::replace_with_swap_refused(archive, &bundle, libc::EIO, LEFTOVERS, &NoPrompt) {
             Err(error) if error.step == Step::Swap => {}
             Err(error) => {
                 return Outcome::Failed(format!(
@@ -183,7 +184,7 @@ fn good_swap(built: &Path, archive: &[u8], expect: &str, folder: &Path) -> Outco
         Ok(installed) => installed,
         Err(why) => return Outcome::Skipped(why),
     };
-    if let Err(error) = bundle_replace::replace(archive, &bundle, &NoPrompt) {
+    if let Err(error) = bundle_replace::replace(archive, &bundle, LEFTOVERS, &NoPrompt) {
         return Outcome::Failed(error.to_string());
     }
     match intact(&bundle, expect) {

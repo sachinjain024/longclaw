@@ -5713,93 +5713,22 @@ button:disabled {
   font-size: 12px;
 }
 
-/* The miniature of the preset pair swatch (`components.md:290-297`): left ⅔
-   human accent, right ⅓ agent. It carries its own theme and appearance
-   attributes, so these two rules read that theme's tokens rather than the one
-   in force — and neither names a hue. */
-.theme-swatch {
-  display: flex;
-  overflow: hidden;
-  flex: none;
-  width: 22px;
-  height: 14px;
-  border: 1px solid var(--lc-line);
-  border-radius: var(--lc-radius-kbd);
-}
-
-.theme-swatch .swatch-human {
-  flex: 2;
-  background: var(--lc-accent-human);
-}
-
-.theme-swatch .swatch-agent {
+/* The preset pair swatch (`components.md:290-297`): left ⅔ human accent,
+   right ⅓ agent. The swatch, its two sizes and the human two-thirds are
+   Longshell's (`@longshell/theme/styles.css`, imported in `main.tsx` before
+   this file), as are the theme picker's cards (`screen-specs.md:126-132`), since
+   LC-319p 1.3b. The agent third is LongClaw's, drawn after the accent. The
+   swatch carries its own theme and appearance attributes, so this reads that
+   theme's token rather than the one in force — and it names no hue. */
+.swatch-agent {
   flex: 1;
   background: var(--lc-accent-agent);
 }
 
-/* The theme picker (`screen-specs.md:126-132`): a stack of preset cards,
-   36×22 pair swatch beside the name, selected = accent border, ring and ✓.
-   The radio itself is visually hidden; the card label is the target. */
-.theme-picker {
-  margin: 0;
-  border: 0;
-  padding: 0;
-}
-
-.theme-picker legend {
-  margin-bottom: 8px;
-  padding: 0;
-  color: var(--lc-ink-2);
-  font: 500 12px/1.4 var(--lc-font-ui);
-}
-
-/* The prototype's preset cards: a vertical stack of rows, each a swatch pair
-   beside its name, the chosen one wearing the accent border, ring and check.
-   Replaces the bare horizontal swatch strip (LC-223, item 15). */
-.theme-picker-options {
-  display: grid;
-  gap: 6px;
-  max-width: 280px;
-}
-
-.theme-option {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  border: var(--lc-border-ring) solid var(--lc-line-strong);
-  border-radius: var(--lc-radius-control);
-  padding: 5px 10px;
-  background: var(--lc-surface);
-  cursor: pointer;
-}
-
-.theme-option.selected {
-  border-color: var(--lc-accent-human);
-  box-shadow: var(--lc-focus-ring);
-}
-
-.theme-option:has(input:focus-visible) {
-  border-color: var(--lc-accent-human);
-  box-shadow: var(--lc-focus-ring);
-}
-
-.theme-option-check {
-  margin-left: auto;
-  color: var(--lc-accent-human-text);
-}
-
-.theme-option input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 /* Text that exists for assistive technology and not for the eye: the word
-   beside a glyph that carries meaning. Same recipe as the visually hidden theme
-   radio above; kept as a class because more than one caller needs it. (It once
+   beside a glyph that carries meaning. Same recipe as the theme picker's
+   visually hidden radio (`@longshell/theme/styles.css`); kept as a class
+   because more than one caller needs it. (It once
    also hid the radio behind a label swatch — the swatch row became a dropdown
    whose swatches are buttons carrying their own names, so there is no longer a
    radio to hide.) */
@@ -5810,22 +5739,6 @@ button:disabled {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
-}
-
-.theme-option .theme-swatch {
-  width: 36px;
-  height: 22px;
-  border-radius: var(--lc-radius-tile);
-}
-
-.theme-option-name {
-  color: var(--lc-ink-2);
-  font: 400 var(--lc-type-small-size) / 1.35 var(--lc-font-ui);
-}
-
-.theme-option.selected .theme-option-name {
-  color: var(--lc-ink);
-  font-weight: 600;
 }
 
 /* The 150ms theme/appearance crossfade (`screen-specs.md:378`): while the root
@@ -6511,7 +6424,7 @@ html.theme-transition *::after {
 
 /* The swatch stands in for a glyph on the theme rows, at the size a glyph
    would have been rather than the picker card's 36×22. */
-.menu-row .theme-swatch {
+.menu-row .ls-theme-swatch {
   width: 16px;
   height: 11px;
 }
@@ -7776,47 +7689,11 @@ html.theme-transition *::after {
   background: var(--lc-accent-human);
 }
 
-/* The pane's header row: the running version and when it was last checked, with
-   Check now opposite. The command-line pane's geometry, because it is the same
-   kind of row. */
-.upd-head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--lc-space-3);
-}
-
-.upd-head-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.upd-version {
-  margin: 0;
-  color: var(--lc-ink);
-  font-size: var(--lc-type-ui-size);
-  font-weight: 500;
-}
-
-.upd-state {
-  margin-top: var(--lc-space-2);
-  color: var(--lc-ink-2);
-  font-size: var(--lc-type-small-size);
-  line-height: 1.55;
-}
-
-/* A download that would not verify, or did not arrive. Warn rather than
-   danger, exactly as `.cli-refusal` is: nothing broke, and the installed app
-   was never touched. */
-.upd-refusal {
-  margin-top: var(--lc-space-2);
-  border: 1px solid var(--lc-warn-border);
-  border-radius: var(--lc-radius-control);
-  padding: var(--lc-space-2) var(--lc-space-3);
-  color: var(--lc-warn-ink);
-  background: var(--lc-warn-surface);
-  font-size: var(--lc-type-small-size);
-  line-height: 1.55;
-}
+/* The Updates pane's own rules are Longshell's since LC-319p 1.4c:
+   `@longshell/updater/styles.css`, imported in `main.tsx` before this file,
+   draws the header, the release card, the progress and the setting as
+   `ls-updater-*`. What stays here is LongClaw's: the section that holds the
+   pane, and what Markdown puts inside the release notes. */
 
 /* The Updates section does not scroll (LC-271h, D10). It is a column, and
    the release card is the one thing in it that may shrink, to the room the
@@ -7832,92 +7709,23 @@ html.theme-transition *::after {
   flex: none;
 }
 
-/* The version on offer, its date, what changed in it, and the presses. A card
-   in the board card's geometry — radius 8, one hairline, the whisper shadow —
-   because it is the same kind of object: a bounded thing you read and then act
-   on. It ends where its content ends, so a short release is a short card with
-   the automatic-check setting directly under it. */
-.upd-available {
-  margin-top: 18px;
-  border: var(--lc-border-hairline) solid var(--lc-line);
-  border-radius: var(--lc-radius-card);
-  padding: 14px 16px;
-  background: var(--lc-surface);
-  box-shadow: var(--lc-shadow-card);
-}
-
-.upd-section > .upd-available {
-  display: flex;
+/* The release card is the one thing in the section that may shrink. The
+   pane's own rule says so, and this says it again because `.upd-section > *`
+   above weighs the same and comes later. */
+.upd-section > .ls-updater-release {
   flex: 0 1 auto;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.upd-available > * {
-  flex: none;
-}
-
-/* The title row: the release on the left, the one primary action for the
-   state on the right — Update, Try again, or Restart to update; nothing while
-   downloading. Status text sits under it, above the notes. */
-.upd-card-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.upd-card-head > div {
-  min-width: 0;
-}
-
-.upd-card-head > button {
-  flex: none;
-}
-
-.upd-title {
-  margin: 0;
-  color: var(--lc-ink);
-  font: var(--lc-type-heading-weight) var(--lc-type-heading-size) /
-    var(--lc-type-heading-leading) var(--lc-type-heading-font);
-}
-
-.upd-date {
-  margin: 2px 0 0;
-  color: var(--lc-ink-3);
-  font-size: 11.5px;
 }
 
 /* The release notes, rendered as Markdown from the manifest. Not copy: they
    are the release-notes file the site's changelog already follows, so the app
-   and the changelog cannot disagree about what changed.
+   and the changelog cannot disagree about what changed. The box they scroll
+   in is the pane's (`.ls-updater-notes`); `upd-notes` is LongClaw's class
+   beside it, for what Markdown draws inside.
 
    They are grouped (LC-271h, D9): a summary, then one short list of leads per
    category. A pane built with this only ever shows a release newer than
    itself, which is always in that shape — `update-manifest.mjs` refuses notes
    that are not — so the rules below apply unconditionally. */
-.upd-notes {
-  margin: 12px 0 0;
-  color: var(--lc-ink-2);
-  font-size: var(--lc-type-small-size);
-  line-height: 1.55;
-}
-
-/* A region and a tab stop that scrolls inside itself once it has grown to the
-   room left: WebKit scrolls a box from the keyboard only once it can take
-   focus. */
-.upd-available > .upd-notes {
-  flex: 0 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border-radius: var(--lc-radius-control);
-}
-
-.upd-notes:focus-visible {
-  outline: none;
-  box-shadow: var(--lc-focus-ring);
-}
 
 /* The summary is the one sentence most people read; it takes the ink the title
    does, and the lists below stay in ink-2. */
@@ -7950,114 +7758,6 @@ html.theme-transition *::after {
   gap: 6px;
   margin: 0;
   padding-left: 18px;
-}
-
-.upd-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--lc-space-2);
-  margin-top: 14px;
-}
-
-/* After a failure inside the card, the sentence and the way out that always
-   works, under the title; Try again is on the title row. */
-.upd-card-head + .upd-refusal-group {
-  margin-top: 12px;
-}
-
-.upd-refusal-group .upd-actions {
-  margin-top: 8px;
-}
-
-/* When macOS would not open the browser: beside the press, in the warn ink
-   the pane's other refusals use. Always in the tree, so the status region is
-   there before its sentence arrives; empty, it hands back the row's gap, so it
-   takes no room however the row is ever aligned. Both rows it sits in use
-   `--lc-space-2` as their gap. */
-.upd-open-failed {
-  align-self: center;
-  color: var(--lc-warn-ink);
-  font-size: var(--lc-type-small-size);
-}
-
-.upd-open-failed:empty {
-  margin-left: calc(-1 * var(--lc-space-2));
-}
-
-/* The way out to the full notes, under the lists. No glyph: the title and the
-   aria-label say it opens longclaw.io. */
-.upd-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--lc-space-2);
-  margin: 12px 0 0;
-}
-
-.upd-progress {
-  display: grid;
-  gap: 7px;
-  margin-top: 14px;
-}
-
-.upd-card-head + .upd-progress {
-  margin-top: 12px;
-}
-
-.upd-bar {
-  height: 4px;
-  overflow: hidden;
-  border-radius: var(--lc-radius-full);
-  background: var(--lc-line);
-}
-
-/* The one animated thing here, and it is a state rather than decoration: the
-   fill moves because the number behind it moved. */
-.upd-bar > span {
-  display: block;
-  height: 100%;
-  background: var(--lc-accent-human);
-  transition: width var(--lc-motion-state) var(--lc-motion-ease);
-}
-
-.upd-frame {
-  margin: 0;
-  color: var(--lc-ink-2);
-  font-size: var(--lc-type-small-size);
-}
-
-/* Downloaded and verified, in the human accent, for the same reason the
-   command-line pane's installed state is: what it reports is that a person
-   pressed a button and it worked. */
-.upd-ready {
-  margin: 0;
-  color: var(--lc-accent-human-text);
-  font-size: var(--lc-type-small-size);
-}
-
-.upd-status {
-  margin-top: 10px;
-}
-
-/* The reason Restart to update is being held, under the title with the ready
-   line — beside the control's state, never instead of the control. */
-.upd-why {
-  margin: 2px 0 0;
-  color: var(--lc-ink-3);
-  font-size: var(--lc-type-small-size);
-}
-
-.upd-auto {
-  margin-top: 18px;
-}
-
-/* Indented to clear the checkbox, so the sentence hangs under the label rather
-   than under the box — `.cli-ask-again`'s checkbox is 15px with an 8px gap. */
-.upd-auto-note {
-  margin: 6px 0 0 23px;
-  color: var(--lc-ink-3);
-  font-size: 11.5px;
-  line-height: 1.55;
 }
 
 /* ------------------------------------------------- the project rail (LC-291a)
@@ -8851,4 +8551,16 @@ html.theme-transition *::after {
 .switch:focus-visible {
   outline: 2px solid var(--lc-focus-ring);
   outline-offset: 2px;
+}
+
+/* A button of the update pane that running work holds back (LC-319p 9.16). It
+   is `aria-disabled`, so that it keeps focus and its tab stop, and it looks as
+   `button:disabled` does. The selector is this long to beat the hover fills of
+   `.primary` and `.secondary`, which only leave out `:disabled`. */
+.settings-section button.ls-updater-held[aria-disabled="true"] {
+  border-color: var(--lc-line);
+  color: var(--lc-ink-disabled);
+  background: var(--lc-wash);
+  cursor: default;
+  transition: none;
 }

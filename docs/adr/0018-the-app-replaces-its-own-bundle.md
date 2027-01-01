@@ -135,8 +135,9 @@ so ADR 0014's offline invariant still covers the update path alone.
 The updater moves into a Longshell plugin and the command install stays in
 LongClaw, so the module both call moves to the package both use: Longshell's
 foundation crate. It is not in the updater plugin, because the command install
-may not name the update path. From the PR that extracts the updater, this
-replaces two statements in the amendment above:
+may not name the update path. From the PR that moves the module (LC-319p step
+1.4a, ahead of the updater's own extraction), this replaces two statements in
+the amendment above:
 
 - that the module holds the hop onto the main thread. The caller supplies it,
   because the foundation does not depend on Tauri. The caller also supplies the
@@ -160,3 +161,105 @@ set, and nobody hands it a shell string.
   a name the sweep collects, not an empty Applications folder.
 - A pull request restoring the backup in the plugin's second rename is offered
   upstream as a courtesy. LongClaw does not wait for it.
+
+**Amended 2026-12-30, for LC-319p step 1.4c.** `bundle_replace.rs` is the
+Longshell updater plugin's file now (`packages/tauri-plugin-longshell-updater`),
+with its tests. Its order and its rules did not change. The names of what an
+interrupted install leaves are the app's to give, and LongClaw gives the ones it
+has always used, so a launch still sweeps what an older version left.
+
+**Amended 2026-12-30, for LC-319p step 1.4d.** The same rule holds on Linux,
+where an installed app is one AppImage file: at every instant a launchable app
+is at the path the person keeps it at. The plugin's `appimage_replace.rs` owns
+that movement, for the reason this ADR gives for macOS. Tauri's own install
+renames the running AppImage into a temporary folder and then writes the new
+one at its path, so a write cut short leaves part of a file where the app was.
+
+- **The order.** The verified bytes are refused unless they start as an
+  AppImage does. They are written to a new file beside the old one, in the
+  same folder and so on the same volume, under a name derived from the
+  AppImage's own. That file is given the old one's permissions and made
+  durable, and one `rename` puts it at the AppImage's path. Nothing is moved
+  away first and nothing is written in place. The running app holds the old
+  file open and is not disturbed.
+- **Where it refuses,** leaving the old file as it was and nothing beside it:
+  a folder the person cannot write to, a read-only volume, no room for a
+  second copy, a volume that cannot hold the permissions, an AppImage that
+  is no longer at its path, a file there that no longer starts as an AppImage
+  does, an AppImage that belongs to someone else, one with an access list, or
+  a folder that gives the new file one. There is no administrator
+  prompt on Linux, and the privileged module is still compiled for macOS alone.
+- **Someone else's AppImage is left alone** (added in review). A new file
+  belongs to whoever makes it. In a folder two people may both write to,
+  replacing the other's AppImage would make it this person's and drop its
+  group, its access list and its extended attributes. The spec does not speak
+  to this, so the plugin refuses, the administrator included. Carrying the
+  owner over would need the rights of an administrator.
+- **A read-only AppImage of the person's own is replaced, and the new one has
+  the same permissions.** A file's write permission guards what is in it, and
+  nothing is written into the old file. Which file the name leads to is the
+  folder's to allow.
+- **What the new file has of the old one's** (added in review). Its owner,
+  since someone else's is refused. Its group, where the person belongs to it.
+  Its permissions for the owner, the group and everyone else, without the
+  set-user, set-group and sticky marks. A new file is given the group of the
+  process or of its folder, so without this the group's permissions would
+  land on another group. It is given before any byte is written, while only
+  its owner can read the file, and the permissions are set last. Where the
+  old group cannot be given, every permission of the group is taken off the
+  new file, reading and running as well as writing: the group it has is one
+  the old file gave nothing to. Everyone else then keeps only what the old
+  group had as well, because the old group's members are now among everyone
+  else. So nobody but the owner can do to the new file what they could not do
+  to the old one. Extended attributes are not carried over.
+- **An AppImage with an access list is left alone** (added in review). With a
+  list, the permissions a file shows for its group are the most the list may
+  give: a `0755` file on which one more user may write reads `0775`. A new
+  file with those permissions and no list would let the group itself write
+  to the program. The list is not carried over, and no smaller permission is
+  certainly the group's own without reading the list, so the plugin refuses.
+- **So is an AppImage in a folder that gives every new file an access list**
+  (amended 2026-12-31; until then the case was not looked at). The old file
+  may have no list, because it was moved in or the folder's list came later.
+  The new file would have one, and its permissions would be the most that list
+  may give, so a user the list names could write to a program they could not
+  write to before. The new file is asked for a list once it is whole and has
+  its permissions. If it has one, or cannot be asked, it is removed and the
+  update refused, before anything is put at the AppImage's path. A folder's
+  list of the owner, the group and everyone else alone gives a new file no
+  list and stops nothing. Taking the list off the new file
+  instead would set aside a rule the folder's owner made, so the plugin does
+  not.
+- **Which copy.** A process is an installed AppImage only if `APPIMAGE` names
+  an AppImage file and the process is running from inside `APPDIR`. Both are
+  handed on to child processes, so a development build started from another
+  app's AppImage is not taken for one. A copy from a `.deb`, an `.rpm` or a
+  bare binary cannot update itself: its updates are unavailable and it makes
+  no request. Tauri's own `.deb` and `.rpm` installs start a package manager
+  as an administrator, and none of that is reachable here.
+- **The sweep** removes that one kind of file at launch, by the same naming
+  rule as on macOS.
+
+The release audit's rules are unchanged: the module launches no process, names
+no network type, and is not compiled into LongClaw, which is built for macOS.
+
+**Amended 2026-12-31, for LC-319p step 1.4f.** This rule does not hold on
+Windows, and the plugin does not claim it there. Windows cannot replace a
+program that is running, so the app has to end before its files are replaced,
+and an installer does that. Tauri's own install starts it. The plugin owns what
+is decided before that (`windows_install.rs`): that this copy is the one its
+installer recorded, that the verified file is an installer of the same type,
+and that it is written where no other person can write. A program that already
+runs as the same person can still change the file before it is started. Where
+the app is installed for everybody, that program could not change the app, and
+a changed installer would run as an administrator once the person says yes to
+Windows' prompt. The plugin does not prevent that, and from 2027-01-01 it is an
+accepted limit: holding the file open would not stop a program that can usually
+change the running app instead, or put up a prompt of its own, and it would
+mean keeping a copy of Tauri's launch code. Signing the installers of an app
+that is installed for everybody is what the README asks for, because the prompt
+then shows who made the real one. The plugin also owns the order,
+which is to hold saves off, ask the app again, make the last writes, and then
+start the installer. What a failed installer leaves is in
+[ADR 0014](0014-one-optional-check-for-a-newer-longclaw.md), amended the same
+day, and for each type and case in the README of `@longshell/updater`.

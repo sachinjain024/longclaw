@@ -542,6 +542,7 @@ render. The deck is settled in the ticket before any string reaches the source.
 | `updates.pane.progress` | frame | pane, during download | Downloading… {received} of {total} |
 | `updates.pane.restart` | button | pane, download complete | Restart to update |
 | `updates.pane.restart.blocked` | note | beside the disabled restart button | Waiting for a save to finish. |
+| `updates.pane.restart.refused` | refusal | under the title, after a press that a save refused | A save was still running. Try again. |
 | `updates.pane.check.failed` | note | pane, check failed | Couldn't check for updates. |
 | `updates.pane.verify.failed` | refusal | pane | The download couldn't be verified and was discarded. |
 | `updates.pane.download.failed` | refusal | pane | The download didn't finish. |
@@ -549,4 +550,4 @@ render. The deck is settled in the ticket before any string reaches the source.
 | `updates.pane.downloadpage` | button | pane, after a failure | Open the download page |
 | `updates.live.available` | live region | announced once | LongClaw {version} is available. Open Settings, then Updates. |
 | `updates.live.ready` | live region | announced once | LongClaw {version} is downloaded. Restart to update. |
-| `updates.live.blocked` | live region | on a refused restart | Restart is waiting for a save to finish. |
+| `updates.live.blocked` | live region | on a refused restart | A save was still running. Try again. |

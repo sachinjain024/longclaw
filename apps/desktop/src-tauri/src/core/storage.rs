@@ -14,20 +14,16 @@
 //! - A file this build cannot parse, or one from a newer format version, is never
 //!   rewritten at all.
 
-use std::cell::RefCell;
 use std::collections::BTreeSet;
-use std::fs::{self, File, OpenOptions};
+use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
 
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 use walkdir::WalkDir;
 
 use super::attachments;
-use super::error::{AppError, AppResult, Diagnostic, ErrorCode};
+use super::error::{AppError, AppResult, Diagnostic, ErrorCode, LONGCLAW};
 use super::model::{
     ActivitySummary, DegradedRow, IndexedRow, OrphanAttachment, TicketDetail, TicketRow,
     TicketWrite,
@@ -58,10 +54,8 @@ const SEARCH_TEXT_LIMIT: usize = 4_096;
 const RAW_VIEW_LIMIT: usize = 256 * 1024;
 /// What a failure on the ticket write path says the human was doing.
 pub const SAVING_TICKET: &str = "Saving ticket";
-
-pub fn content_hash(bytes: &[u8]) -> String {
-    hex::encode(Sha256::digest(bytes))
-}
+/// What a failure while a file is attached says the human was doing.
+pub const ATTACHING_A_FILE: &str = "Attaching a file";
 
 pub fn project_file_path(project_root: &Path) -> PathBuf {
     project_root.join(PROJECT_DIRECTORY).join(PROJECT_FILE)
@@ -618,11 +612,39 @@ fn attachment_state(ticket_path: &Path, ticket: &Ticket) -> (Vec<String>, Vec<Or
 
 // -------------------------------------------------------------------- writing
 
-/// Writes `bytes` to `path` by writing a sibling temporary file and renaming it,
-/// so a reader sees either the old file or the new one and never a partial write.
+// How a file is written, and how one is replaced only if it is still the version
+// that was read, is `longshell_core`'s. What is LongClaw's own is here: the names
+// it goes by, and what a refused ticket save says.
+//
+// The count behind `writes_in_flight` is the package's too, so it covers every
+// write in the process, including one the webview did not start. It is what
+// `update::restart_guard` refuses a version change against.
+//
+// The hold a restart takes on new saves is the package's as well
+// (`RestartHold`). The restart to update is the only thing that takes it, and
+// nothing in this module does.
+pub use longshell_core::{
+    clear_hold_seams, clear_inside_write, clear_replace_seams, content_hash, install_hold_seams,
+    install_inside_write, install_replace_seams, replace_seams_for_worker, writes_in_flight,
+    BeforePutBack, BeforeSwap, ForcedRefusal, HoldSeams, InsideExchange, PutBack, ReplaceSeams,
+    RestartHold, Save, WhichExchange,
+};
+
+/// Marks an operation that writes more than one file as one save.
 ///
-/// The rename replaces the destination unconditionally, which is right for a file
-/// this process owns — project metadata, the agent contract, the registry, a
+/// Hold what it returns until the last file is written. A restart to update
+/// waits for the whole operation, so it cannot fall between an attachment's
+/// bytes and the ticket that registers them. If LongClaw is already restarting,
+/// the operation is refused here, before it has written anything.
+pub fn begin_save(action: &str) -> AppResult<Save> {
+    Ok(longshell_core::begin_save(&LONGCLAW, action)?)
+}
+
+/// Writes `bytes` to `path` so a reader sees either the old file or the new one
+/// and never a partial write.
+///
+/// It replaces the destination unconditionally, which is right for a file this
+/// process owns — project metadata, the agent contract, the registry, a
 /// brand-new ticket. It is *not* right for replacing a ticket the user and an agent
 /// can both write: use [`atomic_replace`] there.
 ///
@@ -631,228 +653,149 @@ fn attachment_state(ticket_path: &Path, ticket: &Ticket) -> (Vec<String>, Vec<Or
 /// contract, so it cannot name the operation itself: a read-only application
 /// support folder reporting "Saving ticket failed for project-registry.json" is
 /// a sentence that is precisely wrong about what happened (V0-29).
-/// How many atomic writes are running right now, across every project.
-///
-/// The count lives here rather than beside the button that reads it because
-/// ADR 0009 puts an invariant about a write with the write. The frontend's
-/// mutation store knows what *it* asked for; this knows what is actually
-/// outstanding on disk, including a write the webview did not start, and it is
-/// what `update::restart_guard` refuses a version change against.
-static WRITES_IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
-
-/// The number of atomic writes outstanding. Zero means the disk has settled.
-pub fn writes_in_flight() -> usize {
-    WRITES_IN_FLIGHT.load(Ordering::SeqCst)
-}
-
-/// Holds the count up for as long as it is alive.
-///
-/// A guard rather than a pair of calls: every write path below has early
-/// returns and one has a restoring swap in its failure arm, so a decrement
-/// written at the end of the function is a decrement some arm skips — and a
-/// count that only ever goes up refuses every restart forever.
-struct WriteInFlight;
-
-impl WriteInFlight {
-    fn begin() -> Self {
-        WRITES_IN_FLIGHT.fetch_add(1, Ordering::SeqCst);
-        Self
-    }
-}
-
-impl Drop for WriteInFlight {
-    fn drop(&mut self) {
-        WRITES_IN_FLIGHT.fetch_sub(1, Ordering::SeqCst);
-    }
-}
-
 pub fn atomic_write(action: &str, path: &Path, bytes: &[u8]) -> AppResult<()> {
-    let _in_flight = WriteInFlight::begin();
-    let parent = path.parent().ok_or_else(|| {
-        AppError::new(
-            ErrorCode::PermissionDenied,
-            "Atomic writes need a sibling temporary file",
-            false,
-        )
-    })?;
-    let name = path
-        .file_name()
-        .and_then(|value| value.to_str())
-        .unwrap_or(TICKET_FILE);
-    let temporary = parent.join(format!(".{name}.longclaw-{}.tmp", Uuid::new_v4()));
-    let result = (|| -> AppResult<()> {
-        write_durable_sibling(action, &temporary, path, bytes)?;
-        fs::rename(&temporary, path).map_err(|error| AppError::io(action, path, error))?;
-        sync_directory(action, parent, path)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temporary);
-    }
-    result
+    Ok(longshell_core::atomic_write(
+        &LONGCLAW, action, path, bytes,
+    )?)
 }
 
-// ------------------------------------------------- replacing a file we validated
-
-/// Hooks that let a test drive the replace window. Production never installs any:
-/// `replace_seams()` returns the default until a test calls `install_replace_seams`.
+/// Replaces the ticket at `path` with `bytes`, but only if the bytes it displaces
+/// are the ones validation saw.
 ///
-/// This is a public seam for the same reason `WatcherAdapter::Polling` is one — the
-/// behaviour under test is an interleaving, and a test that waits for it to happen
-/// by luck is not evidence that it was handled.
-///
-/// The seam is installed on the calling thread and explicitly captured by the
-/// engine before it submits a write to a blocking worker. This keeps independent
-/// tests isolated while ensuring the worker still drives the intended interleaving.
-/// What runs inside the replace window, given the path being replaced.
-pub type BeforeSwap = Arc<dyn Fn(&Path) + Send + Sync>;
-
-#[derive(Clone, Default)]
-pub struct ReplaceSeams {
-    /// Runs after the temporary file is durable and immediately before the swap,
-    /// so a write it performs provably lands inside the validate-to-replace window.
-    pub before_swap: Option<BeforeSwap>,
-    /// Forces the no-swap path, for volumes that do not support `RENAME_SWAP`.
-    pub force_swap_unsupported: bool,
+/// An external write that lands between the caller's hash check and the replace
+/// stays the ticket, and the save is refused with `ErrorCode::Conflict` and the
+/// context the conflict banner already reads. How that holds is
+/// [`longshell_core::atomic_replace`]'s to say.
+pub fn atomic_replace(path: &Path, bytes: &[u8], expected_hash: &str) -> AppResult<()> {
+    atomic_replace_with_seams(path, bytes, expected_hash, replace_seams_for_worker())
 }
 
-thread_local! {
-    static REPLACE_SEAMS: RefCell<Option<ReplaceSeams>> = const { RefCell::new(None) };
+/// The engine captures the seams before it submits a write to a blocking worker,
+/// because they are installed on the thread that asked.
+pub fn atomic_replace_with_seams(
+    path: &Path,
+    bytes: &[u8],
+    expected_hash: &str,
+    seams: ReplaceSeams,
+) -> AppResult<()> {
+    longshell_core::atomic_replace_with_seams(
+        &LONGCLAW,
+        SAVING_TICKET,
+        path,
+        bytes,
+        expected_hash,
+        seams,
+    )
+    .map_err(|error| refused_save(path, expected_hash, &content_hash(bytes), error))
 }
 
-pub fn install_replace_seams(seams: ReplaceSeams) {
-    REPLACE_SEAMS.with(|cell| *cell.borrow_mut() = Some(seams));
-}
-
-pub fn clear_replace_seams() {
-    REPLACE_SEAMS.with(|cell| *cell.borrow_mut() = None);
-}
-
-pub fn replace_seams_for_worker() -> ReplaceSeams {
-    REPLACE_SEAMS.with(|cell| cell.borrow().clone().unwrap_or_default())
-}
-
-/// Whether this build can exchange two paths atomically.
-///
-/// macOS gives us `renamex_np(RENAME_SWAP)`. Nothing else does, and rather than
-/// pretend, the caller refuses the write — see `swap_unsupported_error`.
-#[cfg(target_os = "macos")]
-const SWAP_SUPPORTED: bool = true;
-#[cfg(not(target_os = "macos"))]
-const SWAP_SUPPORTED: bool = false;
-
-/// Exchanges the contents of two existing paths in one atomic step. After it
-/// returns, each path holds what the other held.
-#[cfg(target_os = "macos")]
-pub(crate) fn swap_paths(left: &Path, right: &Path) -> std::io::Result<()> {
-    use std::ffi::CString;
-    use std::os::unix::ffi::OsStrExt;
-
-    /// `<sys/stdio.h>`. Not re-exported by every `libc` release, so it is named here.
-    const RENAME_SWAP: libc::c_uint = 0x0002;
-
-    let left = CString::new(left.as_os_str().as_bytes())?;
-    let right = CString::new(right.as_os_str().as_bytes())?;
-    // SAFETY: both pointers are valid, NUL-terminated, and live for the call.
-    let outcome = unsafe { libc::renamex_np(left.as_ptr(), right.as_ptr(), RENAME_SWAP) };
-    if outcome == 0 {
-        Ok(())
-    } else {
-        Err(std::io::Error::last_os_error())
-    }
-}
-
-/// Whether the volume holding `path` says it can exchange two paths, or `None`
-/// when it will not say.
-///
-/// **Ask before swapping, because the call's own answer cannot be trusted.**
-/// macOS's FAT32 driver accepts `renamex_np(RENAME_SWAP)` and performs a plain
-/// rename: two files "swap" with success and the displaced bytes are gone, and
-/// two non-empty directories fail with `ENOTEMPTY` rather than `ENOTSUP`. The
-/// volume's capability bits do tell the truth — APFS declares the swap, FAT32
-/// and ExFAT declare that they lack it — so a caller that must not lose the
-/// displaced side asks here first (LC-267r, found by `probe:update`).
-#[cfg(target_os = "macos")]
-pub(crate) fn volume_declares_swap(path: &Path) -> Option<bool> {
-    use std::ffi::CString;
-    use std::os::unix::ffi::OsStrExt;
-
-    #[repr(C)]
-    struct Reply {
-        length: u32,
-        capabilities: libc::vol_capabilities_attr_t,
-    }
-
-    let path = CString::new(path.as_os_str().as_bytes()).ok()?;
-    let mut request = libc::attrlist {
-        bitmapcount: libc::ATTR_BIT_MAP_COUNT,
-        reserved: 0,
-        commonattr: 0,
-        volattr: libc::ATTR_VOL_INFO | libc::ATTR_VOL_CAPABILITIES,
-        dirattr: 0,
-        fileattr: 0,
-        forkattr: 0,
-    };
-    // SAFETY: zeroed is a valid `Reply` (plain integers), and the kernel
-    // writes at most `size_of::<Reply>()` bytes into it.
-    let mut reply: Reply = unsafe { std::mem::zeroed() };
-    // SAFETY: a valid NUL-terminated path, a request and a reply that live for
-    // the call, and the reply's true size.
-    let outcome = unsafe {
-        libc::getattrlist(
-            path.as_ptr(),
-            (&mut request as *mut libc::attrlist).cast(),
-            (&mut reply as *mut Reply).cast(),
-            std::mem::size_of::<Reply>(),
-            0,
-        )
-    };
-    if outcome != 0 {
-        return None;
-    }
-    let interfaces = libc::VOL_CAPABILITIES_INTERFACES;
-    let flag = libc::VOL_CAP_INT_RENAME_SWAP;
-    (reply.capabilities.valid[interfaces] & flag != 0)
-        .then(|| reply.capabilities.capabilities[interfaces] & flag != 0)
-}
-
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn swap_paths(_left: &Path, _right: &Path) -> std::io::Result<()> {
-    Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
-}
-
-/// Why a swap failed, in the app's own error vocabulary.
-///
-/// Only two outcomes are interesting: the volume cannot do it, or the destination
-/// went away while we were saving. Everything else is an ordinary I/O failure, and
-/// in every case the file is left holding whatever it held.
-fn classify_swap_error(path: &Path, error: std::io::Error) -> AppError {
-    if is_unsupported(&error) {
+/// Turns the package's refusal, which knows a path and two hashes, into the one
+/// a person saving a ticket reads.
+fn refused_save(
+    path: &Path,
+    expected_hash: &str,
+    saved_hash: &str,
+    error: longshell_core::Error,
+) -> AppError {
+    if error.code == longshell_core::ErrorCode::Unsupported {
         return swap_unsupported_error(path);
     }
-    if error.kind() == std::io::ErrorKind::NotFound {
-        return AppError::new(
+    if error.code != longshell_core::ErrorCode::Conflict {
+        // A failure part way through keeps what it displaced, and its context
+        // says where (`recoveredPath`, and `alsoRecoveredPath` when it kept
+        // two files), which the failure's own sentence reads.
+        return error.into();
+    }
+    // With no hash the package found nothing to hash at the path. It was gone,
+    // unless the package read the path again and found something it could not
+    // read.
+    let found_nothing = !error.context.contains_key("foundHash");
+    let gone = found_nothing
+        && error
+            .context
+            .get("pathHolds")
+            .is_none_or(|holds| holds == "missing");
+    let recovered = error.context.get("recoveredPath").cloned();
+    let recovered_hash = error.context.get("recoveredHash").cloned();
+    // A second kept file, which only a replace made of two steps can leave, as
+    // one on Windows is: a save landed while the path held no file, and another
+    // save was on its way back to the path at the time. (A replace that left
+    // the path empty and could not undo it can keep two as well. That one is a
+    // failure and not a conflict, and was returned above.)
+    let also_recovered = error.context.get("alsoRecoveredPath").cloned();
+    let also_recovered_hash = error.context.get("alsoRecoveredHash").cloned();
+    let refused = if gone {
+        AppError::new(
             ErrorCode::Conflict,
             "This ticket's file was removed while you were saving. Your version was \
              not written over whatever replaced it.",
             true,
         )
-        .with_context("path", path.display().to_string());
+        .with_context("path", path.display().to_string())
+    } else {
+        // The same answer the pre-write check gives, just discovered later, so
+        // it is read from the ticket that is there now.
+        match read_ticket_file_unowned(path) {
+            Ok(file) => conflict_error(&file, expected_hash)
+                .with_context("path", path.display().to_string())
+                .with_context("racedInsideWrite", "true".to_owned()),
+            Err(error) => error,
+        }
+    };
+    let Some(recovered) = recovered else {
+        return refused;
+    };
+    // More than one save landed inside this one, and the package kept the one
+    // that is not the ticket now. The message names the file because the
+    // message is what the conflict banner and the toast show: a file nobody is
+    // told about is a file nobody finds.
+    let mut refused = refused.with_context("recoveredPath", recovered.clone());
+    // Not always somebody else's change. When a save landed between the two
+    // steps and the package could not read the path afterwards, it kept the
+    // file that came off whatever it was: the version this save was built on,
+    // or this save's own bytes.
+    let another_change = recovered_hash
+        .as_deref()
+        .is_none_or(|hash| hash != expected_hash && hash != saved_hash);
+    if let Some(hash) = recovered_hash {
+        refused = refused.with_context("recoveredHash", hash);
     }
-    AppError::io("Saving ticket", path, error)
+    if let Some(also) = &also_recovered {
+        refused = refused.with_context("alsoRecoveredPath", also.clone());
+    }
+    if let Some(hash) = also_recovered_hash {
+        refused = refused.with_context("alsoRecoveredHash", hash);
+    }
+    if refused.code == ErrorCode::Conflict {
+        refused.message = format!(
+            "{} {}",
+            refused.message,
+            kept_sentence(&recovered, also_recovered.as_deref(), another_change)
+        );
+    }
+    refused
 }
 
-#[cfg(target_os = "macos")]
-pub(crate) fn is_unsupported(error: &std::io::Error) -> bool {
-    // `EINVAL` is what a filesystem without `RENAME_SWAP` returns for the flag.
-    matches!(
-        error.raw_os_error(),
-        Some(libc::ENOTSUP) | Some(libc::EINVAL)
-    )
-}
-
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn is_unsupported(error: &std::io::Error) -> bool {
-    error.kind() == std::io::ErrorKind::Unsupported
+/// The sentence that names what a refused save kept beside the ticket.
+///
+/// `another_change` is whether the first file is known not to be the version
+/// the save was built on or the save's own bytes. Where it is one of those,
+/// calling it another change would be untrue, so the sentence is the one a
+/// failed save already uses, which says only whose save moved the bytes.
+fn kept_sentence(recovered: &str, also_recovered: Option<&str>, another_change: bool) -> String {
+    match (also_recovered, another_change) {
+        (Some(also), true) => format!(
+            "Two other changes that landed while you were saving were kept at \
+             {recovered} and {also}."
+        ),
+        (None, true) => {
+            format!("Another change that landed while you were saving was kept at {recovered}.")
+        }
+        (Some(also), false) => {
+            format!("The bytes this save displaced were kept at {recovered} and {also}.")
+        }
+        (None, false) => format!("The bytes this save displaced were kept at {recovered}."),
+    }
 }
 
 fn swap_unsupported_error(path: &Path) -> AppError {
@@ -865,143 +808,6 @@ fn swap_unsupported_error(path: &Path) -> AppError {
         true,
     )
     .with_context("path", path.display().to_string())
-}
-
-/// Replaces `path` with `bytes`, but only if the bytes it displaces are the ones
-/// validation saw.
-///
-/// `atomic_write` cannot express that: `fs::rename` replaces the destination
-/// unconditionally, so an external write landing between the caller's hash check
-/// and the rename is destroyed with nothing left to report. Re-reading just before
-/// the rename narrows that window rather than closing it — two processes can still
-/// interleave after the re-read.
-///
-/// So this does not check and then replace. It swaps, which puts the displaced
-/// bytes in our hands at the temporary path, and *then* asks what they were:
-///
-/// - `expected_hash` — nothing external happened inside the window. Done.
-/// - anything else — an external write landed inside the window. Swap back so the
-///   external bytes are the file again, and return `ErrorCode::Conflict` with the
-///   context the conflict banner already reads.
-///
-/// The external write is never lost. In the worst case — the restoring swap itself
-/// fails — its bytes are preserved beside the ticket and the error names where.
-pub fn atomic_replace(path: &Path, bytes: &[u8], expected_hash: &str) -> AppResult<()> {
-    atomic_replace_with_seams(path, bytes, expected_hash, replace_seams_for_worker())
-}
-
-pub fn atomic_replace_with_seams(
-    path: &Path,
-    bytes: &[u8],
-    expected_hash: &str,
-    seams: ReplaceSeams,
-) -> AppResult<()> {
-    let _in_flight = WriteInFlight::begin();
-    if !SWAP_SUPPORTED || seams.force_swap_unsupported {
-        return Err(swap_unsupported_error(path));
-    }
-    let parent = path.parent().ok_or_else(|| {
-        AppError::new(
-            ErrorCode::PermissionDenied,
-            "Atomic writes need a sibling temporary file",
-            false,
-        )
-    })?;
-    let name = path
-        .file_name()
-        .and_then(|value| value.to_str())
-        .unwrap_or(TICKET_FILE);
-    let temporary = parent.join(format!(".{name}.longclaw-{}.tmp", Uuid::new_v4()));
-
-    if let Err(error) = write_durable_sibling(SAVING_TICKET, &temporary, path, bytes) {
-        let _ = fs::remove_file(&temporary);
-        return Err(error);
-    }
-
-    if let Some(before_swap) = &seams.before_swap {
-        before_swap(path);
-    }
-
-    if let Err(error) = swap_paths(&temporary, path) {
-        let _ = fs::remove_file(&temporary);
-        return Err(classify_swap_error(path, error));
-    }
-
-    // The swap succeeded, so `path` holds the new bytes and `temporary` holds
-    // whatever `path` held a moment ago.
-    let displaced = fs::read(&temporary).map_err(|error| {
-        AppError::io("Saving ticket", path, error)
-            .with_context("temporaryPath", temporary.display().to_string())
-    })?;
-    if content_hash(&displaced) == expected_hash {
-        let _ = fs::remove_file(&temporary);
-        sync_directory(SAVING_TICKET, parent, path)?;
-        return Ok(());
-    }
-
-    // Someone else wrote inside the window. Their bytes win: this save was built on
-    // a version that no longer exists, which is the same answer the pre-write check
-    // gives, just discovered later.
-    if let Err(error) = swap_paths(&temporary, path) {
-        let preserved = parent.join(format!(".{name}.longclaw-conflict-{}.bak", Uuid::new_v4()));
-        let _ = fs::rename(&temporary, &preserved);
-        let _ = sync_directory(SAVING_TICKET, parent, path);
-        return Err(AppError::io("Restoring the displaced file", path, error)
-            .with_context("preservedPath", preserved.display().to_string()));
-    }
-    let _ = fs::remove_file(&temporary);
-    sync_directory(SAVING_TICKET, parent, path)?;
-
-    let file = read_ticket_file_unowned(path)?;
-    Err(conflict_error(&file, expected_hash)
-        .with_context("path", path.display().to_string())
-        .with_context("racedInsideWrite", "true".to_owned()))
-}
-
-/// Writes `bytes` to `temporary` and makes them durable, carrying over `model`'s
-/// permissions so a replace does not silently widen them.
-fn write_durable_sibling(
-    action: &str,
-    temporary: &Path,
-    model: &Path,
-    bytes: &[u8],
-) -> AppResult<()> {
-    // Every failure here reports `model`, not `temporary`. The human's file is
-    // `ticket.md`; `.ticket.md.longclaw-9f2e….tmp` is this function's business,
-    // and "that file is read-only" is not a sentence anyone can act on when the
-    // file it names did not exist a moment ago and will not exist a moment later
-    // (V0-29). The path is kept in context for a bug report.
-    let failed = |error: std::io::Error| {
-        AppError::io(action, model, error)
-            .with_context("temporaryPath", temporary.display().to_string())
-    };
-    let mut file = OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(temporary)
-        .map_err(failed)?;
-    file.write_all(bytes).map_err(failed)?;
-    file.sync_all().map_err(failed)?;
-    if let Ok(metadata) = fs::metadata(model) {
-        fs::set_permissions(temporary, metadata.permissions()).map_err(failed)?;
-    }
-    Ok(())
-}
-
-/// Makes the directory entry durable, and reports a failure against `subject`
-/// rather than the folder it lives in.
-///
-/// Every step of a write names the file the human was working on. This step is
-/// the only one whose syscall takes the *directory*, and reporting `LC-1` here
-/// would have one failure describe itself two ways depending on how far it got
-/// (V0-29). The folder is kept in context.
-fn sync_directory(action: &str, parent: &Path, subject: &Path) -> AppResult<()> {
-    File::open(parent)
-        .and_then(|directory| directory.sync_all())
-        .map_err(|error| {
-            AppError::io(action, subject, error)
-                .with_context("directory", parent.display().to_string())
-        })
 }
 
 /// Reads a ticket, applies `edit`, and returns the bytes to write. Nothing is
@@ -1702,6 +1508,9 @@ fn initialize_project_with_contract_writer(
     let document = ProjectDocument::parse(&rendered)
         .map_err(|diagnostic| AppError::new(ErrorCode::Internal, diagnostic.message, false))?;
 
+    // Several files, and one save: refused here, before a folder is made, if
+    // LongClaw is restarting to update.
+    let _save = begin_save("Creating the project")?;
     let longclaw_dir = project_root.join(PROJECT_DIRECTORY);
     let initialization_paths = project_initialization_paths(project_root);
     let pre_existing: BTreeSet<PathBuf> = initialization_paths
@@ -1759,6 +1568,7 @@ fn initialize_project_with_contract_writer(
 /// written once at creation ([`write_project_instructions_if_absent`]) and never
 /// reprinted; a rewrite of it would take their instructions with it.
 pub fn write_agent_instructions(project_root: &Path, document: &ProjectDocument) -> AppResult<()> {
+    let _save = begin_save("Creating the project")?;
     let contract = render_agent_contract(document.project());
     atomic_write(
         "Creating the project",
@@ -1904,7 +1714,7 @@ mod tests {
         atomic_replace, belongs_to_project, content_hash, foreign_project_diagnostic,
         holds_project, initialize_project_with_contract_writer, prepare_new_ticket,
         prepare_ticket_edit, read_ticket_detail, read_ticket_file, resolve_ticket_path,
-        scan_ticket_paths, valid_ticket_key, NewTicket, TicketEdit, SAVING_TICKET,
+        scan_ticket_paths, valid_ticket_key, NewTicket, TicketEdit,
     };
     use crate::core::{ErrorCode, TicketRow};
 
@@ -1986,22 +1796,131 @@ mod tests {
         assert!(!write.path.exists());
     }
 
+    /// A refused save names the file it kept, and calls it another change
+    /// only when it is one. The file the package keeps can be the version the
+    /// save was built on, or the save's own bytes, when a save landed between
+    /// the two steps of an exchange and the path could not be read afterwards.
     #[test]
-    fn a_directory_sync_failure_still_names_the_ticket_file() {
+    fn a_refused_save_calls_a_kept_file_another_change_only_when_it_is_one() {
+        let path = std::path::Path::new("/projects/app/.longclaw/tickets/LC-2/ticket.md");
+        let refused = |recovered_hash: Option<&str>, also: bool| {
+            let mut error = longshell_core::Error::new(
+                longshell_core::ErrorCode::Conflict,
+                "ticket.md was removed while it was being saved.",
+                true,
+            )
+            .with_context("recoveredPath", "/kept/one");
+            if let Some(hash) = recovered_hash {
+                error = error.with_context("recoveredHash", hash);
+            }
+            if also {
+                error = error
+                    .with_context("alsoRecoveredPath", "/kept/two")
+                    .with_context("alsoRecoveredHash", "a-save");
+            }
+            super::refused_save(path, "read", "mine", error).message
+        };
+        let fact = "This ticket's file was removed while you were saving. Your version was \
+                    not written over whatever replaced it.";
+
+        assert_eq!(
+            refused(Some("a-save"), false),
+            format!(
+                "{fact} Another change that landed while you were saving was kept at /kept/one."
+            )
+        );
+        assert_eq!(
+            refused(Some("a-save"), true),
+            format!(
+                "{fact} Two other changes that landed while you were saving were kept at \
+                 /kept/one and /kept/two."
+            )
+        );
+        // A file nobody could read is kept unidentified, and is still what
+        // came off the path after another save.
+        assert_eq!(
+            refused(None, false),
+            format!(
+                "{fact} Another change that landed while you were saving was kept at /kept/one."
+            )
+        );
+        // The version the save was built on, and the save's own bytes.
+        for ours in ["read", "mine"] {
+            assert_eq!(
+                refused(Some(ours), false),
+                format!("{fact} The bytes this save displaced were kept at /kept/one."),
+                "{ours}"
+            );
+            assert_eq!(
+                refused(Some(ours), true),
+                format!(
+                    "{fact} The bytes this save displaced were kept at /kept/one and /kept/two."
+                ),
+                "{ours}"
+            );
+        }
+    }
+
+    /// The package writes the sentences and the temporary files, and LongClaw
+    /// supplies the name in both. These are on people's screens and disks.
+    #[test]
+    fn a_failed_write_uses_longclaw_s_name_in_the_sentence_and_the_temporary_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("gone").join("ticket.md");
+
+        let error = super::atomic_write(super::SAVING_TICKET, &path, b"mine").unwrap_err();
+
+        assert_eq!(
+            error.message,
+            "Saving ticket failed for ticket.md. It is no longer where LongClaw expected to \
+             find it."
+        );
+        let temporary = std::path::Path::new(&error.context["temporaryPath"]);
+        let name = temporary.file_name().unwrap().to_str().unwrap();
+        assert!(name.starts_with(".ticket.md.longclaw-"), "{name}");
+        assert!(name.ends_with(".tmp"), "{name}");
+    }
+
+    /// The package reports a path and two hashes. What a person reads, and the
+    /// context the surfaces switch on, are LongClaw's.
+    #[test]
+    fn a_refused_replace_reads_as_a_ticket_save_and_carries_nothing_generic() {
         let temp = tempfile::tempdir().unwrap();
         let (_project, write) = project_with_a_ticket(temp.path());
-        let gone = temp.path().join("a-folder-that-is-not-there");
+        let hash = content_hash(&fs::read(&write.path).unwrap());
+        let only_the_path = std::collections::BTreeMap::from([(
+            "path".to_owned(),
+            write.path.display().to_string(),
+        )]);
 
-        let error = super::sync_directory(SAVING_TICKET, &gone, &write.path).unwrap_err();
-
-        // The last step of a save is a directory sync, and the human's file is
-        // still `ticket.md` — naming the folder here would make one write path
-        // report a different thing from the rest of it (V0-29).
-        assert!(error.message.contains("ticket.md"));
+        let refused = super::atomic_replace_with_seams(
+            &write.path,
+            b"mine",
+            &hash,
+            super::ReplaceSeams {
+                forced_refusal: Some(super::ForcedRefusal::PlatformBeforeWriting),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert_eq!(refused.code, ErrorCode::Io);
         assert_eq!(
-            error.context.get("fileName").map(String::as_str),
-            Some("ticket.md")
+            refused.message,
+            "This volume cannot exchange two files atomically, so LongClaw cannot guarantee \
+             that a save will not overwrite someone else's edit. The ticket was left as it was. \
+             Move the project to an APFS or HFS+ volume to edit it in the app."
         );
+        assert_eq!(refused.context, only_the_path);
+
+        fs::remove_file(&write.path).unwrap();
+        let removed = atomic_replace(&write.path, b"mine", &hash).unwrap_err();
+        assert_eq!(removed.code, ErrorCode::Conflict);
+        assert_eq!(
+            removed.message,
+            "This ticket's file was removed while you were saving. Your version was not written \
+             over whatever replaced it."
+        );
+        assert_eq!(removed.context, only_the_path);
     }
 
     #[cfg(unix)]

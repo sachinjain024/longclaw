@@ -100,7 +100,7 @@ let slowWriteMs = Number(params.get("slow") ?? 0);
  * this (`a11y-audit.mjs`, row A7).
  *
  * **Nothing here touches the network, in any state.** The release below is a
- * literal, the download is a timer, and `install_update` never restarts
+ * literal, the download is a timer, and `install` never restarts
  * anything: ADR 0014 lets the installed app make one request, and lets this
  * harness make none.
  */
@@ -373,7 +373,7 @@ const RELEASE = {
   ].join("\n"),
 };
 
-/** Set by a finished `download_update`, which is what unlocks the second press. */
+/** Set by a finished `download`, which is what unlocks the second press. */
 let downloaded = false;
 
 function updateStatus(): UpdateStatus {
@@ -383,6 +383,8 @@ function updateStatus(): UpdateStatus {
       currentVersion: "0.1.0",
       available: RELEASE,
       downloaded,
+      automatic: true,
+      lastSuccessAt: null,
     };
   }
   if (UPDATE === "uptodate") {
@@ -391,6 +393,8 @@ function updateStatus(): UpdateStatus {
       currentVersion: "0.1.0",
       available: null,
       downloaded: false,
+      automatic: true,
+      lastSuccessAt: null,
     };
   }
   return {
@@ -398,6 +402,8 @@ function updateStatus(): UpdateStatus {
     currentVersion: "0.0.0-harness",
     available: null,
     downloaded: false,
+    automatic: true,
+    lastSuccessAt: null,
   };
 }
 
@@ -743,18 +749,22 @@ export async function invoke<T>(
   // on a rejection being swallowed. With that answer the app schedules no check
   // and the sidebar footer draws no version line, which is what a measured
   // surface should be.
-  if (command === "update_status") return updateStatus() as T;
-  // `force` is ignored: this check answers from the flag and asks nothing, so
-  // there is no slot for a second request to fall inside (`update.rs`).
-  if (command === "check_for_update") return updateStatus() as T;
-  if (command === "download_update") {
+  if (command === "plugin:longshell-updater|status") return updateStatus() as T;
+  // `force` is ignored: this check answers from the flag and asks nothing.
+  // No automatic check is ever due here, so the app sets no timer.
+  if (command === "plugin:longshell-updater|check") return updateStatus() as T;
+  if (command === "plugin:longshell-updater|next_check") return null as T;
+  if (command === "plugin:longshell-updater|download") {
     return downloadUpdate(args?.onProgress as Channel<UpdateProgress>) as T;
   }
-  if (command === "install_update") return installUpdate() as T;
+  if (command === "plugin:longshell-updater|install")
+    return installUpdate() as T;
   // The real command opens a browser. Nothing here does, and nothing may: a
   // harness that opened a page would be a run with a second window in it.
-  if (command === "open_download_page") return undefined as T;
-  if (command === "open_release_notes") return undefined as T;
+  if (command === "plugin:longshell-updater|open_download_page")
+    return undefined as T;
+  if (command === "plugin:longshell-updater|open_release_notes")
+    return undefined as T;
   if (command === "open_project" || command === "rebuild_index") {
     // A folder a driver has taken away (LC-291a 3.9, `a11y:audit` A16) stays
     // gone: a read of it fails the way the engine's does, rather than

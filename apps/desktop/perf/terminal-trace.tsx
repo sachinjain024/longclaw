@@ -31,6 +31,9 @@ import { Terminal } from "@xterm/xterm";
 import { TerminalView } from "../src/TerminalView";
 import { frameFrom, type TerminalFrame } from "../src/terminal";
 import { terminalSession, type TerminalIpc } from "../src/terminalSession";
+// As in `src/main.tsx`: the theme picker's rules, before LongClaw's own.
+import "@longshell/theme/styles.css";
+import "@longshell/updater/styles.css";
 import "../src/styles.css";
 
 const params = new URLSearchParams(location.search);

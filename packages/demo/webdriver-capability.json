@@ -1,0 +1,6 @@
+{
+  "identifier": "webdriver",
+  "description": "Lets the WebDriver server inside a test build reach the window. A build without the webdriver feature never loads this file.",
+  "windows": ["main"],
+  "permissions": ["wdio-webdriver:default"]
+}

@@ -1,0 +1,485 @@
+{
+  "$meta": {
+    "name": "Longshell base tokens",
+    "version": "0.1.0",
+    "prefix": "--ls-",
+    "axes": {
+      "appearance": ["light", "dark"],
+      "theme": ["indigo", "clay", "slate", "plum", "graphite"]
+    },
+    "contract": "The two axes are independent. An element takes an appearance from data-theme and a preset from the preset attribute, on the same element. A component reads tokens only and never writes a colour of its own, so switching preset or appearance swaps tokens and nothing else."
+  },
+  "font": {
+    "display": "-apple-system, \"Segoe UI\", system-ui, sans-serif",
+    "ui": "-apple-system, \"Segoe UI\", system-ui, sans-serif",
+    "mono": "ui-monospace, \"SF Mono\", Menlo, Consolas, monospace",
+    "note": "The system's own faces, so an app that ships no font still looks right. An app with its own faces lists these three in $meta.overrides and gives its stacks."
+  },
+  "type": {
+    "display": {
+      "font": "display",
+      "size": 26,
+      "weight": 600,
+      "lineHeight": 1.2,
+      "tracking": "-0.02em"
+    },
+    "title": {
+      "font": "display",
+      "size": 17,
+      "weight": 600,
+      "lineHeight": 1.35,
+      "tracking": "-0.01em"
+    },
+    "heading": {
+      "font": "ui",
+      "size": 14.5,
+      "weight": 600,
+      "lineHeight": 1.4,
+      "tracking": "0"
+    },
+    "body": {
+      "font": "ui",
+      "size": 13.5,
+      "weight": 400,
+      "lineHeight": 1.5,
+      "tracking": "0"
+    },
+    "ui": {
+      "font": "ui",
+      "size": 13,
+      "weight": 500,
+      "lineHeight": 1.4,
+      "tracking": "0"
+    },
+    "small": {
+      "font": "ui",
+      "size": 12.5,
+      "weight": 400,
+      "lineHeight": 1.45,
+      "tracking": "0"
+    },
+    "micro": {
+      "font": "mono",
+      "size": 10.5,
+      "weight": 500,
+      "lineHeight": 1.35,
+      "tracking": "0"
+    },
+    "label": {
+      "font": "mono",
+      "size": 11,
+      "weight": 500,
+      "lineHeight": 1.3,
+      "tracking": "0.09em",
+      "transform": "uppercase"
+    },
+    "code": {
+      "font": "mono",
+      "size": 12,
+      "weight": 400,
+      "lineHeight": 1.5,
+      "tracking": "0"
+    },
+    "kbd": {
+      "font": "mono",
+      "size": 10,
+      "weight": 500,
+      "lineHeight": 1.2,
+      "tracking": "0.02em"
+    }
+  },
+  "space": {
+    "1": 4,
+    "2": 8,
+    "3": 12,
+    "4": 16,
+    "5": 20,
+    "6": 24,
+    "7": 32,
+    "8": 40
+  },
+  "size": {
+    "row": 36,
+    "control": 30,
+    "control-sm": 24,
+    "chip": 22,
+    "chip-sm": 19,
+    "checkbox": 15,
+    "glyph": 14,
+    "glyph-sm": 13
+  },
+  "radius": {
+    "kbd": 3,
+    "tile": 4,
+    "control": 5,
+    "card": 8,
+    "panel": 10,
+    "modal": 14,
+    "full": 999
+  },
+  "border": {
+    "hairline": 1,
+    "ring": 1.5,
+    "rail": 2,
+    "focus": 3
+  },
+  "motion": {
+    "fast": "80ms",
+    "state": "120ms",
+    "panel": "150ms",
+    "ease": "cubic-bezier(0.2, 0, 0, 1)",
+    "spinner": "900ms",
+    "note": "Motion shows a change of state and never decorates. spinner is one turn of a waiting indicator. Every duration here is set to nothing when the system asks for reduced motion."
+  },
+  "elevation": {
+    "light": {
+      "card": "0 1px 2px rgba(23, 25, 35, 0.04)",
+      "raised": "0 1px 3px rgba(23, 25, 35, 0.10)",
+      "menu": "0 6px 18px rgba(23, 25, 35, 0.14)",
+      "overlay": "0 6px 18px rgba(23, 25, 35, 0.22)",
+      "modal": "0 16px 48px rgba(23, 25, 35, 0.28)"
+    },
+    "dark": {
+      "card": "none",
+      "raised": "0 1px 3px rgba(0, 0, 0, 0.40)",
+      "menu": "0 6px 18px rgba(0, 0, 0, 0.40)",
+      "overlay": "0 6px 18px rgba(0, 0, 0, 0.40)",
+      "modal": "0 16px 48px rgba(0, 0, 0, 0.55)"
+    },
+    "note": "Dark surfaces show height with the raised colour and hairlines, not shadow, so a card in dark has none. menu is a step softer than overlay."
+  },
+  "mix": {
+    "note": "The share of the accent in each color-mix(in oklab, …) of derived, for each appearance. With these, every soft and tinted variant is worked out from the accent, so a preset gives the accent and nothing more.",
+    "light": {
+      "soft": "10%",
+      "wash": "7%",
+      "ring": "14%",
+      "border": "38%",
+      "rail": "35%",
+      "hover": "90%",
+      "active": "82%"
+    },
+    "dark": {
+      "soft": "15%",
+      "wash": "10%",
+      "ring": "18%",
+      "border": "42%",
+      "rail": "40%",
+      "hover": "90%",
+      "active": "82%"
+    }
+  },
+  "color": {
+    "neutral": {
+      "$prefix": "",
+      "bg": {
+        "light": "#F4F5F8",
+        "dark": "#0F1015",
+        "role": "the canvas behind everything"
+      },
+      "surface": {
+        "light": "#FFFFFF",
+        "dark": "#16171E",
+        "role": "cards and panels"
+      },
+      "raised": {
+        "light": "#FFFFFF",
+        "dark": "#1C1E27",
+        "role": "hover surfaces and popovers"
+      },
+      "wash": {
+        "light": "#EEF0F5",
+        "dark": "#1C1E27",
+        "role": "code, quiet fills, the track of a progress bar"
+      },
+      "raised-hover": {
+        "light": "#EEF0F5",
+        "dark": "#262935",
+        "role": "the hover fill for anything already on raised. In dark, raised and wash are one value, so a control on raised that hovered to wash would not change"
+      },
+      "ink": {
+        "light": "#171923",
+        "dark": "#E9EAF2",
+        "role": "titles and primary text"
+      },
+      "ink-2": {
+        "light": "#4C5165",
+        "dark": "#A6AABC",
+        "role": "body and secondary text"
+      },
+      "ink-3": {
+        "light": "#686D80",
+        "dark": "#7F8599",
+        "role": "meta, timestamps and placeholders. 4.5 to 1 on wash is the pair that holds it"
+      },
+      "ink-disabled": {
+        "light": "#B7BBC9",
+        "dark": "#4A4E60",
+        "role": "disabled text and glyphs only, which are exempt from the contrast rules"
+      },
+      "line": {
+        "light": "#E3E5EE",
+        "dark": "#262935",
+        "role": "borders and dividers"
+      },
+      "line-soft": {
+        "light": "#EEF0F5",
+        "dark": "#232633",
+        "role": "dividers inside a card"
+      },
+      "line-strong": {
+        "light": "#DCDFE9",
+        "dark": "#2C2F3C",
+        "role": "the borders of controls"
+      },
+      "check-border": {
+        "light": "#C9CCDA",
+        "dark": "#3A3D4D",
+        "role": "the frame of an open checkbox"
+      },
+      "scrim": {
+        "light": "rgba(23, 25, 35, 0.40)",
+        "dark": "rgba(0, 0, 0, 0.55)",
+        "role": "the backdrop of a modal"
+      },
+      "inverse-surface": {
+        "light": "#171923",
+        "dark": "#E9EAF2",
+        "role": "the background of a toast"
+      },
+      "inverse-ink": {
+        "light": "#FFFFFF",
+        "dark": "#171923",
+        "role": "the text of a toast"
+      },
+      "inverse-ink-2": {
+        "light": "#A6AABC",
+        "dark": "#5A5F75",
+        "role": "the secondary text of a toast"
+      }
+    },
+    "feedback": {
+      "$prefix": "",
+      "warn": {
+        "light": "#B45309",
+        "dark": "#D98E3E",
+        "role": "conflicts and things that cannot be reached"
+      },
+      "warn-surface": {
+        "light": "#FBF3E8",
+        "dark": "#2A2119"
+      },
+      "warn-border": {
+        "light": "#EBD5B5",
+        "dark": "#4A3A24"
+      },
+      "warn-border-strong": {
+        "light": "#E0C9A6",
+        "dark": "#4A3A24"
+      },
+      "warn-ink": {
+        "light": "#7D5F33",
+        "dark": "#C89A62",
+        "role": "the text of a secondary action inside a warning"
+      },
+      "danger": {
+        "light": "#C9393B",
+        "dark": "#E06C6C",
+        "role": "destructive actions and errors"
+      },
+      "danger-surface": {
+        "light": "#FBEFEF",
+        "dark": "#2A1B1D"
+      },
+      "danger-border": {
+        "light": "#EFD3D3",
+        "dark": "#4A2A2E"
+      }
+    }
+  },
+  "themes": {
+    "note": "A preset gives three colours for each appearance: the accent, for fills, rings and borders; the accent as small text, which must reach 4.5 to 1 on a surface and on a soft chip; and the colour of what is drawn on the accent. Every soft, hover, ring and rail variant is worked out from these in derived.",
+    "indigo": {
+      "label": "Indigo",
+      "default": true,
+      "accent": {
+        "light": "#5B4DEF",
+        "dark": "#887DF2"
+      },
+      "accent-text": {
+        "light": "#5B4DEF",
+        "dark": "#9C93F4"
+      },
+      "on-accent": {
+        "light": "#FFFFFF",
+        "dark": "#101116"
+      }
+    },
+    "clay": {
+      "label": "Clay",
+      "accent": {
+        "light": "#A9482C",
+        "dark": "#DD8A6C"
+      },
+      "accent-text": {
+        "light": "#A9482C",
+        "dark": "#DD8A6C"
+      },
+      "on-accent": {
+        "light": "#FFFFFF",
+        "dark": "#101116"
+      }
+    },
+    "slate": {
+      "label": "Slate",
+      "proposed": true,
+      "accent": {
+        "light": "#3A62BE",
+        "dark": "#85A7EC"
+      },
+      "accent-text": {
+        "light": "#3A62BE",
+        "dark": "#93B0EE"
+      },
+      "on-accent": {
+        "light": "#FFFFFF",
+        "dark": "#101116"
+      }
+    },
+    "plum": {
+      "label": "Plum",
+      "proposed": true,
+      "accent": {
+        "light": "#A23F9C",
+        "dark": "#D48BD0"
+      },
+      "accent-text": {
+        "light": "#9C3B96",
+        "dark": "#D897D5"
+      },
+      "on-accent": {
+        "light": "#FFFFFF",
+        "dark": "#101116"
+      }
+    },
+    "graphite": {
+      "label": "Graphite",
+      "proposed": true,
+      "accent": {
+        "light": "#525A6E",
+        "dark": "#A9AFC4"
+      },
+      "accent-text": {
+        "light": "#525A6E",
+        "dark": "#A9AFC4"
+      },
+      "on-accent": {
+        "light": "#FFFFFF",
+        "dark": "#101116"
+      }
+    }
+  },
+  "derived": {
+    "note": "Tokens worked out from others. {name} stands for the token of that name, whichever file it is in.",
+    "accent-soft": "color-mix(in oklab, {accent} {mix-soft}, {surface})",
+    "accent-wash": "color-mix(in oklab, {accent} {mix-wash}, {surface})",
+    "accent-ring": "color-mix(in oklab, {accent} {mix-ring}, transparent)",
+    "accent-hover": "color-mix(in oklab, {accent} {mix-hover}, {ink})",
+    "accent-active": "color-mix(in oklab, {accent} {mix-active}, {ink})",
+    "accent-border": "color-mix(in oklab, {accent} {mix-border}, {line})",
+    "accent-rail": "color-mix(in oklab, {accent} {mix-rail}, transparent)",
+    "focus-ring": "0 0 0 {border-focus} {accent-ring}"
+  },
+  "contrast": [
+    {
+      "of": ["ink", "ink-2", "ink-3"],
+      "on": ["bg", "surface", "wash"],
+      "min": 4.5
+    },
+    {
+      "of": ["ink", "ink-2", "ink-3"],
+      "on": "raised",
+      "min": 4.5,
+      "only": "dark"
+    },
+    {
+      "of": "inverse-ink",
+      "on": "inverse-surface",
+      "min": 4.5,
+      "label": "toast text on toast"
+    },
+    {
+      "of": "inverse-ink-2",
+      "on": "inverse-surface",
+      "min": 4.5,
+      "label": "toast secondary on toast"
+    },
+    {
+      "of": "warn",
+      "on": "surface",
+      "min": 4.5,
+      "label": "warn text on surface"
+    },
+    {
+      "of": "warn",
+      "on": "warn-surface",
+      "min": 4.5,
+      "label": "warn text on warn banner"
+    },
+    {
+      "of": "warn-ink",
+      "on": "warn-surface",
+      "min": 4.5,
+      "label": "warn secondary on warn banner"
+    },
+    {
+      "of": "danger",
+      "on": "surface",
+      "min": 4.5,
+      "label": "danger text on surface"
+    },
+    {
+      "of": "danger",
+      "on": "danger-surface",
+      "min": 4.5,
+      "label": "danger text on danger surface"
+    },
+    {
+      "of": "danger",
+      "on": "raised",
+      "min": 4.5,
+      "only": "dark",
+      "label": "danger text on raised"
+    },
+    {
+      "of": "on-accent",
+      "on": "accent",
+      "min": 4.5,
+      "label": "button label on accent"
+    },
+    {
+      "of": "accent-text",
+      "on": "surface",
+      "min": 4.5,
+      "label": "accent text on surface"
+    },
+    {
+      "of": "accent-text",
+      "on": "accent-soft",
+      "min": 4.5,
+      "label": "accent text on soft chip"
+    },
+    {
+      "of": "accent",
+      "on": "surface",
+      "min": 3,
+      "label": "accent fill on surface"
+    },
+    {
+      "of": "accent",
+      "on": "bg",
+      "min": 3,
+      "label": "accent fill on bg"
+    }
+  ]
+}

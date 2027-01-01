@@ -207,22 +207,33 @@ mod tests {
 
     #[test]
     fn a_process_that_ignores_the_hang_up_is_killed_after_the_grace() {
-        // An ignored signal stays ignored across exec.
+        let folder = tempfile::tempdir().unwrap();
+        let trapped = folder.path().join("trapped");
+        // An ignored signal stays ignored across exec. The file says the trap
+        // is set, so the hang-up never arrives before it.
         let mut child = Command::new("/bin/sh")
-            .args(["-c", "trap '' HUP; exec /bin/sleep 30"])
+            .args(["-c", "trap '' HUP; : > \"$0\"; exec /bin/sleep 30"])
+            .arg(&trapped)
             .spawn()
             .unwrap();
         let process = ProcessIdentity::of(child.id()).unwrap();
         // Reaped as it goes, as a shell's jobs are by their parent.
         let reaper = thread::spawn(move || child.wait().unwrap());
-        // Let the trap be set before the hang-up arrives.
-        thread::sleep(Duration::from_millis(200));
+        let started = Instant::now();
+        while !trapped.exists() {
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "the trap was never set"
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
         hang_up(&[process]);
-        thread::sleep(Duration::from_millis(200));
-        assert!(process.is_alive(), "it ignored the hang-up");
         let started = Instant::now();
         assert!(finish(&[process], Duration::from_millis(300)));
-        assert!(started.elapsed() >= Duration::from_millis(300));
+        assert!(
+            started.elapsed() >= Duration::from_millis(300),
+            "it took the hang-up"
+        );
         assert!(reaper.join().unwrap().signal() == Some(libc::SIGKILL));
     }
 

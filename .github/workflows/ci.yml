@@ -54,6 +54,8 @@ jobs:
       # Compiled dependencies only; our own crates are always built again.
       # Pull requests read it and never save it: each copy would count against
       # the repository's 10 GB, and they would push each other out (LC-338m).
+      # It names LongClaw's workspace alone, as `main` does: with another folder
+      # listed, GitHub would not match the cache that `main` saves.
       # Pinned to a commit (v2.9.3), since it writes what later builds link.
       - name: Restore compiled Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
@@ -99,6 +101,155 @@ jobs:
         with:
           name: theme-matrix-renders
           path: apps/desktop/dist-matrix/
+
+  packages:
+    # The Longshell packages (LC-319p) are for apps on all three systems, so
+    # their tests run on all three. macOS is not in the list below because the
+    # desktop job lints and tests them there, inside `check:mac`, and a job of
+    # its own would ask for one more Mac (LC-338m). Clippy runs here because
+    # what is dead code differs by system.
+    name: Packages (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Lint the packages
+        run: cargo clippy --locked --manifest-path packages/Cargo.toml --workspace --all-targets -- -D warnings
+
+      - name: Test the packages
+        run: cargo test --locked --manifest-path packages/Cargo.toml --workspace
+
+  demo:
+    # The demo app (LC-319p 1.2a) is what the tests drive as a person would,
+    # and LongClaw does not run on Windows or Linux, so this is where a window
+    # is opened on each of the three. The test build has a WebDriver server
+    # inside it, so no driver is installed here. Linux has no screen on a
+    # runner and gets a virtual one, with a window manager.
+    name: Demo app (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      # The last two are for the update test, which packs the demo as an
+      # AppImage and runs it (LC-319p 1.4d).
+      - name: Install what a Tauri app needs to build and open a window on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xvfb openbox squashfs-tools fuse3
+
+      # The part of an AppImage that mounts it and starts the app. The update
+      # test puts the demo behind it. It is one release of AppImage's own, and
+      # the step fails if the file is not the one that was read. A request
+      # that fails is made again, three times at most.
+      - name: Fetch the AppImage runtime
+        if: runner.os == 'Linux'
+        run: |
+          curl --fail --location --silent --show-error --retry 3 --retry-all-errors --max-time 120 \
+            --output "$RUNNER_TEMP/appimage-runtime" \
+            https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  $RUNNER_TEMP/appimage-runtime" | sha256sum --check
+          echo "LONGSHELL_DEMO_APPIMAGE_RUNTIME=$RUNNER_TEMP/appimage-runtime" >> "$GITHUB_ENV"
+
+      # Both builds, since each compiles code the other leaves out.
+      - name: Lint the demo app
+        run: cargo clippy --locked --manifest-path packages/demo/Cargo.toml --all-targets -- -D warnings
+
+      - name: Lint the demo app's test build
+        run: cargo clippy --locked --manifest-path packages/demo/Cargo.toml --all-targets --features webdriver -- -D warnings
+
+      # The demo's workspace holds the window plugin and the updater plugin,
+      # so this is where their tests run on each system (LC-319p 1.4c).
+      - name: Test the demo app
+        run: cargo test --locked --manifest-path packages/demo/Cargo.toml
+
+      # The npm packages, whose own tests need Node and nothing from npm
+      # (LC-319p 9.3). They run in this job because it has Node and a Mac
+      # already. Linux is not here because `check:portable` runs them there,
+      # with the tests of the React components, which need the desktop app's
+      # `node_modules` and run on that one system.
+      - name: Test the npm packages
+        if: runner.os != 'Linux'
+        run: npm run test:packages:node
+        working-directory: apps/desktop
+
+      - name: Build the test build
+        run: cargo build --locked --manifest-path packages/demo/Cargo.toml --features webdriver
+
+      - name: Drive the window through WebDriver
+        if: runner.os != 'Linux'
+        run: node --test tests/webdriver/window.test.mjs
+        working-directory: packages/demo
+
+      # A virtual screen starts with no window manager, and without one the
+      # window's frame read as 0 by 0 here.
+      - name: Drive the window through WebDriver, on a virtual screen
+        if: runner.os == 'Linux'
+        run: xvfb-run -a sh -c 'openbox & node --test tests/webdriver/window.test.mjs'
+        working-directory: packages/demo
+
+      # A development build asks the update server nothing, on each system.
+      # On macOS and Linux the demo also updates itself, from a server the
+      # test runs on the runner, in a temporary folder (LC-319p 1.4c, 1.4d).
+      # On Linux it is an AppImage, and one that cannot be replaced is shown
+      # to keep running and to launch again.
+      - name: Drive the updates through WebDriver
+        if: runner.os != 'Linux'
+        run: node --test tests/webdriver/update.test.mjs
+        working-directory: packages/demo
+
+      - name: Drive the updates through WebDriver, on a virtual screen
+        if: runner.os == 'Linux'
+        run: xvfb-run -a sh -c 'openbox & node --test tests/webdriver/update.test.mjs'
+        working-directory: packages/demo
+
+      # Tauri's command line makes the installers of the next step, and only
+      # that step uses it. It is the version the desktop app's lockfile has.
+      - name: Fetch Tauri's command line for the installers
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tauri-cli" --no-save --no-audit --no-fund --ignore-scripts @tauri-apps/cli@2.11.4
+          echo "TAURI_CLI=$RUNNER_TEMP/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" >> "$GITHUB_ENV"
+
+      # On Windows the demo is installed by its own NSIS and MSI installers,
+      # updates itself with newer ones, and is updated with some that are made
+      # to stop or to fail (LC-319p 1.4f). It installs software and changes a
+      # policy of the machine, and puts both back. The variable is set here
+      # and nowhere else, and the test refuses to run anywhere but on a
+      # machine GitHub made for the run (runner-only.mjs).
+      - name: Update the installed app through its installers
+        if: runner.os == 'Windows'
+        run: node --test tests/webdriver/runner-only.test.mjs tests/webdriver/windows-update.test.mjs
+        working-directory: packages/demo
+        env:
+          LONGSHELL_DEMO_INSTALLER_TESTS: "1"
 
 # There was an `Interaction budgets` job here that ran `perf:board` and
 # `perf:list`. It was removed on 2026-08-01, the first time it ever ran on a

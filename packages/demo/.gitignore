@@ -1,0 +1,10 @@
+# What Tauri's build writes beside the app: the schemas its config files name.
+gen/
+# What a WebDriver run leaves behind.
+logs/
+# The theme package's files, which `build.rs` copies in for the page to load.
+ui/theme/
+# The updater package's files, copied in the same way.
+ui/updater/
+# The window package's file, copied in the same way.
+ui/window/

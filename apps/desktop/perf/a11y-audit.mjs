@@ -1726,9 +1726,9 @@ async function auditUpdates(browser) {
         tag: element?.tagName.toLowerCase() ?? "body",
         type: element?.getAttribute("type") ?? "",
         text: (element?.textContent ?? "").trim().slice(0, 40),
-        inAuto: Boolean(element?.closest(".upd-auto")),
+        inAuto: Boolean(element?.closest(".ls-updater-auto")),
         inPane: Boolean(element?.closest(".settings-section")),
-        inHead: Boolean(element?.closest(".upd-card-head")),
+        inHead: Boolean(element?.closest(".ls-updater-release-head")),
         role: element?.getAttribute("role") ?? "",
         label: element?.getAttribute("aria-label") ?? "",
       };
@@ -1896,16 +1896,16 @@ async function auditUpdates(browser) {
     await page.keyboard.press("Enter");
     let sawProgress = false;
     try {
-      await page.waitForSelector(".upd-progress", { timeout: 3_000 });
+      await page.waitForSelector(".ls-updater-progress", { timeout: 3_000 });
       sawProgress = true;
     } catch {
       // Recorded as a failed check below rather than as a thrown row: the
       // question is whether a reader sees the download, and "no" is an answer.
     }
     await page
-      .waitForSelector(".upd-ready", { timeout: 10_000 })
+      .waitForSelector(".ls-updater-ready", { timeout: 10_000 })
       .catch(() => {});
-    const ready = await textOf(page, ".upd-ready");
+    const ready = await textOf(page, ".ls-updater-ready");
     const restart = await tabTo(
       page,
       (at) => at.text === "Restart to update",
@@ -1944,14 +1944,15 @@ async function auditUpdates(browser) {
     await settle(page);
     const held = await page.evaluate(() => {
       const button = [
-        ...document.querySelectorAll(".upd-card-head button"),
+        ...document.querySelectorAll(".ls-updater-release-head button"),
       ].find((node) => node.textContent?.trim() === "Restart to update");
       return {
         found: Boolean(button),
         said: button?.getAttribute("aria-disabled") ?? "",
         stop: button?.getAttribute("tabindex") ?? "",
         disabled: button?.hasAttribute("disabled") ?? false,
-        why: document.querySelector(".upd-why")?.textContent?.trim() ?? "",
+        why:
+          document.querySelector(".ls-updater-why")?.textContent?.trim() ?? "",
       };
     });
     check(
@@ -1975,7 +1976,7 @@ async function auditUpdates(browser) {
     const announced = await textOf(page, "[aria-live] .visually-hidden");
     check(
       "pressing it announces why it is held rather than doing nothing",
-      reached.found && announced === "Restart is waiting for a save to finish.",
+      reached.found && announced === "A save was still running. Try again.",
       `reached=${reached.found} announced=${JSON.stringify(announced)}`,
       "keyboard-focus-map.md:203 — the reason is announced",
     );

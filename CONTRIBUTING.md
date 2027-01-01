@@ -153,10 +153,13 @@ npm run verify
 CI calls these scripts by name, so it runs there without a change to the
 workflow. Between them they run the following, stopping at the first failure:
 
-1. **Tokens** (`tokens:check`) — regenerates `src/tokens/design-tokens.css` and
-   fails if the committed file differs, then the colour, token, stacking,
-   tile-contrast and token-source guards, the WCAG contrast check, and the
-   Claude Design re-emit.
+1. **Tokens** (`tokens:check`) — merges `src/tokens/design-tokens.json` with
+   Longshell's base tokens (`packages/longshell-theme/tokens/base.json`),
+   failing on a missing value, an unmarked override of a base token or a faint
+   contrast pair; regenerates `src/tokens/design-tokens.css` and fails if the
+   committed file differs; then the colour, token, stacking, tile-contrast and
+   token-source guards, the contrast and colour-vision report, and the Claude
+   Design re-emit.
 2. **Structural guards** — tab order, fields, state panels, trust line, row
    editor, create surface, glyph drift, design-doc citations, ticket keys, card
    height, the CLI demo, and the agent skills. Each is a `scripts/*-guard.mjs`
@@ -172,12 +175,12 @@ workflow. Between them they run the following, stopping at the first failure:
 3. **Release files** — the self-tests of the update manifest and the release
    notes.
 4. **Formatting, lint and types** — Prettier, ESLint, then `tsc`.
-5. **Frontend tests and build** — Vitest, then the Vite production build. This
-   ends `check:portable`.
+5. **Frontend tests and build** — Vitest, the tests of the theme and updater
+   packages, then the Vite production build. This ends `check:portable`.
 6. **Release audit** — the privacy and filesystem boundary. It starts
    `check:mac`, because it reads the dependency graph of the system it runs on.
 7. **Rust** — `cargo fmt`, Clippy, then `cargo test`, which is where the
-   integration tests live.
+   integration tests live. Each covers LongClaw and the Longshell packages.
 
 The guards are the part that surprises people: a change can be correct, typed
 and green in tests and still be rejected for a literal radius outside

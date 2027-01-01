@@ -79,6 +79,29 @@ export function filesUnder(dir, match, skip = []) {
   return files;
 }
 
+/** The Longshell packages, which live outside this app (LC-319p). */
+export const packagesRoot = resolve(here, "../../../packages");
+
+/**
+ * The folders a build or an install leaves behind. `gen` is where Tauri's
+ * build writes the schemas an app's config files name, which are Tauri's words
+ * and not the package's.
+ */
+const BUILT = ["target", "node_modules", "dist", "gen"];
+
+/**
+ * Every file of the packages' own whose name matches `match`.
+ *
+ * A folder is a build's only at `root` or directly inside a package. Deeper
+ * than that, `src/dist/` is a module like any other: it is compiled, so it is
+ * read.
+ */
+export function packageFiles(match, root = packagesRoot) {
+  const homes = [root, ...readdirSync(root).map((entry) => join(root, entry))];
+  const built = homes.flatMap((home) => BUILT.map((name) => join(home, name)));
+  return filesUnder(root, match, built);
+}
+
 /** Every production source file a guard should read, `src/tokens/` excluded. */
 export function sourceFiles() {
   return filesUnder(root, SOURCE, [allowed]);

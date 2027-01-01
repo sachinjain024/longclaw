@@ -8,6 +8,15 @@ import {
   type ComponentProps,
 } from "react";
 import {
+  DEFAULT_PRESET,
+  PRESETS,
+  followAppearance,
+  // The store's setter of the *choice* is `setAppearance` in `App`; this one
+  // writes the resolved appearance on the root.
+  setAppearance as stampAppearance,
+  setPreset,
+} from "@longshell/theme";
+import {
   addProjectLabel,
   chooseAndRelocateProject,
   chooseOpenFolder,
@@ -35,9 +44,9 @@ import {
   updateProjectName,
   updateProjectTheme,
   updateStatus,
-  checkForUpdate,
   type TerminalSummary,
 } from "./api";
+import { THEME_ATTRIBUTE } from "./appearance";
 import { Board } from "./Board";
 import {
   propertyCounts,
@@ -95,15 +104,12 @@ import { CreateProjectForm, type ProjectDraft } from "./CreateProjectForm";
 import { DEV_CHROME } from "./devChrome";
 import {
   readActiveProjectId,
-  readAutomaticUpdateCheck,
   readCommandLinePrompted,
-  readLastUpdateCheck,
   readProjectWorkspaces,
   rememberActiveProject,
   rememberAppearance,
   rememberCommandLinePrompted,
   rememberProjectWorkspaces,
-  rememberUpdateCheck,
   type ProjectWorkspace,
   type ProjectWorkspacePatch,
   type ViewMode,
@@ -151,7 +157,7 @@ import {
   ticketPath,
 } from "./tickets";
 import { UNREAD_UPDATE_STATUS } from "./UpdatesPane";
-import { CHECK_INTERVAL_MS, isCheckDue } from "./updates";
+import { startUpdateSchedule } from "./updateSchedule";
 import { StatusBar } from "./StatusBar";
 import { useStarCount } from "./starCount";
 import { automaticFor, useTerminalLifecycle } from "./terminalLifecycle";
@@ -215,13 +221,12 @@ interface PendingCreate {
   fromProjectId: string;
 }
 
-const THEMES = [
-  { id: "indigo", label: "Indigo" },
-  { id: "clay", label: "Clay" },
-  { id: "slate", label: "Slate" },
-  { id: "plum", label: "Plum" },
-  { id: "graphite", label: "Graphite" },
-];
+/**
+ * The presets a project can wear. They are Longshell's own five
+ * (`@longshell/theme`, LC-319p 1.3b): LongClaw adds none, and its tokens give
+ * each one its colours.
+ */
+const THEMES = [...PRESETS];
 
 /**
  * The file every settings write lands in, for the header's disk-state
@@ -1635,28 +1640,16 @@ export function App() {
     // (`devicePreferences.ts`), so the first pass records what it already says
     // and only a change made here reaches the file.
     rememberAppearance(appearance);
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-    const stamp = () => {
-      const root = document.documentElement;
-      const next =
-        appearance === "system"
-          ? query.matches
-            ? "dark"
-            : "light"
-          : appearance;
-      // The first stamp is the launch value; only a *change* crossfades.
-      if (root.dataset.theme && root.dataset.theme !== next) {
-        crossfade();
-      }
-      root.dataset.theme = next;
-    };
-    stamp();
     // "System" is a live preference, not a launch-time read: macOS switching
     // appearance while the app is open re-stamps the root. An explicit
-    // override subscribes too but keeps stamping its own value, so the
-    // listener's lifetime is simply the effect's.
-    query.addEventListener("change", stamp);
-    return () => query.removeEventListener("change", stamp);
+    // override is told again too and keeps stamping its own value, so the
+    // listener's lifetime is simply the effect's. Which appearance a choice
+    // means, and the listening, are Longshell's (`@longshell/theme`).
+    return followAppearance(appearance, (next) => {
+      const before = stampAppearance(next);
+      // The first stamp is the launch value; only a *change* crossfades.
+      if (before && before !== next) crossfade();
+    });
   }, [appearance]);
 
   useEffect(() => {
@@ -1681,11 +1674,10 @@ export function App() {
   );
 
   useEffect(() => {
-    const root = document.documentElement;
-    const theme = project?.theme || "indigo";
+    const theme = project?.theme || DEFAULT_PRESET;
+    const before = setPreset(theme, document.documentElement, THEME_ATTRIBUTE);
     // The first stamp is the launch value; only a *change* crossfades.
-    if (root.dataset.lcTheme && root.dataset.lcTheme !== theme) crossfade();
-    root.dataset.lcTheme = theme;
+    if (before && before !== theme) crossfade();
   }, [project?.theme]);
 
   /**
@@ -1737,33 +1729,22 @@ export function App() {
    * is not an installed bundle, so a dev window, the perf harness and a
    * `vitest` render never reach the timer below.
    *
-   * **The preference is read before the request, not after it.** `isCheckDue`
-   * is what ADR 0014 means by the choice being honoured before anything is
-   * asked, and the runtime audit's `automatic-off` phase is what records it.
+   * **The preference is read before the request, not after it.** A scheduled
+   * check carries it to Rust, which reads it before it decides whether to ask
+   * anything: that is what ADR 0014 means by the choice being honoured before
+   * a request, and the runtime audit's `automatic-off` phase records it.
    *
-   * The frontend schedules and Rust performs, because ADR 0012 keeps Rust out
-   * of the preferences document and the preference lives there. Rust refuses a
-   * second request inside a slot anyway: the same rule held at both ends, so a
-   * reload cannot turn one check into two.
+   * **The frontend asks and Rust decides** (LC-319p, correction 3). ADR 0012
+   * keeps Rust out of the preferences document, so the frontend passes the
+   * choice and the time of the last success, and the updater plugin says when
+   * the next check is due: a day after the later of that success and the last
+   * attempt in this run. The timer is set for that moment, not counted from
+   * when the app opened, so a check cannot fall just short of a day and be
+   * skipped.
    */
   useEffect(() => {
     let active = true;
-    let timer: ReturnType<typeof setInterval> | undefined;
-
-    const runScheduled = async () => {
-      if (!isCheckDue(readAutomaticUpdateCheck(), readLastUpdateCheck()))
-        return;
-      try {
-        const status = await checkForUpdate(false);
-        if (!active) return;
-        rememberUpdateCheck();
-        setUpdate(status);
-      } catch {
-        // Quiet, and quiet everywhere but the pane. A failed check leaves no
-        // mark, no toast and no banner — a machine that has never checked and
-        // one that is up to date look the same from out here (D10).
-      }
-    };
+    let stop: undefined | (() => void);
 
     void (async () => {
       let current: UpdateStatus;
@@ -1776,19 +1757,19 @@ export function App() {
       setUpdate(current);
       if (current.state === "unavailable") return;
 
-      // After paint, and after the frame has gone quiet. `requestIdleCallback`
-      // where the engine has it; a plain delay is the honest fallback rather
-      // than a polyfill that claims to know when the frame is idle.
-      const idle = window.requestIdleCallback?.bind(window);
-      if (idle) idle(() => void runScheduled(), { timeout: 5_000 });
-      else setTimeout(() => void runScheduled(), 2_000);
-
-      timer = setInterval(() => void runScheduled(), CHECK_INTERVAL_MS);
+      // After the first paint and the first idle moment, and from then on at
+      // the moment the plugin says the next check is due. A check that fails
+      // is quiet, and quiet everywhere but the pane: no mark, no toast and no
+      // banner — a machine that has never checked and one that is up to date
+      // look the same from out here (D10).
+      stop = startUpdateSchedule((status) => {
+        if (active) setUpdate(status);
+      });
     })();
 
     return () => {
       active = false;
-      if (timer !== undefined) clearInterval(timer);
+      stop?.();
     };
   }, []);
 

@@ -9,7 +9,8 @@
  * `--status-done`) that every v1 component in that project already reads. Its
  * components cannot be renamed without rewriting all eleven of them.
  *
- * So: one source, two emitters. Both read `design-tokens.json`; neither is
+ * So: one source, two emitters. Both read the merged tokens (`tokens.mjs`:
+ * `design-tokens.json` over Longshell's base, LC-319p 1.3a); neither is
  * hand-edited. That is the whole point — LC-192 exists because two token files
  * were maintained by hand and stopped agreeing, and a second hand-maintained
  * dialect would reproduce the same failure across the network instead of across
@@ -35,12 +36,18 @@
  * Usage: node src/tokens/emit-design-system.mjs
  */
 
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { readTokens } from "./tokens.mjs";
+
 const here = dirname(fileURLToPath(import.meta.url));
-const t = JSON.parse(readFileSync(join(here, "design-tokens.json"), "utf8"));
+/* The merged set (LC-319p 1.3a): LongClaw's file over Longshell's base tokens.
+   The human accent is the preset's `accent`; the agent's is LongClaw's own and
+   the same in every preset, so it is read from `color.agent`. */
+const t = readTokens();
+const AGENT = t.color.agent;
 
 const themes = Object.keys(t.themes).filter((k) => k !== "note");
 const APPEARANCES = ["light", "dark"];
@@ -58,21 +65,21 @@ const mix = (color, pct, base) =>
 function block(theme, app) {
   const T = t.themes[theme];
   const m = t.mix[app];
-  const human = T.human[app];
-  const agent = T.agent[app];
+  const human = T.accent[app];
+  const agent = AGENT["accent-agent"][app];
   const lines = [
     `  --accent-human: ${human};`,
-    `  --accent-human-text: ${T["human-text"][app]};`,
+    `  --accent-human-text: ${T["accent-text"][app]};`,
     `  --accent-human-hover: ${mix("var(--accent-human)", m.hover, "var(--ink)")};`,
     `  --accent-human-active: ${mix("var(--accent-human)", m.active, "var(--ink)")};`,
     `  --accent-human-soft: ${mix("var(--accent-human)", m.soft, "var(--surface)")};`,
-    `  --on-accent-human: ${T["on-human"][app]};`,
+    `  --on-accent-human: ${T["on-accent"][app]};`,
     `  --accent-agent: ${agent};`,
-    `  --accent-agent-text: ${T["agent-text"][app]};`,
+    `  --accent-agent-text: ${AGENT["accent-agent-text"][app]};`,
     `  --accent-agent-hover: ${mix("var(--accent-agent)", m.hover, "var(--ink)")};`,
     `  --accent-agent-active: ${mix("var(--accent-agent)", m.active, "var(--ink)")};`,
     `  --accent-agent-soft: ${mix("var(--accent-agent)", m.soft, "var(--surface)")};`,
-    `  --on-accent-agent: ${T["on-agent"][app]};`,
+    `  --on-accent-agent: ${AGENT["on-accent-agent"][app]};`,
     `  /* v1 aliases — every component in this project reads these names. */`,
     `  --human: var(--accent-human);`,
     `  --agent: var(--accent-agent);`,
@@ -165,7 +172,7 @@ function colorsBlock(app) {
     `     mono chips, bare dash (LC-243d — LC-85's frame came off). The`,
     `     bar-glyph aliases left with the v1 components (LC-196) */`,
     `  --priority-urgent: ${P("urgent", app)};`,
-    `  --priority-urgent-fg: ${t.color.priority.urgent[`mark-${app}`]};`,
+    `  --priority-urgent-fg: ${P("urgent-mark", app)};`,
     `  --priority-none: ${P("none", app)};`,
     `  --priority-chip-text: ${P("chip-text", app)};`,
     `  --priority-chip-border: ${P("chip-border", app)};`,

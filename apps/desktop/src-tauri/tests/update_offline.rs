@@ -26,7 +26,7 @@ use longclaw_desktop_lib::core::storage::{self, writes_in_flight};
 use longclaw_desktop_lib::core::ticket::TicketEdit;
 use longclaw_desktop_lib::core::{ErrorCode, TicketRow};
 use longclaw_desktop_lib::update::{
-    restart_guard, Clock, Release, SystemClock, UpdateFault, UpdatePath, UpdateState, Updater,
+    self, restart_guard, Clock, Release, SystemClock, UpdateFault, UpdateState, Updater,
 };
 
 /// An updater that fails every call, and counts the ones it was asked.
@@ -56,12 +56,21 @@ impl Updater for DeadUpdater {
         Err(UpdateFault::Offline)
     }
 
-    fn download(&self, _: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), UpdateFault> {
+    fn download(
+        &self,
+        _: &Release,
+        _: &mut dyn FnMut(u64, Option<u64>),
+    ) -> Result<(), UpdateFault> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Err(UpdateFault::Offline)
     }
 
-    fn install_and_restart(&self) -> Result<(), UpdateFault> {
+    fn install(&self, _: &Release) -> Result<(), UpdateFault> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Err(UpdateFault::Offline)
+    }
+
+    fn restart(&self) -> Result<(), UpdateFault> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Err(UpdateFault::Offline)
     }
@@ -77,12 +86,21 @@ impl Updater for HangingUpdater {
         Err(UpdateFault::Offline)
     }
 
-    fn download(&self, _: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), UpdateFault> {
+    fn download(
+        &self,
+        _: &Release,
+        _: &mut dyn FnMut(u64, Option<u64>),
+    ) -> Result<(), UpdateFault> {
         thread::sleep(Duration::from_secs(120));
         Err(UpdateFault::Offline)
     }
 
-    fn install_and_restart(&self) -> Result<(), UpdateFault> {
+    fn install(&self, _: &Release) -> Result<(), UpdateFault> {
+        thread::sleep(Duration::from_secs(120));
+        Err(UpdateFault::Offline)
+    }
+
+    fn restart(&self) -> Result<(), UpdateFault> {
         thread::sleep(Duration::from_secs(120));
         Err(UpdateFault::Offline)
     }
@@ -112,7 +130,7 @@ fn indexed<'rows>(
 fn every_operation_completes_while_the_updater_is_dead() {
     let _serial = serially();
     let dead = DeadUpdater::new();
-    let _path = UpdatePath::new(Some(dead.clone()), Arc::new(SystemClock), "0.1.0");
+    let _path = update::path_over(Some(dead.clone()), Arc::new(SystemClock), "0.1.0");
 
     let (_temp, root) = copy_representative_project();
     let (engine, _events) = start_engine(&root);
@@ -164,7 +182,7 @@ fn every_operation_completes_while_the_updater_is_dead() {
 #[test]
 fn every_operation_completes_while_the_updater_hangs() {
     let _serial = serially();
-    let _path = UpdatePath::new(
+    let _path = update::path_over(
         Some(Arc::new(HangingUpdater)),
         Arc::new(SystemClock),
         "0.1.0",
@@ -193,11 +211,11 @@ fn every_operation_completes_while_the_updater_hangs() {
 /// binary. It answers, and it answers `unavailable`.
 #[test]
 fn a_build_with_no_updater_answers_rather_than_fails() {
-    let path = UpdatePath::new(None, Arc::new(SystemClock), "0.1.0");
+    let path = update::path_over(None, Arc::new(SystemClock), "0.1.0");
 
     assert_eq!(path.status().state, UpdateState::Unavailable);
     assert_eq!(
-        path.check(true)
+        path.check_now()
             .expect("a missing updater is a failed check, never a failed launch")
             .state,
         UpdateState::Unavailable
@@ -275,8 +293,8 @@ fn a_restart_is_refused_from_inside_the_replace_window() {
     );
 }
 
-/// A clock that never moves, so "one attempt per slot" is a claim about the
-/// slot rather than about how fast the test ran.
+/// A clock that never moves, so "one attempt a day" is a claim about the
+/// day rather than about how fast the test ran.
 struct FrozenClock;
 
 impl Clock for FrozenClock {
@@ -287,17 +305,22 @@ impl Clock for FrozenClock {
 
 /// A failed check ends. It is not retried, not backed off, and not queued.
 #[test]
-fn a_failed_check_is_never_retried_inside_its_slot() {
+fn a_failed_check_is_never_retried_inside_its_day() {
     let dead = DeadUpdater::new();
-    let path = UpdatePath::new(Some(dead.clone()), Arc::new(FrozenClock), "0.1.0");
+    let path = update::path_over(Some(dead.clone()), Arc::new(FrozenClock), "0.1.0");
 
+    path.check_scheduled(&update::FIRST_SCHEDULED)
+        .expect_err("offline");
     for _ in 0..20 {
-        path.check(false).expect_err("offline");
+        // Not due again for a day, so nothing is asked and nothing fails
+        // (LC-319p, correction 3).
+        path.check_scheduled(&update::FIRST_SCHEDULED)
+            .expect("no request is made");
     }
 
     assert_eq!(
         dead.calls(),
         1,
-        "twenty scheduled checks in one slot are one request"
+        "twenty-one scheduled checks inside a day are one request"
     );
 }

@@ -6,5 +6,11 @@
     "moduleResolution": "Bundler",
     "allowImportingTsExtensions": true
   },
-  "include": ["vite.config.ts", "perf/vite.config.ts", "frozenPrototype.ts"]
+  "include": [
+    "vite.config.ts",
+    "vitest.theme.config.ts",
+    "vitest.updater.config.ts",
+    "perf/vite.config.ts",
+    "frozenPrototype.ts"
+  ]
 }

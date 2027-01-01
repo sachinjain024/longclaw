@@ -68,14 +68,13 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readTokens } from "../src/tokens/tokens.mjs";
 import { cssRules, declarationsOf, report } from "./guard.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const src = resolve(here, "../src");
 const styles = readFileSync(join(src, "styles.css"), "utf8");
-const scale = JSON.parse(
-  readFileSync(join(src, "tokens/design-tokens.json"), "utf8"),
-).z;
+const scale = readTokens().z;
 
 /** The scale, lowest layer first. `note` is prose. */
 const LAYERS = Object.keys(scale).filter((name) => name !== "note");
