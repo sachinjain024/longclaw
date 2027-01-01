@@ -197,3 +197,17 @@ changes:
 
 Item 5 done on branch LC-299b-5-idle-claude-transcript. longclaw terminal agent-event sends a Claude Code SessionStart without its session id when the payload's transcript_path is not on disk, so an idle session has nothing to resume and a logout gives it a plain shell; the first prompt's event names the session. Captured with claude -p on Claude Code 2.1.358: no transcript at SessionStart or at the first UserPromptSubmit, there by Stop, and there from SessionStart on --resume. The socket protocol and agents.json are unchanged. Not covered: a record an older build already kept for an idle session still tries to resume until its terminal is closed, and so does one whose transcript was deleted later. Every check that needs a macOS logout is now item 9, with 8.1 beside it, at the end of the list. For item 2: Orca adds --no-daemon to a typed codex through a shell function, so the hooks run in the terminal's own process; Codex 0.180.0 shows no environment variable that does the same.
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9eb5ee82
+kind: comment
+occurred_at: 2027-01-01T23:15:07.876Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Item 2 is put off by the user; what was found so far. Orca keeps Codex in its terminals off the shared server by default (its setting codexTerminalServerIsolation): a shell function, defined by a startup file Orca loads around the user's own, runs codex with --no-daemon, so the hooks run in the terminal's own process. It leaves codex agents, codex queue and --remote alone, skips the flag when codex --help does not list it, and keeps a codex function the user defined. Codex 0.180.0 shows no environment variable that does the same. The proposal is the same for zsh in LongClaw, on by default with a setting to turn it off. It is not decided: it relaxes LC-291a's 'No injection into shell rc files', and it has not been tried with a real Codex in a LongClaw terminal.
+<!-- /longclaw:event -->
