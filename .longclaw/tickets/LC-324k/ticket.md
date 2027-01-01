@@ -50,3 +50,17 @@ actor:
 -->
 ### Claude Code created this ticket
 <!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_9afcac88
+kind: comment
+occurred_at: 2026-12-31T13:56:35.566Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+-->
+### Claude Code commented
+
+Seen a second time, on 2026-12-31, on a macOS runner: https://github.com/sachinjain024/longclaw/actions/runs/52970359474/job/164004555179. Same test, same line and the same 10 second timeout; the other 20 tests in the file passed. The run was a throwaway branch for LC-338m that changed only the uuid crate's version and a comment.
+<!-- /longclaw:event -->
