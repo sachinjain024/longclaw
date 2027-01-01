@@ -502,6 +502,321 @@ fn stopping_closes_every_terminal_and_waits_for_their_processes() {
     assert!(host.client().list().is_empty());
 }
 
+/// The pid in `written`, once its line is whole.
+fn pid_in(written: &Path) -> Option<u32> {
+    std::fs::read_to_string(written)
+        .ok()?
+        .strip_suffix('\n')?
+        .parse()
+        .ok()
+}
+
+/// The process whose pid is in `written`, once it runs `command`.
+fn process_in(written: &Path, command: &str) -> Option<ProcessIdentity> {
+    let process = ProcessIdentity::of(pid_in(written)?)?;
+    let runs = foreground::of(process.pid as libc::pid_t).command?;
+    (runs == command).then_some(process)
+}
+
+/// The process [`process_in`] finds, waited for.
+fn process_when(written: &Path, command: &str) -> ProcessIdentity {
+    let started = Instant::now();
+    loop {
+        if let Some(process) = process_in(written, command) {
+            return process;
+        }
+        assert!(started.elapsed() < TIMEOUT, "never ran {command:?}");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A job that ignores the hang-up and starts a second program 1 s later
+/// (LC-339m), which is then on no list the host made as the terminal closed.
+struct LateJob {
+    first: PathBuf,
+    first_command: String,
+    second: PathBuf,
+}
+
+impl LateJob {
+    /// What the second program runs as. No other test's `sleep` is this long.
+    const SECOND: &'static str = "sleep 7763";
+
+    /// Start the job behind terminal `id`'s shell, and wait until its trap is
+    /// set: closed sooner, the terminal's hang-up would end it.
+    fn start(host: &Host, client: &mut Client, id: &TerminalId) -> LateJob {
+        let script = host.dir.join(format!("late-{id}.sh"));
+        let job = LateJob {
+            first: host.dir.join(format!("late-{id}.first")),
+            first_command: format!("sh {}", script.display()),
+            second: host.dir.join(format!("late-{id}.second")),
+        };
+        std::fs::write(
+            &script,
+            format!(
+                "trap '' HUP\necho $$ > '{}'\nsleep 1\n{} &\necho $! > '{}'\nwait\n",
+                job.first.display(),
+                LateJob::SECOND,
+                job.second.display(),
+            ),
+        )
+        .unwrap();
+        client.type_line(id, &format!("{} &", job.first_command));
+        process_when(&job.first, &job.first_command);
+        job
+    }
+
+    /// Whether the second program was started at all. It has 1 s of the
+    /// grace to spare; a test that never saw it has shown nothing.
+    fn started_second(&self) -> bool {
+        pid_in(&self.second).is_some()
+    }
+
+    /// What is still running of the job.
+    fn left(&self) -> Vec<ProcessIdentity> {
+        [
+            process_in(&self.first, &self.first_command),
+            process_in(&self.second, LateJob::SECOND),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
+
+impl Drop for LateJob {
+    /// A test that fails leaves nothing running: the first program goes
+    /// first, so that it starts no second one after the look for it.
+    fn drop(&mut self) {
+        for (written, command) in [
+            (&self.first, self.first_command.as_str()),
+            (&self.second, LateJob::SECOND),
+        ] {
+            if let Some(process) = process_in(written, command) {
+                let _ = process.signal(libc::SIGKILL);
+            }
+        }
+    }
+}
+
+/// Closing stops a program its job starts after the close (LC-339m): the
+/// kill looks for what is there then, not for what was there at the close.
+#[test]
+fn closing_stops_a_program_started_after_the_close() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    client.attach(&id);
+    let job = LateJob::start(&host, &mut client, &id);
+    assert!(!job.started_second(), "it started before the close");
+
+    close(&mut host.client(), &id);
+    thread::sleep(jobs::GRACE + Duration::from_secs(1));
+    assert!(job.started_second(), "the second program never started");
+    assert_eq!(job.left(), [], "left running after the grace");
+}
+
+/// `stopped` means nothing from any terminal is running (LC-339m), a program
+/// started since the Stop was asked for included.
+#[test]
+fn stopping_waits_for_a_program_started_after_the_stop() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    let mut typing = host.client();
+    typing.attach(&id);
+    let job = LateJob::start(&host, &mut typing, &id);
+    assert!(!job.started_second(), "it started before the stop");
+
+    client.send(Request::Stop);
+    assert_eq!(client.recv().0, Message::Stopped);
+    assert_eq!(job.left(), [], "left running after the answer");
+    assert!(job.started_second(), "the second program never started");
+}
+
+/// A terminal closed just before has left the list, but its grace is not
+/// over: `stopped` waits for it too (LC-339m). The app boots the host out on
+/// that answer, and with it whatever was still to do the killing.
+#[test]
+fn stopping_waits_for_a_terminal_that_is_still_closing() {
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    let mut typing = host.client();
+    typing.attach(&id);
+    let job = LateJob::start(&host, &mut typing, &id);
+
+    close(&mut host.client(), &id);
+    client.send(Request::Stop);
+    assert_eq!(client.recv().0, Message::Stopped);
+    assert_eq!(job.left(), [], "left running after the answer");
+}
+
+/// A host that hands over while a terminal is still closing finishes that
+/// first (LC-339m): the new host is never told of the terminal, and the old
+/// one is gone once it has handed over.
+#[test]
+fn a_handover_waits_for_a_terminal_that_is_still_closing() {
+    let mut host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    let mut typing = host.client();
+    typing.attach(&id);
+    let job = LateJob::start(&host, &mut typing, &id);
+
+    close(&mut host.client(), &id);
+    host.hand_over();
+    assert_eq!(job.left(), [], "left running after the handover");
+}
+
+/// How a test ends a terminal.
+#[derive(Debug, Clone, Copy)]
+enum Ends {
+    Close,
+    Stop,
+    CloseAfterAHandover,
+}
+
+/// A shell that became a program running as root, as `exec top` makes it, is
+/// still the terminal's shell: it and its jobs are stopped (LC-339m). The
+/// kernel gives no start time for such a process, so it must not be taken for
+/// one that has gone.
+fn a_shell_that_became_a_root_program_is_stopped(ends: Ends) {
+    const JOB: &str = "sleep 7767";
+    /// Ends the shell and its job however the test does.
+    struct Left {
+        shell: libc::pid_t,
+        job: PathBuf,
+    }
+    impl Left {
+        /// The shell leads its session for as long as it is there.
+        fn shell_runs(&self) -> bool {
+            // SAFETY: getsid takes no pointers.
+            unsafe { libc::getsid(self.shell) == self.shell }
+        }
+    }
+    impl Drop for Left {
+        fn drop(&mut self) {
+            if self.shell_runs() {
+                // SAFETY: kill takes no pointers.
+                unsafe { libc::kill(self.shell, libc::SIGKILL) };
+            }
+            if let Some(job) = process_in(&self.job, JOB) {
+                let _ = job.signal(libc::SIGKILL);
+            }
+        }
+    }
+
+    let mut host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    let shell = listed_when(&host, &id, |_| true).pid;
+    let left = Left {
+        shell: shell as libc::pid_t,
+        job: host.dir.join("job"),
+    };
+    client.attach(&id);
+    let script = host.dir.join("job.sh");
+    std::fs::write(
+        &script,
+        format!("echo $$ > '{}'\nexec {JOB}\n", left.job.display()),
+    )
+    .unwrap();
+    client.type_line(&id, &format!("sh {} &", script.display()));
+    let job = process_when(&left.job, JOB);
+    client.type_line(&id, "exec top -s 1");
+    let started = Instant::now();
+    while ProcessIdentity::of(shell).is_some() {
+        assert!(started.elapsed() < TIMEOUT, "the shell never became top");
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert!(left.shell_runs(), "the shell ended instead");
+
+    match ends {
+        Ends::Close => close(&mut host.client(), &id),
+        Ends::CloseAfterAHandover => {
+            drop(client);
+            host.hand_over();
+            close(&mut host.client(), &id);
+        }
+        Ends::Stop => {
+            let mut stopping = host.client();
+            stopping.send(Request::Stop);
+            assert_eq!(stopping.recv().0, Message::Stopped);
+            assert!(!left.shell_runs() && !job.is_alive(), "stopped too soon");
+        }
+    }
+    let started = Instant::now();
+    while left.shell_runs() || job.is_alive() {
+        assert!(
+            started.elapsed() < jobs::GRACE + Duration::from_secs(2),
+            "left running: top {}, its job {}",
+            left.shell_runs(),
+            job.is_alive()
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn closing_stops_a_shell_that_became_a_root_program_and_its_job() {
+    a_shell_that_became_a_root_program_is_stopped(Ends::Close);
+}
+
+#[test]
+fn stopping_stops_a_shell_that_became_a_root_program_and_its_job() {
+    a_shell_that_became_a_root_program_is_stopped(Ends::Stop);
+}
+
+#[test]
+fn closing_after_a_handover_stops_a_shell_that_became_a_root_program() {
+    a_shell_that_became_a_root_program_is_stopped(Ends::CloseAfterAHandover);
+}
+
+/// A process that left the session on purpose (`setsid`, as a daemon does)
+/// outlives its terminal, and the kill after the grace (LC-339m).
+#[test]
+fn a_process_that_left_the_session_outlives_its_terminal() {
+    const DAEMON: &str = "sleep 7764";
+    /// Ends the daemon however the test does.
+    struct Daemon(PathBuf);
+    impl Drop for Daemon {
+        fn drop(&mut self) {
+            if let Some(process) = process_in(&self.0, DAEMON) {
+                let _ = process.signal(libc::SIGKILL);
+            }
+        }
+    }
+
+    let host = Host::start();
+    let mut client = host.client();
+    let id = client.create();
+    client.attach(&id);
+    let daemon = Daemon(host.dir.join("daemon"));
+    let script = host.dir.join("daemon.pl");
+    // macOS has no `setsid` command. The fork is what lets it leave: the
+    // leader of a job's process group may not start a session.
+    std::fs::write(
+        &script,
+        format!(
+            "use POSIX; fork and exit; POSIX::setsid() > 0 or die;\n\
+             open F, '>', '{}'; print F \"$$\\n\"; close F;\n\
+             exec 'sleep', '7764';\n",
+            daemon.0.display()
+        ),
+    )
+    .unwrap();
+    client.type_line(&id, &format!("perl {}", script.display()));
+    let process = process_when(&daemon.0, DAEMON);
+    // Something that lasts the grace out, so that the kill is reached.
+    let job = LateJob::start(&host, &mut client, &id);
+
+    close(&mut host.client(), &id);
+    thread::sleep(jobs::GRACE + Duration::from_secs(1));
+    assert_eq!(job.left(), [], "left running after the grace");
+    assert!(process.is_alive(), "the daemon went with its terminal");
+}
+
 #[test]
 fn a_title_names_the_terminal_while_the_program_that_set_it_runs() {
     let host = Host::start();
