@@ -14,7 +14,7 @@ labels:
   - ready-for-agent
 type: feature
 created_at: 2026-12-25T09:12:39.319Z
-updated_at: 2026-12-31T16:53:38.337Z
+updated_at: 2027-01-01T06:43:27.175Z
 ---
 
 ## The idea
@@ -95,7 +95,7 @@ All carry the `longshell` label.
 - [x] 1.4d Updating on Linux. Done when, on the Linux runner: the demo app, as an AppImage, updates itself, every Linux row of the save and restart table passes, and after a failed install the old version still launches <!-- longclaw:item=ck_ad2e1d08 -->
 - [x] 1.4e Settle the Windows installer tests, before any are built: decide the three points in the comment "Deferred to step 1.4" and correct the spec. Done when: the spec gives a method for every case, for NSIS and for MSI, that a trial on the Windows runner, from a throwaway branch, has shown to work; the spec says where the app is asked the second time, and the trial shows that a no there starts no installer; the PR gives the evidence for both and changes only the spec and this ticket <!-- longclaw:item=ck_1ac26388 -->
 - [x] 1.4f Updating on Windows, with the download page's address shown beside the restart button before it is pressed. Done when, on the Windows runner: the demo app updates itself from NSIS and MSI installers, every Windows row of the save and restart table passes, every case in the spec's table under "A Windows installer that fails late" passes for each installer type it applies to, an installer of the other type is refused in both directions, as the spec's "Updater plugin" says, a test reads the address in the pane before the button is pressed, and the docs state for each type and case whether the old version still opens <!-- longclaw:item=ck_c4bb6cd9 -->
-- [ ] 1.5 Merge longshell into main as AGENTS.md (Git workflow) says, once LongClaw and the demo app run on all three plugins <!-- longclaw:item=ck_d5f85cd7 -->
+- [x] 1.5 Merge longshell into main as AGENTS.md (Git workflow) says, once LongClaw and the demo app run on all three plugins <!-- longclaw:item=ck_d5f85cd7 -->
 - [ ] 2.1 Human: reserve the longshell npm organisation (the longpackai GitHub organisation exists) <!-- longclaw:item=ck_4f47b3ba -->
 - [ ] 2.2 Create longpackai/longshell with the packages, demo app, CI, licences, release setup and the bug report template with its check. Done when: CI passes there on macOS, Windows and Linux, and the template's check fails if any field the spec requires is missing or optional, including the distribution and desktop on Linux <!-- longclaw:item=ck_692ec4aa -->
 - [ ] 2.3a Getting-started guide and plugin guide in the new repository. Done when, on all three systems: a job follows the first guide's own commands and code from an empty folder, with packages built from the repository, and the app it makes launches using all three plugins, with their permissions and styles; and the second guide's code is taken from an example plugin kept in the repository, which covers commands, permissions, the unsupported error and styles, and builds and passes its tests <!-- longclaw:item=ck_88f23de0 -->
@@ -127,16 +127,16 @@ All carry the `longshell` label.
 - [x] 9.11 #266 Nit: the release audit still says tauri.conf.json is the one place the update address and the public key come from: the comment at apps/desktop/scripts/release-audit.mjs:296 ("the one place for both") and the message at :309 ("set in tauri.conf.json alone"). Item 9.8 records why that is not held. Suggested fix: reword both when 9.8 is done <!-- longclaw:item=ck_84f581a5 -->
 - [x] 9.12 #268 Optional: in a folder with a default access list the file made beside the AppImage inherits that list, so the permissions set on it for its group are the most the list may give and the list's named entries apply to the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:234, where the permissions are set, and :316, where the file is made). The module's docs at :46 and packages/longshell-updater/README.md:129-131 say nobody but the owner can do to the new file what they could not do to the old one, which does not hold there. ADR 0018 says the case is not looked at. Suggested fix, one of: ask has_access_list of the staged file after it is made, remove it and refuse; or add ADR 0018's sentence to the module's docs and the README. <!-- longclaw:item=ck_678758c7 -->
 - [x] 9.13 #268 Nit: no test holds that the sticky mark is dropped from the new AppImage (packages/tauri-plugin-longshell-updater/src/appimage_replace.rs:879, the_set_user_and_set_group_marks_are_not_carried_over). With the mask widened to & 0o1777 every test passes. Suggested fix: a test of the mask alone, since macOS refuses the sticky mark on a file to anyone but the administrator. <!-- longclaw:item=ck_addd4ca2 -->
-- [ ] 9.14 #270 Optional: on Windows a program that already runs as the same person can change the verified installer between its write and its launch (packages/tauri-plugin-longshell-updater/src/adapter.rs, replace_bundle). For an app in Program Files that would run its own installer as an administrator once the person says yes to Windows' prompt. The write and the launch are Tauri's; closing it needs the plugin to do both itself, or a change in Tauri's updater <!-- longclaw:item=ck_bc2085a2 -->
+- [x] 9.14 (accepted limit, documented; no code change) #270 Optional: on Windows a program that already runs as the same person can change the verified installer between its write and its launch (packages/tauri-plugin-longshell-updater/src/adapter.rs, replace_bundle). For an app in Program Files that would run its own installer as an administrator once the person says yes to Windows' prompt. The write and the launch are Tauri's; closing it needs the plugin to do both itself, or a change in Tauri's updater <!-- longclaw:item=ck_bc2085a2 -->
 - [x] 9.15 #270 Consider: after a refused press the pane says "Waiting for a save to finish." and reads out "Restart is waiting for a save to finish.", although nothing is waiting and the person has to press Try again (packages/longshell-updater/index.js:295, :308). LongClaw shows both too, from its own copy (apps/desktop/src/updates.ts:79, :104). The first sentence is also shown beside a restart button that is held back while a save runs, and there it is true, so the refusal needs a string of its own. Suggested wording: "A save was still running. Try again." <!-- longclaw:item=ck_b50644fa -->
 - [x] 9.16 #270 Consider: during a second check the update pane keeps the first offer on the page with its Update button live (packages/longshell-updater/react.js, AvailableUpdate and useUpdateWork; LongClaw draws this pane). If Update is pressed while that check runs, the end of the check marks the pane idle although the download is still running: the progress goes, Update comes back, and pressing it starts a second download. The demo page does not do this, since it disables both buttons while anything runs. Seen by drawing the pane in jsdom with a slow check; not tried in LongClaw itself <!-- longclaw:item=ck_723f46e3 -->
 - [x] 9.17 #270 Optional: findUpdate waits for both buttons, but the demo page leaves the hidden Update button disabled, so a second check that finds nothing fails after 30 s with "Timed out waiting for the check to end" although the check has ended; it cannot pass wrongly. Wait for #update-check alone (packages/demo/tests/webdriver/updates.mjs:186) <!-- longclaw:item=ck_0712667e -->
 - [x] 9.18 #270 Consider: adds to 9.16. The same cause reaches the restart: if a check or a second download ends while Restart to update is working, the button comes back and can be pressed again; on macOS that press says "The download didn’t finish.", or starts a second replacement if a second download kept a file. Also, if a check finds a newer version during a download, the older signed one is still kept and offered. Nothing unverified can be installed and the restart hold is never left taken. Older than #270 (packages/longshell-updater/react.js) <!-- longclaw:item=ck_be5c397f -->
 - [ ] 9.19 #261 To look at: step 1.3a changed where the agent accent is set, not its colours. Before, each of the five presets set it, on [data-theme][data-lc-theme] (themes.<preset>.agent, agent-text and on-agent in apps/desktop/src/tokens/design-tokens.json). Now it is one token set by appearance alone, on [data-theme] (color.agent, apps/desktop/src/tokens/design-tokens.json:102-116, written at design-tokens.css:438-440 and :547-549). The values are the same before and after: accent #12946A light and #66D4A1 dark, text #0B7D59 and #66D4A1, ink on the accent #FFFFFF and #101116. One case differs: an element with data-theme and no data-lc-theme. With data-theme="dark" inside a light page it inherited #12946A before and takes #66D4A1 now. The app draws no such element: index.html:2, ThemeSwatch.tsx:46 and ProjectRail.tsx:253 set both attributes. Decide whether that is right, or whether the accent should need both attributes again <!-- longclaw:item=ck_2c2a31a7 -->
 - [ ] 9.20 #263 To look at: step 1.4a changed a phrase in ADR 0018 that nobody had asked it to change (docs/adr/0018-the-app-replaces-its-own-bundle.md:138-140, in the amendment of 2026-12-27). It says from when two statements of the earlier amendment are replaced. Before: "From the PR that extracts the updater, this replaces two statements in the amendment above:". After: "From the PR that moves the module (LC-319p step 1.4a, ahead of the updater's own extraction), this replaces two statements in the amendment above:". The reason given in #263 is that the plan moves the module in 1.4a, before the updater is extracted in 1.4c. Decide whether the new phrase stands <!-- longclaw:item=ck_c20c6df1 -->
-- [ ] 10.1 #282 Optional: with Settings closed and opened again during a download, the update pane forgets that work is running: Update is live, no progress shows and a press starts a second download; if the first download fails, nothing says so. The same during a restart (read, not tried), where a second press on macOS or Linux says "The download didn’t finish.". Nothing unverified can be installed. Keep the work state outside the component, or have the plugin refuse a second download or install (packages/longshell-updater/react.js, useUpdateWork). Having the plugin refuse also closes one more case: two downloads of different releases, with a check between them, that end together can leave the path offering one release as downloaded while the kept file is the other's (packages/tauri-plugin-longshell-updater/src/path.rs:509). The restart is then refused, which is right, but every Try again says "The download didn’t finish." until Check now is pressed <!-- longclaw:item=ck_72b45a3d -->
-- [ ] 10.2 #282 Optional: a check that ends during an install replaces the offer, although the installed version is already decided (packages/tauri-plugin-longshell-updater/src/path.rs:466). If the app's own restart check then says no, the older version is in place while the plugin offers the newer one as not downloaded. Try again still works while the pane stays open. A pane opened again (read, not tried) shows an Update button that does nothing until the app is closed. LongClaw sets no restart check, so it does not get stuck this way; another app can. When the install succeeds, set the offer to that release as downloaded, and have a check leave the offer alone from then on, both under the lock of the offer <!-- longclaw:item=ck_a590db82 -->
-- [ ] 10.3 #285 Optional: a type in packages/longshell-window/index.d.ts that is made looser still passes everything (apps/desktop/src/windowContract.test.ts:23). The test assigns a value to Required<Restored>, which removes the ? and accepts any wider type. Each of these, in index.d.ts alone, leaves the typecheck, Vitest and the package's tests green: maximized?: boolean; size: boolean | null; display: string, without the null the plugin can answer; saved: string; ZOOM_EVENT: string. Also, no test compares calls[].answers in packages/longshell-window/tests/contract.json with the types, so zoom's answer changed there from 110 to "110" is green on the TypeScript side. So AGENTS.md:426, which says the test holds the hand-written index.d.ts to the contract, says slightly too much. LongClaw does not call restored, so nothing breaks today. Suggested fix: add expectTypeOf<Restored>().toEqualTypeOf<…>() with the five fields written out, which the reviewer tried and which turns the typecheck red for the first four, and the same form for ZOOM_EVENT and the answers <!-- longclaw:item=ck_76dc0508 -->
+- [x] 10.1 (moved to LC-342q) #282 Optional: with Settings closed and opened again during a download, the update pane forgets that work is running: Update is live, no progress shows and a press starts a second download; if the first download fails, nothing says so. The same during a restart (read, not tried), where a second press on macOS or Linux says "The download didn’t finish.". Nothing unverified can be installed. Keep the work state outside the component, or have the plugin refuse a second download or install (packages/longshell-updater/react.js, useUpdateWork). Having the plugin refuse also closes one more case: two downloads of different releases, with a check between them, that end together can leave the path offering one release as downloaded while the kept file is the other's (packages/tauri-plugin-longshell-updater/src/path.rs:509). The restart is then refused, which is right, but every Try again says "The download didn’t finish." until Check now is pressed <!-- longclaw:item=ck_72b45a3d -->
+- [x] 10.2 (moved to LC-343w) #282 Optional: a check that ends during an install replaces the offer, although the installed version is already decided (packages/tauri-plugin-longshell-updater/src/path.rs:466). If the app's own restart check then says no, the older version is in place while the plugin offers the newer one as not downloaded. Try again still works while the pane stays open. A pane opened again (read, not tried) shows an Update button that does nothing until the app is closed. LongClaw sets no restart check, so it does not get stuck this way; another app can. When the install succeeds, set the offer to that release as downloaded, and have a check leave the offer alone from then on, both under the lock of the offer <!-- longclaw:item=ck_a590db82 -->
+- [x] 10.3 (moved to LC-344w) #285 Optional: a type in packages/longshell-window/index.d.ts that is made looser still passes everything (apps/desktop/src/windowContract.test.ts:23). The test assigns a value to Required<Restored>, which removes the ? and accepts any wider type. Each of these, in index.d.ts alone, leaves the typecheck, Vitest and the package's tests green: maximized?: boolean; size: boolean | null; display: string, without the null the plugin can answer; saved: string; ZOOM_EVENT: string. Also, no test compares calls[].answers in packages/longshell-window/tests/contract.json with the types, so zoom's answer changed there from 110 to "110" is green on the TypeScript side. So AGENTS.md:426, which says the test holds the hand-written index.d.ts to the contract, says slightly too much. LongClaw does not call restored, so nothing breaks today. Suggested fix: add expectTypeOf<Restored>().toEqualTypeOf<…>() with the five fields written out, which the reviewer tried and which turns the typecheck red for the first four, and the same form for ZOOM_EVENT and the answers <!-- longclaw:item=ck_76dc0508 -->
 
 ## Ticket References
 
@@ -3457,6 +3457,98 @@ actor:
 changes:
   - field: checklist.ck_76dc0508.added
     to: "10.3 #285 Optional: a type in packages/longshell-window/index.d.ts that is made looser still passes everything (apps/desktop/src/windowContract.test.ts:23). The test assigns a value to Required<Restored>, which removes the ? and accepts any wider type. Each of these, in index.d.ts alone, leaves the typecheck, Vitest and the package's tests green: maximized?: boolean; size: boolean | null; display: string, without the null the plugin can answer; saved: string; ZOOM_EVENT: string. Also, no test compares calls[].answers in packages/longshell-window/tests/contract.json with the types, so zoom's answer changed there from 110 to \"110\" is green on the TypeScript side. So AGENTS.md:426, which says the test holds the hand-written index.d.ts to the contract, says slightly too much. LongClaw does not call restored, so nothing breaks today. Suggested fix: add expectTypeOf<Restored>().toEqualTypeOf<…>() with the five fields written out, which the reviewer tried and which turns the typecheck red for the first four, and the same form for ZOOM_EVENT and the answers"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_40a68c14
+kind: update
+occurred_at: 2027-01-01T06:43:26.894Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_72b45a3d.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_72b45a3d.text
+    from: "10.1 #282 Optional: with Settings closed and opened again during a download, the update pane forgets that work is running: Update is live, no progress shows and a press starts a second download; if the first download fails, nothing says so. The same during a restart (read, not tried), where a second press on macOS or Linux says \"The download didn’t finish.\". Nothing unverified can be installed. Keep the work state outside the component, or have the plugin refuse a second download or install (packages/longshell-updater/react.js, useUpdateWork). Having the plugin refuse also closes one more case: two downloads of different releases, with a check between them, that end together can leave the path offering one release as downloaded while the kept file is the other's (packages/tauri-plugin-longshell-updater/src/path.rs:509). The restart is then refused, which is right, but every Try again says \"The download didn’t finish.\" until Check now is pressed"
+    to: "10.1 (moved to LC-342q) #282 Optional: with Settings closed and opened again during a download, the update pane forgets that work is running: Update is live, no progress shows and a press starts a second download; if the first download fails, nothing says so. The same during a restart (read, not tried), where a second press on macOS or Linux says \"The download didn’t finish.\". Nothing unverified can be installed. Keep the work state outside the component, or have the plugin refuse a second download or install (packages/longshell-updater/react.js, useUpdateWork). Having the plugin refuse also closes one more case: two downloads of different releases, with a check between them, that end together can leave the path offering one release as downloaded while the kept file is the other's (packages/tauri-plugin-longshell-updater/src/path.rs:509). The restart is then refused, which is right, but every Try again says \"The download didn’t finish.\" until Check now is pressed"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a851d327
+kind: update
+occurred_at: 2027-01-01T06:43:26.978Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_a590db82.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_a590db82.text
+    from: "10.2 #282 Optional: a check that ends during an install replaces the offer, although the installed version is already decided (packages/tauri-plugin-longshell-updater/src/path.rs:466). If the app's own restart check then says no, the older version is in place while the plugin offers the newer one as not downloaded. Try again still works while the pane stays open. A pane opened again (read, not tried) shows an Update button that does nothing until the app is closed. LongClaw sets no restart check, so it does not get stuck this way; another app can. When the install succeeds, set the offer to that release as downloaded, and have a check leave the offer alone from then on, both under the lock of the offer"
+    to: "10.2 (moved to LC-343w) #282 Optional: a check that ends during an install replaces the offer, although the installed version is already decided (packages/tauri-plugin-longshell-updater/src/path.rs:466). If the app's own restart check then says no, the older version is in place while the plugin offers the newer one as not downloaded. Try again still works while the pane stays open. A pane opened again (read, not tried) shows an Update button that does nothing until the app is closed. LongClaw sets no restart check, so it does not get stuck this way; another app can. When the install succeeds, set the offer to that release as downloaded, and have a check leave the offer alone from then on, both under the lock of the offer"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_8c069499
+kind: update
+occurred_at: 2027-01-01T06:43:27.056Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_76dc0508.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_76dc0508.text
+    from: "10.3 #285 Optional: a type in packages/longshell-window/index.d.ts that is made looser still passes everything (apps/desktop/src/windowContract.test.ts:23). The test assigns a value to Required<Restored>, which removes the ? and accepts any wider type. Each of these, in index.d.ts alone, leaves the typecheck, Vitest and the package's tests green: maximized?: boolean; size: boolean | null; display: string, without the null the plugin can answer; saved: string; ZOOM_EVENT: string. Also, no test compares calls[].answers in packages/longshell-window/tests/contract.json with the types, so zoom's answer changed there from 110 to \"110\" is green on the TypeScript side. So AGENTS.md:426, which says the test holds the hand-written index.d.ts to the contract, says slightly too much. LongClaw does not call restored, so nothing breaks today. Suggested fix: add expectTypeOf<Restored>().toEqualTypeOf<…>() with the five fields written out, which the reviewer tried and which turns the typecheck red for the first four, and the same form for ZOOM_EVENT and the answers"
+    to: "10.3 (moved to LC-344w) #285 Optional: a type in packages/longshell-window/index.d.ts that is made looser still passes everything (apps/desktop/src/windowContract.test.ts:23). The test assigns a value to Required<Restored>, which removes the ? and accepts any wider type. Each of these, in index.d.ts alone, leaves the typecheck, Vitest and the package's tests green: maximized?: boolean; size: boolean | null; display: string, without the null the plugin can answer; saved: string; ZOOM_EVENT: string. Also, no test compares calls[].answers in packages/longshell-window/tests/contract.json with the types, so zoom's answer changed there from 110 to \"110\" is green on the TypeScript side. So AGENTS.md:426, which says the test holds the hand-written index.d.ts to the contract, says slightly too much. LongClaw does not call restored, so nothing breaks today. Suggested fix: add expectTypeOf<Restored>().toEqualTypeOf<…>() with the five fields written out, which the reviewer tried and which turns the typecheck red for the first four, and the same form for ZOOM_EVENT and the answers"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_6ccfd8bf
+kind: update
+occurred_at: 2027-01-01T06:43:27.143Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_bc2085a2.checked
+    from: "false"
+    to: "true"
+  - field: checklist.ck_bc2085a2.text
+    from: "9.14 #270 Optional: on Windows a program that already runs as the same person can change the verified installer between its write and its launch (packages/tauri-plugin-longshell-updater/src/adapter.rs, replace_bundle). For an app in Program Files that would run its own installer as an administrator once the person says yes to Windows' prompt. The write and the launch are Tauri's; closing it needs the plugin to do both itself, or a change in Tauri's updater"
+    to: "9.14 (accepted limit, documented; no code change) #270 Optional: on Windows a program that already runs as the same person can change the verified installer between its write and its launch (packages/tauri-plugin-longshell-updater/src/adapter.rs, replace_bundle). For an app in Program Files that would run its own installer as an administrator once the person says yes to Windows' prompt. The write and the launch are Tauri's; closing it needs the plugin to do both itself, or a change in Tauri's updater"
+-->
+### Claude Code updated this ticket
+<!-- /longclaw:event -->
+
+<!-- longclaw:event
+id: evt_a5a1aad1
+kind: update
+occurred_at: 2027-01-01T06:43:27.175Z
+actor:
+  type: agent
+  id: claude-code
+  name: Claude Code
+changes:
+  - field: checklist.ck_d5f85cd7.checked
+    from: "false"
+    to: "true"
 -->
 ### Claude Code updated this ticket
 <!-- /longclaw:event -->
