@@ -11,6 +11,10 @@
 // read the tickets under `fixtures/`. No job that is skipped may read a path on
 // it. CONTRIBUTING.md says what to do when one has to.
 //
+// The skipped jobs do check out every file, though, so a path one of their
+// systems may not be able to write runs them too, wherever it is. Otherwise it
+// would merge green from Linux alone, and every later Windows job would fail.
+//
 // When in doubt the answer is yes: an empty list, a comparison that fails, or
 // anything but a pull request.
 //
@@ -33,7 +37,24 @@ const SKIPS = [
   /^apps\/website\//,
 ];
 
-const isSkipped = (path) => SKIPS.some((pattern) => pattern.test(path));
+// What a part of a path may not hold on Windows, as Git for Windows refuses it
+// (`is_valid_win32_path`) or Windows documents it, so a little is refused here
+// that Git would let through. U+FFFD stands for bytes that are not UTF-8, which
+// a Mac does not take as a name.
+const UNPORTABLE = [
+  /[\x00-\x1f<>:"|?*\\\ufffd]/, // reserved and control characters
+  /[. ]$/, // a full stop or a space at the end
+  /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$) *(\.|$)/i, // devices, such as aux.png
+];
+
+// Windows takes 259 characters for a file and 247 for a folder, and the
+// runner's own folder uses 23 of them. This leaves room to spare.
+const LONGEST_PATH = 200;
+
+const isListed = (path) => SKIPS.some((pattern) => pattern.test(path));
+const isPortable = (path) =>
+  path.length <= LONGEST_PATH && !path.split('/').some((part) => UNPORTABLE.some((pattern) => pattern.test(part)));
+const isSkipped = (path) => isListed(path) && isPortable(path);
 
 export function needsAppJobs(paths) {
   return paths.length === 0 || !paths.every(isSkipped);
@@ -62,9 +83,11 @@ export function decide({ event, cwd }) {
   }
   if (!needsAppJobs(paths)) return { app: false, why: `all ${paths.length} changed paths are on the skip list` };
   const first = paths.find((path) => !isSkipped(path));
+  if (!first) return { app: true, why: 'no changed path was found' };
+  const reason = isListed(first) ? 'may not check out on every system' : 'is not on the skip list';
   // Encoded, because whoever opens a pull request names its files, and a
   // runner obeys some of the lines a step prints.
-  return { app: true, why: first ? `${encodeURI(first)} is not on the skip list` : 'no changed path was found' };
+  return { app: true, why: `${encodeURI(first)} ${reason}` };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

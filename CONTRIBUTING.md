@@ -160,8 +160,14 @@ included (LC-339y). A check in `check:mac` that read a document would be skipped
 by the pull request that breaks it, and only the run on `main` would catch it. If
 one has to go there, take the path it reads off the skip list, which is in
 `.github/scripts/app-jobs.mjs`. Every other pull request runs every job, and so
-does `main`. A new folder or kind of file needs no change to the list: it runs
-every job until somebody adds it, with a test.
+does `main`. So does one with a file name that Windows or a Mac may not be able
+to check out, such as `what next?.md`, wherever the file is. A new folder or kind
+of file needs no change to the list: it runs every job until somebody adds it,
+with a test.
+
+After changing a pull request's base branch, push to it, or close and reopen it.
+GitHub starts no run for a change of base, so the jobs that ran, and the ones
+that were skipped, were chosen against the old base.
 
 Between them they run the following, stopping at the first failure:
 

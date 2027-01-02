@@ -60,6 +60,53 @@ for (const path of RUN) {
   test(`runs the app jobs for ${JSON.stringify(path)}`, () => assert.equal(needsAppJobs([path]), true));
 }
 
+// On the list, but Windows or a Mac cannot check it out, and the skipped jobs
+// check out every file.
+const UNPORTABLE = [
+  ...['<', '>', ':', '"', '|', '?', '*', '\\', '\n', '\t', '\x01', '\x1f'].map((c) => `docs/what${c}next.md`),
+  'docs/name.',
+  'docs/name ',
+  'docs/folder./notes.md',
+  'docs/folder /notes.md',
+  'docs/.../notes.md',
+  ...['con', 'prn', 'aux', 'nul', 'com1', 'com0', 'com¹', 'lpt9', 'conin$', 'conout$'].map((name) => `docs/${name}`),
+  'docs/CON.md',
+  'docs/aux.tar.gz',
+  'docs/Nul .md',
+  'docs/Aux/notes.md',
+  'docs/prn.d/notes.md',
+  '.longclaw/tickets/LC-1/attachments/screen: one.png',
+  '.agents/skills/aux/SKILL.md',
+  'apps/website/public/what?.svg',
+  'con.md',
+  'docs/caf\ufffd.md',
+  `docs/${'folder/'.repeat(28)}`.slice(0, 198) + '.md',
+];
+
+for (const path of UNPORTABLE) {
+  test(`runs the app jobs for the name ${JSON.stringify(path)}`, () => {
+    assert.equal(needsAppJobs([path]), true);
+    assert.equal(needsAppJobs([TICKET, path]), true);
+  });
+}
+
+// Near misses, which every system takes.
+const PORTABLE = [
+  'docs/console.md',
+  'docs/com10.md',
+  'docs/com.md',
+  'docs/my-aux.md',
+  'docs/notes.con',
+  'docs/.hidden',
+  'docs/two..dots and  spaces.md',
+  "docs/it's (a) [name] #1 & 100% $x ~ café 日本.md",
+  `docs/${'a'.repeat(192)}.md`,
+];
+
+for (const path of PORTABLE) {
+  test(`skips the app jobs for the name ${JSON.stringify(path)}`, () => assert.equal(needsAppJobs([path]), false));
+}
+
 test('runs the app jobs for an empty list', () => assert.equal(needsAppJobs([]), true));
 
 // The rest use a real repository, because they test how the changes are read.
@@ -142,7 +189,9 @@ test('a name with a newline, a quote or an accent is read as it is', (t) => {
   const names = ['docs/new\nline.md', 'docs/"quoted" $(name).md', 'docs/café.md'];
   const repo = pullRequest(t, (r) => names.forEach((name) => write(r, name)));
   assert.deepEqual(changedPaths(repo).sort(), [...names].sort());
-  assert.equal(answer(repo), false);
+  // Windows takes neither of the first two.
+  assert.equal(answer(repo), true);
+  assert.equal(answer(pullRequest(t, (r) => write(r, 'docs/café $(name).md'))), false);
 });
 
 test('a pull request that changes nothing runs the app jobs', (t) => {
