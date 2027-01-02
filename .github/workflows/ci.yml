@@ -71,6 +71,10 @@ jobs:
           persist-credentials: false
 
       # With the runner's own Node, which spares the app jobs a setup step.
+      # Throwaway: wait, so that the run can be cancelled meanwhile.
+      - name: Wait
+        run: sleep 200
+
       - name: Decide whether the app jobs run
         id: decide
         run: node .github/scripts/app-jobs.mjs
