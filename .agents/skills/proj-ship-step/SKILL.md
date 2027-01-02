@@ -322,6 +322,9 @@ report lists them and asks the user where they should be tracked.
   with the check's URL. A job that ran the project's tests and they failed is
   never infrastructure, even if the test looks flaky: that goes back to the
   builder. If you cannot tell which it is, stop and ask.
+- **A run cancelled by a newer push is not an infrastructure failure.** It
+  says nothing about the newer commit, which needs its own result: wait for
+  the run on the current head.
 - The PR merges cleanly. If it does not, have the builder update the branch
   the way the project prefers and re-run the gate, then review again.
 
