@@ -322,6 +322,12 @@ report lists them and asks the user where they should be tracked.
   with the check's URL. A job that ran the project's tests and they failed is
   never infrastructure, even if the test looks flaky: that goes back to the
   builder. If you cannot tell which it is, stop and ask.
+- **A skipped job counts as green.** A project may skip the jobs a change
+  cannot affect, for example the app's build for a change to prose alone. Do not
+  wait for a skipped job and do not re-run it. The jobs that did run must still
+  pass. If the PR's base branch was changed after that run, the jobs were chosen
+  against the old base: push, or close and reopen the PR, and wait for the new
+  run.
 - **A run cancelled by a newer push is not an infrastructure failure.** It
   says nothing about the newer commit, which needs its own result: wait for
   the run on the current head.

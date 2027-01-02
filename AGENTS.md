@@ -502,6 +502,13 @@ until Step 17, and why its checklist rows still were until LC-185. Write
 `npm run verify` must pass before you commit. CI runs the same checks as two
 jobs, `check:portable` on Linux and `verify:mac` on macOS (LC-338m), and
 additionally `npm run build:app` (the full macOS bundle), which the local gate skips.
+**A pull request that changes only prose, tickets, skills or the website runs the
+portable checks alone in CI** (LC-339y), and the website's own workflow when it
+changes the website; the desktop, demo and package jobs show as skipped, which
+counts as green. Anything else runs every job, and so does `main`.
+`.github/scripts/app-jobs.mjs` holds the list of those paths. `npm run verify`
+stays whole whatever you changed. A new check that reads prose goes in
+`check:portable`, because a prose pull request would skip it in `check:mac`.
 
 The interaction budgets are **enforced locally and nowhere else.** They are not in
 `verify` — each trace is minutes of WebKit over 5,000 tickets, the wrong price for

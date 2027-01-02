@@ -81,7 +81,8 @@ install and break the demo, set a Windows policy and turn on Windows' record of
 started programs, and put it all back at the end. So they are skipped unless
 `LONGSHELL_DEMO_INSTALLER_TESTS` is set, and with it set they still refuse to
 run anywhere but on one of GitHub's own Windows machines
-(`tests/webdriver/runner-only.mjs`). CI runs them on every pull request.
+(`tests/webdriver/runner-only.mjs`). CI runs them on every pull request that
+can affect an app, and on `main`.
 
 On Linux the two builds are AppImage files, which the test makes itself from
 the test build. It needs `mksquashfs` (the `squashfs-tools` package), a way to

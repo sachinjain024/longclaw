@@ -5,11 +5,11 @@
  *
  * `npm run build:app` is the *unsigned* build, and it stays that way: the
  * committed `bundle.macOS.signingIdentity` is `"-"`, CI runs that build on
- * every pull request holding no certificate, and it must keep producing an
- * openable ad-hoc bundle. This script is the other branch. It sets
- * `APPLE_SIGNING_IDENTITY`, which the bundler prefers over the configured
- * value, so nothing in the repository has to name an identity that only one
- * machine holds.
+ * every pull request that can affect the app, and on `main`, holding no
+ * certificate, and it must keep producing an openable ad-hoc bundle. This script
+ * is the other branch. It sets `APPLE_SIGNING_IDENTITY`, which the bundler
+ * prefers over the configured value, so nothing in the repository has to name
+ * an identity that only one machine holds.
  *
  * **Why notarization is not Tauri's.** Tauri will notarize during `tauri build`,
  * but only from `APPLE_API_KEY` + `APPLE_API_ISSUER` + `APPLE_API_KEY_PATH` or

@@ -126,7 +126,8 @@ One green run on 1 January 2027 shows what each job costs:
 
 ### Which paths skip the app jobs
 
-App jobs are skipped only if every changed path is on this list:
+App jobs are skipped only if every changed path is on this list, and has a name
+that every system can check out:
 
 | Path                                                            | What checks it                           |
 | --------------------------------------------------------------- | ---------------------------------------- |
@@ -145,6 +146,14 @@ App jobs are skipped only if every changed path is on this list:
   checked for the release audit, the Rust tests, the packages, the demo app, the
   app bundle and the theme matrix. What they read outside their own code is
   `fixtures/` and the root `package.json`, and neither is on the list.
+- **But they check out every file, so a name can fail them.** Git on Windows
+  refuses a name such as `what next?.md` or `aux.png`, and a skip would let it
+  merge and then fail every Windows job after it. A Mac refuses a character that
+  its version of Unicode does not have. So a path can skip, wherever it is, only
+  if it is made of ASCII letters and digits, spaces and `. / _ @ + , ' ( ) [ ] -`.
+  It runs every job all the same if a part of it ends in a full stop or a space,
+  or is a Windows device name, or if it has more than 200 characters. Added
+  2027-01-02, in the review of step 1.2.
 - **The website is on the list, settled 2027-01-02.** It is a separate app with
   its own packages and its own workflow, which already runs on every pull request
   that changes it.
@@ -172,6 +181,9 @@ where new checks go. The other way out is to take the path off the list.
 - `proj-ship-step` says that skipped jobs count as green. It also says that a run
   cancelled by a newer push is not an infrastructure failure: the newer commit
   needs its own result.
+- The contributor guide and `proj-ship-step` say to push, or to close and reopen
+  the pull request, after changing its base branch. GitHub starts no run for
+  that, so the skipped jobs were chosen against the old base.
 
 ## Testing Decisions
 
@@ -190,6 +202,9 @@ The cases:
 - Any of those plus one code file: run.
 - A Markdown file under `fixtures/`, `packages/` or `apps/desktop/`: run.
 - The CI workflow, the root `package.json`, or a path nobody has listed: run.
+- A path on the list with a name Windows or a Mac cannot check out, with any
+  character outside the plain ones, or one that is too long: run. A name that
+  only looks like a refused one: skip.
 - A file moved from the app into `docs/`: run. This case uses a real Git
   repository in a temporary folder, because it tests how the changes are read.
 - An empty list, or a comparison that fails: run.

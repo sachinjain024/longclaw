@@ -151,7 +151,26 @@ npm run verify
 `check:portable`, which needs no Mac and which CI runs on Linux, and then
 `check:mac`. Put a new check in `check:portable` unless it needs macOS or Rust.
 CI calls these scripts by name, so it runs there without a change to the
-workflow. Between them they run the following, stopping at the first failure:
+workflow.
+
+**A check that reads prose goes in `check:portable`.** A pull request that
+changes only prose, tickets, agent skills or the website runs the portable
+checks in CI and skips the jobs that build and test the app, the two on Macs
+included (LC-339y). A check in `check:mac` that read a document would be skipped
+by the pull request that breaks it, and only the run on `main` would catch it. If
+one has to go there, take the path it reads off the skip list, which is in
+`.github/scripts/app-jobs.mjs`. Every other pull request runs every job, and so
+does `main`. So does one with a file name that Windows or a Mac may not be able
+to check out, wherever the file is: one that Windows refuses, such as `aux.md`,
+or any with a character outside plain ASCII letters, digits and a few signs. A
+new folder or kind of file needs no change to the list: it runs every job until
+somebody adds it, with a test.
+
+After changing a pull request's base branch, push to it, or close and reopen it.
+GitHub starts no run for a change of base, so the jobs that ran, and the ones
+that were skipped, were chosen against the old base.
+
+Between them they run the following, stopping at the first failure:
 
 1. **Tokens** (`tokens:check`) — merges `src/tokens/design-tokens.json` with
    Longshell's base tokens (`packages/longshell-theme/tokens/base.json`),
@@ -175,8 +194,10 @@ workflow. Between them they run the following, stopping at the first failure:
 3. **Release files** — the self-tests of the update manifest and the release
    notes.
 4. **Formatting, lint and types** — Prettier, ESLint, then `tsc`.
-5. **Frontend tests and build** — Vitest, the tests of the theme and updater
-   packages, then the Vite production build. This ends `check:portable`.
+5. **Frontend tests and build** — Vitest, the tests of the theme, updater and
+   window packages, the tests of the script that decides which CI jobs a pull
+   request needs (`test:app-jobs`), then the Vite production build. This ends
+   `check:portable`.
 6. **Release audit** — the privacy and filesystem boundary. It starts
    `check:mac`, because it reads the dependency graph of the system it runs on.
 7. **Rust** — `cargo fmt`, Clippy, then `cargo test`, which is where the

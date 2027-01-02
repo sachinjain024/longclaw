@@ -177,8 +177,9 @@ pull-request job can reach a credential that only exists in one keychain. The
 cost is a bus factor, and the private-key backup is what buys it down.
 
 `bundle.macOS.signingIdentity` in `tauri.conf.json` stays `"-"` — an _ad-hoc_
-signature — because `npm run build:app` runs on every pull request on a runner
-holding no certificate, and that build must keep producing an openable bundle.
+signature — because `npm run build:app` runs on every pull request that can
+affect the app, and on `main`, on a runner holding no certificate, and that build
+must keep producing an openable bundle.
 The release overrides it from the environment; the bundler prefers
 `APPLE_SIGNING_IDENTITY` over the configured value.
 

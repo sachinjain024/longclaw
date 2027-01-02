@@ -44,8 +44,47 @@ jobs:
       - name: Run the checks that do not need a Mac
         run: npm run check:portable
 
+  # Six of the jobs below build or test the app, two of them on Macs, and a pull
+  # request that changes only prose, tickets, skills or the website needs none of
+  # them (LC-339y). This job answers for all six, and app-jobs.mjs holds the
+  # rule. The portable checks do not wait for it, because they always run and
+  # hold every check in this file that reads prose.
+  #
+  # Jobs are skipped and not the workflow: a path filter on the workflow would
+  # skip the portable checks too, and leave a required check waiting for ever.
+  changes:
+    name: Decide which jobs run
+    runs-on: ubuntu-latest
+    # The app jobs wait for this one, so a runner that hangs must not hold them.
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      app: ${{ steps.decide.outputs.app }}
+    steps:
+      # Two commits deep, because the script compares the merge commit GitHub
+      # tests with its first parent, the base, and a checkout brings one alone.
+      - name: Check out the merge commit and its parents
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # With the runner's own Node, which spares the app jobs a setup step.
+      - name: Decide whether the app jobs run
+        id: decide
+        run: node .github/scripts/app-jobs.mjs
+
   desktop:
     name: Desktop quality gate
+    needs: changes
+    # The condition of every app job. It is skipped only when the first job
+    # succeeded and answered no, or when the run is cancelled. GitHub would
+    # otherwise skip it when the first job fails, and a skipped job can look
+    # green. It asks for success, and not whether the job failed, because one
+    # that timed out may be reported as cancelled. `always()` would start the
+    # app jobs of a run that had just been cancelled.
+    if: ${{ !cancelled() && !(needs.changes.result == 'success' && needs.changes.outputs.app == 'false') }}
     runs-on: macos-latest
     steps:
       - name: Check out repository
@@ -121,6 +160,8 @@ jobs:
     # its own would ask for one more Mac (LC-338m). Clippy runs here because
     # what is dead code differs by system.
     name: Packages (${{ matrix.os }})
+    needs: changes
+    if: ${{ !cancelled() && !(needs.changes.result == 'success' && needs.changes.outputs.app == 'false') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -148,6 +189,8 @@ jobs:
     # inside it, so no driver is installed here. Linux has no screen on a
     # runner and gets a virtual one, with a window manager.
     name: Demo app (${{ matrix.os }})
+    needs: changes
+    if: ${{ !cancelled() && !(needs.changes.result == 'success' && needs.changes.outputs.app == 'false') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
