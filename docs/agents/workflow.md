@@ -13,7 +13,7 @@ page only says which tool to reach for and what it leaves behind.
 | 3   | Sharpen        | `/grill-with-docs`                                                 | Decisions in the ticket; ADRs and glossary terms where they were settled     |
 | 4   | Spec           | `/to-spec`                                                         | `docs/specs/<KEY>-<slug>.md`, referenced from the ticket, `ready-for-agent`  |
 | 5   | UX             | `/proj-build-prototype`                                            | `docs/ux/prototypes/<KEY>-….html` with its copy deck; settled copy in ticket |
-| 6   | Plan           | Numbered checklist steps in the ticket                             | `0.1`, `1.1`, `1.2`, … rows in the ticket's checklist                        |
+| 6   | Plan           | `/proj-build-plan`                                                 | `0.1`, `1.1`, `1.2`, … rows in the ticket's checklist, tested                |
 | 7   | Build + review | `/proj-ship-step`                                                  | One merged PR per step, each step ticked                                     |
 | –   | By hand        | `/implement` + `tdd`, `/proj-review-pr`, `/proj-address-pr-review` | The same, one stage at a time                                                |
 | 8   | Regression     | `/proj-regression`                                                 | A pass/fail/skip report; a ticket per reproducible failure                   |
@@ -94,11 +94,16 @@ edited, change the prototype's copy object, then write the settled deck into
 the ticket: the prototype is deleted after review, and the ticket is where the
 copy survives.
 
-## 6. Plan: numbered checklist steps
+## 6. Plan: `/proj-build-plan`
+
+Turns the spec into checklist rows, then has a reader with fresh context test
+them against the spec and the code. It corrects the plan and tests it again until
+a whole pass is clean, and only then writes it to the ticket.
 
 The plan is the ticket's checklist, not a separate document and not a set of
-child tickets. Number the rows by phase and step, so a step can be named in a
-prompt (`3.5`) and shipped as one PR:
+child tickets. The rules below hold for a plan written by hand too. Number the
+rows by phase and step, so a step can be named in a prompt (`3.5`) and shipped as
+one PR:
 
 ```sh
 longclaw ticket edit <KEY> --add-checklist "1.1 Sidebar: project rail …" \

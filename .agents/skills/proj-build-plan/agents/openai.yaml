@@ -1,0 +1,3 @@
+interface:
+  display_name: "Build Plan"
+  short_description: "Turn a ticket's spec into tested checklist steps, one PR each"
