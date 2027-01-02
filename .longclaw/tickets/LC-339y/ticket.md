@@ -13,7 +13,7 @@ created_at: 2026-12-31T05:50:06.008Z
 updated_at: 2027-01-02T07:26:35.671Z
 ---
 
-CI spends runners on results nobody needs. A new push to a pull request leaves the run for the older commit going, and a pull request that changes only documents, tickets, skills or the website still runs the desktop gate, the app build, the theme matrix and the demo app. macOS runners are the scarce part: at most 5 run at once, and each run uses 2. Cancel the replaced runs, never on `main`, and run only this workflow's portable checks for those. The website keeps its own workflow. The spec is the reference below.
+CI spends runners on results nobody needs. A new push to a pull request leaves the run for the older commit going, and a pull request that changes only documents, tickets, skills or the website still runs the desktop gate, the app build, the theme matrix and the demo app. macOS runners are the scarce part: at most 5 run at once, and each run uses 2. Cancel the replaced runs, never on `main`, and run only this workflow's portable checks for those. The website keeps its own workflow. This sentence is a throwaway edit for a live run. The spec is the reference below.
 
 
 ## Checklist
