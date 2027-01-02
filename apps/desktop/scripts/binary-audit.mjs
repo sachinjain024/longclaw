@@ -552,9 +552,10 @@ function updaterKeyFindings() {
  *
  * **There is no opt-out flag.** `npm run build:app` on a machine holding no
  * certificate still produces an openable ad-hoc bundle, which is what CI builds
- * on every PR (`.github/workflows/ci.yml`) — but CI does not run this script,
- * and this is the *release* audit. A switch that let it pass on an unsigned
- * artefact would be the tolerance this ticket removed, spelled differently.
+ * on every PR that can affect the app, and on `main`
+ * (`.github/workflows/ci.yml`) — but CI does not run this script, and this is
+ * the *release* audit. A switch that let it pass on an unsigned artefact would
+ * be the tolerance this ticket removed, spelled differently.
  */
 
 /** The three links a Developer ID chain has, and what each one being absent means. */

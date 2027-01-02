@@ -362,12 +362,12 @@ because it is still what a build on a machine holding no certificate produces.
 | Unsigned             | Release notes must state the Gatekeeper warning, why it is accepted, and how to open the app without weakening system-wide security | Retired. § _Opening the app the first time_ is deleted from the release notes rather than softened                                                                      |
 
 **The committed `signingIdentity` stays `"-"`, and that is not a leftover.**
-`npm run build:app` runs on every pull request (`.github/workflows/ci.yml`) on a
-runner holding no certificate, and it has to keep producing an _openable_ ad-hoc
-bundle. The release build overrides it from the environment —
-`APPLE_SIGNING_IDENTITY`, which the bundler prefers over the configured value —
-so nothing in the repository names an identity only one machine holds. The
-release path is `npm run release:macos`; see the
+`npm run build:app` runs on every pull request that can affect the app, and on
+`main` (`.github/workflows/ci.yml`), on a runner holding no certificate, and it
+has to keep producing an _openable_ ad-hoc bundle. The release build overrides it
+from the environment — `APPLE_SIGNING_IDENTITY`, which the bundler prefers over
+the configured value — so nothing in the repository names an identity only one
+machine holds. The release path is `npm run release:macos`; see the
 [signing runbook](../release-signing-runbook.md).
 
 **"Unsigned" means unnotarized, not unsealed, and the difference is still the
