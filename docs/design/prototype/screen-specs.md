@@ -1,6 +1,5 @@
 # LongClaw v0 — component & layout specifications
 
-
 > Phase 0, Step 2 deliverable. Screen- and layout-level specification for
 > every v0 surface. Component anatomy (buttons, chips, avatars, status dots,
 > priority glyphs, cards, checklist rows, timeline entries, toasts, banners)
