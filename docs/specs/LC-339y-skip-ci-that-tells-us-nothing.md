@@ -82,10 +82,14 @@ One green run on 1 January 2027 shows what each job costs:
 ### Cancelling replaced runs
 
 - The CI workflow gets a concurrency group with cancelling turned on. For a pull
-  request, the group is its number.
+  request, the group is the workflow's name and the pull request's number. GitHub
+  shares groups across the whole repository, so a bare number could cancel another
+  workflow's run.
 - **On `main`, each run is a group of its own.** Turning cancelling off is not
   enough: GitHub keeps only one waiting run per group, so a third merge would
-  still replace the second while it waited.
+  still replace the second while it waited. This cannot be seen before the merge,
+  so the pull request states which group a run on `main` gets and why no other run
+  can share it.
 - The website and release stats workflows do not change. Both already have
   concurrency rules.
 
@@ -98,11 +102,26 @@ One green run on 1 January 2027 shows what each job costs:
   also skip the portable checks, and would leave a required check waiting
   forever. GitHub counts a skipped job as passed.
 - **The answer covers the whole pull request,** by comparing it with its base
-  branch. It does not look at the last push alone.
+  branch. It does not look at the last push alone. The job compares the merge
+  commit GitHub tests with that commit's first parent, which is the base. It has to
+  fetch both, because the checkout step brings only one commit by default.
 - **A moved file counts at both its old and new path.**
 - **On anything but a pull request, the answer is always yes.**
 - **When in doubt, everything runs.** An empty list of changes, an error, or a
-  failed first job all run the app jobs. A failed first job also shows as failed.
+  first job that fails at any point, even after answering, all run the app jobs. A
+  failed first job also shows as failed.
+- **Each app job needs a condition for that.** By default, GitHub skips a job when
+  one it waits for has failed, and a skipped job can look green. So an app job is
+  skipped only when the first job **succeeded and** answered no, or when the run is
+  cancelled. Asking whether the first job failed is not enough, because GitHub may
+  report one that timed out as cancelled. The check is `!cancelled()`, not `always()`, which would start the app
+  jobs of a run that had just been cancelled.
+- **The demo and package jobs are matrices.** GitHub decides whether to skip a
+  matrix before it splits it by system, so the pull request is expected to show
+  three skipped entries for the six jobs, without the system names. If checks are
+  ever made required, a name such as `Demo app (windows-latest)` would then never
+  report on a prose pull request. Require the gate and the portable checks, or add
+  one job that sums up the rest.
 - The script uses Git and Node, and adds no third-party action.
 
 ### Which paths skip the app jobs
@@ -143,8 +162,13 @@ where new checks go. The other way out is to take the path off the list.
 
 ### Instructions that change
 
-- The contributor guide and `AGENTS.md` say which jobs a prose or website pull request
-  runs.
+- The contributor guide and `AGENTS.md` say which jobs a prose or website pull
+  request runs. The guide's list of portable checks gains the script's tests.
+- The release candidate checklist and the release signing runbook say the app is
+  built on every pull request. They say instead that it is built on every pull
+  request that can affect the app, and on `main`. Comments in the binary audit
+  and macOS release scripts say the same and change with them. So does the demo
+  app's readme, about its Windows installer tests.
 - `proj-ship-step` says that skipped jobs count as green. It also says that a run
   cancelled by a newer push is not an infrastructure failure: the newer commit
   needs its own result.
@@ -157,6 +181,8 @@ check how the workflow file is written.
 **One seam: the script that decides.** It takes the changed paths and says whether
 the app jobs run. Its tests use Node's own test runner, as the release stats
 script does, and run inside the portable checks, so `npm run verify` covers them.
+The script and its tests sit beside the release stats script, outside the desktop
+app, where Vitest would pick the tests up as its own.
 The cases:
 
 - Only tickets, only documents, only skills, and a mix of these: skip.
@@ -171,16 +197,31 @@ The cases:
 **The workflow itself is proved by real runs,** since nothing local can show what
 GitHub does. The pull request that ships this links to each:
 
-1. A pull request that changes one ticket: portable checks pass, six jobs are
-   skipped, no Mac is used.
+1. A pull request that changes one ticket: portable checks pass, all six app
+   jobs are skipped (three entries, see above), no Mac is used.
 2. The same pull request with a cited design document shifted by one line: the
    portable checks fail.
 3. The same pull request with one code file added: all jobs run.
-4. Two pushes a minute apart: the first run is cancelled and the second finishes.
-5. Two merges to `main` close together: both runs finish. This one is observed
-   after the merge, on ordinary merges.
+4. Two pushes a minute apart, with a code file in the pull request: the first
+   run's app jobs start and are then cancelled, and the second run finishes.
+5. Two merges to `main` close together: both runs finish, and jobs of the second
+   start before the first has finished. Without that overlap, one shared group
+   would pass too. This one is observed after the merge, on ordinary merges.
+6. The first job made to answer no and then fail: it stays red, and all six app
+   jobs still run. Without the forced no, a condition that ignores the failure
+   would pass too.
+7. The first job made to wait, and the run cancelled by hand while it waits: none
+   of that run's app jobs start.
 
-Runs 1 to 4 use a throwaway pull request that is closed without merging.
+Every run but the fifth uses a throwaway pull request that is closed without
+merging. **It is cut from the branch that holds the workflow change, and has that
+branch as its base, not `main`.** Against `main`, its changes would include the
+workflow itself, and every job would run. Runs 6 and 7 come last: they need the
+first job changed, and that change is made only on the throwaway branch.
+
+If the script or the workflow changes after these runs, in review for example, the
+runs it affects are made again, and linked in a comment on the pull request. Cancelling is proved again once the skipping is in,
+since a wrong condition on the app jobs would undo it.
 
 ## Out of Scope
 
