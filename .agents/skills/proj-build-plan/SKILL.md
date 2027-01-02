@@ -1,6 +1,6 @@
 ---
 name: proj-build-plan
-description: Turn a LongClaw ticket's spec into its execution plan, written as numbered checklist rows in the ticket, one pull request per row. Tests the plan against the spec and the code with a fresh reader, corrects it, and tests again until a whole pass is clean. Use when the user wants a plan, steps or a checklist from a spec or ticket, wants an existing plan tested or revised, or asks what comes between to-spec and proj-ship-step.
+description: Turn a LongClaw ticket's spec into its execution plan, written as numbered checklist rows in the ticket, one pull request per implementation row. Tests the plan against the spec and the code with a fresh reader, corrects it, and tests again until a whole pass is clean. Use when the user wants a plan, steps or a checklist from a spec or ticket, wants an existing plan tested or revised, or asks what comes between to-spec and proj-ship-step.
 ---
 
 # Build a plan: a spec in, tested checklist rows out
@@ -18,6 +18,11 @@ they are not repeated here.
 - Nothing else. If the ticket has no spec, plan from the ticket when it is small
   and already says what done means. Otherwise stop and suggest `/to-spec`.
 
+For a small ticket without a spec, use its acceptance criteria wherever the
+steps below refer to the spec. Point each row at its criterion with
+`(ticket: <criterion>)` and give the reader the path to `ticket.md` in place
+of the spec path.
+
 ## 1. Read
 
 - The ticket, and the **whole** spec it references, plus the ADRs, prototype and
@@ -29,10 +34,14 @@ they are not repeated here.
 Done when you can name, for every part of the spec, where in the repository it
 lands.
 
+Before editing the spec or the ticket, follow AGENTS.md, _Git workflow_, to
+work on a topic branch. Commit only if the user asked.
+
 **When something is unclear, go back to the spec**, then the code, then the ADRs.
 If they answer it, use the answer. If the spec is silent or contradicts itself
-on something that changes what gets built, ask the user, put the answer in the
-spec, and go on. A plan never settles a product question by itself.
+on something that changes what gets built, ask the user. Record the answer in
+the spec or, for a ticket without one, in the ticket through the CLI. A plan
+never settles a product question by itself.
 
 ## 2. Draft
 
@@ -46,7 +55,7 @@ row:
 - **By hand, if so:** anything that needs a person, another machine or a look
   after the merge gets a row of its own, marked `by hand` or `after merge`, so
   that it cannot hold up a pull request. Such a row is ticked later and is not
-  given to `proj-ship-step`.
+  given to `proj-ship-step`. Say who can check it, when and what proves success.
 
 A row is one line of plain text, usually under 400 characters. Prefer rows that
 each deliver something working over rows that each build one layer. Use as few
@@ -75,10 +84,13 @@ it your reasoning.** It reads only, and changes nothing.
 >    before it leave. Say what you would change and how you would prove it. Is
 >    anything needed before it is built? Would `npm run verify` pass, and the base
 >    branch be fit to release, after each merge?
-> 4. **Proof.** Can each "done when" be observed before that row's pull request
->    merges, by an agent? Could it pass with the work undone or done wrong? Could
->    a later row undo it without anyone noticing?
-> 5. **Size.** Is any row two pull requests, or two rows really one?
+> 4. **Proof.** For each implementation row, can an agent verify the outcome
+>    before its PR merges? For each `by hand` or `after merge` row, who can check
+>    it, when and what would they see if it passed? For either kind, could the
+>    check pass with the work undone or done wrong? Could a later row undo it
+>    without anyone noticing?
+> 5. **Size.** Does each implementation row fit one PR? Should two
+>    implementation rows ship together?
 >
 > Report each defect with its row, the evidence (spec section, or file and
 > line), and what would fix it. Mark it **blocking** if a builder would get
@@ -118,8 +130,7 @@ For a ticket that already has a plan, use `--edit-item`, `--remove-item` and
 `--move-item` on the rows that are not ticked.
 
 Then read the ticket back and compare it with the draft: same rows, same order,
-same text. Writing changes a tracked file, so be on a topic branch (AGENTS.md,
-_Git workflow_), and commit only if the user asked.
+same text.
 
 ## 6. Report
 

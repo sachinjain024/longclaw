@@ -110,7 +110,10 @@ longclaw ticket edit <KEY> --add-checklist "1.1 Sidebar: project rail …" \
   --agent-id claude-code --agent-name "Claude Code"
 ```
 
-- **One row is one PR.** Size a step so it can be reviewed in one sitting.
+- **One implementation row is one PR.** Size it for one sitting. Give checks
+  that need a person, another machine or a merged change their own `by hand` or
+  `after merge` row. Say who checks it, when and what proves success. Leave
+  those rows out of `/proj-ship-step`.
 - **Say what makes it done** in the row: the behaviour, and the probe or
   audit row that proves it (`a11y:audit rows …`, `probe:drag case …`).
 - **Order rows by dependency.** Phase 0 is prototype, spec and flags; later
