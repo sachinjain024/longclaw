@@ -11,7 +11,7 @@ import { changedPaths, decide, needsAppJobs } from './app-jobs.mjs';
 const SCRIPT = fileURLToPath(new URL('./app-jobs.mjs', import.meta.url));
 
 const TICKET = '.longclaw/tickets/LC-1/ticket.md';
-const DOCUMENT = 'docs/design/screen-specs.md';
+const DOCUMENT = 'docs/design/prototype/screen-specs.md';
 const SKILL = '.agents/skills/tdd/SKILL.md';
 const WEBSITE = 'apps/website/src/pages/index.astro';
 const CODE = 'apps/desktop/src/App.tsx';
