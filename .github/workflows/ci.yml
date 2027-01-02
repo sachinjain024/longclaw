@@ -73,7 +73,22 @@ jobs:
       # With the runner's own Node, which spares the app jobs a setup step.
       - name: Decide whether the app jobs run
         id: decide
-        run: node .github/scripts/app-jobs.mjs
+        run: echo "app=false" >> "$GITHUB_OUTPUT"
+
+      # Throwaway: answer no, then fail.
+      - name: Fail after answering
+        run: |
+          echo "The answer was app=${{ steps.decide.outputs.app }}"
+          exit 1
+
+  # Throwaway: what a job that waits for the first one sees.
+  observe:
+    name: Show what the first job handed over
+    needs: changes
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "result=${{ needs.changes.result }} app=${{ needs.changes.outputs.app }}"
 
   desktop:
     name: Desktop quality gate
