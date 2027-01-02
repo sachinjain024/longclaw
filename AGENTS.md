@@ -66,10 +66,10 @@ for why it exists.
 [`docs/agents/workflow.md`](docs/agents/workflow.md) is the route from a rough
 idea to a merged PR, and the skill for each stage: `/proj-file-bugs` to capture,
 `/triage`, `/grill-with-docs` to sharpen, `/to-spec`, `/proj-build-prototype`
-for UX, numbered checklist steps in the ticket as the plan, and
-`/proj-ship-step` to build and review each step as its own PR. `proj-file-bugs`
-replaces the vendored `qa`, which was removed because it filed GitHub issues;
-this repository's tracker is LongClaw.
+for UX, `/proj-build-plan` to write the plan as numbered checklist steps in the
+ticket and test it, and `/proj-ship-step` to build and review each step as its
+own PR. `proj-file-bugs` replaces the vendored `qa`, which was removed because it
+filed GitHub issues; this repository's tracker is LongClaw.
 `/proj-regression` is the agent's own QA: it runs the gate, the probes, the
 keyboard audit and the matrix, and files what fails.
 
@@ -108,7 +108,7 @@ Adding a docs page, a blog post or a release note is one Markdown file plus, for
 docs, one line in `DOCS_NAV` (`src/lib/site.ts`).
 
 **Four skills cover the routine work; use them rather than working from memory.**
-They, `proj-build-prototype` (below, under _UX prototypes_), `proj-file-bugs`,
+They, `proj-build-prototype` (below, under _UX prototypes_), `proj-build-plan`, `proj-file-bugs`,
 `proj-regression`, `proj-ship-step`, `proj-review-pr` and `proj-address-pr-review` (see
 [the dev workflow](docs/agents/workflow.md)) are the only
 first-party skills in `.agents/skills/` — everything else there
@@ -117,7 +117,7 @@ is vendored, and every vendored skill is tracked in `skills-lock.json` with the
 `caveman` came from `JuliusBrussee/caveman` and `security-audit` from
 `cloudflare/security-audit-skill`, which is why this sentence names the
 lockfile rather than one upstream. **The lockfile is the rule**: a skill under
-`.agents/skills/` that is neither one of the ten first-party skills nor an entry there is
+`.agents/skills/` that is neither one of the eleven first-party skills nor an entry there is
 untracked, and that is the thing to fix.
 
 **Every skill lives once, in `.agents/skills/`, and is linked for each agent that

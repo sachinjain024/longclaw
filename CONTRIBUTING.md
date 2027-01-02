@@ -60,8 +60,9 @@ checklist plan to a merged PR, is in
 [the dev workflow](docs/agents/workflow.md). This section covers its last
 stage.
 
-When a ticket's checklist is split into numbered steps, Claude Code can ship
-them one PR at a time with the `proj-ship-step` skill
+`/proj-build-plan <KEY>` turns a ticket's spec into numbered checklist steps, one
+PR each, and tests the plan before writing it to the ticket. Claude Code can then
+ship the steps one PR at a time with the `proj-ship-step` skill
 (`.agents/skills/proj-ship-step/`):
 
 ```text
