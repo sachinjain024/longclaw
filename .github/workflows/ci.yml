@@ -6,6 +6,18 @@ on:
     branches:
       - main
 
+# A new push to a pull request cancels its older run, so that the new commit does
+# not wait for a Mac behind a result nobody needs (LC-339y). GitHub shares groups
+# across the whole repository, so the name starts with the workflow's.
+#
+# Every other run, each one on `main` included, is a group of its own, named by
+# its run id. Turning cancelling off for `main` would not be enough: GitHub keeps
+# one waiting run per group, so a third merge would replace the second while it
+# waited. `pr-` and `run-` keep a pull request's number from matching a run id.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: true
+
 # The gate is two jobs, because GitHub is short of Macs and not of Linux
 # (LC-338m). Each calls one script and lists no checks of its own, so a check
 # added to `check:portable` or `check:mac` runs here too, and `npm run verify`
