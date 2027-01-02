@@ -161,9 +161,10 @@ by the pull request that breaks it, and only the run on `main` would catch it. I
 one has to go there, take the path it reads off the skip list, which is in
 `.github/scripts/app-jobs.mjs`. Every other pull request runs every job, and so
 does `main`. So does one with a file name that Windows or a Mac may not be able
-to check out, such as `what next?.md`, wherever the file is. A new folder or kind
-of file needs no change to the list: it runs every job until somebody adds it,
-with a test.
+to check out, wherever the file is: one that Windows refuses, such as `aux.md`,
+or any with a character outside plain ASCII letters, digits and a few signs. A
+new folder or kind of file needs no change to the list: it runs every job until
+somebody adds it, with a test.
 
 After changing a pull request's base branch, push to it, or close and reopen it.
 GitHub starts no run for a change of base, so the jobs that ran, and the ones

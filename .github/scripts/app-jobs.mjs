@@ -37,15 +37,15 @@ const SKIPS = [
   /^apps\/website\//,
 ];
 
-// What a part of a path may not hold on Windows, as Git for Windows refuses it
-// (`is_valid_win32_path`) or Windows documents it, so a little is refused here
-// that Git would let through. U+FFFD stands for bytes that are not UTF-8, which
-// a Mac does not take as a name.
-const UNPORTABLE = [
-  /[\x00-\x1f<>:"|?*\\\ufffd]/, // reserved and control characters
-  /[. ]$/, // a full stop or a space at the end
-  /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$) *(\.|$)/i, // devices, such as aux.png
-];
+// The characters a path may have: letters and digits of plain ASCII, and a few
+// signs that every system takes in a name. It names what is safe, like the list
+// above. Windows reserves some signs, and a Mac refuses a character that its
+// own version of Unicode does not have, so no list of bad ones would be whole.
+const PLAIN = /^[A-Za-z0-9 ./_@+,'()[\]-]+$/;
+
+// What Windows still refuses in plain characters, in any part of a path: a full
+// stop or a space at the end, and the name of a device, such as aux.png.
+const REFUSED = [/[. ]$/, /^(con|prn|aux|nul|com[0-9]|lpt[0-9]) *(\.|$)/i];
 
 // Windows takes 259 characters for a file and 247 for a folder, and the
 // runner's own folder uses 23 of them. This leaves room to spare.
@@ -53,7 +53,9 @@ const LONGEST_PATH = 200;
 
 const isListed = (path) => SKIPS.some((pattern) => pattern.test(path));
 const isPortable = (path) =>
-  path.length <= LONGEST_PATH && !path.split('/').some((part) => UNPORTABLE.some((pattern) => pattern.test(part)));
+  PLAIN.test(path) &&
+  path.length <= LONGEST_PATH &&
+  !path.split('/').some((part) => REFUSED.some((pattern) => pattern.test(part)));
 const isSkipped = (path) => isListed(path) && isPortable(path);
 
 export function needsAppJobs(paths) {
